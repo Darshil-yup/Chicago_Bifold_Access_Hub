@@ -423,53 +423,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "PartType_ID": "\u0004\u0000\u0000\u0000",
-          "CBFPartNumber": "CBF-1188",
-          "VendorPartNumber": "CBF-101",
-          "ManufacturerPartNumber": null,
-          "Finish_ID": 2,
-          "PartDescription": "Bottom Guide Bracket - Left",
-          "Application_ID": "",
-          "Purpose": null,
-          "Vendor_ID": "]\u0000\u0000\u0000",
-          "Manufacturer_ID": null,
-          "ListPurchasePrice": null,
-          "EffectivePurchasePrice": null,
-          "SalesPrice": null,
-          "PriceUOM_ID": null,
-          "PriceSection": null,
-          "FinishMultiplier": null,
-          "FinishSetupCost": null,
-          "MakeUp": null,
-          "Thermal Performance": null,
-          "Thickness": null,
-          "Width": null,
-          "Breadth": null,
-          "Length": null,
-          "Weight": null,
-          "WeightUOM": null,
-          "StandardWarranty": null,
-          "ExtendedWarranty": null,
-          "ExtendedWarrantyCost": null,
-          "LeadTime(Days)": 90,
-          "ReorderLevel": 150,
-          "TargetLevel": 100,
-          "QuantityPerUnit": 1,
-          "MinimumOrderQuantity": 250,
-          "Notes": null,
-          "Website": null,
-          "PartPicture": "",
-          "Documents": "",
-          "Discontinued": "Yes",
-          "DateCreated": null,
-          "DateModified": "2023-11-23T20:30:37",
-          "CreatedBy": null,
-          "ModifiedBy": "sunil"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_AppUsers": {
       "known_app_table": true,
@@ -522,14 +477,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "UserID": 1,
-          "UserName": "Brian",
-          "Password": "1234",
-          "Access": "Sales"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_ProjectManagement": {
       "known_app_table": true,
@@ -1286,102 +1235,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Priority": 0,
-          "Inquiry_ID": 469,
-          "Project_Status": null,
-          "Submittal Date": null,
-          "Drawing Approval Date": null,
-          "Quote Approval Date": "2023-02-02T00:00:00",
-          "Approved Drawing Rev": "0",
-          "Deposit Payment Receipt Date": null,
-          "Final Payment Receipt Date": null,
-          "Released for Fabrication Date": null,
-          "Estd Delivery Date": null,
-          "Notes": null,
-          "Finish": 4,
-          "Glazed": true,
-          "Crate Required": false,
-          "Shipping or Pickup": "Pickup",
-          "Scope": "(2) Fixed Panels",
-          "IsMetalInStock": false,
-          "Metal PO Date": "2021-10-15T00:00:00",
-          "Exp Metal Arrival Date": null,
-          "Actual Metal Arrival Date": null,
-          "Metal Notes": null,
-          "IsHingeInStock": false,
-          "Hinge PO Date": null,
-          "Exp Hinge Arrival Date": null,
-          "Actual Hinge Arrival Date": null,
-          "Hinge Notes": null,
-          "IsHardwareInStocks": false,
-          "Hardware PO Date": null,
-          "Exp Hardware Arrival Date": null,
-          "Actual Hardware Arrival Date": null,
-          "Hardware Notes": null,
-          "IsGlassInStocks": false,
-          "Glass PO Date": null,
-          "Exp Glass Arrival Date": null,
-          "Actual Glass Arrival Date": null,
-          "Glass Notes": "Awaiting",
-          "IsCrateInStocks": false,
-          "Crate PO Date": null,
-          "Exp Crate Arrival Date": null,
-          "Actual Crate Arrival Date": null,
-          "Crate Notes": null,
-          "IsMiscMaterialInStocks": false,
-          "Msc Material PO Date": null,
-          "Exp Msc Material Arrival Date": null,
-          "Actual Msc Material Arrival Date": null,
-          "Msc Material Notes": null,
-          "Fabricator": null,
-          "Exp Job Start Date": null,
-          "Fabricator Drawing Review Date": null,
-          "Actual Job Start Date": null,
-          "Cutlist Date": null,
-          "Exp Job Completion Date": null,
-          "Actual Job Completion Date": null,
-          "Job Status": 0,
-          "Job Notes": null,
-          "Drawing Reviewer": null,
-          "Drawing Review Date": null,
-          "Material Allocattion Date": null,
-          "Drawing Review Status": null,
-          "Cutlist Preparer": null,
-          "Cutlist Status": null,
-          "Material Allocator": null,
-          "Material Allocattion Status": null,
-          "Fabrication by": null,
-          "Fabrication Date": null,
-          "Fabrication Status": null,
-          "Cutter": null,
-          "Metal Cut Date": null,
-          "Cutting Status": null,
-          "Tester": null,
-          "Testing Date": null,
-          "Testing Status": null,
-          "Glazer": null,
-          "Glazing Date": null,
-          "Glazing Status": null,
-          "Packager": null,
-          "Packaging Date": null,
-          "Packaging Status": null,
-          "Crater": null,
-          "Crating Date": null,
-          "Crating Status": null,
-          "Ready to Ship": true,
-          "Loader": 8,
-          "Shipped by": "Customer Pickup",
-          "Tracking Number": null,
-          "Shipping Date": "2021-11-30T00:00:00",
-          "Delivery Date": null,
-          "TimesheetAccess": false,
-          "DataEntryAccess": false,
-          "ProjectType": "FAB"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_Inquiry": {
       "known_app_table": true,
@@ -1592,31 +1447,8 @@
       "binary_like_columns": [
         "Inquiry_Time"
       ],
-      "samples": [
-        {
-          "Inquiry_ID": 16,
-          "Inquiry_Number": "2021-0308-1",
-          "Customer_ID": 1576,
-          "Project_ID": 1551,
-          "Shipping_Address_Same": false,
-          "Shipping_ID": null,
-          "Source": "4",
-          "Inquiry_Date": "2021-03-08T00:00:00",
-          "Inquiry_Time": null,
-          "Contact_Persons_Role": "3",
-          "Project_Type": "3",
-          "Project_Info": "Different",
-          "Project_Details": null,
-          "Inquiry_Status": null,
-          "Recorded_By": null,
-          "Documents": "",
-          "DateCreated": null,
-          "DateModified": null,
-          "CreatedBy": null,
-          "ModifiedBy": null,
-          "ProductType": ""
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_StorageLocation": {
       "known_app_table": true,
@@ -1664,14 +1496,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Rack": "A",
-          "Level": "1",
-          "Bin": "-"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_MTODocs": {
       "known_app_table": true,
@@ -1816,23 +1642,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 48,
-          "Project_ID": 1163,
-          "RequestedBy_ID": 2052,
-          "PulledBy_ID": 2052,
-          "Request_Date": "2022-08-18T00:00:00",
-          "Pulled_Date": "2022-08-18T00:00:00",
-          "Notes": null,
-          "Documents": "",
-          "Doc_Status": "Close",
-          "DateCreated": "2023-01-06T00:00:00",
-          "DateModified": "2023-01-06T00:00:00",
-          "CreatedBy": "Jessica",
-          "ModifiedBy": "Jessica"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_MTODocDetails": {
       "known_app_table": true,
@@ -2022,28 +1833,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 363,
-          "MTODoc_ID": 13,
-          "Item_No": 4,
-          "Part_ID": 145,
-          "Size": null,
-          "Requested_Qty": 2,
-          "Pulled_Qty": 2,
-          "UOM_ID": 3,
-          "Expected_Date": null,
-          "RequestedBy_ID": 2047,
-          "PulledBy_ID": 2047,
-          "Request_Date": "2022-04-25T00:00:00",
-          "Pulled_Date": "2022-04-25T00:00:00",
-          "Notes": null,
-          "DateCreated": "2022-04-29T00:00:00",
-          "DateModified": null,
-          "CreatedBy": "Jessica",
-          "ModifiedBy": null
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_PurchasingDocs": {
       "known_app_table": true,
@@ -2173,41 +1964,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "DocType_ID": 3,
-          "Doc_No": "654321",
-          "RefPO": null,
-          "RefDoc1Type_ID": null,
-          "RefDoc1_No": "456123",
-          "RefDoc2Type_ID": null,
-          "RefDoc2_No": "456321",
-          "RefDoc3Type_ID": null,
-          "RefDoc3_No": "123659",
-          "Vendor_ID": 147,
-          "Project_ID": 1668,
-          "BillingAddrs_ID": null,
-          "ShippingAddrs_ID": null,
-          "CreatedBy_ID": null,
-          "SubmittedBy_ID": null,
-          "ApprovedBy_ID": null,
-          "Created_Date": "2022-03-08T00:00:00",
-          "Submitted_Date": null,
-          "Approved_Date": null,
-          "FreightTerms_ID": null,
-          "PaymentTerms_ID": null,
-          "Required_Date": null,
-          "Notes": null,
-          "Notes_Admin": null,
-          "Documents": "",
-          "DocStatus": "Close",
-          "DateCreated": null,
-          "DateModified": null,
-          "CreatedBy": null,
-          "ModifiedBy": null
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_PurchaseDocDetails": {
       "known_app_table": true,
@@ -2379,27 +2137,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "PurchDoc_ID": 1,
-          "Item_No": 1,
-          "Part_ID": 595,
-          "Size": "290",
-          "Qty": 4,
-          "UOM_ID": 3,
-          "Unit_Price": 27.0,
-          "Ext_Price": 108.0,
-          "Expected_Date": null,
-          "Notes_Part": null,
-          "PartStatus": "Close",
-          "DateCreated": null,
-          "DateModified": null,
-          "ModifiedBy": null,
-          "CreatedBy": null,
-          "Notes_Admin": null
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_InventoryLog": {
       "known_app_table": true,
@@ -2511,22 +2250,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Inventory_Date": "2022-12-01T00:00:00",
-          "Part_ID": 867,
-          "Location_ID": 196,
-          "Length": 0,
-          "Quantity": 6,
-          "Location_Status": "Obsolete",
-          "DateCreated": "2022-12-01T00:00:00",
-          "DateModified": "2022-10-18T22:49:56",
-          "CreatedBy": "sunil",
-          "ModifiedBy": "sunil",
-          "Status": "A"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "InquiryDrawingStatus": {
       "known_app_table": false,
@@ -2558,12 +2283,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "DrawingStatusID": 1,
-          "DrawingStatus": "Submittal to be Submitted"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "MetalFinishes": {
       "known_app_table": false,
@@ -2696,24 +2417,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "MetalFinishID": 1,
-          "ShortCode": "OR",
-          "Color": "MILL",
-          "Description": "OR - MILL",
-          "Multiplier": 0.9,
-          "Application": "Extrusion",
-          "Warranty": "NO WARRANTY AVAILABLE",
-          "StandardWarranty": "X",
-          "ExtendedWarranty": "0",
-          "ExtendedWarrantyCost": null,
-          "TubeliteSetupCost": null,
-          "HingeSetupCost": null,
-          "Msc-1": 1.0,
-          "Msc-2": 1.0
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "Paste Errors": {
       "known_app_table": false,
@@ -2731,11 +2436,8 @@
       ],
       "indexes": [],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "Field0": "A"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "ProjectsEmployees": {
       "known_app_table": false,
@@ -2767,12 +2469,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Name": "Brian"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_AppLoginMap": {
       "known_app_table": false,
@@ -2820,14 +2518,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "AppUsername": "Frank",
-          "AccessUserID": 7,
-          "Notes": "Seeded from Employee list"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_ContactType": {
       "known_app_table": false,
@@ -2875,14 +2567,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Type": "Company",
-          "TypeA": "Company",
-          "TypeB": null
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_Contacts": {
       "known_app_table": false,
@@ -3223,45 +2909,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Contact Type": "Job-Location",
-          "Company": "D&M Fabrications, Inc.",
-          "First Name": "Brian",
-          "Middle Name": null,
-          "Last Name": "Hennessy",
-          "Job Title": "Chief Cost Estimater",
-          "Cert Contractor": null,
-          "Business Phone": "2192376317",
-          "Extension": null,
-          "Direct Phone-1": "2192376320",
-          "Direct Phone-2": null,
-          "Mobile Phone-1": null,
-          "Mobile Phone-2": null,
-          "Fax Number": null,
-          "E-mail Address": "bhennessy@dmfabrications.com",
-          "Web Page": "www.ChicagoBiFold.com#http://www.ChicagoBiFold.com#",
-          "Address-1": "2640 Condit St",
-          "Address-2": null,
-          "City": "Highland",
-          "State": "IN",
-          "ZIP": "46322",
-          "Country": null,
-          "Tax Status": "",
-          "Payment Terms": null,
-          "Credit Limit": null,
-          "Notes": null,
-          "ProfilePicture": "DnM Logo.png",
-          "Documents": "",
-          "DateCreated": null,
-          "DateModified": "2023-01-12T21:14:45",
-          "Active": true,
-          "CreatedBy": null,
-          "ModifiedBy": "sunil",
-          "Password": null
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_CustomerRole": {
       "known_app_table": false,
@@ -3293,12 +2942,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Role": "Architect"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_Directory": {
       "known_app_table": false,
@@ -3343,13 +2988,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Purpose": "Vendor Documents",
-          "Path": "Z:\\Database\\Vendor"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_EmployeeClocking": {
       "known_app_table": false,
@@ -3426,17 +3066,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Employee_ID": 2043,
-          "Clock_Date": "2023-02-23T00:00:00",
-          "Clock-In": "2023-02-14T00:00:00",
-          "Clock-Out": "2023-02-15T00:00:00",
-          "Reason": null,
-          "Time_Worked": 0.0
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_Freight_Terms": {
       "known_app_table": false,
@@ -3481,13 +3112,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "IncoTerms": "EXW",
-          "Description": "Ex Works or Ex-Warehouse"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_InquirySource": {
       "known_app_table": false,
@@ -3519,12 +3145,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Source": "Chicago BiFold Web"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_InquiryStatus": {
       "known_app_table": false,
@@ -3556,12 +3178,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Inquiry_Status": "To be Contacted"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_InventoryLog_ExportErrors": {
       "known_app_table": false,
@@ -3595,13 +3213,8 @@
       ],
       "indexes": [],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "Error": "Date Out Of Range",
-          "Field": "Inventory_Date",
-          "Row": 2513
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_Inventory_Dates": {
       "known_app_table": false,
@@ -3625,7 +3238,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": []
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_MTODocAttachments": {
       "known_app_table": false,
@@ -3678,14 +3292,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 8,
-          "Doc_ID": 45,
-          "FileName": "20221019 - Progressive quote.pdf",
-          "FilePath": "Z:\\Database\\MTO Doc Attachements\\45 - 20221019 - Progressive quote.pdf"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_PartDocAttachments": {
       "known_app_table": false,
@@ -3738,14 +3346,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 17,
-          "CBFPartNumber": "CBF-533",
-          "FileName": "90268A335_18-8 Stainless Steel Coupling NutX.gif",
-          "FilePath": "Z:\\Database\\Documnts\\Part\\CBF-533\\90268A335_18-8 Stainless Steel Coupling NutX.gif"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_PartType": {
       "known_app_table": false,
@@ -3777,12 +3379,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Part_Type": "Crate"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_PartsVendor": {
       "known_app_table": false,
@@ -3869,17 +3467,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "PartType_ID": 0,
-          "VendorPartNumber": "E0019",
-          "ManufacturerPartNumber": null,
-          "Finish_ID": 0,
-          "PartDescription": "MISC. EXT. 1/2\" X 4\" THRESHOLD X 21'8\"",
-          "Vendor_ID": 153
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_PaymentTerms": {
       "known_app_table": false,
@@ -3919,13 +3508,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Payment Term": "PIA",
-          "Description": "Payment in advance"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_ProductType": {
       "known_app_table": false,
@@ -3957,12 +3541,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Product_Type": "BiFold"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_ProjectStatus": {
       "known_app_table": false,
@@ -3994,12 +3574,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Status": "Estimating"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_ProjectType": {
       "known_app_table": false,
@@ -4031,12 +3607,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Project_Type": "Restaurant/Bar"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_PurchaseDocAttachments": {
       "known_app_table": false,
@@ -4089,14 +3661,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Doc_ID": 324,
-          "FileName": null,
-          "FilePath": "abc"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_PurchaseDocDetails$_ImportErrors": {
       "known_app_table": false,
@@ -4130,13 +3696,8 @@
       ],
       "indexes": [],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "Error": "Type Conversion Failure",
-          "Field": "UOM_ID",
-          "Row": 73
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_PurchaseDocType": {
       "known_app_table": false,
@@ -4202,15 +3763,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "DocType": "Quote Request",
-          "DocTypShortCode": "QR",
-          "DocOwner": "CBF",
-          "FolderName": "A - Quote Request"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_TaxExemptionStatus": {
       "known_app_table": false,
@@ -4242,12 +3796,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Excemption_Status": "Non Excempt"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_TimeSheetClocking": {
       "known_app_table": false,
@@ -4372,7 +3922,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": []
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_TimeSheetDetails": {
       "known_app_table": false,
@@ -4635,39 +4186,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "EmpID_YY_WK": "2043_23_6",
-          "Employee_ID": 2043,
-          "Project_ID": 829,
-          "ServiceItem_ID": 7,
-          "Notes": "test",
-          "Time_Sunday": 2,
-          "Time_Monday": 4,
-          "Time_Tuesday": 4,
-          "Time_Wednesday": 6,
-          "Time_Thursday": null,
-          "Time_Friday": null,
-          "Time_Saturday": 4,
-          "Activity_Total": 20,
-          "Wk_St_Date": "2023-01-29T00:00:00",
-          "Wk_End_Date": "2023-02-04T00:00:00",
-          "Dt_Year": "2022",
-          "Dt_Week": 35,
-          "Date_Sunday": null,
-          "Date_Monday": null,
-          "Date_Tuesday": null,
-          "Date_Wednesday": null,
-          "Date_Thursday": null,
-          "Date_Friday": null,
-          "Date_Saturday": null,
-          "DateCreated": null,
-          "DateModified": null,
-          "CreatedBy": "0",
-          "ModifiedBy": "0"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_TimeSheetList": {
       "known_app_table": false,
@@ -4797,23 +4317,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 67,
-          "EmpID_YY_WK": null,
-          "Employee_ID": 2047,
-          "Wk_St_Date": "2023-02-12T00:00:00",
-          "Wk_End_Date": "2023-02-18T00:00:00",
-          "Dt_Year": null,
-          "Dt_Week": null,
-          "Notes": null,
-          "ProfilePicture": "",
-          "DateCreated": null,
-          "DateModified": null,
-          "CreatedBy": "0",
-          "ModifiedBy": "0"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_TimeSheetServiceItems": {
       "known_app_table": false,
@@ -4853,13 +4358,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 28,
-          "ServiceItem": "Admin-Shop",
-          "Type": "ADM"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_UOM": {
       "known_app_table": false,
@@ -4907,14 +4407,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "UOM": "BX",
-          "Description": "Box",
-          "UnitType": "Quantity"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_USStates": {
       "known_app_table": false,
@@ -4954,13 +4448,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "State Name": "Alabama",
-          "USPS Abbreviation": "AL"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_YouTube": {
       "known_app_table": false,
@@ -5080,23 +4569,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 225,
-          "Project_ID": 487,
-          "Elevation": "Elev-1A-1",
-          "TestDate": "2023-01-31T00:00:00",
-          "VideoLink": "#https://youtu.be/Ie1RjAGjAfc#",
-          "CreateBy": null,
-          "DateCreated": "2023-02-07T00:00:00",
-          "Finish": "C2",
-          "Panel-Left": 2,
-          "Panel-Right": 1,
-          "Panel-Total": 3,
-          "Swing": "Out-Swing",
-          "Type": "Door"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "T_Zip": {
       "known_app_table": false,
@@ -5152,15 +4626,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "Zip": 501.0,
-          "Primary_City": "Holtsville",
-          "State": "NY",
-          "County": "Suffolk County"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     },
     "USysRibbons": {
       "known_app_table": false,
@@ -5205,13 +4672,8 @@
         }
       ],
       "binary_like_columns": [],
-      "samples": [
-        {
-          "ID": 1,
-          "RibbonName": "User",
-          "RibbonXml": "<customUI xmlns=\"http://schemas.microsoft.com/office/2006/01/customui\">\r\n\t<ribbon startFromScratch=\"false\">\r\n\t\t<tabs>\r\n            <tab idMso=\"TabHomeAccess\" visible=\"true\" />\r\n\t\t\t\r\n\t\t\t<tab id=\"dbCustomTab\" label=\"CBF DBMS\" visible=\"true\">\r\n\r\n\t\t\t\t<group id=\"dbContactsGroup\" label=\"Contact\">\r\n\t\t\t\t\t<button id=\"ID_Contact_List\" label=\"Contact List\" size=\"large\" supertip=\"Open Contacts List\"\r\n\t\t\t\t\timageMso=\"AccessListContacts\" tag=\"F_Contact_List\" onAction=\"M_Contact_List\" />\r\n\t\t\t\t\t<button id=\"ID_Contact_Details\" label=\"New Contact\" size=\"large\" supertip=\"Create New Contact\"\r\n\t\t\t\t\timageMso=\"AddUserToPermissionGroup\" tag=\"F_Contact_List\" onAction=\"M_Contact_Details\" />\r\n\t\t\t\t</group>\r\n\t\t\t\t\r\n\t\t\t\t<group id=\"dbInquiryGroup\" label=\"Inquiry\">\t\t\t\r\n\t\t\t\t\t<button id=\"ID_Inquiry_List\" label=\"Inquiry List\" size=\"large\" supertip=\"Open Inquiry List\"\r\n\t\t\t\t\timageMso=\"DataFileProperties\" tag=\"F_Inquiry_List\" onAction=\"M_Inquiry_List\" />\r\n\t\t\t\t\t<button id=\"ID_Inquiry_Details\" label=\"New Inquiry\" size=\"large\" supertip=\"Create New Inquiry\"\r\n\t\t\t\t\timageMso=\"DatabaseSwitchboardManager\" tag=\"F_Inquiry_Details\" onAction=\"M_Inquiry_Details\" />\r\n\t\t\t\t</group>\r\n\t\t\t\t\r\n\t\t\t\t<group id=\"dbPartGroup\" label=\"Part\">\t\t\t\r\n\t\t\t\t\t<button id=\"ID_Part_ListVendor\" label=\"Vendor Database\" size=\"large\" supertip=\"Open Part List Vendor\"\r\n\t\t\t\t\timageMso=\"AdvancedFind\" tag=\"F_Part_ListVendor\" onAction=\"M_Part_ListVendor\" />\r\n\t\t\t\t\t<button id=\"ID_Part_List\" label=\"Part List\" size=\"large\" supertip=\"Open Part List\"\r\n\t\t\t\t\timageMso=\"AdvancedFind\" tag=\"F_Part_List\" onAction=\"M_Part_List\" />\r\n\t\t\t\t\t<button id=\"ID_Part_Details\" label=\"New Part\" size=\"large\" supertip=\"Create New Part\"\r\n\t\t\t\t\timageMso=\"AddInManager\" tag=\"F_Part_Details\" onAction=\"M_Part_Details\" />\r\n\t\t\t\t</group>\r\n\t\t\t\t\r\n\t\t\t\t<group id=\"dbInventoryGroup\" label=\"Inventory\">\t\t\t\r\n\t\t\t\t\t<button id=\"ID_Inventory_Log\" label=\"Inventory Log\" size=\"large\" supertip=\"Open Inventory Log\"\r\n\t\t\t\t\timageMso=\"ArrangementGallery\" tag=\"F_Inventory_Log\" onAction=\"M_Inventory_Log\" />\r\n\t\t\t\t\t<button id=\"ID_Inventory_Details\" label=\"New Record\" size=\"large\" supertip=\"Create New Record\"\r\n\t\t\t\t\timageMso=\"AllCategories\" tag=\"F_Inventory_Details\" onAction=\"M_Inventory_Details\" />\r\n\t\t\t\t\t<button id=\"ID_Inventory_Summary\" label=\"Inventory Summary\" size=\"large\" supertip=\"Open Inventory Summary\"\r\n\t\t\t\t\timageMso=\"ArrangementGallery\" tag=\"F_Inventory_Summary\" onAction=\"M_Inventory_Summary\" />\r\n\t\t\t\t\t<button id=\"ID_Inventory_Cost\" label=\"Inventory Cost\" size=\"large\" supertip=\"Open Inventory Cost\"\r\n\t\t\t\t\timageMso=\"ArrangementGallery\" tag=\"F_Inventory_Cost\" onAction=\"M_Inventory_Cost\" />\r\n\t\t\t\t</group>\r\n\r\n\t\t\t\t<group id=\"dbPurchaseGroup\" label=\"Purchase\">\t\t\t\r\n\t\t\t\t\t<button id=\"ID_PurchaseDoc_List\" label=\"Purchase Doc. List\" size=\"large\" supertip=\"Open Purchase Doc. List\"\r\n\t\t\t\t\timageMso=\"GroupCompare\" tag=\"F_PurchaseDoc_List\" onAction=\"M_PurchaseDoc_List\" />\r\n\t\t\t\t\t<button id=\"ID_PurchaseItem_List\" label=\"Purchase Item List\" size=\"large\" supertip=\"Open Purchase Item List\"\r\n\t\t\t\t\timageMso=\"GroupCompare\" tag=\"F_PurchaseItem_List\" onAction=\"M_PurchaseItem_List\" />\r\n\t\t\t\t\t<button id=\"ID_PurchaseDoc_Details\" label=\"New Document\" size=\"large\" supertip=\"Create New Document\"\r\n\t\t\t\t\timageMso=\"GroupDocumentViews\" tag=\"F_PurchaseDoc_Details\" onAction=\"M_PurchaseDoc_Details\" />\r\n\t\t\t\t\t<button id=\"ID_Part_Price_List\" label=\"Part Price List\" size=\"large\" supertip=\"Open Part Price List\"\r\n\t\t\t\t\timageMso=\"GroupCompare\" tag=\"F_Part_Price_List\" onAction=\"M_Part_Price_List\" />\r\n\t\t\t\t</group>\r\n\t\t\t\t\r\n\t\t\t\t<group id=\"dbMTOGroup\" label=\"Material Take Out\">\t\t\t\r\n\t\t\t\t\t<button id=\"ID_MTO_List\" label=\"MTO List\" size=\"large\" supertip=\"Open MTO List\"\r\n\t\t\t\t\timageMso=\"ListSaveAsTemplate\" tag=\"F_MTO_List\" onAction=\"M_MTODoc_List\" />\r\n\t\t\t\t\t<button id=\"ID_MTOItem_List\" label=\"MTO Item List\" size=\"large\" supertip=\"Open MTO Item List\"\r\n\t\t\t\t\timageMso=\"GroupCompare\" tag=\"F_MTOItem_List\" onAction=\"M_MTOItem_List\" />\r\n\t\t\t\t\t<button id=\"ID_MTODoc_Details\" label=\"New Document\" size=\"large\" supertip=\"Create New Document\"\r\n\t\t\t\t\timageMso=\"GroupDocumentViews\" tag=\"F_MTODoc_Details\" onAction=\"M_MTODoc_Details\" />\r\n\t\t\t\t</group>\r\n\t\t\t\t\r\n\t\t\t\t<group id=\"dbProjectGroup\" label=\"Project Management\">\t\t\t\r\n\t\t\t\t\t<button id=\"ID_Project_List\" label=\"Project List\" size=\"large\" supertip=\"Open Project List\"\r\n\t\t\t\t\timageMso=\"GroupCompare\" tag=\"F_ProjectManagement_List\" onAction=\"M_Project_List\" />\r\n\t\t\t\t\t<button id=\"ID_Project_Details\" label=\"New Project\" size=\"large\" supertip=\"Create New Project\"\r\n\t\t\t\t\timageMso=\"GroupCodeEditor\" tag=\"F_Project_Details\" onAction=\"M_Project_Details\" />\r\n\t\t\t\t</group>\r\n\t\t\t\t\r\n\t\t\t\t<group id=\"dbSalesGroup\" label=\"Sales Management\">\t\t\t\r\n\t\t\t\t\t<button id=\"ID_Sales_List\" label=\"Quote\" size=\"large\" supertip=\"Open MTO List\"\r\n\t\t\t\t\timageMso=\"GroupCompare\" tag=\"F_MTO_List\" onAction=\"M_Inventory_Log\" />\r\n\t\t\t\t\t<button id=\"ID_Sales_Details\" label=\"Invoice\" size=\"large\" supertip=\"Create New MTO\"\r\n\t\t\t\t\timageMso=\"GroupCodeEditor\" tag=\"F_MTO_Details\" onAction=\"M_Inventory_Details\" />\r\n\t\t\t\t</group>\r\n\t\t\t\t\r\n\t\t\t\t<group id=\"dbHRGroup\" label=\"Human Resource\">\t\t\t\r\n\t\t\t\t\t<button id=\"ID_TimeSheetList\" label=\"Time Sheet List\" size=\"large\" supertip=\"Open Timesheet List\"\r\n\t\t\t\t\timageMso=\"GroupCompare\" tag=\"F_TimesheetList\" onAction=\"M_TimeSheet_List\" />\r\n\t\t\t\t\t<button id=\"ID_TimeSheet\" label=\"Time Sheet\" size=\"large\" supertip=\"Open Timesheet\"\r\n\t\t\t\t\timageMso=\"GroupCompare\" tag=\"F_Timesheet\" onAction=\"M_TimeSheet\" />\r\n\t\t\t\t\t<button id=\"ID_Clocking\" label=\"Clock-In Clock-Out\" size=\"large\" supertip=\"Open Clocking\"\r\n\t\t\t\t\timageMso=\"GroupCompare\" tag=\"F_Clocking\" onAction=\"M_Clocking\" />\r\n\t\t\t\t\t<button id=\"ID_PTO\" label=\"PTO Tracker\" size=\"large\" supertip=\"Open PTO List\"\r\n\t\t\t\t\timageMso=\"GroupCodeEditor\" tag=\"F_PTO_Tracker\" onAction=\"M_PTO_Tracker\" />\r\n\t\t\t\t</group>\r\n\t\t\t\t\r\n\t\t\t\t<group id=\"dbAdminGroup\" label=\"Admin\">\t\t\t\r\n\t\t\t\t\t<button id=\"ID_Login\" label=\"Login\" size=\"large\" supertip=\"Open Login Form\"\r\n\t\t\t\t\timageMso=\"GroupCompare\" tag=\"F_Login\" onAction=\"M_Login\" />\r\n\t\t\t\t\t\t\t\t\t\t<button id=\"ID_Admin_List\" label=\"MTO List\" size=\"large\" supertip=\"Open MTO List\"\r\n\t\t\t\t\timageMso=\"GroupCompare\" tag=\"F_MTO_List\" onAction=\"M_Inventory_Log\" />\r\n\t\t\t\t\t<button id=\"ID_Admin_Details\" label=\"New MTO\" size=\"large\" supertip=\"Create New MTO\"\r\n\t\t\t\t\timageMso=\"GroupCodeEditor\" tag=\"F_MTO_Details\" onAction=\"M_Inventory_Details\" />\r\n\t\t\t\t</group>\r\n\t\t\t\t\r\n\t\t\t\t<group id=\"dbMiscellaneousGroup\" label=\"Miscellaneous\">\t\t\t\r\n\t\t\t\t\t<button id=\"ID_TestV\" label=\"Test Videos\" size=\"large\" supertip=\"Open Test Videos List\"\r\n\t\t\t\t\timageMso=\"VideoFadeOutTime\" tag=\"F_YouTube\" onAction=\"M_YouTube\" />\r\n\t\t\t\t\t\r\n\t\t\t\t\t<button id=\"ID_TestVD\" label=\"New Test Video\" size=\"large\" supertip=\"Open Test Videos Details\"\r\n\t\t\t\t\timageMso=\"VideoFadeOutTime\" tag=\"F_YouTube_Details\" onAction=\"M_YouTube_Details\" />\r\n\t\t\t\t</group>\r\n\t\t\t\t\r\n\t\t\t</tab>\r\n\t\t</tabs>\r\n\t</ribbon>\r\n</customUI>"
-        }
-      ]
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
     }
   }
 }
