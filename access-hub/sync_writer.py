@@ -77,7 +77,18 @@ def write_mto_transaction(
         or payload.get("project_id")
         or payload.get("inquiry_id")
     )
-    notes = payload.get("notes") or "Sync from Access Hub"
+    # doc_kind distinguishes a requisition (parts physically pulled now, so
+    # Pulled_Qty == Requested_Qty and the doc is Closed) from an MTO (a future
+    # requirement, Pulled_Qty defaults to 0, doc stays Open). Both write to
+    # T_MTODocs / T_MTODocDetails — this Access DB has no separate table.
+    doc_kind = str(
+        payload.get("doc_kind") or payload.get("transaction_type") or "mto"
+    ).strip().lower()
+    is_requisition = doc_kind == "requisition"
+    notes = payload.get("notes") or (
+        "Requisition from Access Hub" if is_requisition else "Sync from Access Hub"
+    )
+    doc_status = "Closed" if is_requisition else "Open"
 
     raw_items = payload.get("items")
     if raw_items is None or not isinstance(raw_items, list):
@@ -122,6 +133,16 @@ def write_mto_transaction(
             except (ValueError, TypeError):
                 item_qty = 1.0
 
+            # Pulled qty: explicit if given; else full qty for a requisition, 0 for MTO.
+            _pulled_raw = item.get("pulled_qty", item.get("pulled_quantity"))
+            if _pulled_raw is None:
+                item_pulled = item_qty if is_requisition else 0.0
+            else:
+                try:
+                    item_pulled = float(_pulled_raw)
+                except (ValueError, TypeError):
+                    item_pulled = item_qty if is_requisition else 0.0
+
             item_part_id = resolve_part_id(item_part_input, conn=conn) if item_part_input else None
             if item_part_id is None:
                 unresolved.append({"field": "part_id", "input": item_part_input, "item_index": idx})
@@ -129,6 +150,7 @@ def write_mto_transaction(
                 resolved_items.append({
                     "part_id": item_part_id,
                     "qty": item_qty,
+                    "pulled_qty": item_pulled,
                     "item_no": item.get("item_no") or idx,
                     "notes": item.get("notes") or notes
                 })
@@ -156,7 +178,7 @@ def write_mto_transaction(
                 """
                 cursor.execute(
                     insert_header_sql,
-                    (project_id, user_id, user_id, now, notes, "Open", now, created_by_str)
+                    (project_id, user_id, user_id, now, notes, doc_status, now, created_by_str)
                 )
                 cursor.execute("SELECT @@IDENTITY")
                 identity_row = cursor.fetchone()
@@ -178,7 +200,8 @@ def write_mto_transaction(
                     cursor.execute(
                         insert_detail_sql,
                         (
-                            mto_doc_id, item["item_no"], item["part_id"], item["qty"], 0,
+                            mto_doc_id, item["item_no"], item["part_id"],
+                            item["qty"], item["pulled_qty"],
                             user_id, user_id, now, item["notes"],
                             now, created_by_str
                         )

@@ -154,6 +154,70 @@ def test_a2_multi_item_mto_verification():
     assert h_cnt == 0 and d_cnt == 0
     print("[OK] Test A2 Passed & Cleaned Up Successfully!")
 
+def test_a3_requisition_is_fully_pulled_and_closed():
+    """A requisition (doc_kind='requisition') -> Pulled_Qty == Requested_Qty, Doc_Status 'Closed'."""
+    print("\n--- Test A3: Requisition doc_kind ---")
+    payload = {
+        "employee": "Sunil",
+        "project": "1",
+        "doc_kind": "requisition",
+        "items": [
+            {"part": "CBF-101GL-DB", "qty": 6, "item_no": 1},
+            {"part": "CBF-101GR-BL", "qty": 2, "item_no": 2},
+        ],
+        "notes": "TEST_A3_REQUISITION",
+    }
+    result = write_mto_transaction(payload)
+    print("Result:", result)
+    assert result["success"] is True
+    mto_doc_id = result["mto_doc_id"]
+
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT Doc_Status FROM T_MTODocs WHERE ID = ?", (mto_doc_id,))
+        assert cur.fetchone()[0] == "Closed", "Requisition header should be Closed"
+        cur.execute(
+            "SELECT Requested_Qty, Pulled_Qty FROM T_MTODocDetails "
+            "WHERE MTODoc_ID = ? ORDER BY Item_No",
+            (mto_doc_id,),
+        )
+        rows = [tuple(r) for r in cur.fetchall()]
+        assert rows == [(6, 6), (2, 2)], f"Pulled_Qty should equal Requested_Qty, got {rows}"
+        print("Verified: Doc_Status=Closed, Pulled_Qty == Requested_Qty for both lines")
+    finally:
+        conn.close()
+
+    delete_mto_transaction(mto_doc_id)
+    h_cnt, d_cnt = verify_mto_record_counts(mto_doc_id)
+    assert h_cnt == 0 and d_cnt == 0
+    print("[OK] Test A3 Passed & Cleaned Up Successfully!")
+
+
+def test_a4_mto_still_defaults_to_open_zero_pulled():
+    """Regression: a plain MTO (no doc_kind) keeps Pulled_Qty 0 and Doc_Status 'Open'."""
+    print("\n--- Test A4: MTO default unchanged ---")
+    result = write_mto_transaction({
+        "employee": "Sunil",
+        "project": "1",
+        "items": [{"part": "CBF-101GL-DB", "qty": 5, "item_no": 1}],
+        "notes": "TEST_A4_MTO_DEFAULT",
+    })
+    assert result["success"] is True
+    mto_doc_id = result["mto_doc_id"]
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT Doc_Status FROM T_MTODocs WHERE ID = ?", (mto_doc_id,))
+        assert cur.fetchone()[0] == "Open"
+        cur.execute("SELECT Requested_Qty, Pulled_Qty FROM T_MTODocDetails WHERE MTODoc_ID = ?", (mto_doc_id,))
+        assert tuple(cur.fetchone()) == (5, 0)
+    finally:
+        conn.close()
+    delete_mto_transaction(mto_doc_id)
+    print("[OK] Test A4 Passed & Cleaned Up Successfully!")
+
+
 def test_b_unresolved_fields_abort():
     print("\n--- Test B: Unresolved Fields Safety Check ---")
     result = write_mto_transaction(BAD_PAYLOAD)

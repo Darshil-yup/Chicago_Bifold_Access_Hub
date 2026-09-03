@@ -85,6 +85,9 @@ def sync_one_pending(row: Union[dict, Any], shared_conn=None) -> Dict[str, Any]:
 
     # Route based on transaction_type
     if ttype in ("mto", "requisition"):
+        # Tell the writer which kind this is so a requisition is recorded as
+        # fully pulled / Closed rather than an open MTO requirement.
+        payload.setdefault("doc_kind", ttype)
         writer_res = write_mto_transaction(payload, shared_conn=shared_conn)
         if writer_res.get("success") is True:
             marked = mark_row_synced_in_sqlite(row_id)
