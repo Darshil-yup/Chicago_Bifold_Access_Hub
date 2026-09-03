@@ -3,7 +3,7 @@
 Full visual version: https://claude.ai/code/artifact/8718f124-676e-4c35-a2fe-5be89cd443ac
 
 Repo: https://github.com/Darshil-yup/Chicago_Hub-Server
-Branch: `refactor/access-gateway` · `ee28fe7` → `9060e44` · Phases 0–4 code-complete
+Branch: `refactor/access-gateway` · `ee28fe7` → `ef45586` · **Phases 0–5 code-complete**
 
 ## Core decision (confirm before Phase 1)
 
@@ -24,7 +24,23 @@ within seconds. This replaces **both** Google Sheets and the Render backend.
 | 4 | Dashboard upgrade | Read-only status page → ops console | Owner clears bad-data backlog from browser; dashboard requires login |
 | 5 | Hardening & ops | Genuine 24/7 service | Survives reboot unattended; load test (40 devices) passes; runbook written |
 
-## Status (branch `refactor/access-gateway`, `ee28fe7` → `9060e44`)
+## Status (branch `refactor/access-gateway`, `ee28fe7` → `ef45586`)
+
+Phase 5 — hardening & ops ✅ (repo side):
+- [x] `GET /health` — no auth, no PII: `ok`/`attention`/`degraded`, queue counts,
+      Access reachable/locked, mirror freshness, auto-sync, last sync run.
+- [x] `logging_setup.py` — rotating file handler (`LOG_DIR`, 5 MB × 10) + console.
+- [x] CORS reads `config.CORS_ALLOW_ORIGINS` (default `*`, credentials off).
+- [x] `deploy/run-hub.bat` (uvicorn `--workers 1`), `deploy/install-service.ps1`
+      (NSSM auto-start + restart-on-exit), `deploy/backup.ps1` (dated snapshot, prune).
+- [x] `access-hub/tools/loadtest.py` — N simulated devices → `/api/queue`, p50/p95/max
+      latency + error rate, optional drain timing. Local run: 24/24 ok, p95 ~67 ms.
+- [x] `docs/RUNBOOK.md` — deploy steps, `/health` reference, playbooks, maintenance.
+- [x] `test_health.py` (3). **82 pass / 15 deselected.**
+- [ ] machine-side, only you can do: static/DHCP-reserved IP, install the service,
+      set `DASHBOARD_PASSWORD`, HTTPS proxy, schedule `backup.ps1`, real 40-device load run.
+
+## Status — Phases 0–4
 
 Phase 4 — dashboard = operations console ✅:
 - [x] **Auth** (`dashboard_auth.py`) — HMAC-signed session cookie, no new deps.
