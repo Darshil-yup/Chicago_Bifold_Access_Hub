@@ -270,7 +270,9 @@ def preview_all_pending():
     conn = get_db_connection()
     try:
         cursor = conn.execute(
-            "SELECT * FROM pending_transactions WHERE synced = 0 ORDER BY created_at DESC, id DESC"
+            "SELECT * FROM pending_transactions "
+            "WHERE status IN ('pending', 'needs_review') "
+            "ORDER BY created_at DESC, id DESC"
         )
         rows = cursor.fetchall()
 

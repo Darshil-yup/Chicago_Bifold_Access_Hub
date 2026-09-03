@@ -30,6 +30,16 @@ class TransactionResponse(BaseModel):
     synced: bool
     synced_at: Optional[str] = None
     client_txn_id: Optional[str] = None
+    status: str = "pending"
+    attempts: int = 0
+    last_error: Optional[str] = None
+    last_attempt_at: Optional[str] = None
+
+class TransactionUpdate(BaseModel):
+    """Partial edit of a not-yet-synced queue row (dashboard bad-data fix)."""
+    transaction_type: Optional[TransactionType] = None
+    employee_name: Optional[str] = Field(default=None, min_length=1)
+    payload: Optional[Union[Dict[str, Any], list, str]] = None
 
 class HeartbeatRequest(BaseModel):
     employee_name: str = Field(..., min_length=1)

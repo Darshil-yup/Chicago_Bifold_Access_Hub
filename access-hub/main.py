@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 
 import config
 from database import init_db, get_db_connection
-from schemas import TransactionCreate, TransactionResponse, HeartbeatRequest
+from schemas import TransactionCreate, TransactionResponse, TransactionUpdate, HeartbeatRequest
 from sync_preview import preview_transaction
 from sync_runner import sync_all_pending
 from access_bridge_test import is_access_file_locked, get_connection as get_access_connection
@@ -25,6 +25,7 @@ logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("hub")
 
 _mirror_thread: Optional[threading.Thread] = None
+_autosync_thread: Optional[threading.Thread] = None
 
 
 def _mirror_refresh_loop():
@@ -43,16 +44,40 @@ def _mirror_refresh_loop():
         time.sleep(interval)
 
 
+def _auto_sync_loop():
+    """Drain the pending queue into Access every AUTO_SYNC_SECONDS. Daemon.
+
+    Only 'pending' rows are touched (sync_all_pending filters on status), so
+    'needs_review' / 'discarded' rows sit untouched until an owner acts.
+    """
+    interval = max(5, config.AUTO_SYNC_SECONDS)
+    while True:
+        time.sleep(interval)
+        try:
+            res = sync_all_pending()
+            if res.get("total_processed"):
+                log.info("auto-sync: processed=%s ok=%s failed=%s",
+                         res["total_processed"], res["succeeded"], res["failed"])
+        except Exception as e:  # noqa: BLE001 - never let the loop die
+            log.warning("auto-sync loop error: %s", e)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Initialize DB on application startup
     init_db()
-    global _mirror_thread
+    global _mirror_thread, _autosync_thread
     if config.MIRROR_REFRESH_SECONDS > 0 and _mirror_thread is None:
         _mirror_thread = threading.Thread(
             target=_mirror_refresh_loop, name="mirror-refresh", daemon=True
         )
         _mirror_thread.start()
+    if config.AUTO_SYNC_ENABLED and _autosync_thread is None:
+        _autosync_thread = threading.Thread(
+            target=_auto_sync_loop, name="auto-sync", daemon=True
+        )
+        _autosync_thread.start()
+        log.info("auto-sync enabled (every %ss)", config.AUTO_SYNC_SECONDS)
     yield
 
 app = FastAPI(
@@ -87,7 +112,8 @@ def format_row_to_response(row) -> TransactionResponse:
     except Exception:
         parsed_payload = raw_payload
 
-    client_txn_id = row["client_txn_id"] if "client_txn_id" in row.keys() else None
+    keys = row.keys()
+    _get = lambda k, d=None: row[k] if k in keys else d  # noqa: E731
 
     return TransactionResponse(
         id=row["id"],
@@ -97,7 +123,11 @@ def format_row_to_response(row) -> TransactionResponse:
         created_at=str(row["created_at"]),
         synced=bool(row["synced"]),
         synced_at=str(row["synced_at"]) if row["synced_at"] else None,
-        client_txn_id=client_txn_id
+        client_txn_id=_get("client_txn_id"),
+        status=_get("status", "pending") or "pending",
+        attempts=_get("attempts", 0) or 0,
+        last_error=_get("last_error"),
+        last_attempt_at=str(_get("last_attempt_at")) if _get("last_attempt_at") else None,
     )
 
 @app.post("/api/queue", response_model=TransactionResponse, status_code=201)
@@ -141,23 +171,27 @@ def enqueue_transaction(item: TransactionCreate, response: Response):
         conn.close()
 
 @app.get("/api/queue", response_model=List[TransactionResponse])
-def get_queued_transactions(synced: bool = Query(default=False, description="Filter by synced status")):
-    """
-    Lists transactions filtered by synced status (defaults to unsynced), ordered most recent first.
-    """
-    synced_int = 1 if synced else 0
+def get_queued_transactions(
+    synced: bool = Query(default=False, description="Legacy filter: synced true/false"),
+    status: Optional[str] = Query(
+        default=None,
+        description="Filter by lifecycle status (pending|synced|needs_review|discarded). "
+        "Overrides `synced` when given.",
+    ),
+):
+    """Lists queue rows, most recent first. `status` (if given) wins over `synced`."""
     conn = get_db_connection()
     try:
+        if status is not None:
+            where, params = "status = ?", (status,)
+        else:
+            where, params = "synced = ?", (1 if synced else 0,)
         cursor = conn.execute(
-            """
-            SELECT * FROM pending_transactions 
-            WHERE synced = ? 
-            ORDER BY created_at DESC, id DESC
-            """,
-            (synced_int,)
+            f"SELECT * FROM pending_transactions WHERE {where} "
+            "ORDER BY created_at DESC, id DESC",
+            params,
         )
-        rows = cursor.fetchall()
-        return [format_row_to_response(row) for row in rows]
+        return [format_row_to_response(row) for row in cursor.fetchall()]
     finally:
         conn.close()
 
@@ -186,6 +220,91 @@ def mark_transaction_synced(item_id: int):
         return format_row_to_response(row)
     finally:
         conn.close()
+
+
+def _load_row_or_404(conn, item_id: int):
+    row = conn.execute(
+        "SELECT * FROM pending_transactions WHERE id = ?", (item_id,)
+    ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Transaction with id {item_id} not found.")
+    return row
+
+
+@app.post("/api/queue/{item_id}/retry", response_model=TransactionResponse)
+def retry_transaction(item_id: int):
+    """Requeue a needs_review / discarded row: status -> pending, attempts -> 0, error cleared."""
+    conn = get_db_connection()
+    try:
+        with conn:
+            row = _load_row_or_404(conn, item_id)
+            if row["status"] == "synced":
+                raise HTTPException(status_code=409, detail="Already synced; nothing to retry.")
+            conn.execute(
+                "UPDATE pending_transactions "
+                "SET status = 'pending', attempts = 0, last_error = NULL WHERE id = ?",
+                (item_id,),
+            )
+        return format_row_to_response(_load_row_or_404(conn, item_id))
+    finally:
+        conn.close()
+
+
+@app.post("/api/queue/{item_id}/discard", response_model=TransactionResponse)
+def discard_transaction(item_id: int):
+    """Soft-drop a row the owner gives up on. Kept in the table, never synced."""
+    conn = get_db_connection()
+    try:
+        with conn:
+            row = _load_row_or_404(conn, item_id)
+            if row["status"] == "synced":
+                raise HTTPException(status_code=409, detail="Already synced; cannot discard.")
+            conn.execute(
+                "UPDATE pending_transactions SET status = 'discarded' WHERE id = ?",
+                (item_id,),
+            )
+        return format_row_to_response(_load_row_or_404(conn, item_id))
+    finally:
+        conn.close()
+
+
+@app.patch("/api/queue/{item_id}", response_model=TransactionResponse)
+def update_transaction(item_id: int, patch: TransactionUpdate):
+    """
+    Fix a not-yet-synced row's data (bad project / part / employee) and requeue it.
+    Any provided field replaces the old value; the row is reset to pending.
+    """
+    conn = get_db_connection()
+    try:
+        with conn:
+            row = _load_row_or_404(conn, item_id)
+            if row["status"] == "synced":
+                raise HTTPException(status_code=409, detail="Already synced; cannot edit.")
+
+            sets, params = [], []
+            if patch.transaction_type is not None:
+                sets.append("transaction_type = ?")
+                params.append(patch.transaction_type)
+            if patch.employee_name is not None:
+                sets.append("employee_name = ?")
+                params.append(patch.employee_name)
+            if patch.payload is not None:
+                sets.append("payload = ?")
+                params.append(
+                    patch.payload if isinstance(patch.payload, str) else json.dumps(patch.payload)
+                )
+            if not sets:
+                raise HTTPException(status_code=400, detail="No fields to update.")
+
+            sets += ["status = 'pending'", "attempts = 0", "last_error = NULL"]
+            params.append(item_id)
+            conn.execute(
+                f"UPDATE pending_transactions SET {', '.join(sets)} WHERE id = ?", params
+            )
+        return format_row_to_response(_load_row_or_404(conn, item_id))
+    finally:
+        conn.close()
+
 
 def summarize_payload(payload_raw: str, ttype: str) -> str:
     """Creates a concise human-readable summary of the payload."""
@@ -229,9 +348,11 @@ def fetch_dashboard_data_dict() -> dict:
     try:
         cursor = conn.execute(
             """
-            SELECT * FROM pending_transactions 
-            WHERE synced = 0 
-            ORDER BY created_at DESC, id DESC
+            SELECT * FROM pending_transactions
+            WHERE status IN ('pending', 'needs_review')
+            ORDER BY
+                CASE status WHEN 'needs_review' THEN 0 ELSE 1 END,
+                created_at DESC, id DESC
             """
         )
         rows = cursor.fetchall()
@@ -255,7 +376,10 @@ def fetch_dashboard_data_dict() -> dict:
                 emp_name = row["employee_name"]
                 raw_payload = row["payload"]
                 created_str = str(row["created_at"])
-                
+                row_status = row["status"] if "status" in row.keys() else "pending"
+                attempts = row["attempts"] if "attempts" in row.keys() else 0
+                last_error = row["last_error"] if "last_error" in row.keys() else None
+
                 # Format created date for display
                 try:
                     dt = datetime.fromisoformat(created_str.replace("Z", "+00:00"))
@@ -263,12 +387,21 @@ def fetch_dashboard_data_dict() -> dict:
                 except Exception:
                     created_formatted = created_str
 
-                # Run dry-run preview using shared connection
-                try:
-                    preview = preview_transaction(ttype, raw_payload, employee_name=emp_name, shared_conn=access_conn)
-                except Exception as prev_err:
-                    print(f"[DASHBOARD] Preview error on row #{row['id']} with shared connection: {prev_err}. Retrying standalone...", file=sys.stderr)
-                    preview = preview_transaction(ttype, raw_payload, employee_name=emp_name)
+                # Live dry-run preview only for rows still being retried; a
+                # needs_review row already carries its stored last_error.
+                if row_status == "pending":
+                    try:
+                        preview = preview_transaction(ttype, raw_payload, employee_name=emp_name, shared_conn=access_conn)
+                    except Exception as prev_err:
+                        print(f"[DASHBOARD] Preview error on row #{row['id']} with shared connection: {prev_err}. Retrying standalone...", file=sys.stderr)
+                        preview = preview_transaction(ttype, raw_payload, employee_name=emp_name)
+                else:
+                    preview = {
+                        "would_succeed": False,
+                        "unresolved_fields": [],
+                        "resolved_fields": {},
+                        "note": last_error or "parked for review",
+                    }
 
                 if preview["would_succeed"]:
                     ready_count += 1
@@ -281,6 +414,9 @@ def fetch_dashboard_data_dict() -> dict:
                     "employee_name": emp_name,
                     "created_at_formatted": created_formatted,
                     "payload_summary": summarize_payload(raw_payload, ttype),
+                    "status": row_status,
+                    "attempts": attempts,
+                    "last_error": last_error,
                     "preview": preview
                 })
         finally:

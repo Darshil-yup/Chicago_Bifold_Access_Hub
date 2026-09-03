@@ -4,8 +4,12 @@ import argparse
 from datetime import datetime, timezone
 from typing import Dict, Any, Union, List, Optional
 
+import config
 from database import get_db_connection
 from access_bridge_test import get_connection as get_access_connection
+
+# Failure reasons that will never succeed on retry — park the row for a human.
+PERMANENT_REASONS = {"unresolved_fields", "unknown_type"}
 from sync_writer import (
     write_mto_transaction,
     write_receiving_transaction,
@@ -33,20 +37,68 @@ def parse_payload(payload_raw: Union[str, dict]) -> dict:
 
 
 def mark_row_synced_in_sqlite(queue_id: int) -> bool:
-    """Updates SQLite row setting synced=1 and synced_at=now."""
-    synced_at = datetime.now(timezone.utc).isoformat()
+    """Mark a queue row synced: status='synced', synced=1, synced_at/last_attempt_at=now."""
+    ts = datetime.now(timezone.utc).isoformat()
     conn = get_db_connection()
     try:
         with conn:
             cursor = conn.execute(
                 """
                 UPDATE pending_transactions
-                SET synced = 1, synced_at = ?
+                SET synced = 1, synced_at = ?, status = 'synced',
+                    last_error = NULL, last_attempt_at = ?, attempts = attempts + 1
                 WHERE id = ?
                 """,
-                (synced_at, queue_id)
+                (ts, ts, queue_id),
             )
             return cursor.rowcount > 0
+    finally:
+        conn.close()
+
+
+def _summarize_failure(res: Dict[str, Any]) -> str:
+    detail = res.get("detail", {}) or {}
+    reason = detail.get("reason", "unknown")
+    err = detail.get("error")
+    if not err:
+        d = detail.get("details")
+        err = json.dumps(d)[:300] if d is not None else ""
+    return f"{reason}: {err}" if err else reason
+
+
+def record_failure_in_sqlite(queue_id: int, res: Dict[str, Any]) -> str:
+    """
+    Update a queue row after a failed sync attempt. Returns the new status.
+
+      permanent reason (bad data / unknown type) -> needs_review immediately
+      transient reason  -> stays 'pending' until attempts >= SYNC_MAX_ATTEMPTS,
+                           then escalates to needs_review
+    """
+    ts = datetime.now(timezone.utc).isoformat()
+    reason = (res.get("detail", {}) or {}).get("reason", "unknown")
+    summary = _summarize_failure(res)
+    conn = get_db_connection()
+    try:
+        with conn:
+            row = conn.execute(
+                "SELECT attempts FROM pending_transactions WHERE id = ?", (queue_id,)
+            ).fetchone()
+            attempts = (row["attempts"] if row else 0) + 1
+
+            if reason in PERMANENT_REASONS or attempts >= config.SYNC_MAX_ATTEMPTS:
+                new_status = "needs_review"
+            else:
+                new_status = "pending"
+
+            conn.execute(
+                """
+                UPDATE pending_transactions
+                SET status = ?, attempts = ?, last_error = ?, last_attempt_at = ?
+                WHERE id = ?
+                """,
+                (new_status, attempts, summary[:1000], ts, queue_id),
+            )
+        return new_status
     finally:
         conn.close()
 
@@ -69,8 +121,10 @@ def sync_one_pending(row: Union[dict, Any], shared_conn=None) -> Dict[str, Any]:
        - 'mto' or 'requisition': calls write_mto_transaction()
        - 'receiving'            : calls write_receiving_transaction()
        - 'inventory'            : calls write_inventory_transaction()
-    3. On success: marks row as synced in SQLite.
-    4. On failure: leaves row untouched in SQLite and returns failure details.
+    3. On success: marks the row synced in SQLite.
+    4. On failure: records attempts + last_error and sets status to 'needs_review'
+       (permanent reason, or too many transient failures) or leaves it 'pending'
+       for the next pass.
     """
     row_id    = row["id"]
     ttype     = (row["transaction_type"] or "").lower().strip()
@@ -89,68 +143,31 @@ def sync_one_pending(row: Union[dict, Any], shared_conn=None) -> Dict[str, Any]:
         # fully pulled / Closed rather than an open MTO requirement.
         payload.setdefault("doc_kind", ttype)
         writer_res = write_mto_transaction(payload, shared_conn=shared_conn)
-        if writer_res.get("success") is True:
-            marked = mark_row_synced_in_sqlite(row_id)
-            return {
-                "queue_id": row_id,
-                "transaction_type": ttype,
-                "success": True,
-                "sqlite_updated": marked,
-                "detail": writer_res
-            }
-        return {
-            "queue_id": row_id,
-            "transaction_type": ttype,
-            "success": False,
-            "detail": writer_res
-        }
-
     elif ttype == "receiving":
         writer_res = write_receiving_transaction(payload, shared_conn=shared_conn)
-        if writer_res.get("success") is True:
-            marked = mark_row_synced_in_sqlite(row_id)
-            return {
-                "queue_id": row_id,
-                "transaction_type": ttype,
-                "success": True,
-                "sqlite_updated": marked,
-                "detail": writer_res
-            }
-        return {
-            "queue_id": row_id,
-            "transaction_type": ttype,
-            "success": False,
-            "detail": writer_res
-        }
-
     elif ttype == "inventory":
         writer_res = write_inventory_transaction(payload, shared_conn=shared_conn)
-        if writer_res.get("success") is True:
-            marked = mark_row_synced_in_sqlite(row_id)
-            return {
-                "queue_id": row_id,
-                "transaction_type": ttype,
-                "success": True,
-                "sqlite_updated": marked,
-                "detail": writer_res
-            }
-        return {
-            "queue_id": row_id,
-            "transaction_type": ttype,
+    else:
+        writer_res = {
             "success": False,
-            "detail": writer_res
+            "reason": "unknown_type",
+            "error": f"Unknown transaction type: '{ttype}'",
         }
 
+    result: Dict[str, Any] = {
+        "queue_id": row_id,
+        "transaction_type": ttype,
+        "success": writer_res.get("success") is True,
+        "detail": writer_res,
+    }
+
+    if result["success"]:
+        result["sqlite_updated"] = mark_row_synced_in_sqlite(row_id)
     else:
-        return {
-            "queue_id": row_id,
-            "transaction_type": ttype,
-            "success": False,
-            "detail": {
-                "reason": "unknown_type",
-                "error": f"Unknown transaction type: '{ttype}'"
-            }
-        }
+        # Records status (needs_review vs pending), attempts, last_error.
+        result["new_status"] = record_failure_in_sqlite(row_id, result)
+
+    return result
 
 
 def sync_all_pending() -> Dict[str, Any]:
@@ -190,7 +207,8 @@ def sync_all_pending() -> Dict[str, Any]:
     sqlite_conn = get_db_connection()
     try:
         cursor = sqlite_conn.execute(
-            "SELECT * FROM pending_transactions WHERE synced = 0 ORDER BY created_at ASC, id ASC"
+            "SELECT * FROM pending_transactions WHERE status = 'pending' "
+            "ORDER BY created_at ASC, id ASC"
         )
         rows = cursor.fetchall()
     finally:
