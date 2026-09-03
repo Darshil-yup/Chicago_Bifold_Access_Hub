@@ -118,6 +118,15 @@ CORS_ALLOW_ORIGINS: list[str] = [
     o.strip() for o in os.getenv("CORS_ALLOW_ORIGINS", "*").split(",") if o.strip()
 ] or ["*"]
 
+# ─────────────────────────────────────────────────────────────
+# Logging (Phase 5)
+# ─────────────────────────────────────────────────────────────
+LOG_DIR: str = os.getenv("LOG_DIR", str(HUB_DIR / "logs"))
+LOG_LEVEL: str = os.getenv("LOG_LEVEL", "INFO").upper()
+LOG_TO_FILE: bool = _bool("LOG_TO_FILE", True)
+LOG_MAX_BYTES: int = _int("LOG_MAX_BYTES", 5_000_000)
+LOG_BACKUP_COUNT: int = _int("LOG_BACKUP_COUNT", 10)
+
 
 def summary() -> dict:
     """Non-secret snapshot for /health and startup logging."""

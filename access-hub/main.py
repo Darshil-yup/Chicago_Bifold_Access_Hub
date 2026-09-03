@@ -14,6 +14,7 @@ from contextlib import asynccontextmanager
 
 import config
 import dashboard_auth
+from logging_setup import configure_logging
 from database import init_db, get_db_connection
 from schemas import TransactionCreate, TransactionResponse, TransactionUpdate, HeartbeatRequest
 from sync_preview import preview_transaction
@@ -23,7 +24,7 @@ from mirror.routes import router as mirror_router
 from mirror.refresh import refresh_all
 from mirror.store import mirror_store
 
-logging.basicConfig(level=logging.INFO)
+configure_logging()
 log = logging.getLogger("hub")
 
 _mirror_thread: Optional[threading.Thread] = None
@@ -89,12 +90,12 @@ app = FastAPI(
     lifespan=lifespan
 )
 
-# CORS — allow_origins=["*"] is acceptable here because the hub is a local-network
-# dev tool that never faces the public internet. Narrow to specific origins (e.g.
-# the Expo dev server URL) if this service is ever exposed beyond the LAN.
+# CORS — defaults to "*" (LAN tool). Set CORS_ALLOW_ORIGINS to a comma list to
+# narrow it if the Hub is ever reachable beyond the LAN. Credentials stay off
+# (the app sends none), which keeps "*" a valid configuration.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=config.CORS_ALLOW_ORIGINS,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -104,6 +105,67 @@ app.include_router(mirror_router)
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 LAST_SYNC_RESULTS = None
+_STARTED_AT = datetime.now(timezone.utc)
+
+
+@app.get("/health")
+def health():
+    """
+    Unauthenticated liveness + summary for monitoring. No PII (no user names).
+    'degraded' when Access is unreachable or the queue has needs_review rows.
+    """
+    conn = get_db_connection()
+    try:
+        counts = {r["status"]: r["c"] for r in conn.execute(
+            "SELECT status, COUNT(*) AS c FROM pending_transactions GROUP BY status"
+        )}
+        last = conn.execute(
+            "SELECT ran_at, trigger, processed, succeeded, failed "
+            "FROM sync_log ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+    finally:
+        conn.close()
+
+    access_reachable = bool(config.ACCESS_DB_PATH) and Path(config.ACCESS_DB_PATH).exists()
+    try:
+        locked = bool(is_access_file_locked().get("locked"))
+    except Exception:
+        locked = None
+    try:
+        mfresh = mirror_store().freshness()
+        mirror = {
+            "parts_count": mfresh.get("parts_count"),
+            "parts_age_seconds": mfresh.get("parts_age_seconds"),
+            "stale": bool(mfresh.get("parts_stale") or mfresh.get("projects_stale")),
+        }
+    except Exception:
+        mirror = None
+
+    needs_review = counts.get("needs_review", 0)
+    status_str = "ok"
+    if not access_reachable:
+        status_str = "degraded"
+    elif needs_review:
+        status_str = "attention"
+
+    return {
+        "status": status_str,
+        "time": datetime.now(timezone.utc).isoformat(),
+        "uptime_seconds": int((datetime.now(timezone.utc) - _STARTED_AT).total_seconds()),
+        "queue": {
+            "pending": counts.get("pending", 0),
+            "needs_review": needs_review,
+            "synced": counts.get("synced", 0),
+            "discarded": counts.get("discarded", 0),
+        },
+        "access": {"reachable": access_reachable, "locked": locked},
+        "mirror": mirror,
+        "auto_sync": {
+            "enabled": config.AUTO_SYNC_ENABLED,
+            "interval_seconds": config.AUTO_SYNC_SECONDS,
+        },
+        "last_sync": dict(last) if last else None,
+    }
 
 
 def format_row_to_response(row) -> TransactionResponse:

@@ -10,6 +10,8 @@ import tempfile
 
 # Disable the periodic mirror-refresh daemon during tests.
 os.environ.setdefault("MIRROR_REFRESH_SECONDS", "0")
+# No log files from the test run.
+os.environ.setdefault("LOG_TO_FILE", "0")
 # Auto-sync daemon is opt-in already (default off); be explicit for tests.
 os.environ.setdefault("AUTO_SYNC_ENABLED", "0")
 
