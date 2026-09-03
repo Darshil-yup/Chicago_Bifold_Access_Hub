@@ -1,5 +1,8 @@
 import json
+import logging
 import sys
+import threading
+import time
 from datetime import datetime, timezone
 from typing import List, Optional
 from pathlib import Path
@@ -9,16 +12,47 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from contextlib import asynccontextmanager
 
+import config
 from database import init_db, get_db_connection
 from schemas import TransactionCreate, TransactionResponse, HeartbeatRequest
 from sync_preview import preview_transaction
 from sync_runner import sync_all_pending
 from access_bridge_test import is_access_file_locked, get_connection as get_access_connection
+from mirror.routes import router as mirror_router
+from mirror.refresh import refresh_all
+
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("hub")
+
+_mirror_thread: Optional[threading.Thread] = None
+
+
+def _mirror_refresh_loop():
+    """Initial mirror refresh, then repeat every MIRROR_REFRESH_SECONDS. Daemon."""
+    interval = max(30, config.MIRROR_REFRESH_SECONDS)
+    while True:
+        try:
+            result = refresh_all()
+            if result.get("errors"):
+                log.warning("mirror refresh had errors: %s", result["errors"])
+            else:
+                log.info("mirror refreshed: parts=%s projects=%s",
+                         result.get("parts"), result.get("projects"))
+        except Exception as e:  # noqa: BLE001 - never let the loop die
+            log.warning("mirror refresh loop error: %s", e)
+        time.sleep(interval)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Initialize DB on application startup
     init_db()
+    global _mirror_thread
+    if config.MIRROR_REFRESH_SECONDS > 0 and _mirror_thread is None:
+        _mirror_thread = threading.Thread(
+            target=_mirror_refresh_loop, name="mirror-refresh", daemon=True
+        )
+        _mirror_thread.start()
     yield
 
 app = FastAPI(
@@ -38,6 +72,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(mirror_router)
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 LAST_SYNC_RESULTS = None

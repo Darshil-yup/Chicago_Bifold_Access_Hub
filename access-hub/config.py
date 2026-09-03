@@ -1,0 +1,125 @@
+"""
+Central configuration for the Access Hub.
+
+Everything env-driven with sane local-dev defaults. Load order for a .env file:
+access-hub/.env first, then the repo-root .env (repo root wins nothing it does
+not set). Import this module early; it calls load_dotenv() on import.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+HUB_DIR = Path(__file__).resolve().parent
+REPO_ROOT = HUB_DIR.parent
+
+try:
+    from dotenv import load_dotenv
+
+    for _candidate in (HUB_DIR / ".env", REPO_ROOT / ".env"):
+        if _candidate.exists():
+            load_dotenv(_candidate, override=False)
+except ImportError:  # dotenv optional; real env vars still work
+    pass
+
+
+def _bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _int(name: str, default: int) -> int:
+    try:
+        return int(os.getenv(name, "").strip())
+    except (ValueError, AttributeError):
+        return default
+
+
+# ─────────────────────────────────────────────────────────────
+# MS Access — the system of record
+# ─────────────────────────────────────────────────────────────
+ACCESS_DB_PATH: str | None = os.getenv("ACCESS_DB_PATH")
+ACCESS_ODBC_DRIVER: str = os.getenv(
+    "ACCESS_ODBC_DRIVER", "Microsoft Access Driver (*.mdb, *.accdb)"
+)
+
+# ─────────────────────────────────────────────────────────────
+# Pending-queue DB (durable transaction queue — SQLite)
+# ─────────────────────────────────────────────────────────────
+QUEUE_DB_PATH: str = os.getenv(
+    "DB_PATH", str(HUB_DIR / "pending_transactions.db")
+)
+
+# ─────────────────────────────────────────────────────────────
+# Read mirror (fast local copy of parts/projects the app reads from)
+# Phase 1. SQLite by default — zero-ops, rebuildable from Access anytime.
+# Set MIRROR_DB_URL to a postgresql:// URL to use Postgres instead.
+# ─────────────────────────────────────────────────────────────
+MIRROR_DB_URL: str = os.getenv(
+    "MIRROR_DB_URL", f"sqlite:///{(HUB_DIR / 'mirror.db').as_posix()}"
+)
+MIRROR_REFRESH_SECONDS: int = _int("MIRROR_REFRESH_SECONDS", 600)  # 10 min
+MIRROR_STALE_SECONDS: int = _int("MIRROR_STALE_SECONDS", 3600)  # served-but-warn threshold
+
+# ── Part images ──────────────────────────────────────────────────────────────
+# Confirmed from the live schema:
+#   * T_Parts.PartPicture   — a bare filename (Access Hyperlink field), often empty
+#   * T_PartDocAttachments  — (CBFPartNumber, FileName, FilePath) child rows;
+#                             FilePath like  Z:\Database\Documnts\Part\<CBF>\<file>
+# So images are files on the company share, referenced by the DB — not blobs.
+IMAGE_CACHE_DIR: str = os.getenv("IMAGE_CACHE_DIR", str(HUB_DIR / "image_cache"))
+# Root that PartPicture filenames resolve against: <base>/<CBFPartNumber>/<filename>
+PART_IMAGE_BASE_DIR: str = os.getenv(
+    "PART_IMAGE_BASE_DIR", r"Z:\Database\Documnts\Part"
+)
+IMAGE_CACHE_TTL_SECONDS: int = _int("IMAGE_CACHE_TTL_SECONDS", 86_400)
+
+# ── Projects: which ones are selectable in the app ───────────────────────────
+# T_ProjectManagement.Project_Status is NULL for ~85% of rows, so status is an
+# unreliable "open" signal. Modes:
+#   "all"       — every project that has an Inquiry_Number (default)
+#   "status_in" — only Project_Status text in PROJECT_OPEN_STATUSES
+PROJECT_OPEN_MODE: str = os.getenv("PROJECT_OPEN_MODE", "all")
+PROJECT_OPEN_STATUSES: set[str] = {
+    s.strip().lower()
+    for s in os.getenv("PROJECT_OPEN_STATUSES", "").split(",")
+    if s.strip()
+}
+
+# ─────────────────────────────────────────────────────────────
+# Automatic sync scheduler (Phase 3)
+# ─────────────────────────────────────────────────────────────
+AUTO_SYNC_ENABLED: bool = _bool("AUTO_SYNC_ENABLED", False)  # opt-in until Phase 3
+AUTO_SYNC_SECONDS: int = _int("AUTO_SYNC_SECONDS", 15)
+SYNC_MAX_ATTEMPTS: int = _int("SYNC_MAX_ATTEMPTS", 8)  # then -> needs_review
+
+# ─────────────────────────────────────────────────────────────
+# Dashboard auth (Phase 4)
+# ─────────────────────────────────────────────────────────────
+DASHBOARD_PASSWORD: str | None = os.getenv("DASHBOARD_PASSWORD")
+DASHBOARD_IP_ALLOWLIST: list[str] = [
+    ip.strip() for ip in os.getenv("DASHBOARD_IP_ALLOWLIST", "").split(",") if ip.strip()
+]
+
+# ─────────────────────────────────────────────────────────────
+# CORS
+# ─────────────────────────────────────────────────────────────
+CORS_ALLOW_ORIGINS: list[str] = [
+    o.strip() for o in os.getenv("CORS_ALLOW_ORIGINS", "*").split(",") if o.strip()
+] or ["*"]
+
+
+def summary() -> dict:
+    """Non-secret snapshot for /health and startup logging."""
+    return {
+        "access_db_set": bool(ACCESS_DB_PATH),
+        "queue_db": QUEUE_DB_PATH,
+        "mirror_db_url": MIRROR_DB_URL,
+        "mirror_refresh_seconds": MIRROR_REFRESH_SECONDS,
+        "part_image_base_dir": PART_IMAGE_BASE_DIR,
+        "project_open_mode": PROJECT_OPEN_MODE,
+        "auto_sync_enabled": AUTO_SYNC_ENABLED,
+        "dashboard_auth": bool(DASHBOARD_PASSWORD) or bool(DASHBOARD_IP_ALLOWLIST),
+    }

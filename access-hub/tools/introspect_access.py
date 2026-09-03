@@ -119,7 +119,7 @@ def list_user_tables(cursor) -> list[str]:
     names = []
     for row in cursor.tables(tableType="TABLE"):
         name = row.table_name
-        if name and not name.startswith(("MSys", "~", "f_")):
+        if name and not name.startswith(("MSys", "USys", "~", "f_")):
             names.append(name)
     return sorted(names)
 
@@ -138,7 +138,23 @@ def describe_columns(cursor, table: str) -> list[dict]:
                 if c.data_type is not None else False,
             })
     except Exception as exc:  # pragma: no cover - driver dependent
-        print(f"    [warn] cursor.columns failed for {table}: {exc}", file=sys.stderr)
+        # Some Access catalog rows carry names the driver can't decode
+        # (utf-16 error). Fall back to an empty result set + cursor.description.
+        print(f"    [warn] cursor.columns failed for {table}: {exc} — using SELECT fallback",
+              file=sys.stderr)
+        try:
+            cursor.execute(f"SELECT * FROM [{table}] WHERE 1=0")
+            for d in cursor.description:
+                cols.append({
+                    "name": d[0],
+                    "type_code": None,
+                    "type": getattr(d[1], "__name__", str(d[1])),
+                    "size": d[3],
+                    "nullable": bool(d[6]) if d[6] is not None else None,
+                    "is_binary_like": False,
+                })
+        except Exception as exc2:
+            print(f"    [warn] SELECT fallback also failed for {table}: {exc2}", file=sys.stderr)
     return cols
 
 

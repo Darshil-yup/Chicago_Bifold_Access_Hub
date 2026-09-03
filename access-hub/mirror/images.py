@@ -1,0 +1,179 @@
+"""
+mirror.images — resolve and cache part images.
+
+Image sources (from the live schema):
+  1. T_Parts.PartPicture  — a bare filename, resolved at
+        <PART_IMAGE_BASE_DIR>/<CBFPartNumber>/<filename>
+  2. T_PartDocAttachments  — (CBFPartNumber, FileName, FilePath) child rows;
+        FilePath is an absolute share path, FileName resolves under the base dir.
+
+The mobile app calls GET /api/parts/{cbf}/image. We read the file off the
+company share once, cache the bytes locally, and serve with an ETag so repeat
+loads are cheap. Missing images are negatively cached for a short window so a
+part with no picture does not hit the share on every request.
+"""
+from __future__ import annotations
+
+import hashlib
+import logging
+import re
+import time
+from pathlib import Path
+from typing import Any, Callable, Optional
+
+import config
+from mirror.store import mirror_store
+
+log = logging.getLogger("hub.mirror.images")
+
+_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"}
+_CONTENT_TYPES = {
+    ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+    ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp",
+}
+_NEG_CACHE_TTL = 900  # seconds to remember "this part has no image"
+_ATTACHMENTS_SQL = (
+    "SELECT FileName, FilePath FROM T_PartDocAttachments WHERE CBFPartNumber = ?"
+)
+
+
+def _safe_key(cbf: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_.-]", "_", cbf.strip()) or "_"
+
+
+def _content_type(path: Path) -> str:
+    return _CONTENT_TYPES.get(path.suffix.lower(), "application/octet-stream")
+
+
+def _default_conn_factory():
+    from access_bridge_test import get_connection
+    return get_connection()
+
+
+class ImageResolver:
+    def __init__(self, cache_dir: Optional[str] = None, base_dir: Optional[str] = None):
+        self.cache_dir = Path(cache_dir or config.IMAGE_CACHE_DIR)
+        self.base_dir = Path(base_dir or config.PART_IMAGE_BASE_DIR)
+        self.ttl = config.IMAGE_CACHE_TTL_SECONDS
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+
+    # ── cache helpers ──────────────────────────────────────────────────────
+    def _cached_hit(self, key: str) -> Optional[Path]:
+        for p in self.cache_dir.glob(f"{key}.*"):
+            if p.suffix == ".miss":
+                continue
+            if (time.time() - p.stat().st_mtime) <= self.ttl:
+                return p
+        return None
+
+    def _negative_cached(self, key: str) -> bool:
+        miss = self.cache_dir / f"{key}.miss"
+        return miss.exists() and (time.time() - miss.stat().st_mtime) <= _NEG_CACHE_TTL
+
+    def _write_cache(self, key: str, data: bytes, suffix: str) -> Path:
+        for old in self.cache_dir.glob(f"{key}.*"):
+            old.unlink(missing_ok=True)
+        dest = self.cache_dir / f"{key}{suffix or '.bin'}"
+        dest.write_bytes(data)
+        return dest
+
+    def _write_negative(self, key: str) -> None:
+        for old in self.cache_dir.glob(f"{key}.*"):
+            old.unlink(missing_ok=True)
+        (self.cache_dir / f"{key}.miss").write_bytes(b"")
+
+    # ── candidate discovery ───────────────────────────────────────────────
+    def _candidate_paths(self, cbf: str, conn_factory: Callable[[], Any]) -> list[Path]:
+        cands: list[Path] = []
+
+        part = mirror_store().get_part(cbf)
+        ref = (part or {}).get("image_ref") or ""
+        if ref.startswith("partpicture:"):
+            fname = ref.split(":", 1)[1].strip()
+            if fname:
+                cands.append(self.base_dir / cbf / fname)
+                cands.append(self.base_dir / fname)
+
+        # T_PartDocAttachments — best effort; Access may be unreachable
+        try:
+            conn = conn_factory()
+            try:
+                cur = conn.cursor()
+                cur.execute(_ATTACHMENTS_SQL, (cbf,))
+                for file_name, file_path in cur.fetchall():
+                    if file_path:
+                        cands.append(Path(str(file_path)))
+                    if file_name:
+                        cands.append(self.base_dir / cbf / str(file_name))
+            finally:
+                conn.close()
+        except Exception as e:  # noqa: BLE001
+            log.debug("images: attachment lookup failed for %s: %s", cbf, e)
+
+        # de-dup, keep order
+        seen, out = set(), []
+        for c in cands:
+            s = str(c).lower()
+            if s not in seen:
+                seen.add(s)
+                out.append(c)
+        return out
+
+    # ── public API ────────────────────────────────────────────────────────
+    def resolve(
+        self,
+        cbf_part_no: str,
+        conn_factory: Callable[[], Any] = _default_conn_factory,
+    ) -> Optional[tuple[bytes, str, str]]:
+        """
+        Return (bytes, content_type, etag) for the part's image, or None.
+        Uses the local cache first, then the company share.
+        """
+        cbf = (cbf_part_no or "").strip()
+        if not cbf:
+            return None
+        key = _safe_key(cbf)
+
+        hit = self._cached_hit(key)
+        if hit is not None:
+            data = hit.read_bytes()
+            return data, _content_type(hit), _etag(data)
+
+        if self._negative_cached(key):
+            return None
+
+        for path in self._candidate_paths(cbf, conn_factory):
+            try:
+                if path.suffix.lower() in _IMAGE_EXTS and path.is_file():
+                    data = path.read_bytes()
+                    if data:
+                        self._write_cache(key, data, path.suffix.lower())
+                        return data, _content_type(path), _etag(data)
+            except OSError as e:
+                log.debug("images: cannot read %s: %s", path, e)
+
+        self._write_negative(key)
+        return None
+
+    def clear_cache(self) -> int:
+        n = 0
+        for p in self.cache_dir.glob("*"):
+            if p.is_file():
+                p.unlink(missing_ok=True)
+                n += 1
+        return n
+
+
+def _etag(data: bytes) -> str:
+    return '"' + hashlib.sha1(data).hexdigest()[:16] + '"'
+
+
+# process-wide default resolver
+_resolver: Optional[ImageResolver] = None
+
+
+def image_resolver() -> ImageResolver:
+    global _resolver
+    if _resolver is None:
+        _resolver = ImageResolver()
+    return _resolver
