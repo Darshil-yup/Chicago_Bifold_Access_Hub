@@ -13,11 +13,15 @@ It never writes to the database.  It only runs SELECT / catalog queries.
 USAGE
 -----
     cd access-hub
-    #   ACCESS_DB_PATH must point at the .accdb (set in .env or the environment).
-    #   Point it at a COPY, not the live Z:\ file, if you can.
-    python tools/introspect_access.py                # dump every user table
-    python tools/introspect_access.py --tables T_Parts T_AppUsers
-    python tools/introspect_access.py --samples 3    # include N sample rows/table
+    #   ACCESS_DB_PATH must point at the .accdb (set in .env or the environment),
+    #   OR pass --db-path explicitly. Point it at a COPY, not the live Z:\ file.
+    python tools/introspect_access.py                                    # all tables
+    python tools/introspect_access.py --db-path "Z:\Database\DBMS_be.accdb"
+    python tools/introspect_access.py --tables T_Parts T_PartDocAttachments
+    python tools/introspect_access.py --samples 3                        # + N sample rows/table
+
+Windows PowerShell note: run `cd access-hub` on its own line; `&&` is not
+supported in Windows PowerShell 5.1.
 
 OUTPUT
 ------
@@ -31,14 +35,38 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from datetime import date, datetime, time
 from decimal import Decimal
 from pathlib import Path
 
-# Reuse the project's existing, env-driven connection helper.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from access_bridge_test import get_connection  # noqa: E402
+_HUB_DIR = Path(__file__).resolve().parent.parent
+_REPO_ROOT = _HUB_DIR.parent
+sys.path.insert(0, str(_HUB_DIR))
+
+
+def _bootstrap_env(cli_db_path: str | None) -> str | None:
+    """
+    Resolve ACCESS_DB_PATH before importing access_bridge_test (which reads it
+    on import). Priority: --db-path > existing env var > .env in access-hub/
+    > .env at repo root.
+    """
+    if cli_db_path:
+        os.environ["ACCESS_DB_PATH"] = cli_db_path
+
+    if not os.getenv("ACCESS_DB_PATH"):
+        try:
+            from dotenv import load_dotenv
+            for candidate in (_HUB_DIR / ".env", _REPO_ROOT / ".env"):
+                if candidate.exists():
+                    load_dotenv(candidate)
+                    if os.getenv("ACCESS_DB_PATH"):
+                        break
+        except ImportError:
+            pass
+
+    return os.getenv("ACCESS_DB_PATH")
 
 # Tables the application currently touches -- introspected first / flagged.
 KNOWN_APP_TABLES = [
@@ -158,10 +186,23 @@ def row_count(cursor, table: str):
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Read-only MS Access schema dump")
+    ap.add_argument("--db-path", help="Path to the .accdb (overrides .env ACCESS_DB_PATH)")
     ap.add_argument("--tables", nargs="*", help="Only these tables (default: all user tables)")
     ap.add_argument("--samples", type=int, default=0, help="Sample N rows per table (default 0)")
     ap.add_argument("--out", default="access_schema.json", help="Output JSON path")
     args = ap.parse_args()
+
+    db_path = _bootstrap_env(args.db_path)
+    if not db_path:
+        print("[ERROR] No Access DB path. Pass --db-path \"...\\file.accdb\" or set "
+              "ACCESS_DB_PATH in access-hub/.env or the repo-root .env.", file=sys.stderr)
+        return 2
+    if not Path(db_path).exists():
+        print(f"[ERROR] Access DB not found at: {db_path}", file=sys.stderr)
+        return 2
+    print(f"Using Access DB: {db_path}")
+
+    from access_bridge_test import get_connection  # noqa: E402  (env must be set first)
 
     conn = get_connection()  # autocommit=True, read-only usage
     cursor = conn.cursor()
