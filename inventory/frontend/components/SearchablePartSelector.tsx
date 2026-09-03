@@ -9,6 +9,7 @@ import {
     SafeAreaView,
     TextInput,
     Alert,
+    Image,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS, SPACING, BORDER_RADIUS, TYPOGRAPHY } from '../constants/theme';
@@ -16,12 +17,14 @@ import Button from './ui/Button';
 import Input from './ui/Input';
 import Card from './ui/Card';
 import QRScanner from './QRScanner';
+import { partImageUrl } from '../lib/api';
 
 interface Part {
     cbf_part_no: string;
     vendor_part_no: string;
     finish: string;
     part_description: string;
+    has_image?: boolean;
 }
 
 interface SearchablePartSelectorProps {
@@ -196,6 +199,13 @@ export default function SearchablePartSelector({
                                 ]}
                                 onPress={() => handleSelect(item.cbf_part_no)}
                             >
+                                {item.has_image && (
+                                    <Image
+                                        source={{ uri: partImageUrl(item.cbf_part_no) }}
+                                        style={styles.partThumb}
+                                        resizeMode="cover"
+                                    />
+                                )}
                                 <View style={styles.partItemContent}>
                                     <Text style={styles.partNo}>{item.cbf_part_no}</Text>
                                     <Text style={styles.partDesc} numberOfLines={2}>
@@ -345,6 +355,13 @@ const styles = StyleSheet.create({
     },
     partItemSelected: {
         backgroundColor: '#f0fdf4', // Light green bg for selected
+    },
+    partThumb: {
+        width: 44,
+        height: 44,
+        borderRadius: BORDER_RADIUS.sm,
+        marginRight: SPACING.sm,
+        backgroundColor: COLORS.border,
     },
     partItemContent: {
         flex: 1,

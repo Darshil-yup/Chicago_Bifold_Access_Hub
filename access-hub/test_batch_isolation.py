@@ -25,6 +25,9 @@ Usage:
   python test_batch_isolation.py --cleanup    # remove all test rows and exit
 """
 
+import pytest
+pytestmark = [pytest.mark.access, pytest.mark.slow]
+
 import sys
 import time
 import json

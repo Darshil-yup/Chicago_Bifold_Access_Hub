@@ -33,6 +33,17 @@ const apiClient = {
 };
 
 const hubClient = {
+    get: async (path: string) => {
+        const response = await fetch(`${HUB_BASE_URL}${path}`, {
+            method: 'GET',
+            headers: { 'Content-Type': 'application/json' },
+        });
+        if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(`Hub request failed (${response.status}): ${errorText}`);
+        }
+        return { data: await response.json() };
+    },
     post: async (path: string, body: any) => {
         const response = await fetch(`${HUB_BASE_URL}${path}`, {
             method: 'POST',
@@ -82,5 +93,13 @@ export async function sendHeartbeat(employeeName: string): Promise<void> {
     }
 }
 
+/**
+ * URL for a part's image, served by the Access Hub from the company share
+ * (with an on-disk cache + ETag). Returns 404 if the part has no picture.
+ */
+export function partImageUrl(cbfPartNo: string): string {
+    return `${HUB_BASE_URL}/api/parts/${encodeURIComponent(cbfPartNo)}/image`;
+}
+
 export default apiClient;
-export { API_BASE_URL, hubClient };
+export { API_BASE_URL, HUB_BASE_URL, hubClient };

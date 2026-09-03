@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useRef, useCallback, useEffect, ReactNode } from 'react';
-import apiClient from '../lib/api';
+import { hubClient } from '../lib/api';
 import storage from '../utils/storage';
 
 export interface Part {
@@ -7,6 +7,9 @@ export interface Part {
     vendor_part_no: string;
     finish: string;
     part_description: string;
+    part_type?: string;
+    vendor?: string;
+    has_image?: boolean;
 }
 
 export interface Project {
@@ -92,9 +95,11 @@ export function MasterDataProvider({ children }: MasterDataProviderProps) {
             try {
                 setLoading(true);
                 setError(null);
+                // Catalogue now comes from the Access Hub (mirror of the MS Access DB),
+                // not Google Sheets. AsyncStorage cache below covers a brief Hub outage.
                 const [projectsRes, partsRes] = await Promise.all([
-                    apiClient.get('/api/projects'),
-                    apiClient.get('/api/chicago-bifold'),
+                    hubClient.get('/api/projects'),
+                    hubClient.get('/api/parts'),
                 ]);
                 const newParts: Part[] = partsRes.data;
                 const newProjects: Project[] = projectsRes.data;

@@ -5,6 +5,9 @@ Covers the FULL chain: Queue -> Preview -> Resolve -> Write -> Mark Synced.
 All test data uses the 'STRESS_TEST_' marker in Notes / CreatedBy fields for safe tracking and cleanup.
 """
 
+import pytest
+pytestmark = [pytest.mark.access, pytest.mark.slow]
+
 import sys
 import time
 import json

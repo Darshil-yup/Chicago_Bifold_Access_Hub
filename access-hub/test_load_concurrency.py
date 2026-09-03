@@ -22,6 +22,9 @@ Usage:
   python test_load_concurrency.py --test 1          # run a single numbered test
 """
 
+import pytest
+pytestmark = [pytest.mark.access, pytest.mark.slow]
+
 import sys
 import os
 import json
