@@ -3,7 +3,7 @@
 Full visual version: https://claude.ai/code/artifact/8718f124-676e-4c35-a2fe-5be89cd443ac
 
 Repo: https://github.com/Darshil-yup/Chicago_Hub-Server
-Branch: `refactor/access-gateway` · Baseline: `ee28fe7`
+Branch: `refactor/access-gateway` · `ee28fe7` → `906c255` · Phases 0–3 code-complete
 
 ## Core decision (confirm before Phase 1)
 
@@ -24,7 +24,27 @@ within seconds. This replaces **both** Google Sheets and the Render backend.
 | 4 | Dashboard upgrade | Read-only status page → ops console | Owner clears bad-data backlog from browser; dashboard requires login |
 | 5 | Hardening & ops | Genuine 24/7 service | Survives reboot unattended; load test (40 devices) passes; runbook written |
 
-## Status (branch `refactor/access-gateway`, `ee28fe7` → `e263a72`)
+## Status (branch `refactor/access-gateway`, `ee28fe7` → `906c255`)
+
+Phase 3 — automatic sync + failure handling ✅:
+- [x] `pending_transactions` gains `status` (`pending`/`synced`/`needs_review`/`discarded`),
+      `attempts`, `last_error`, `last_attempt_at` — idempotent migration + backfill.
+- [x] `sync_one_pending` records its outcome: success → `synced`; `unresolved_fields`
+      / `unknown_type` → `needs_review` at once; transient (`write_error`/`conn_error`)
+      → stays `pending`, escalates to `needs_review` at `SYNC_MAX_ATTEMPTS` (8).
+- [x] `sync_all_pending` only processes `status='pending'` — parked rows never auto-retry.
+- [x] `main.py` auto-sync daemon (opt-in `AUTO_SYNC_ENABLED`, every `AUTO_SYNC_SECONDS`);
+      "Sync All" button stays as manual override.
+- [x] `POST /api/queue/{id}/retry`, `POST /api/queue/{id}/discard` (soft),
+      `PATCH /api/queue/{id}` (fix bad data + requeue), `GET /api/queue?status=`.
+- [x] `TransactionResponse` + dashboard items carry `status`/`attempts`/`last_error`;
+      dashboard lists needs_review first, previews only still-pending rows.
+- [x] hermetic tests `test_sync_status.py` + `test_queue_admin.py`; **70 pass / 15 deselected**.
+      Verified end-to-end on the live DB.
+- [ ] `test_integration_stress` / `test_load_concurrency` are script-style (access+slow,
+      deselected) and leak marker rows across pytest runs — separate cleanup task.
+
+## Status — Phases 0–2
 
 Phase 2 — writes through one queue:
 - [x] **backend** — `write_mto_transaction` branches on `doc_kind`: a requisition
