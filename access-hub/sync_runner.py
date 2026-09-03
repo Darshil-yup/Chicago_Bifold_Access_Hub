@@ -170,9 +170,25 @@ def sync_one_pending(row: Union[dict, Any], shared_conn=None) -> Dict[str, Any]:
     return result
 
 
-def sync_all_pending() -> Dict[str, Any]:
+def _write_sync_log(processed: int, succeeded: int, failed: int, trigger: str) -> None:
+    conn = get_db_connection()
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO sync_log (ran_at, trigger, processed, succeeded, failed) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (datetime.now(timezone.utc).isoformat(), trigger, processed, succeeded, failed),
+            )
+    except Exception as e:  # noqa: BLE001 - logging must never break a sync
+        print(f"[SYNC LOG] could not record run: {e}", file=sys.stderr)
+    finally:
+        conn.close()
+
+
+def sync_all_pending(trigger: str = "manual") -> Dict[str, Any]:
     """
-    Fetches all unsynced transactions from SQLite (synced=0) and processes each in order.
+    Fetches all pending transactions from SQLite and processes each in order.
+    `trigger` ('manual' | 'auto' | 'cli') is recorded in sync_log.
 
     BATCH CONNECTION OPTIMISATION
     ─────────────────────────────
@@ -221,6 +237,7 @@ def sync_all_pending() -> Dict[str, Any]:
     if not rows:
         print("No pending unsynced transactions to process.")
         print("==================================================\n")
+        _write_sync_log(0, 0, 0, trigger)
         return {"total_processed": 0, "succeeded": 0, "failed": 0, "results": []}
 
     results   = []
@@ -293,6 +310,8 @@ def sync_all_pending() -> Dict[str, Any]:
     print(f"Succeeded:       {succeeded}")
     print(f"Failed:          {failed}")
     print("==================================================\n")
+
+    _write_sync_log(len(rows), succeeded, failed, trigger)
 
     return {
         "total_processed": len(rows),

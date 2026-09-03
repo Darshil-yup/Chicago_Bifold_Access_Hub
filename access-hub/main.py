@@ -6,13 +6,14 @@ import time
 from datetime import datetime, timezone
 from typing import List, Optional
 from pathlib import Path
-from fastapi import FastAPI, HTTPException, Query, Request, Response, status
+from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from contextlib import asynccontextmanager
 
 import config
+import dashboard_auth
 from database import init_db, get_db_connection
 from schemas import TransactionCreate, TransactionResponse, TransactionUpdate, HeartbeatRequest
 from sync_preview import preview_transaction
@@ -20,6 +21,7 @@ from sync_runner import sync_all_pending
 from access_bridge_test import is_access_file_locked, get_connection as get_access_connection
 from mirror.routes import router as mirror_router
 from mirror.refresh import refresh_all
+from mirror.store import mirror_store
 
 logging.basicConfig(level=logging.INFO)
 log = logging.getLogger("hub")
@@ -232,7 +234,7 @@ def _load_row_or_404(conn, item_id: int):
 
 
 @app.post("/api/queue/{item_id}/retry", response_model=TransactionResponse)
-def retry_transaction(item_id: int):
+def retry_transaction(item_id: int, _auth: dict = Depends(dashboard_auth.require_dashboard)):
     """Requeue a needs_review / discarded row: status -> pending, attempts -> 0, error cleared."""
     conn = get_db_connection()
     try:
@@ -251,7 +253,7 @@ def retry_transaction(item_id: int):
 
 
 @app.post("/api/queue/{item_id}/discard", response_model=TransactionResponse)
-def discard_transaction(item_id: int):
+def discard_transaction(item_id: int, _auth: dict = Depends(dashboard_auth.require_dashboard)):
     """Soft-drop a row the owner gives up on. Kept in the table, never synced."""
     conn = get_db_connection()
     try:
@@ -269,7 +271,11 @@ def discard_transaction(item_id: int):
 
 
 @app.patch("/api/queue/{item_id}", response_model=TransactionResponse)
-def update_transaction(item_id: int, patch: TransactionUpdate):
+def update_transaction(
+    item_id: int,
+    patch: TransactionUpdate,
+    _auth: dict = Depends(dashboard_auth.require_dashboard),
+):
     """
     Fix a not-yet-synced row's data (bad project / part / employee) and requeue it.
     Any provided field replaces the old value; the row is reset to pending.
@@ -317,6 +323,21 @@ def summarize_payload(payload_raw: str, ttype: str) -> str:
         return str(payload)[:60]
 
     parts = []
+    if payload.get("project"):
+        parts.append(f"Proj: {payload['project']}")
+
+    items = payload.get("items")
+    if isinstance(items, list) and items:
+        first = items[0] if isinstance(items[0], dict) else {}
+        p0 = first.get("part") or first.get("cbf_part_number") or first.get("cbf_part_no")
+        q0 = first.get("qty") or first.get("quantity")
+        label = f"{p0}" if p0 else "item"
+        if q0 is not None:
+            label += f" x{q0}"
+        extra = f" +{len(items) - 1} more" if len(items) > 1 else ""
+        parts.append(f"{label}{extra}")
+        return ", ".join(parts)
+
     part = payload.get("part") or payload.get("cbf_part_number") or payload.get("cbf_part_no") or payload.get("item_code")
     if part:
         parts.append(f"Part: {part}")
@@ -408,12 +429,19 @@ def fetch_dashboard_data_dict() -> dict:
                 else:
                     attention_count += 1
 
+                try:
+                    payload_obj = json.loads(raw_payload) if isinstance(raw_payload, str) else raw_payload
+                except Exception:
+                    payload_obj = raw_payload
+
                 items.append({
                     "id": row["id"],
                     "transaction_type": ttype,
                     "employee_name": emp_name,
+                    "created_at": created_str,          # raw ISO (UTC, has offset)
                     "created_at_formatted": created_formatted,
                     "payload_summary": summarize_payload(raw_payload, ttype),
+                    "payload": payload_obj,
                     "status": row_status,
                     "attempts": attempts,
                     "last_error": last_error,
@@ -454,13 +482,44 @@ def fetch_dashboard_data_dict() -> dict:
                 "online": is_online
             })
 
+        # Status counts straight from the table (items[] only holds pending + needs_review)
+        counts = {r["status"]: r["c"] for r in conn.execute(
+            "SELECT status, COUNT(*) AS c FROM pending_transactions GROUP BY status"
+        )}
+        pending_ct = counts.get("pending", 0)
+        review_ct = counts.get("needs_review", 0)
+
+        history = [
+            dict(r) for r in conn.execute(
+                "SELECT id, ran_at, trigger, processed, succeeded, failed "
+                "FROM sync_log ORDER BY id DESC LIMIT 8"
+            )
+        ]
+
+        try:
+            mirror_health = mirror_store().freshness()
+        except Exception:  # noqa: BLE001
+            mirror_health = None
+
         return {
             "items": items,
             "total_pending": len(items),
             "ready_count": ready_count,
             "attention_count": attention_count,
+            "counts": {
+                "pending": pending_ct,
+                "needs_review": review_ct,
+                "synced": counts.get("synced", 0),
+                "discarded": counts.get("discarded", 0),
+            },
             "lock_info": lock_info,
-            "connected_users": connected_users
+            "connected_users": connected_users,
+            "mirror": mirror_health,
+            "history": history,
+            "auto_sync": {
+                "enabled": config.AUTO_SYNC_ENABLED,
+                "interval_seconds": config.AUTO_SYNC_SECONDS,
+            },
         }
     finally:
         conn.close()
@@ -491,41 +550,95 @@ def record_heartbeat(req: HeartbeatRequest):
     finally:
         conn.close()
 
-# TODO: Add authentication to this dashboard
+# ─────────────────────────────────────────────────────────────
+# Dashboard auth (HMAC-signed session cookie; see dashboard_auth.py)
+# ─────────────────────────────────────────────────────────────
+@app.get("/dashboard/login", response_class=HTMLResponse)
+def dashboard_login_form(request: Request, next: str = "/dashboard", error: int = 0):
+    if not config.DASHBOARD_PASSWORD:
+        return RedirectResponse(url=next or "/dashboard", status_code=303)
+    if dashboard_auth.auth_state(request)["allowed"]:
+        return RedirectResponse(url=next or "/dashboard", status_code=303)
+    return templates.TemplateResponse(
+        request=request, name="login.html",
+        context={"next": next or "/dashboard", "error": bool(error)},
+    )
+
+
+@app.post("/dashboard/login")
+def dashboard_login_submit(
+    request: Request, password: str = Form(""), next: str = Form("/dashboard")
+):
+    target = next or "/dashboard"
+    if not dashboard_auth.password_ok(password):
+        return RedirectResponse(
+            url=f"/dashboard/login?error=1&next={target}", status_code=303
+        )
+    value, max_age = dashboard_auth.make_cookie_value()
+    resp = RedirectResponse(url=target, status_code=303)
+    resp.set_cookie(
+        dashboard_auth.COOKIE_NAME, value,
+        max_age=max_age, httponly=True, samesite="lax",
+    )
+    return resp
+
+
+@app.get("/dashboard/logout")
+def dashboard_logout():
+    resp = RedirectResponse(url="/dashboard/login", status_code=303)
+    resp.delete_cookie(dashboard_auth.COOKIE_NAME)
+    return resp
+
+
 @app.get("/dashboard", response_class=HTMLResponse)
 def get_dashboard(request: Request):
     """
-    Owner-facing web UI showing pending transactions, ID resolution status badges, 
-    summary metrics, and one-click sync execution.
+    Owner-facing operations console: pending + needs_review queue, per-row
+    retry / discard / edit, sync history, mirror + lock health, one-click sync.
     """
     global LAST_SYNC_RESULTS
+    state = dashboard_auth.auth_state(request)
+    if not state["allowed"]:
+        return RedirectResponse(url="/dashboard/login?next=/dashboard", status_code=303)
+
     data = fetch_dashboard_data_dict()
-    sync_results = LAST_SYNC_RESULTS
+    data["sync_results"] = LAST_SYNC_RESULTS
     LAST_SYNC_RESULTS = None  # Consume flash results
-    data["sync_results"] = sync_results
+    data["auth_warning"] = state["unprotected"]
 
     return templates.TemplateResponse(
-        request=request,
-        name="dashboard.html",
-        context=data
+        request=request, name="dashboard.html", context=data
     )
 
+
 @app.get("/api/dashboard-data")
-def get_dashboard_data():
-    """
-    Returns live dashboard state (pending transactions, preview ID status, summary counts, lock status)
-    as JSON for real-time polling updates.
-    """
+def get_dashboard_data(_auth: dict = Depends(dashboard_auth.require_dashboard)):
+    """Live dashboard state as JSON for polling."""
     return fetch_dashboard_data_dict()
 
+
+@app.get("/api/sync-history")
+def get_sync_history(
+    limit: int = Query(default=25, ge=1, le=200),
+    _auth: dict = Depends(dashboard_auth.require_dashboard),
+):
+    conn = get_db_connection()
+    try:
+        rows = conn.execute(
+            "SELECT id, ran_at, trigger, processed, succeeded, failed "
+            "FROM sync_log ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
 @app.post("/api/sync-all")
-def trigger_sync_all(request: Request):
-    """
-    Triggers batch synchronization of all ready transactions in the SQLite queue.
-    Redirects back to the dashboard with results or returns JSON if requested.
-    """
+def trigger_sync_all(request: Request, _auth: dict = Depends(dashboard_auth.require_dashboard)):
+    """Manually drain the pending queue. Redirects to the dashboard, or returns JSON."""
     global LAST_SYNC_RESULTS
-    results = sync_all_pending()
+    results = sync_all_pending(trigger="manual")
     LAST_SYNC_RESULTS = results
 
     accept_header = request.headers.get("accept", "")

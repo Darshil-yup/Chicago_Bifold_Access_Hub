@@ -82,5 +82,17 @@ def init_db():
                     last_seen TIMESTAMP NOT NULL
                 )
             """)
+
+            # One row per sync_all_pending() run — powers the dashboard history panel
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS sync_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ran_at TIMESTAMP NOT NULL,
+                    trigger TEXT NOT NULL DEFAULT 'manual',
+                    processed INTEGER NOT NULL DEFAULT 0,
+                    succeeded INTEGER NOT NULL DEFAULT 0,
+                    failed INTEGER NOT NULL DEFAULT 0
+                )
+            """)
     finally:
         conn.close()

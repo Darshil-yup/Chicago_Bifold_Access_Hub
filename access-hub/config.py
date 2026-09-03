@@ -102,6 +102,14 @@ DASHBOARD_PASSWORD: str | None = os.getenv("DASHBOARD_PASSWORD")
 DASHBOARD_IP_ALLOWLIST: list[str] = [
     ip.strip() for ip in os.getenv("DASHBOARD_IP_ALLOWLIST", "").split(",") if ip.strip()
 ]
+# Key for signing the dashboard session cookie. Explicit env var wins; otherwise
+# derived from the password (stable across restarts); otherwise random per run.
+DASHBOARD_SECRET: str = (
+    os.getenv("DASHBOARD_SECRET")
+    or (f"cbf-hub::{DASHBOARD_PASSWORD}" if DASHBOARD_PASSWORD else "")
+    or os.urandom(24).hex()
+)
+DASHBOARD_SESSION_HOURS: int = _int("DASHBOARD_SESSION_HOURS", 12)
 
 # ─────────────────────────────────────────────────────────────
 # CORS

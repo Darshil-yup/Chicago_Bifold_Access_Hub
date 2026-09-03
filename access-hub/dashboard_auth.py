@@ -1,0 +1,76 @@
+"""
+Lightweight auth for the owner dashboard — an HMAC-signed session cookie, no
+extra dependencies.
+
+Rules (checked in order):
+  1. request IP in DASHBOARD_IP_ALLOWLIST      -> allowed
+  2. no DASHBOARD_PASSWORD configured          -> allowed, but flagged 'unprotected'
+                                                  (the UI shows a red banner)
+  3. valid session cookie                      -> allowed
+  4. otherwise                                 -> denied (redirect to login / 401)
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import time
+
+from fastapi import HTTPException, Request
+
+import config
+
+COOKIE_NAME = "cbf_hub_dash"
+
+
+def _mac(expiry_s: str) -> str:
+    return hmac.new(
+        config.DASHBOARD_SECRET.encode(), expiry_s.encode(), hashlib.sha256
+    ).hexdigest()
+
+
+def make_cookie_value() -> tuple[str, int]:
+    """Returns (cookie_value, max_age_seconds)."""
+    max_age = max(1, config.DASHBOARD_SESSION_HOURS) * 3600
+    expiry = int(time.time()) + max_age
+    return f"{expiry}.{_mac(str(expiry))}", max_age
+
+
+def cookie_valid(raw: str | None) -> bool:
+    if not raw or "." not in raw:
+        return False
+    expiry_s, mac = raw.split(".", 1)
+    try:
+        if int(expiry_s) < time.time():
+            return False
+    except ValueError:
+        return False
+    return hmac.compare_digest(mac, _mac(expiry_s))
+
+
+def password_ok(candidate: str | None) -> bool:
+    if not config.DASHBOARD_PASSWORD:
+        return False
+    return hmac.compare_digest(candidate or "", config.DASHBOARD_PASSWORD)
+
+
+def _client_ip(request: Request) -> str:
+    return (request.client.host if request.client else "") or ""
+
+
+def auth_state(request: Request) -> dict:
+    """{'allowed': bool, 'reason': str, 'unprotected': bool}"""
+    if config.DASHBOARD_IP_ALLOWLIST and _client_ip(request) in config.DASHBOARD_IP_ALLOWLIST:
+        return {"allowed": True, "reason": "ip-allowlist", "unprotected": False}
+    if not config.DASHBOARD_PASSWORD:
+        return {"allowed": True, "reason": "no-password", "unprotected": True}
+    if cookie_valid(request.cookies.get(COOKIE_NAME)):
+        return {"allowed": True, "reason": "session", "unprotected": False}
+    return {"allowed": False, "reason": "unauthenticated", "unprotected": False}
+
+
+def require_dashboard(request: Request) -> dict:
+    """FastAPI dependency for JSON / action endpoints."""
+    state = auth_state(request)
+    if not state["allowed"]:
+        raise HTTPException(status_code=401, detail="Dashboard login required.")
+    return state
