@@ -3,7 +3,7 @@
 Full visual version: https://claude.ai/code/artifact/8718f124-676e-4c35-a2fe-5be89cd443ac
 
 Repo: https://github.com/Darshil-yup/Chicago_Hub-Server
-Branch: `refactor/access-gateway` · `ee28fe7` → `906c255` · Phases 0–3 code-complete
+Branch: `refactor/access-gateway` · `ee28fe7` → `9060e44` · Phases 0–4 code-complete
 
 ## Core decision (confirm before Phase 1)
 
@@ -24,7 +24,30 @@ within seconds. This replaces **both** Google Sheets and the Render backend.
 | 4 | Dashboard upgrade | Read-only status page → ops console | Owner clears bad-data backlog from browser; dashboard requires login |
 | 5 | Hardening & ops | Genuine 24/7 service | Survives reboot unattended; load test (40 devices) passes; runbook written |
 
-## Status (branch `refactor/access-gateway`, `ee28fe7` → `906c255`)
+## Status (branch `refactor/access-gateway`, `ee28fe7` → `9060e44`)
+
+Phase 4 — dashboard = operations console ✅:
+- [x] **Auth** (`dashboard_auth.py`) — HMAC-signed session cookie, no new deps.
+      `/dashboard` + `/api/dashboard-data` + `/api/sync-all` + `/api/sync-history` +
+      the Phase 3 retry/discard/PATCH endpoints require auth. Rules: IP allowlist →
+      (no `DASHBOARD_PASSWORD` → open + red banner) → session cookie.
+      `GET/POST /dashboard/login`, `GET /dashboard/logout`.
+- [x] **Sync history** — `sync_log` table; `sync_all_pending(trigger=)` writes a row
+      per run; `GET /api/sync-history`; last 8 runs on the dashboard.
+- [x] **`templates/dashboard.html` rewritten** (old kept as `dashboard_legacy.html`):
+      KPI tiles, health pills (Access lock / mirror freshness / auto-sync), filter
+      chips + search, per-row **Retry / Discard / Edit** (Edit = JSON payload editor
+      → PATCH), recent-runs + workers panels, 4 s poll, 401 → login.
+- [x] `fetch_dashboard_data_dict` also returns counts-by-status, history, mirror
+      freshness, auto-sync config, raw payload + `created_at` per item.
+      `summarize_payload` handles the `items[]` shape; fixed a UTC-as-local age bug.
+- [x] `test_dashboard_auth.py` (10). **79 pass / 15 deselected.** Dashboard rendered
+      and click-tested in a browser against the live Access DB.
+- [x] `.env.example` documents every new setting; `+ python-multipart`.
+- [ ] polish: the queue table re-renders wholesale every 4 s (stale button refs
+      mid-click) — diff or pause-on-hover is a follow-up.
+
+## Status — Phases 0–3
 
 Phase 3 — automatic sync + failure handling ✅:
 - [x] `pending_transactions` gains `status` (`pending`/`synced`/`needs_review`/`discarded`),
