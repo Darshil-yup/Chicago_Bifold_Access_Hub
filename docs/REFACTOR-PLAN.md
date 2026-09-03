@@ -23,27 +23,56 @@ within seconds. This replaces **both** Google Sheets and the Render backend.
 | 4 | Dashboard upgrade | Read-only status page → ops console | Owner clears bad-data backlog from browser; dashboard requires login |
 | 5 | Hardening & ops | Genuine 24/7 service | Survives reboot unattended; load test (40 devices) passes; runbook written |
 
-## Phase 0 — status
+## Status (branch `refactor/access-gateway`, `ee28fe7` → `028beed`)
 
-- [x] `git init`, `.gitignore`, baseline commit `ee28fe7`
-- [x] 4 pre-existing bugs fixed (in baseline): missing `import sys` (dashboard crash),
-      wrong `requisition` sync target table, misleading sync log line, unguarded
-      `int()` in `get_project_parts`
-- [x] ~30 one-off scripts + `scratch/` → `access-hub/_archive/` (commit `b5208eb`)
-- [x] `access-hub/tools/introspect_access.py` — read-only Access schema dump
-- [ ] Run introspector on a machine with the Access driver → send back `access_schema.json`
-- [ ] Test copy of the `.accdb`; fix `test_resolvers` (collects 0 tests); mark slow load/stress tests
-- [ ] Characterization tests: snapshot current app-facing API responses
+Phase 0 — mostly done:
+- [x] `git init`, `.gitignore`, baseline commit
+- [x] 4 pre-existing bugs fixed (dashboard `import sys`, `requisition` sync target,
+      sync log line, unguarded `int()` in `get_project_parts`)
+- [x] ~30 one-off scripts + `scratch/` → `access-hub/_archive/`
+- [x] Live Access schema captured (`introspect_access.py` run against `DBMS_be.accdb`,
+      46 tables); structural `access_schema.json` committed (sample rows stripped — PII)
+- [ ] fix `test_resolvers` (collects 0 tests); mark slow load/stress tests
+- [ ] characterization snapshots of the legacy API responses
 
-## Decisions needed (blocks Phase 1: items 1–4)
+Phase 1 — backend done, verified on the real DB:
+- [x] `config.py`; `mirror/store.py` (SQLite/WAL, atomic swap, freshness)
+- [x] `mirror/refresh.py` — parts + projects from Access; FK lookups resolved in
+      Python; `_coerce_fk` for the ACE LE-bytes quirk; dedups 14 dup `CBFPartNumber`
+- [x] `mirror/images.py` — file-based images (PartPicture + `T_PartDocAttachments`),
+      ETag + negative cache
+- [x] `mirror/routes.py` — `GET /api/parts`, `/api/projects`, `/api/parts/{cbf}/image`,
+      `/api/mirror/health`, `POST /api/mirror/refresh`
+- [x] `main.py` mounts the router + 10-min background refresh daemon
+- [x] 41 tests pass (20 new + 21 existing), no regressions
+- [ ] point frontend `MasterDataContext` at the Hub; wire images into the parts list
+- [ ] re-home `/api/projects/{n}/parts` (deferred to Phase 2)
 
-1. Accept near-real-time (seconds of lag), not literal live writes to Access? *(recommend: yes)*
-2. Mirror DB: Postgres or SQLite? *(recommend: Postgres if the box allows)*
-3. How are part images stored in Access — OLE Object / Attachment field / file-path column / external folder?
-4. Non-production copy of the `.accdb` for the test environment?
-5. Office PC specs — RAM, always-on, can install Postgres + register a Windows service?
-6. Dashboard auth — shared owner password or per-user?
-7. Maintenance window for the Render → Hub cutover?
+Verified: mirrors **1,532 parts / 256 projects**; `/api/parts` → 1,466 (discontinued hidden).
+
+## Schema findings
+
+- `T_Parts` uses FK ids: `PartType_ID`→`T_PartType`, `Finish_ID`→`MetalFinishes`,
+  `Vendor_ID`→`T_Contacts` (`[Contact Type]='Vendor'`). Mirror flattens to text.
+- ACE ODBC returns `PartType_ID`/`Vendor_ID` as raw LE bytes — handled.
+- Part images are **files on the share**, not blobs: `T_Parts.PartPicture` (636/1532
+  have one) + `T_PartDocAttachments` under `Z:\Database\Documnts\Part\<CBF>\`.
+- 14 duplicate `CBFPartNumber` rows in `T_Parts` (mirror keeps first, counts rest).
+- `T_ProjectManagement.Project_Status` is NULL for ~85% of rows.
+
+## Decisions
+
+Resolved: near-real-time (1–3 s) accepted · mirror = SQLite/WAL · images = share files ·
+dev DB copy = `Z:\Database\DBMS_be.accdb`.
+
+Open:
+1. **Which projects should the app dropdown show?** `Project_Status` too sparse to filter on.
+   Currently: all 256. Give a rule, or keep "all".
+2. Is `Z:\Database\Documnts\Part\` reachable from the Hub's deployment box? Sample image
+   files would let image serving be verified now.
+3. Hide discontinued parts from the app? (currently hidden by default)
+4. Dashboard auth — shared owner password or per-user against `T_AppUsers`?
+5. Render → Hub cutover window; keep `inventory/backend` read-only for a grace period or delete in Phase 2?
 
 ## Test strategy
 
