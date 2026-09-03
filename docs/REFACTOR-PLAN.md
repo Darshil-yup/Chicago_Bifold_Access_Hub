@@ -148,15 +148,15 @@ Verified: mirrors **1,532 parts / 256 projects**; `/api/parts` → 1,466 (discon
 
 ## Decisions
 
-Resolved: near-real-time (1–3 s) accepted · mirror = SQLite/WAL · images = share files ·
-dev DB copy = `Z:\Database\DBMS_be.accdb`.
+Resolved: near-real-time (1–3 s) accepted · mirror = SQLite/WAL · dev DB copy =
+`Z:\Database\DBMS_be.accdb` · **part images = `<CBFPartNumber>.jpg` in the flat folder
+`Z:\Database\Part Images`** (config `PART_IMAGE_BASE_DIR`; folder not on the dev box,
+so image serving is code-tested only — verify on deploy).
 
 Open:
 1. **Which projects should the app dropdown show?** `Project_Status` too sparse to filter on.
    Currently: all 256. Give a rule, or keep "all".
-2. Is `Z:\Database\Documnts\Part\` reachable from the Hub's deployment box? Sample image
-   files would let image serving be verified now.
-3. Hide discontinued parts from the app? (currently hidden by default)
+2. Hide discontinued parts from the app? (currently hidden by default)
 4. Dashboard auth — shared owner password or per-user against `T_AppUsers`?
 5. Render → Hub cutover window; keep `inventory/backend` read-only for a grace period or delete in Phase 2?
 
