@@ -13,6 +13,8 @@
 # Databases & data files (never commit live/queue data)
 # ─────────────────────────────────────────────────────────────
 *.db
+*.db-wal
+*.db-shm
 *.sqlite
 *.sqlite3
 *.accdb
