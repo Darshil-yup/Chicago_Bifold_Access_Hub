@@ -1,0 +1,86 @@
+// API client — pure fetch, no axios (avoids Node http adapter on web)
+
+const API_BASE_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://inventoryapp-hyoz.onrender.com';
+const HUB_BASE_URL = process.env.EXPO_PUBLIC_HUB_URL || 'http://localhost:8000';
+
+const API_HEADERS: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'ngrok-skip-browser-warning': 'true',
+};
+
+const apiClient = {
+    get: async (path: string) => {
+        const response = await fetch(`${API_BASE_URL}${path}`, {
+            method: 'GET',
+            headers: API_HEADERS,
+        });
+        if (!response.ok) {
+            throw new Error(`Request failed (${response.status})`);
+        }
+        return { data: await response.json() };
+    },
+    post: async (path: string, body: any) => {
+        const response = await fetch(`${API_BASE_URL}${path}`, {
+            method: 'POST',
+            headers: API_HEADERS,
+            body: JSON.stringify(body),
+        });
+        if (!response.ok) {
+            throw new Error(`Request failed (${response.status})`);
+        }
+        return { data: await response.json() };
+    },
+};
+
+const hubClient = {
+    post: async (path: string, body: any) => {
+        const response = await fetch(`${HUB_BASE_URL}${path}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+        if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(`Hub request failed (${response.status}): ${errorText}`);
+        }
+        const data = await response.json();
+
+        // Fire-and-forget presence heartbeat on successful transaction queue submission
+        if (path === '/api/queue' && body?.employee_name) {
+            sendHeartbeat(body.employee_name);
+        }
+
+        return { data };
+    },
+};
+
+/**
+ * Generates a client transaction UUID using standard crypto.randomUUID()
+ * with fallback for older environments.
+ */
+export function generateTxnId(): string {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+        const r = (Math.random() * 16) | 0;
+        const v = c === 'x' ? r : (r & 0x3) | 0x8;
+        return v.toString(16);
+    });
+}
+
+/**
+ * Fire-and-forget presence heartbeat to the Access Hub.
+ * Silently catches errors to never disrupt the worker app.
+ */
+export async function sendHeartbeat(employeeName: string): Promise<void> {
+    if (!employeeName || !employeeName.trim()) return;
+    try {
+        await hubClient.post('/api/heartbeat', { employee_name: employeeName.trim() });
+    } catch {
+        // Fire-and-forget: silently ignore errors so offline/unreachable hub never interrupts user
+    }
+}
+
+export default apiClient;
+export { API_BASE_URL, hubClient };

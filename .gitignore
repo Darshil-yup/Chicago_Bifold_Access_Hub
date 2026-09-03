@@ -1,0 +1,68 @@
+# ─────────────────────────────────────────────────────────────
+# Secrets & environment
+# ─────────────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+**/service_account.json
+**/*service-account*.json
+*.pem
+*.key
+
+# ─────────────────────────────────────────────────────────────
+# Databases & data files (never commit live/queue data)
+# ─────────────────────────────────────────────────────────────
+*.db
+*.sqlite
+*.sqlite3
+*.accdb
+*.mdb
+*.laccdb
+*.ldb
+access-hub/pending_transactions.db
+**/image_cache/
+**/mirror_cache/
+
+# ─────────────────────────────────────────────────────────────
+# Python
+# ─────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ─────────────────────────────────────────────────────────────
+# Node / Expo / React Native
+# ─────────────────────────────────────────────────────────────
+node_modules/
+.expo/
+.expo-shared/
+dist/
+web-build/
+*.tsbuildinfo
+.metro-cache/
+.metro-health-check*
+
+# ─────────────────────────────────────────────────────────────
+# Editor / OS
+# ─────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# ─────────────────────────────────────────────────────────────
+# Build / logs
+# ─────────────────────────────────────────────────────────────
+*.log
+logs/
+*.local

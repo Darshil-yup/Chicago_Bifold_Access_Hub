@@ -1,0 +1,321 @@
+import json
+import sys
+import argparse
+from datetime import datetime, timezone
+from typing import Dict, Any, Union, List, Optional
+
+from database import get_db_connection
+from access_bridge_test import get_connection as get_access_connection
+from sync_writer import (
+    write_mto_transaction,
+    write_receiving_transaction,
+    write_inventory_transaction,
+)
+
+
+def parse_payload(payload_raw: Union[str, dict]) -> dict:
+    """Parses raw JSON string or dict into a dictionary."""
+    if isinstance(payload_raw, dict):
+        return payload_raw
+    if not payload_raw:
+        return {}
+    try:
+        return json.loads(payload_raw)
+    except Exception:
+        import ast
+        try:
+            val = ast.literal_eval(payload_raw)
+            if isinstance(val, dict):
+                return val
+        except Exception:
+            pass
+    return {"raw_payload": payload_raw}
+
+
+def mark_row_synced_in_sqlite(queue_id: int) -> bool:
+    """Updates SQLite row setting synced=1 and synced_at=now."""
+    synced_at = datetime.now(timezone.utc).isoformat()
+    conn = get_db_connection()
+    try:
+        with conn:
+            cursor = conn.execute(
+                """
+                UPDATE pending_transactions
+                SET synced = 1, synced_at = ?
+                WHERE id = ?
+                """,
+                (synced_at, queue_id)
+            )
+            return cursor.rowcount > 0
+    finally:
+        conn.close()
+
+
+def sync_one_pending(row: Union[dict, Any], shared_conn=None) -> Dict[str, Any]:
+    """
+    Synchronizes a single pending transaction from the SQLite queue into MS Access.
+
+    shared_conn: optional caller-owned pyodbc connection.
+      - If provided: passed directly to the writer, which borrows it for its
+        resolver SELECTs and write.  The writer restores autocommit=True
+        after each transaction so the connection is clean for the next call.
+        The caller (sync_all_pending) owns the connection lifecycle.
+      - If None (default): the writer opens and closes its own connection —
+        the original per-call behaviour.  Dashboard-triggered single syncs
+        always call this function without shared_conn.
+
+    1. Parses payload JSON.
+    2. Routes based on transaction_type:
+       - 'mto' or 'requisition': calls write_mto_transaction()
+       - 'receiving'            : calls write_receiving_transaction()
+       - 'inventory'            : calls write_inventory_transaction()
+    3. On success: marks row as synced in SQLite.
+    4. On failure: leaves row untouched in SQLite and returns failure details.
+    """
+    row_id    = row["id"]
+    ttype     = (row["transaction_type"] or "").lower().strip()
+    emp_name  = row["employee_name"] if "employee_name" in row.keys() else None
+    payload_raw = row["payload"]
+
+    payload = parse_payload(payload_raw)
+
+    # Ensure employee name is available in payload if missing
+    if emp_name and not payload.get("employee") and not payload.get("employee_name"):
+        payload["employee"] = emp_name
+
+    # Route based on transaction_type
+    if ttype in ("mto", "requisition"):
+        writer_res = write_mto_transaction(payload, shared_conn=shared_conn)
+        if writer_res.get("success") is True:
+            marked = mark_row_synced_in_sqlite(row_id)
+            return {
+                "queue_id": row_id,
+                "transaction_type": ttype,
+                "success": True,
+                "sqlite_updated": marked,
+                "detail": writer_res
+            }
+        return {
+            "queue_id": row_id,
+            "transaction_type": ttype,
+            "success": False,
+            "detail": writer_res
+        }
+
+    elif ttype == "receiving":
+        writer_res = write_receiving_transaction(payload, shared_conn=shared_conn)
+        if writer_res.get("success") is True:
+            marked = mark_row_synced_in_sqlite(row_id)
+            return {
+                "queue_id": row_id,
+                "transaction_type": ttype,
+                "success": True,
+                "sqlite_updated": marked,
+                "detail": writer_res
+            }
+        return {
+            "queue_id": row_id,
+            "transaction_type": ttype,
+            "success": False,
+            "detail": writer_res
+        }
+
+    elif ttype == "inventory":
+        writer_res = write_inventory_transaction(payload, shared_conn=shared_conn)
+        if writer_res.get("success") is True:
+            marked = mark_row_synced_in_sqlite(row_id)
+            return {
+                "queue_id": row_id,
+                "transaction_type": ttype,
+                "success": True,
+                "sqlite_updated": marked,
+                "detail": writer_res
+            }
+        return {
+            "queue_id": row_id,
+            "transaction_type": ttype,
+            "success": False,
+            "detail": writer_res
+        }
+
+    else:
+        return {
+            "queue_id": row_id,
+            "transaction_type": ttype,
+            "success": False,
+            "detail": {
+                "reason": "unknown_type",
+                "error": f"Unknown transaction type: '{ttype}'"
+            }
+        }
+
+
+def sync_all_pending() -> Dict[str, Any]:
+    """
+    Fetches all unsynced transactions from SQLite (synced=0) and processes each in order.
+
+    BATCH CONNECTION OPTIMISATION
+    ─────────────────────────────
+    Opens ONE shared pyodbc (Access) connection at the start of the batch and
+    passes it to every sync_one_pending() call via shared_conn.  This eliminates
+    one full connect+close cycle (~350ms on this machine) per transaction, reducing
+    per-transaction cost from ~350ms (one connection per writer call) to ~15-30ms
+    (SQL only, no connection overhead).
+
+    FAILURE ISOLATION
+    ─────────────────
+    A write failure on transaction N (unresolved fields, INSERT error, rollback)
+    does NOT affect transaction N+1:
+      - The writer always calls conn.rollback() before returning failure, leaving
+        the connection in a clean state.
+      - The writer's finally block restores conn.autocommit = True, so the
+        connection is ready for the next transaction's resolver SELECTs.
+      - Subsequent rows are processed normally on the same connection.
+
+    CONNECTION-LEVEL ERROR RECOVERY
+    ────────────────────────────────
+    If a genuine connection-level error occurs (ODBC driver reports the connection
+    itself as broken, not a normal write/rollback failure), the function catches it,
+    closes the broken connection, opens a fresh one, and continues the batch.
+    A single retry is attempted on the fresh connection; if that also fails the row
+    is recorded as failed and processing moves to the next row.
+
+    sync_one_pending() called WITHOUT shared_conn (e.g. from the dashboard or
+    CLI sync-one) retains its original per-call connection behaviour.
+    """
+    # ── Fetch all unsynced rows from SQLite ──────────────────────────────────
+    sqlite_conn = get_db_connection()
+    try:
+        cursor = sqlite_conn.execute(
+            "SELECT * FROM pending_transactions WHERE synced = 0 ORDER BY created_at ASC, id ASC"
+        )
+        rows = cursor.fetchall()
+    finally:
+        sqlite_conn.close()
+
+    print("\n==================================================")
+    print(f"SYNC RUNNER: PROCESSING {len(rows)} UNSYNCED TRANSACTIONS")
+    print("==================================================")
+
+    if not rows:
+        print("No pending unsynced transactions to process.")
+        print("==================================================\n")
+        return {"total_processed": 0, "succeeded": 0, "failed": 0, "results": []}
+
+    results   = []
+    succeeded = 0
+    failed    = 0
+
+    # ── Open ONE shared Access connection for the entire batch ───────────────
+    access_conn = get_access_connection()  # autocommit=True
+
+    for row in rows:
+        row_id = row["id"]
+        ttype  = row["transaction_type"]
+        print(f"\n-> Processing Queue ID #{row_id} (Type: '{ttype}')...")
+
+        try:
+            res = sync_one_pending(row, shared_conn=access_conn)
+
+        except Exception as conn_err:
+            # ── Connection-level error recovery ──────────────────────────────
+            # A normal write failure returns a dict (never raises); an exception
+            # here means the pyodbc connection itself is broken.
+            print(
+                f"   [CONN ERROR] Connection-level failure on Queue ID #{row_id}: {conn_err}. "
+                f"Reopening Access connection and retrying...",
+                file=sys.stderr
+            )
+            try:
+                access_conn.close()
+            except Exception:
+                pass
+
+            try:
+                access_conn = get_access_connection()
+                res = sync_one_pending(row, shared_conn=access_conn)
+            except Exception as retry_err:
+                # Both attempts failed — record as failed and continue the batch
+                res = {
+                    "queue_id": row_id,
+                    "transaction_type": ttype,
+                    "success": False,
+                    "detail": {"reason": "conn_error", "error": str(retry_err)}
+                }
+
+        results.append(res)
+
+        if res["success"]:
+            succeeded += 1
+            detail  = res.get("detail", {})
+            # Header id key differs by transaction type
+            doc_id  = detail.get("mto_doc_id") or detail.get("purchdoc_id") or detail.get("inventory_log_id")
+            det_ids = detail.get("detail_ids", [])
+            print(f"   [SYNC SUCCESS] Access Doc/Log ID: {doc_id}, Detail IDs: {det_ids}")
+        else:
+            failed += 1
+            detail = res.get("detail", {})
+            reason = detail.get("reason", "unknown")
+            err    = detail.get("error") or detail.get("details")
+            print(f"   [SYNC FAILED] Reason: {reason} | Details: {err}")
+
+    # ── Close the shared Access connection at end of batch ───────────────────
+    try:
+        access_conn.close()
+    except Exception:
+        pass
+
+    print("\n==================================================")
+    print("SYNC RUNNER SUMMARY REPORT")
+    print("==================================================")
+    print(f"Total Processed: {len(rows)}")
+    print(f"Succeeded:       {succeeded}")
+    print(f"Failed:          {failed}")
+    print("==================================================\n")
+
+    return {
+        "total_processed": len(rows),
+        "succeeded": succeeded,
+        "failed": failed,
+        "results": results
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Sync Runner: Integrates SQLite Pending Queue with MS Access Writer"
+    )
+    parser.add_argument(
+        "--sync-all",
+        action="store_true",
+        help="Process all unsynced transactions from the SQLite queue"
+    )
+    parser.add_argument(
+        "--sync-one",
+        type=int,
+        metavar="QUEUE_ID",
+        help="Process a single pending transaction by its SQLite queue ID"
+    )
+
+    args = parser.parse_args()
+
+    if args.sync_one is not None:
+        conn = get_db_connection()
+        try:
+            cur = conn.execute("SELECT * FROM pending_transactions WHERE id = ?", (args.sync_one,))
+            row = cur.fetchone()
+            if not row:
+                print(f"[ERROR] Queue transaction with ID {args.sync_one} not found.")
+                sys.exit(1)
+            result = sync_one_pending(row)  # No shared_conn — per-call connection
+            print(json.dumps(result, indent=2))
+        finally:
+            conn.close()
+        return
+
+    # Default to sync-all if flag set or no args
+    sync_all_pending()
+
+
+if __name__ == "__main__":
+    main()

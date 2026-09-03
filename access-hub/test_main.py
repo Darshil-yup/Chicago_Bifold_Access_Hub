@@ -1,0 +1,220 @@
+import os
+import sys
+from pathlib import Path
+
+# Use a test file database instead of :memory: so sqlite connections share state
+TEST_DB = str(Path(__file__).parent / "test_pending_transactions.db")
+if os.path.exists(TEST_DB):
+    try:
+        os.remove(TEST_DB)
+    except Exception:
+        pass
+
+os.environ["DB_PATH"] = TEST_DB
+
+from fastapi.testclient import TestClient
+from main import app
+from database import init_db
+
+client = TestClient(app)
+
+def setup_module(module):
+    init_db()
+
+def teardown_module(module):
+    if os.path.exists(TEST_DB):
+        try:
+            os.remove(TEST_DB)
+        except Exception:
+            pass
+
+def test_enqueue_transaction():
+    init_db()
+    payload = {"item_code": "ITEM-101", "quantity": 5}
+    response = client.post("/api/queue", json={
+        "transaction_type": "requisition",
+        "employee_name": "John Doe",
+        "payload": payload
+    })
+    assert response.status_code == 201, f"Expected 201, got {response.status_code}: {response.text}"
+    data = response.json()
+    assert data["id"] is not None
+    assert data["transaction_type"] == "requisition"
+    assert data["employee_name"] == "John Doe"
+    assert data["payload"] == payload
+    assert data["synced"] is False
+    assert data["synced_at"] is None
+    assert "created_at" in data
+    print("[OK] test_enqueue_transaction passed")
+
+def test_get_queued_transactions():
+    init_db()
+    # Insert two items
+    client.post("/api/queue", json={
+        "transaction_type": "receiving",
+        "employee_name": "Alice",
+        "payload": {"po": "PO-001"}
+    })
+    client.post("/api/queue", json={
+        "transaction_type": "mto",
+        "employee_name": "Bob",
+        "payload": {"mto_no": "MTO-002"}
+    })
+
+    # Fetch unsynced items
+    response = client.get("/api/queue?synced=false")
+    assert response.status_code == 200, f"Expected 200, got {response.status_code}"
+    data = response.json()
+    assert len(data) >= 2
+    # Verify ordering (most recent first)
+    assert data[0]["employee_name"] == "Bob"
+    assert data[1]["employee_name"] == "Alice"
+    print("[OK] test_get_queued_transactions passed")
+
+def test_mark_synced():
+    init_db()
+    # Insert an item
+    post_res = client.post("/api/queue", json={
+        "transaction_type": "inventory",
+        "employee_name": "Charlie",
+        "payload": {"count": 100}
+    })
+    item_id = post_res.json()["id"]
+
+    # Mark as synced
+    patch_res = client.patch(f"/api/queue/{item_id}/mark-synced")
+    assert patch_res.status_code == 200, f"Expected 200, got {patch_res.status_code}"
+    data = patch_res.json()
+    assert data["synced"] is True
+    assert data["synced_at"] is not None
+
+    # Ensure it no longer appears in unsynced list
+    get_res = client.get("/api/queue?synced=false")
+    unsynced_ids = [item["id"] for item in get_res.json()]
+    assert item_id not in unsynced_ids
+
+    # Ensure it appears in synced list
+    get_synced_res = client.get("/api/queue?synced=true")
+    synced_ids = [item["id"] for item in get_synced_res.json()]
+    assert item_id in synced_ids
+    print("[OK] test_mark_synced passed")
+
+def test_mark_synced_not_found():
+    init_db()
+    response = client.patch("/api/queue/999999/mark-synced")
+    assert response.status_code == 404
+    print("[OK] test_mark_synced_not_found passed")
+
+def test_dashboard_renders_html():
+    init_db()
+    # Enqueue a ready transaction
+    client.post("/api/queue", json={
+        "transaction_type": "mto",
+        "employee_name": "Sunil",
+        "payload": {"part": "CBF-101GL-DB", "project": "1", "qty": 4}
+    })
+    # Enqueue a needs-attention transaction
+    client.post("/api/queue", json={
+        "transaction_type": "mto",
+        "employee_name": "UnknownUser",
+        "payload": {"part": "UNKNOWN_PART_XYZ", "project": "99999"}
+    })
+
+    res = client.get("/dashboard")
+    assert res.status_code == 200, f"Expected 200, got {res.status_code}"
+    assert "Access Hub — Sync Dashboard" in res.text
+    assert "Ready to sync" in res.text
+    assert "Needs attention" in res.text
+    assert "user_id" in res.text
+    assert "project_id" in res.text
+    assert "item_0_part_id" in res.text or "part_id" in res.text
+    print("[OK] test_dashboard_renders_html passed")
+
+def test_sync_all_api_endpoint():
+    init_db()
+    # Test POST /api/sync-all with json Accept header
+    res = client.post("/api/sync-all", headers={"Accept": "application/json"})
+    assert res.status_code == 200
+    data = res.json()
+    assert "total_processed" in data
+    assert "succeeded" in data
+    assert "failed" in data
+
+    # Clean up any created MTO records in Access from test
+    from sync_writer import delete_mto_transaction
+    for item in data.get("results", []):
+        if item.get("success") and item.get("detail", {}).get("mto_doc_id"):
+            delete_mto_transaction(item["detail"]["mto_doc_id"])
+
+    print("[OK] test_sync_all_api_endpoint passed")
+
+def test_sync_all_form_redirect():
+    init_db()
+    # Test POST /api/sync-all from browser form (default redirect)
+    res = client.post("/api/sync-all", follow_redirects=False)
+    assert res.status_code == 303
+    assert res.headers["location"] == "/dashboard"
+    print("[OK] test_sync_all_form_redirect passed")
+
+
+def test_dashboard_data_api_endpoint():
+    init_db()
+    # Enqueue a transaction
+    client.post("/api/queue", json={
+        "transaction_type": "mto",
+        "employee_name": "Sunil",
+        "payload": {"part": "CBF-101GL-DB", "project": "1", "qty": 2}
+    })
+    res = client.get("/api/dashboard-data")
+    assert res.status_code == 200, f"Expected 200, got {res.status_code}"
+    data = res.json()
+    assert "items" in data
+    assert "total_pending" in data
+    assert "ready_count" in data
+    assert "attention_count" in data
+    assert "lock_info" in data
+    assert len(data["items"]) >= 1
+    assert data["items"][0]["transaction_type"] == "mto"
+    assert "preview" in data["items"][0]
+    print("[OK] test_dashboard_data_api_endpoint passed")
+
+def test_heartbeat_and_presence():
+    init_db()
+    # 1. Send heartbeat
+    res = client.post("/api/heartbeat", json={"employee_name": "TestWorker"})
+    assert res.status_code == 200
+    assert res.json()["status"] == "ok"
+    assert res.json()["employee_name"] == "TestWorker"
+
+    # 2. Check dashboard-data returns user as online
+    res_data = client.get("/api/dashboard-data")
+    assert res_data.status_code == 200
+    users = res_data.json().get("connected_users", [])
+    test_user = next((u for u in users if u["employee_name"] == "TestWorker"), None)
+    assert test_user is not None
+    assert test_user["online"] is True
+
+    # 3. Check /dashboard HTML render contains user
+    res_html = client.get("/dashboard")
+    assert res_html.status_code == 200
+    assert "TestWorker" in res_html.text
+    print("[OK] test_heartbeat_and_presence passed")
+
+if __name__ == "__main__":
+    try:
+        setup_module(None)
+        test_enqueue_transaction()
+        test_get_queued_transactions()
+        test_mark_synced()
+        test_mark_synced_not_found()
+        test_dashboard_renders_html()
+        test_dashboard_data_api_endpoint()
+        test_heartbeat_and_presence()
+        test_sync_all_api_endpoint()
+        test_sync_all_form_redirect()
+        teardown_module(None)
+        print("\nALL 9 TESTS PASSED SUCCESSFULLY!")
+    except Exception as e:
+        teardown_module(None)
+        print(f"\nTEST FAILURE: {e}")
+        sys.exit(1)
