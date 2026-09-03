@@ -24,7 +24,28 @@ within seconds. This replaces **both** Google Sheets and the Render backend.
 | 4 | Dashboard upgrade | Read-only status page → ops console | Owner clears bad-data backlog from browser; dashboard requires login |
 | 5 | Hardening & ops | Genuine 24/7 service | Survives reboot unattended; load test (40 devices) passes; runbook written |
 
-## Status (branch `refactor/access-gateway`, `ee28fe7` → `028beed`)
+## Status (branch `refactor/access-gateway`, `ee28fe7` → `e263a72`)
+
+Phase 2 — writes through one queue:
+- [x] **backend** — `write_mto_transaction` branches on `doc_kind`: a requisition
+      writes `Pulled_Qty = Requested_Qty`, `Doc_Status = "Closed"` (this Access DB has
+      no requisition table); MTO unchanged (`Pulled_Qty = 0`, `Open`). Per-item
+      `pulled_qty` still wins. `sync_runner` injects `doc_kind` from the queue row.
+      Tests A3 + A4. **56 pass / 15 deselected.**
+- [x] **frontend** — `lib/outbox.ts` + `OutboxContext`: every submit is written to a
+      durable AsyncStorage queue first, then pushed to the Hub; auto-retry on mount /
+      foreground / 20 s; one stable `client_txn_id` per item (kills the
+      regenerated-UUID duplicate bug). `AppHeader` shows a "N pending" pill.
+- [x] requisition moved off the Google Sheets backend onto `/api/queue`.
+- [x] mto now sends `required_quantity` + `pulled_qty` separately.
+- [x] bonus fix — `InventoryDateViewer` passed `{params}` to `apiClient.get()` (which
+      takes only a path), silently dropping the date filter; now in the query string.
+- [ ] retire `inventory/backend` — **deferred to after cutover**; still used by
+      `InventoryDateViewer` (`/api/inventory/*`) and `ProjectPartsViewer`
+      (`/api/projects/{n}/parts`), which move in a later phase.
+- [ ] **Expo smoke test** of the offline outbox before merge.
+
+## Status — Phase 0/1 (branch `refactor/access-gateway`)
 
 Phase 0 — mostly done:
 - [x] `git init`, `.gitignore`, baseline commit
