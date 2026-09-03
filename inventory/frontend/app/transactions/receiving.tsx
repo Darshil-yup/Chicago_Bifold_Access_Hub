@@ -12,7 +12,7 @@ import {
 import { useRouter } from 'expo-router';
 import storage from '../../utils/storage';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import apiClient, { hubClient, generateTxnId } from '../../lib/api';
+import { useOutbox } from '../../contexts/OutboxContext';
 import SearchablePartSelector from '../../components/SearchablePartSelector';
 import SearchableProjectSelector from '../../components/SearchableProjectSelector';
 import { getThemeColors, COLORS, SPACING, BORDER_RADIUS } from '../../constants/theme';
@@ -47,6 +47,7 @@ export default function ReceivingScreen() {
     const { isDark } = useTheme();
     const colors = getThemeColors(isDark);
     const { parts, projects, ensureDataLoaded } = useMasterData();
+    const { enqueue } = useOutbox();
     const [user, setUser] = useState<any>(null);
     const [selectedProject, setSelectedProject] = useState('');
     const [entries, setEntries] = useState<ReceivingEntry[]>([
@@ -103,13 +104,10 @@ export default function ReceivingScreen() {
 
         setLoading(true);
 
-        const client_txn_id = generateTxnId();
-
         try {
-            await hubClient.post('/api/queue', {
+            await enqueue({
                 transaction_type: 'receiving',
                 employee_name: user.name,
-                client_txn_id,
                 payload: {
                     employee: user.name,
                     project: selectedProject,
@@ -122,8 +120,8 @@ export default function ReceivingScreen() {
 
             setSuccessModal({ visible: true, count: validEntries.length });
         } catch (error: any) {
-            console.error('Error submitting receiving:', error);
-            Alert.alert('Error', 'Failed to submit receiving');
+            console.error('Error queueing receiving:', error);
+            Alert.alert('Error', 'Could not save receiving to the device queue.');
         } finally {
             setLoading(false);
         }

@@ -12,7 +12,7 @@ import {
 import { useRouter } from 'expo-router';
 import storage from '../../utils/storage';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import apiClient from '../../lib/api';
+import { useOutbox } from '../../contexts/OutboxContext';
 import SearchablePartSelector from '../../components/SearchablePartSelector';
 import SearchableProjectSelector from '../../components/SearchableProjectSelector';
 import { getThemeColors, COLORS, SPACING, TYPOGRAPHY, BORDER_RADIUS } from '../../constants/theme';
@@ -47,6 +47,7 @@ export default function RequisitionScreen() {
     const { isDark } = useTheme();
     const colors = getThemeColors(isDark);
     const { parts, projects, ensureDataLoaded } = useMasterData();
+    const { enqueue } = useOutbox();
     const [user, setUser] = useState<any>(null);
     const [selectedProject, setSelectedProject] = useState('');
     const [entries, setEntries] = useState<RequisitionEntry[]>([
@@ -104,16 +105,24 @@ export default function RequisitionScreen() {
         setLoading(true);
 
         try {
-            await apiClient.post('/api/requisition', {
+            // Durably queued on the device, then synced to the Access Hub.
+            await enqueue({
+                transaction_type: 'requisition',
                 employee_name: user.name,
-                project: selectedProject,
-                entries: validEntries,
+                payload: {
+                    employee: user.name,
+                    project: selectedProject,
+                    items: validEntries.map((e) => ({
+                        part: e.cbf_part_number,
+                        qty: e.quantity,
+                    })),
+                },
             });
 
             setSuccessModal({ visible: true, count: validEntries.length });
         } catch (error: any) {
-            console.error('Error submitting requisition:', error);
-            Alert.alert('Error', 'Failed to submit requisition');
+            console.error('Error queueing requisition:', error);
+            Alert.alert('Error', 'Could not save requisition to the device queue.');
         } finally {
             setLoading(false);
         }

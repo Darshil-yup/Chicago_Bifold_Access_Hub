@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import SplashScreenProvider from './SplashScreenProvider';
 import { ThemeProvider } from '../contexts/ThemeContext';
 import { MasterDataProvider } from '../contexts/MasterDataContext';
+import { OutboxProvider } from '../contexts/OutboxContext';
 import storage from '../utils/storage';
 import { sendHeartbeat } from '../lib/api';
 
@@ -60,15 +61,17 @@ export default function RootLayout() {
   return (
     <ThemeProvider>
       <MasterDataProvider>
-        <SplashScreenProvider>
-          <HeartbeatManager />
-          <StatusBar style="auto" />
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="auth/login" options={{ headerShown: false }} />
-            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            <Stack.Screen name="transactions" options={{ headerShown: false }} />
-          </Stack>
-        </SplashScreenProvider>
+        <OutboxProvider>
+          <SplashScreenProvider>
+            <HeartbeatManager />
+            <StatusBar style="auto" />
+            <Stack screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="auth/login" options={{ headerShown: false }} />
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="transactions" options={{ headerShown: false }} />
+            </Stack>
+          </SplashScreenProvider>
+        </OutboxProvider>
       </MasterDataProvider>
     </ThemeProvider>
   );

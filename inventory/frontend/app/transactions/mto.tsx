@@ -12,7 +12,7 @@ import {
 import { useRouter } from 'expo-router';
 import storage from '../../utils/storage';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import apiClient, { hubClient, generateTxnId } from '../../lib/api';
+import { useOutbox } from '../../contexts/OutboxContext';
 import SearchablePartSelector from '../../components/SearchablePartSelector';
 import SearchableProjectSelector from '../../components/SearchableProjectSelector';
 import { getThemeColors, COLORS, SPACING, BORDER_RADIUS } from '../../constants/theme';
@@ -49,6 +49,7 @@ export default function MTOScreen() {
     const { isDark } = useTheme();
     const colors = getThemeColors(isDark);
     const { parts, projects, ensureDataLoaded } = useMasterData();
+    const { enqueue } = useOutbox();
     const [user, setUser] = useState<any>(null);
     const [selectedProject, setSelectedProject] = useState('');
     const [entries, setEntries] = useState<MTOEntry[]>([
@@ -119,27 +120,25 @@ export default function MTOScreen() {
 
         setLoading(true);
 
-        const client_txn_id = generateTxnId();
-
         try {
-            await hubClient.post('/api/queue', {
+            await enqueue({
                 transaction_type: 'mto',
                 employee_name: user?.name,
-                client_txn_id,
                 payload: {
                     employee: user?.name,
                     project: selectedProject,
                     items: validEntries.map((entry) => ({
                         part: entry.cbf_part_number,
-                        qty: entry.pulled_quantity > 0 ? entry.pulled_quantity : entry.required_quantity,
+                        qty: entry.required_quantity,
+                        pulled_qty: entry.pulled_quantity,
                     })),
                 },
             });
 
             setSuccessModal({ visible: true, count: validEntries.length });
         } catch (error: any) {
-            console.error('Error submitting MTO:', error);
-            Alert.alert('Error', 'Failed to submit MTO record');
+            console.error('Error queueing MTO:', error);
+            Alert.alert('Error', 'Could not save MTO to the device queue.');
         } finally {
             setLoading(false);
         }

@@ -14,7 +14,8 @@ import { useRouter } from 'expo-router';
 import storage from '../../utils/storage';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import apiClient, { hubClient, generateTxnId } from '../../lib/api';
+import apiClient from '../../lib/api';
+import { useOutbox } from '../../contexts/OutboxContext';
 import SearchablePartSelector from '../../components/SearchablePartSelector';
 import SearchableProjectSelector from '../../components/SearchableProjectSelector';
 import { getThemeColors, COLORS, SPACING, BORDER_RADIUS } from '../../constants/theme';
@@ -48,6 +49,7 @@ export default function InventoryScreen() {
     const { isDark } = useTheme();
     const colors = getThemeColors(isDark);
     const { parts, ensureDataLoaded, loading: masterLoading } = useMasterData();
+    const { enqueue } = useOutbox();
     const [user, setUser] = useState<any>(null);
     const [recordingDate, setRecordingDate] = useState(new Date());
     const [showDatePicker, setShowDatePicker] = useState(false);
@@ -160,12 +162,12 @@ export default function InventoryScreen() {
         setLoading(true);
 
         try {
+            // One queued item per counted line; each gets its own stable id.
             await Promise.all(
                 validEntries.map((entry) =>
-                    hubClient.post('/api/queue', {
+                    enqueue({
                         transaction_type: 'inventory',
                         employee_name: user.name,
-                        client_txn_id: generateTxnId(),
                         payload: {
                             part: entry.cbf_part_number,
                             employee: user.name,
@@ -181,8 +183,8 @@ export default function InventoryScreen() {
 
             setSuccessModal({ visible: true, count: validEntries.length });
         } catch (error: any) {
-            console.error('Error submitting inventory:', error);
-            Alert.alert('Error', 'Failed to submit inventory');
+            console.error('Error queueing inventory:', error);
+            Alert.alert('Error', 'Could not save inventory to the device queue.');
         } finally {
             setLoading(false);
         }

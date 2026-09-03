@@ -74,7 +74,7 @@ export default function InventoryDateViewer({ selectedDate, parts: propParts, em
     const loadInventoryForDate = async () => {
         try {
             setLoading(true);
-            const response = await apiClient.get(`/api/inventory/by-date`, { params: { date: selectedDate } });
+            const response = await apiClient.get(`/api/inventory/by-date?date=${encodeURIComponent(selectedDate)}`);
             setInventoryItems(response.data);
             // Keep a deep snapshot so we know which rows changed
             setOriginalItems(JSON.parse(JSON.stringify(response.data)));
