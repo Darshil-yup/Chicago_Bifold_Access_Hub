@@ -65,6 +65,28 @@ def test_part_image_404_when_no_file(tmp_path, monkeypatch):
     assert r.status_code == 404
 
 
+def test_part_image_flat_folder_convention(tmp_path, monkeypatch):
+    """Primary convention: <CBFPartNumber>.jpg directly in the flat Part Images folder."""
+    base = tmp_path / "Part Images"
+    base.mkdir(parents=True)
+    jpg = b"\xff\xd8\xff\xe0" + b"j" * 40  # JPEG magic + body
+    (base / "CBF-101GL-DB.jpg").write_bytes(jpg)
+
+    from mirror import images
+    monkeypatch.setattr(images, "_resolver",
+                        images.ImageResolver(cache_dir=str(tmp_path / "c"),
+                                             base_dir=str(base)))
+
+    r = client.get("/api/parts/CBF-101GL-DB/image")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "image/jpeg"
+    assert r.content == jpg
+    etag = r.headers["etag"]
+
+    r2 = client.get("/api/parts/CBF-101GL-DB/image", headers={"If-None-Match": etag})
+    assert r2.status_code == 304
+
+
 def test_part_image_served_and_etag_roundtrip(tmp_path, monkeypatch):
     base = tmp_path / "b"
     (base / "CBF-101GL-DB").mkdir(parents=True)

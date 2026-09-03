@@ -91,6 +91,27 @@ def _default_conn_factory():
     return get_connection()
 
 
+def _scan_image_folder() -> Optional[set[str]]:
+    """
+    Lowercased filename stems of the flat Part Images folder (one SMB listdir).
+    Returns None if the folder is unreachable — callers then fall back to the
+    PartPicture column alone.
+    """
+    import os
+    base = config.PART_IMAGE_BASE_DIR
+    try:
+        stems = set()
+        for name in os.listdir(base):
+            stem, ext = os.path.splitext(name)
+            if ext.lower() in (".jpg", ".jpeg", ".png"):
+                stems.add(stem.lower())
+        log.info("mirror: image folder scan — %d files in %s", len(stems), base)
+        return stems
+    except OSError as e:
+        log.info("mirror: image folder not scannable (%s) — using PartPicture only", e)
+        return None
+
+
 # ── parts ──────────────────────────────────────────────────────────────────
 def _load_lookups(cur) -> dict[str, dict]:
     cur.execute(PART_TYPE_SQL)
@@ -126,6 +147,8 @@ def refresh_parts(
         cur.execute(PARTS_SQL)
         src = _rows_as_dicts(cur)
 
+        image_stems = _scan_image_folder()  # set of "<cbf>".lower(), or None
+
         rows = []
         for r in src:
             cbf = (r.get("CBFPartNumber") or "").strip()
@@ -133,6 +156,10 @@ def refresh_parts(
                 continue
             pic = (r.get("PartPicture") or "").strip()
             fin_id = _coerce_fk(r.get("Finish_ID"))
+            # has_image: a "<cbf>.jpg" in the flat folder, else a PartPicture value
+            has_image = bool(pic) if image_stems is None else (
+                cbf.lower() in image_stems or bool(pic)
+            )
             rows.append({
                 "cbf_part_no": cbf,
                 "part_type": lk["part_type"].get(_coerce_fk(r.get("PartType_ID")), ""),
@@ -143,7 +170,7 @@ def refresh_parts(
                 "part_description": (r.get("PartDescription") or "").strip(),
                 "discontinued": str(r.get("Discontinued") or "").strip().lower() == "yes",
                 "image_ref": f"partpicture:{pic}" if pic else None,
-                "has_image": bool(pic),
+                "has_image": has_image,
             })
 
         count = store.replace_parts(rows)

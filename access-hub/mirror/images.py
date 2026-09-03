@@ -51,9 +51,17 @@ def _default_conn_factory():
 
 
 class ImageResolver:
-    def __init__(self, cache_dir: Optional[str] = None, base_dir: Optional[str] = None):
+    def __init__(
+        self,
+        cache_dir: Optional[str] = None,
+        base_dir: Optional[str] = None,
+        doc_base_dir: Optional[str] = None,
+    ):
         self.cache_dir = Path(cache_dir or config.IMAGE_CACHE_DIR)
+        # Flat folder of "<CBFPartNumber>.jpg" primary pictures.
         self.base_dir = Path(base_dir or config.PART_IMAGE_BASE_DIR)
+        # Root that T_PartDocAttachments relative FileNames sit under.
+        self.doc_base_dir = Path(doc_base_dir or config.PART_DOC_BASE_DIR)
         self.ttl = config.IMAGE_CACHE_TTL_SECONDS
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
@@ -86,15 +94,20 @@ class ImageResolver:
     def _candidate_paths(self, cbf: str, conn_factory: Callable[[], Any]) -> list[Path]:
         cands: list[Path] = []
 
+        # 1. Convention: "<CBFPartNumber>.jpg" in the flat Part Images folder.
+        for ext in (".jpg", ".jpeg", ".png", ".JPG"):
+            cands.append(self.base_dir / f"{cbf}{ext}")
+
+        # 2. Whatever filename T_Parts.PartPicture recorded (usually "<CBF>.jpg").
         part = mirror_store().get_part(cbf)
         ref = (part or {}).get("image_ref") or ""
         if ref.startswith("partpicture:"):
             fname = ref.split(":", 1)[1].strip()
             if fname:
-                cands.append(self.base_dir / cbf / fname)
                 cands.append(self.base_dir / fname)
+                cands.append(self.base_dir / cbf / fname)
 
-        # T_PartDocAttachments — best effort; Access may be unreachable
+        # 3. T_PartDocAttachments — secondary docs; Access may be unreachable
         try:
             conn = conn_factory()
             try:
@@ -104,7 +117,7 @@ class ImageResolver:
                     if file_path:
                         cands.append(Path(str(file_path)))
                     if file_name:
-                        cands.append(self.base_dir / cbf / str(file_name))
+                        cands.append(self.doc_base_dir / cbf / str(file_name))
             finally:
                 conn.close()
         except Exception as e:  # noqa: BLE001

@@ -70,9 +70,13 @@ MIRROR_STALE_SECONDS: int = _int("MIRROR_STALE_SECONDS", 3600)  # served-but-war
 #                             FilePath like  Z:\Database\Documnts\Part\<CBF>\<file>
 # So images are files on the company share, referenced by the DB — not blobs.
 IMAGE_CACHE_DIR: str = os.getenv("IMAGE_CACHE_DIR", str(HUB_DIR / "image_cache"))
-# Root that PartPicture filenames resolve against: <base>/<CBFPartNumber>/<filename>
+# Flat folder of "<CBFPartNumber>.jpg" primary part pictures (per the client).
 PART_IMAGE_BASE_DIR: str = os.getenv(
-    "PART_IMAGE_BASE_DIR", r"Z:\Database\Documnts\Part"
+    "PART_IMAGE_BASE_DIR", r"Z:\Database\Part Images"
+)
+# T_PartDocAttachments FilePaths live under here (secondary source).
+PART_DOC_BASE_DIR: str = os.getenv(
+    "PART_DOC_BASE_DIR", r"Z:\Database\Documnts\Part"
 )
 IMAGE_CACHE_TTL_SECONDS: int = _int("IMAGE_CACHE_TTL_SECONDS", 86_400)
 
@@ -136,6 +140,7 @@ def summary() -> dict:
         "mirror_db_url": MIRROR_DB_URL,
         "mirror_refresh_seconds": MIRROR_REFRESH_SECONDS,
         "part_image_base_dir": PART_IMAGE_BASE_DIR,
+        "part_doc_base_dir": PART_DOC_BASE_DIR,
         "project_open_mode": PROJECT_OPEN_MODE,
         "auto_sync_enabled": AUTO_SYNC_ENABLED,
         "dashboard_auth": bool(DASHBOARD_PASSWORD) or bool(DASHBOARD_IP_ALLOWLIST),

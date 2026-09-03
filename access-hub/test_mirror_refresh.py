@@ -137,6 +137,29 @@ def test_refresh_all_isolates_and_records(store):
     assert store.get_meta("last_refresh_result") is not None
 
 
+def test_has_image_uses_flat_folder_scan(store, tmp_path, monkeypatch):
+    import config
+    imgdir = tmp_path / "Part Images"
+    imgdir.mkdir()
+    (imgdir / "CBF-101GL-DB.jpg").write_bytes(b"x")   # has an image file
+    (imgdir / "E0056-C2.png").write_bytes(b"x")
+    monkeypatch.setattr(config, "PART_IMAGE_BASE_DIR", str(imgdir))
+
+    refresh.refresh_parts(store, conn_factory=lambda: FakeAccess())
+    assert store.get_part("CBF-101GL-DB")["has_image"] == 1   # file present
+    assert store.get_part("E0056-C2")["has_image"] == 1       # file present (png)
+    assert store.get_part("CBF-000")["has_image"] == 0        # no file, no PartPicture
+
+
+def test_has_image_falls_back_to_partpicture_when_folder_missing(store, monkeypatch):
+    import config
+    monkeypatch.setattr(config, "PART_IMAGE_BASE_DIR", "Z:\\nope\\does-not-exist")
+    refresh.refresh_parts(store, conn_factory=lambda: FakeAccess())
+    # FakeAccess seeds PartPicture='CBF-101GL-DB.jpg' for that row, empty for others
+    assert store.get_part("CBF-101GL-DB")["has_image"] == 1
+    assert store.get_part("CBF-000")["has_image"] == 0
+
+
 def test_coerce_fk_handles_le_bytes_str():
     assert refresh._coerce_fk("\x04\x00\x00\x00") == 4
     assert refresh._coerce_fk("]\x00\x00\x00") == 93
