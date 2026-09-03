@@ -2,6 +2,7 @@
 
 Full visual version: https://claude.ai/code/artifact/8718f124-676e-4c35-a2fe-5be89cd443ac
 
+Repo: https://github.com/Darshil-yup/Chicago_Hub-Server
 Branch: `refactor/access-gateway` · Baseline: `ee28fe7`
 
 ## Core decision (confirm before Phase 1)
@@ -32,7 +33,10 @@ Phase 0 — mostly done:
 - [x] ~30 one-off scripts + `scratch/` → `access-hub/_archive/`
 - [x] Live Access schema captured (`introspect_access.py` run against `DBMS_be.accdb`,
       46 tables); structural `access_schema.json` committed (sample rows stripped — PII)
-- [ ] fix `test_resolvers` (collects 0 tests); mark slow load/stress tests
+- [x] `pyproject.toml` pytest config: `slow` / `access` markers, deselected by default;
+      `test_resolvers.py` rewritten as real assertions (marked `access`, skips if no DB);
+      load/stress suites marked `access`+`slow`. Default run: **54 passed, 15 deselected, ~29 s**
+- [x] `.gitattributes` — LF normalized
 - [ ] characterization snapshots of the legacy API responses
 
 Phase 1 — backend done, verified on the real DB:
@@ -45,7 +49,9 @@ Phase 1 — backend done, verified on the real DB:
       `/api/mirror/health`, `POST /api/mirror/refresh`
 - [x] `main.py` mounts the router + 10-min background refresh daemon
 - [x] 41 tests pass (20 new + 21 existing), no regressions
-- [ ] point frontend `MasterDataContext` at the Hub; wire images into the parts list
+- [x] frontend `MasterDataContext` now fetches `/api/parts` + `/api/projects` from the
+      Hub (`hubClient`); `partImageUrl()` helper; 44px thumbnail in the part picker when
+      `has_image`. Shape-compatible base-URL switch — **needs an Expo smoke test before merge**
 - [ ] re-home `/api/projects/{n}/parts` (deferred to Phase 2)
 
 Verified: mirrors **1,532 parts / 256 projects**; `/api/parts` → 1,466 (discontinued hidden).
