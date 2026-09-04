@@ -48,7 +48,8 @@ FINISH_SQL = "SELECT MetalFinishID, ShortCode, Description FROM MetalFinishes"
 VENDOR_SQL = "SELECT ID, Company FROM T_Contacts WHERE [Contact Type] = 'Vendor'"
 
 PROJECTS_SQL = (
-    "SELECT i.Inquiry_Number, i.Project_Info, i.Customer_ID, i.Inquiry_Date, ps.Status "
+    "SELECT i.Inquiry_Number, i.Project_Info, i.Customer_ID, i.Inquiry_Date, "
+    "pm.Project_Status, ps.Status "
     "FROM ((T_ProjectManagement pm "
     "INNER JOIN T_Inquiry i ON pm.Inquiry_ID = i.Inquiry_ID) "
     "LEFT JOIN T_ProjectStatus ps ON pm.Project_Status = ps.ID) "
@@ -184,8 +185,14 @@ def refresh_parts(
 
 
 # ── projects ───────────────────────────────────────────────────────────────
-def _project_is_open(status_text: str) -> bool:
-    if config.PROJECT_OPEN_MODE == "status_in":
+def _project_is_open(status_code: Optional[int], status_text: str) -> bool:
+    mode = config.PROJECT_OPEN_MODE
+    if mode == "status_range":
+        return (
+            status_code is not None
+            and config.PROJECT_ACTIVE_STATUS_MIN <= status_code <= config.PROJECT_ACTIVE_STATUS_MAX
+        )
+    if mode == "status_in":
         return status_text.strip().lower() in config.PROJECT_OPEN_STATUSES
     return True  # "all"
 
@@ -208,25 +215,40 @@ def refresh_projects(
         cur.execute(PROJECTS_SQL)
         src = _rows_as_dicts(cur)
 
-        seen: set[str] = set()
-        rows = []
+        # An Inquiry_Number can have several T_ProjectManagement rows. Collapse to
+        # one project per number; it is "open" if ANY of its rows is active, and
+        # we keep the first non-empty name we see.
+        by_num: dict[str, dict] = {}
         for r in src:
             num = (r.get("Inquiry_Number") or "").strip()
-            if not num or num in seen:
+            if not num:
                 continue
-            seen.add(num)
             status_text = (r.get("Status") or "").strip()
+            status_code = _coerce_fk(r.get("Project_Status"))
+            is_open_row = _project_is_open(status_code, status_text)
             name = (r.get("Project_Info") or "").strip() \
                 or customers.get(_coerce_fk(r.get("Customer_ID")), "")
-            rows.append({
-                "project_number": num,
-                "project_name": name,
-                "status": "open" if _project_is_open(status_text) else "close",
-                "access_status": status_text,
-            })
 
+            entry = by_num.get(num)
+            if entry is None:
+                by_num[num] = {
+                    "project_number": num,
+                    "project_name": name,
+                    "status": "open" if is_open_row else "close",
+                    "access_status": status_text or (f"code {status_code}" if status_code else ""),
+                }
+            else:
+                if is_open_row:
+                    entry["status"] = "open"
+                    if status_text:
+                        entry["access_status"] = status_text
+                if not entry["project_name"] and name:
+                    entry["project_name"] = name
+
+        rows = list(by_num.values())
         count = store.replace_projects(rows)
-        log.info("mirror: projects refreshed (%d rows)", count)
+        open_ct = sum(1 for x in rows if x["status"] == "open")
+        log.info("mirror: projects refreshed (%d total, %d active)", count, open_ct)
         return count
     finally:
         try:

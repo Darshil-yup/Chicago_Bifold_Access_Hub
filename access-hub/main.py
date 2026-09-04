@@ -8,6 +8,7 @@ from typing import List, Optional
 from pathlib import Path
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from contextlib import asynccontextmanager
@@ -100,6 +101,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Compress JSON responses — /api/parts is ~290 KB uncompressed, ~40 KB gzipped,
+# which matters a lot on the first load over mobile Wi-Fi.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 app.include_router(mirror_router)
 

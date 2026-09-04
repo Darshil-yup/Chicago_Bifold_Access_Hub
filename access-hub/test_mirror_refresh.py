@@ -102,6 +102,17 @@ def test_refresh_projects_dedups_and_names(store):
     assert projects["2024-0718-01"]["project_name"] == "Acme Corp"
 
 
+def test_refresh_projects_status_range_default(store, monkeypatch):
+    import config
+    monkeypatch.setattr(config, "PROJECT_OPEN_MODE", "status_range")
+    monkeypatch.setattr(config, "PROJECT_ACTIVE_STATUS_MIN", 7)
+    monkeypatch.setattr(config, "PROJECT_ACTIVE_STATUS_MAX", 18)
+    refresh.refresh_projects(store, conn_factory=lambda: FakeAccess())
+    # FakeAccess: 2024-0820-03=7 (active), 2024-0718-01=20 (shipped), 2019-0219-4=NULL
+    assert {p["project_number"] for p in store.get_projects(open_only=True)} == {"2024-0820-03"}
+    assert len(store.get_projects(open_only=False)) == 3
+
+
 def test_refresh_projects_status_in_mode(store, monkeypatch):
     import config
     monkeypatch.setattr(config, "PROJECT_OPEN_MODE", "status_in")

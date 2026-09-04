@@ -80,12 +80,18 @@ PART_DOC_BASE_DIR: str = os.getenv(
 )
 IMAGE_CACHE_TTL_SECONDS: int = _int("IMAGE_CACHE_TTL_SECONDS", 86_400)
 
-# ── Projects: which ones are selectable in the app ───────────────────────────
-# T_ProjectManagement.Project_Status is NULL for ~85% of rows, so status is an
-# unreliable "open" signal. Modes:
-#   "all"       — every project that has an Inquiry_Number (default)
-#   "status_in" — only Project_Status text in PROJECT_OPEN_STATUSES
-PROJECT_OPEN_MODE: str = os.getenv("PROJECT_OPEN_MODE", "all")
+# ── Projects: which ones are "active" (shown in the app dropdown by default) ──
+# T_ProjectManagement.Project_Status is an int code into T_ProjectStatus (1..20:
+# Estimating .. Shipped). Active = released for fabrication through ready-to-ship,
+# i.e. codes 7..18 — this is the ~23 jobs a warehouse worker logs parts against.
+# Everything else stays in the mirror (status='close') so the app can still
+# show it behind a "show all" toggle.
+#   mode "status_range" (default) — Project_Status between MIN and MAX
+#   mode "status_in"              — Project_Status name in PROJECT_OPEN_STATUSES
+#   mode "all"                    — every project is 'open'
+PROJECT_OPEN_MODE: str = os.getenv("PROJECT_OPEN_MODE", "status_range")
+PROJECT_ACTIVE_STATUS_MIN: int = _int("PROJECT_ACTIVE_STATUS_MIN", 7)
+PROJECT_ACTIVE_STATUS_MAX: int = _int("PROJECT_ACTIVE_STATUS_MAX", 18)
 PROJECT_OPEN_STATUSES: set[str] = {
     s.strip().lower()
     for s in os.getenv("PROJECT_OPEN_STATUSES", "").split(",")

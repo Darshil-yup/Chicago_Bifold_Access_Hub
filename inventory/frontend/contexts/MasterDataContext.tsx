@@ -97,8 +97,10 @@ export function MasterDataProvider({ children }: MasterDataProviderProps) {
                 setError(null);
                 // Catalogue now comes from the Access Hub (mirror of the MS Access DB),
                 // not Google Sheets. AsyncStorage cache below covers a brief Hub outage.
+                // open_only=false -> every project, each with its status; the
+                // selector shows "active" ones by default and all behind a toggle.
                 const [projectsRes, partsRes] = await Promise.all([
-                    hubClient.get('/api/projects'),
+                    hubClient.get('/api/projects?open_only=false'),
                     hubClient.get('/api/parts'),
                 ]);
                 const newParts: Part[] = partsRes.data;

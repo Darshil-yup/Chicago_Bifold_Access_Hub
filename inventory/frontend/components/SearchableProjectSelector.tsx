@@ -15,6 +15,7 @@ import { COLORS, SPACING, BORDER_RADIUS, TYPOGRAPHY } from '../constants/theme';
 interface Project {
     project_number: string;
     project_name: string;
+    status?: string; // 'open' (active job) | 'close'
 }
 
 interface SearchableProjectSelectorProps {
@@ -32,20 +33,30 @@ export default function SearchableProjectSelector({
 }: SearchableProjectSelectorProps) {
     const [modalVisible, setModalVisible] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
+    const [showAll, setShowAll] = useState(false);
 
-    // Filter projects based on search query
+    // Active jobs = status 'open' (released for fab .. ready to ship). If no
+    // project carries a status (older data / mode "all"), everything is active.
+    const activeProjects = useMemo(() => {
+        const active = projects.filter((p) => p.status === 'open');
+        return active.length > 0 ? active : projects;
+    }, [projects]);
+    const hasHidden = activeProjects.length < projects.length;
+
+    const baseList = showAll ? projects : activeProjects;
+
+    // Filter the visible base list by the search query
     const filteredProjects = useMemo(() => {
         if (!searchQuery.trim()) {
-            return projects;
+            return baseList;
         }
-
         const query = searchQuery.toLowerCase();
-        return projects.filter(
+        return baseList.filter(
             (project) =>
                 project.project_name.toLowerCase().includes(query) ||
                 project.project_number.toLowerCase().includes(query)
         );
-    }, [searchQuery, projects]);
+    }, [searchQuery, baseList]);
 
     const selectedProjectObj = useMemo(() => {
         return projects.find((p) => p.project_number === selectedProject);
@@ -111,10 +122,37 @@ export default function SearchableProjectSelector({
                         )}
                     </View>
 
+                    {hasHidden && (
+                        <View style={styles.toggleRow}>
+                            <TouchableOpacity
+                                style={[styles.toggleBtn, !showAll && styles.toggleBtnActive]}
+                                onPress={() => setShowAll(false)}
+                            >
+                                <Text style={[styles.toggleText, !showAll && styles.toggleTextActive]}>
+                                    Active jobs ({activeProjects.length})
+                                </Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={[styles.toggleBtn, showAll && styles.toggleBtnActive]}
+                                onPress={() => setShowAll(true)}
+                            >
+                                <Text style={[styles.toggleText, showAll && styles.toggleTextActive]}>
+                                    All projects ({projects.length})
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+                    )}
+
                     <View style={styles.resultCount}>
                         <Text style={styles.resultCountText}>
-                            {filteredProjects.length} project{filteredProjects.length !== 1 ? 's' : ''} found
+                            {filteredProjects.length} project{filteredProjects.length !== 1 ? 's' : ''}
+                            {!showAll && hasHidden ? ' · active only' : ''}
                         </Text>
+                        {!showAll && hasHidden && filteredProjects.length === 0 && searchQuery.trim().length > 0 && (
+                            <TouchableOpacity onPress={() => setShowAll(true)}>
+                                <Text style={styles.showAllHint}>Not here? Search all projects →</Text>
+                            </TouchableOpacity>
+                        )}
                     </View>
 
                     <FlatList
@@ -217,6 +255,33 @@ const styles = StyleSheet.create({
         fontSize: 16,
         color: COLORS.textPrimary,
     },
+    toggleRow: {
+        flexDirection: 'row',
+        gap: SPACING.sm,
+        paddingHorizontal: SPACING.md,
+        paddingBottom: SPACING.sm,
+    },
+    toggleBtn: {
+        flex: 1,
+        paddingVertical: 8,
+        borderRadius: BORDER_RADIUS.md,
+        borderWidth: 1,
+        borderColor: COLORS.border,
+        alignItems: 'center',
+        backgroundColor: COLORS.card,
+    },
+    toggleBtnActive: {
+        backgroundColor: COLORS.primary,
+        borderColor: COLORS.primary,
+    },
+    toggleText: {
+        fontSize: 13,
+        fontWeight: '600',
+        color: COLORS.textSecondary,
+    },
+    toggleTextActive: {
+        color: '#fff',
+    },
     resultCount: {
         paddingHorizontal: SPACING.md,
         paddingBottom: SPACING.sm,
@@ -224,6 +289,12 @@ const styles = StyleSheet.create({
     resultCountText: {
         fontSize: 14,
         color: COLORS.textSecondary,
+    },
+    showAllHint: {
+        fontSize: 13,
+        color: COLORS.primary,
+        fontWeight: '600',
+        marginTop: 6,
     },
     projectItem: {
         flexDirection: 'row',

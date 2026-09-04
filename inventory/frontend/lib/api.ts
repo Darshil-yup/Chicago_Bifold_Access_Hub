@@ -8,23 +8,38 @@ const API_HEADERS: Record<string, string> = {
     'ngrok-skip-browser-warning': 'true',
 };
 
+// Never let a request hang forever — an unreachable Hub (firewall, wrong IP,
+// Wi-Fi drop) should fail in seconds so the caller can fall back to cache.
+const DEFAULT_TIMEOUT_MS = 12000;
+const HUB_TIMEOUT_MS = 8000;
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+        return await fetch(url, { ...init, signal: ctrl.signal });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 const apiClient = {
     get: async (path: string) => {
-        const response = await fetch(`${API_BASE_URL}${path}`, {
+        const response = await fetchWithTimeout(`${API_BASE_URL}${path}`, {
             method: 'GET',
             headers: API_HEADERS,
-        });
+        }, DEFAULT_TIMEOUT_MS);
         if (!response.ok) {
             throw new Error(`Request failed (${response.status})`);
         }
         return { data: await response.json() };
     },
     post: async (path: string, body: any) => {
-        const response = await fetch(`${API_BASE_URL}${path}`, {
+        const response = await fetchWithTimeout(`${API_BASE_URL}${path}`, {
             method: 'POST',
             headers: API_HEADERS,
             body: JSON.stringify(body),
-        });
+        }, DEFAULT_TIMEOUT_MS);
         if (!response.ok) {
             throw new Error(`Request failed (${response.status})`);
         }
@@ -34,10 +49,10 @@ const apiClient = {
 
 const hubClient = {
     get: async (path: string) => {
-        const response = await fetch(`${HUB_BASE_URL}${path}`, {
+        const response = await fetchWithTimeout(`${HUB_BASE_URL}${path}`, {
             method: 'GET',
             headers: { 'Content-Type': 'application/json' },
-        });
+        }, HUB_TIMEOUT_MS);
         if (!response.ok) {
             const errorText = await response.text();
             throw new Error(`Hub request failed (${response.status}): ${errorText}`);
@@ -45,11 +60,11 @@ const hubClient = {
         return { data: await response.json() };
     },
     post: async (path: string, body: any) => {
-        const response = await fetch(`${HUB_BASE_URL}${path}`, {
+        const response = await fetchWithTimeout(`${HUB_BASE_URL}${path}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body),
-        });
+        }, HUB_TIMEOUT_MS);
         if (!response.ok) {
             const errorText = await response.text();
             throw new Error(`Hub request failed (${response.status}): ${errorText}`);
