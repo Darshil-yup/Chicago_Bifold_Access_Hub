@@ -1,83 +1,121 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image, Platform, StatusBar } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Image, Platform, StatusBar, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { getThemeColors, SPACING, BORDER_RADIUS, SHADOWS } from '../../constants/theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useOutbox } from '../../contexts/OutboxContext';
+import storage from '../../utils/storage';
 
 interface AppHeaderProps {
     showBackButton?: boolean;
-    /** Page title shown next to the back button. Omit to show the full logo (home screen use). */
+    /** Page title shown in a colored strip below the uniform brand bar. */
     title?: string;
     subtitle?: string;
     /** MaterialCommunityIcons name for the small tile beside the title. */
     icon?: string;
-    /** Ties the header to a transaction type's color (e.g. TRANSACTION_COLORS.mto). */
+    /** Ties the title strip to a transaction type's color (e.g. TRANSACTION_COLORS.mto). */
     accentColor?: string;
+    /** Show the theme toggle + logout controls. Reserved for the homepage only. */
+    showActions?: boolean;
 }
 
-export default function AppHeader({ showBackButton = false, title, subtitle, icon, accentColor }: AppHeaderProps) {
+/**
+ * The single top bar used on every screen. Row 1 (logo, and — home screen
+ * only — theme/logout) is always the same everywhere. Row 2 is an optional
+ * per-page title strip that sits *below* the uniform bar rather than
+ * replacing it.
+ */
+export default function AppHeader({ showBackButton = false, title, subtitle, icon, accentColor, showActions = false }: AppHeaderProps) {
     const router = useRouter();
     const { isDark, toggleTheme } = useTheme();
     const colors = getThemeColors(isDark);
     const { pendingCount, flushNow } = useOutbox();
     const tint = accentColor || colors.accent;
 
-    return (
-        <View style={[styles.header, { backgroundColor: colors.card }]}>
-            <View style={styles.leftGroup}>
-                {showBackButton && (
-                    <TouchableOpacity onPress={() => router.back()} style={[styles.backButton, { backgroundColor: colors.cardSecondary }]}>
-                        <MaterialCommunityIcons name="arrow-left" size={22} color={colors.textPrimary} />
-                    </TouchableOpacity>
-                )}
+    const handleLogout = () => {
+        Alert.alert(
+            'Logout',
+            'Are you sure you want to logout?',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Logout',
+                    style: 'destructive',
+                    onPress: async () => {
+                        await storage.removeItem('user');
+                        router.replace('/auth/login' as any);
+                    },
+                },
+            ]
+        );
+    };
 
-                {title ? (
-                    <View style={styles.titleRow}>
-                        {icon && (
-                            <View style={[styles.titleIcon, { backgroundColor: tint + '18' }]}>
-                                <MaterialCommunityIcons name={icon as any} size={18} color={tint} />
-                            </View>
-                        )}
-                        <View>
-                            <Text style={[styles.titleText, { color: colors.textPrimary }]} numberOfLines={1}>{title}</Text>
-                            {subtitle && (
-                                <Text style={[styles.subtitleText, { color: colors.textSecondary }]} numberOfLines={1}>{subtitle}</Text>
-                            )}
-                        </View>
-                    </View>
-                ) : (
+    return (
+        <View>
+            <View style={[styles.header, { backgroundColor: colors.card }]}>
+                <View style={styles.leftGroup}>
+                    {showBackButton && (
+                        <TouchableOpacity onPress={() => router.back()} style={[styles.iconBtn, { backgroundColor: colors.cardSecondary }]}>
+                            <MaterialCommunityIcons name="arrow-left" size={22} color={colors.textPrimary} />
+                        </TouchableOpacity>
+                    )}
                     <Image
                         source={require('../../assets/images/logo.png')}
                         style={styles.logo}
                         resizeMode="contain"
                     />
-                )}
+                </View>
+
+                <View style={styles.rightGroup}>
+                    {pendingCount > 0 && (
+                        <TouchableOpacity
+                            style={[styles.pendingPill, { backgroundColor: colors.warning + '18' }]}
+                            onPress={() => flushNow()}
+                            accessibilityLabel={`${pendingCount} transactions waiting to sync. Tap to retry now.`}
+                        >
+                            <MaterialCommunityIcons name="cloud-upload-outline" size={15} color={colors.warning} />
+                            <Text style={[styles.pendingText, { color: colors.warning }]}>{pendingCount}</Text>
+                        </TouchableOpacity>
+                    )}
+                    {showActions && (
+                        <>
+                            <TouchableOpacity
+                                style={[styles.iconBtn, { backgroundColor: colors.cardSecondary }]}
+                                onPress={toggleTheme}
+                            >
+                                <MaterialCommunityIcons
+                                    name={isDark ? "weather-sunny" : "moon-waning-crescent"}
+                                    size={20}
+                                    color={colors.accent}
+                                />
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                style={[styles.iconBtn, { backgroundColor: colors.cardSecondary }]}
+                                onPress={handleLogout}
+                            >
+                                <MaterialCommunityIcons name="logout" size={20} color={colors.danger} />
+                            </TouchableOpacity>
+                        </>
+                    )}
+                </View>
             </View>
 
-            <View style={styles.rightGroup}>
-                {pendingCount > 0 && (
-                    <TouchableOpacity
-                        style={[styles.pendingPill, { backgroundColor: colors.warning + '18' }]}
-                        onPress={() => flushNow()}
-                        accessibilityLabel={`${pendingCount} transactions waiting to sync. Tap to retry now.`}
-                    >
-                        <MaterialCommunityIcons name="cloud-upload-outline" size={15} color={colors.warning} />
-                        <Text style={[styles.pendingText, { color: colors.warning }]}>{pendingCount}</Text>
-                    </TouchableOpacity>
-                )}
-                <TouchableOpacity
-                    style={[styles.themeButton, { backgroundColor: colors.cardSecondary }]}
-                    onPress={toggleTheme}
-                >
-                    <MaterialCommunityIcons
-                        name={isDark ? "weather-sunny" : "moon-waning-crescent"}
-                        size={20}
-                        color={colors.accent}
-                    />
-                </TouchableOpacity>
-            </View>
+            {title && (
+                <View style={[styles.titleStrip, { backgroundColor: colors.card, borderTopColor: colors.background }]}>
+                    {icon && (
+                        <View style={[styles.titleIcon, { backgroundColor: tint + '18' }]}>
+                            <MaterialCommunityIcons name={icon as any} size={18} color={tint} />
+                        </View>
+                    )}
+                    <View style={styles.titleTextCol}>
+                        <Text style={[styles.titleText, { color: colors.textPrimary }]} numberOfLines={1}>{title}</Text>
+                        {subtitle && (
+                            <Text style={[styles.subtitleText, { color: colors.textSecondary }]} numberOfLines={1}>{subtitle}</Text>
+                        )}
+                    </View>
+                </View>
+            )}
         </View>
     );
 }
@@ -101,45 +139,16 @@ const styles = StyleSheet.create({
         gap: SPACING.sm,
         flex: 1,
     },
-    backButton: {
+    iconBtn: {
         width: 38,
         height: 38,
         borderRadius: BORDER_RADIUS.md,
         alignItems: 'center',
         justifyContent: 'center',
-    },
-    titleRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: SPACING.sm,
-        flex: 1,
-    },
-    titleIcon: {
-        width: 34,
-        height: 34,
-        borderRadius: BORDER_RADIUS.sm,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    titleText: {
-        fontSize: 17,
-        fontWeight: '700',
-        letterSpacing: -0.2,
-    },
-    subtitleText: {
-        fontSize: 12,
-        marginTop: 1,
     },
     logo: {
         width: 150,
-        height: 60,
-    },
-    themeButton: {
-        width: 38,
-        height: 38,
-        borderRadius: BORDER_RADIUS.md,
-        alignItems: 'center',
-        justifyContent: 'center',
+        height: 52,
     },
     rightGroup: {
         flexDirection: 'row',
@@ -157,5 +166,32 @@ const styles = StyleSheet.create({
     pendingText: {
         fontSize: 13,
         fontWeight: '700',
+    },
+    titleStrip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: SPACING.sm,
+        paddingHorizontal: SPACING.md,
+        paddingVertical: SPACING.sm,
+        borderTopWidth: 1,
+    },
+    titleIcon: {
+        width: 34,
+        height: 34,
+        borderRadius: BORDER_RADIUS.sm,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    titleTextCol: {
+        flex: 1,
+    },
+    titleText: {
+        fontSize: 16,
+        fontWeight: '700',
+        letterSpacing: -0.2,
+    },
+    subtitleText: {
+        fontSize: 12,
+        marginTop: 1,
     },
 });

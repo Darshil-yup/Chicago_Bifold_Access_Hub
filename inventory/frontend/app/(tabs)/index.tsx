@@ -5,8 +5,6 @@ import {
     StyleSheet,
     TouchableOpacity,
     SafeAreaView,
-    Alert,
-    Image,
     Platform,
     StatusBar,
 } from 'react-native';
@@ -16,6 +14,7 @@ import storage from '../../utils/storage';
 import apiClient from '../../lib/api';
 import { getThemeColors, SPACING, BORDER_RADIUS, SHADOWS, TRANSACTION_COLORS } from '../../constants/theme';
 import { useTheme } from '../../contexts/ThemeContext';
+import AppHeader from '../../components/ui/AppHeader';
 
 function greeting(): string {
     const h = new Date().getHours();
@@ -26,7 +25,7 @@ function greeting(): string {
 
 export default function HomeScreen() {
     const router = useRouter();
-    const { isDark, toggleTheme } = useTheme();
+    const { isDark } = useTheme();
     const colors = getThemeColors(isDark);
     const [userName, setUserName] = useState('');
     const [todayCounts, setTodayCounts] = useState<Record<string, number>>({});
@@ -65,24 +64,6 @@ export default function HomeScreen() {
         } catch {
             // Counts are optional — silently ignore
         }
-    };
-
-    const handleLogout = () => {
-        Alert.alert(
-            'Logout',
-            'Are you sure you want to logout?',
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Logout',
-                    style: 'destructive',
-                    onPress: async () => {
-                        await storage.removeItem('user');
-                        router.replace('/auth/login' as any);
-                    },
-                },
-            ]
-        );
     };
 
     const menuItems = [
@@ -128,34 +109,8 @@ export default function HomeScreen() {
 
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: colors.background, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0 }]}>
+            <AppHeader showActions />
             <View style={[styles.content, { backgroundColor: colors.background }]}>
-                {/* Brand strip */}
-                <View style={styles.brandRow}>
-                    <Image
-                        source={require('../../assets/images/logo.png')}
-                        style={styles.logo}
-                        resizeMode="contain"
-                    />
-                    <View style={styles.headerActions}>
-                        <TouchableOpacity
-                            style={[styles.iconButton, { backgroundColor: colors.cardSecondary }]}
-                            onPress={toggleTheme}
-                        >
-                            <MaterialCommunityIcons
-                                name={isDark ? "weather-sunny" : "moon-waning-crescent"}
-                                size={20}
-                                color={colors.accent}
-                            />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                            style={[styles.iconButton, { backgroundColor: colors.cardSecondary }]}
-                            onPress={handleLogout}
-                        >
-                            <MaterialCommunityIcons name="logout" size={20} color={colors.danger} />
-                        </TouchableOpacity>
-                    </View>
-                </View>
-
                 {/* Greeting */}
                 <View style={styles.greetingBlock}>
                     <Text style={[styles.greeting, { color: colors.textPrimary }]}>
@@ -217,27 +172,6 @@ const styles = StyleSheet.create({
     content: {
         flex: 1,
         padding: SPACING.lg,
-    },
-    brandRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: SPACING.lg,
-    },
-    logo: {
-        width: 150,
-        height: 52,
-    },
-    headerActions: {
-        flexDirection: 'row',
-        gap: SPACING.sm,
-    },
-    iconButton: {
-        width: 38,
-        height: 38,
-        borderRadius: BORDER_RADIUS.md,
-        alignItems: 'center',
-        justifyContent: 'center',
     },
     greetingBlock: {
         marginBottom: SPACING.lg,
