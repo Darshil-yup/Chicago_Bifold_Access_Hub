@@ -15,7 +15,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useOutbox } from '../../contexts/OutboxContext';
 import SearchablePartSelector from '../../components/SearchablePartSelector';
 import SearchableProjectSelector from '../../components/SearchableProjectSelector';
-import { getThemeColors, COLORS, SPACING, BORDER_RADIUS } from '../../constants/theme';
+import { getThemeColors, COLORS, SPACING, BORDER_RADIUS, TRANSACTION_COLORS } from '../../constants/theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
@@ -146,7 +146,7 @@ export default function ReceivingScreen() {
                         title="Receiving Recorded!"
                         message="Stock has been successfully received and logged."
                         detail={`${successModal.count} part(s) added to inventory`}
-                        color="#10b981"
+                        color={TRANSACTION_COLORS.receiving}
                         onClose={() => { setSuccessModal({ visible: false, count: 0 }); router.back(); }}
                         confirmLabel="Done"
                     />

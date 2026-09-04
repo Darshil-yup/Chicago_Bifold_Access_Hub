@@ -18,7 +18,7 @@ import apiClient from '../../lib/api';
 import { useOutbox } from '../../contexts/OutboxContext';
 import SearchablePartSelector from '../../components/SearchablePartSelector';
 import SearchableProjectSelector from '../../components/SearchableProjectSelector';
-import { getThemeColors, COLORS, SPACING, BORDER_RADIUS } from '../../constants/theme';
+import { getThemeColors, COLORS, SPACING, BORDER_RADIUS, TRANSACTION_COLORS } from '../../constants/theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
@@ -209,7 +209,7 @@ export default function InventoryScreen() {
                         title="Inventory Saved!"
                         message="Physical count has been recorded successfully."
                         detail={`${successModal.count} item(s) logged`}
-                        color="#3b82f6"
+                        color={TRANSACTION_COLORS.inventory}
                         icon="clipboard-check"
                         onClose={() => { setSuccessModal({ visible: false, count: 0 }); router.back(); }}
                         confirmLabel="Done"

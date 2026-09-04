@@ -2,6 +2,7 @@ import { Redirect } from 'expo-router';
 import { useEffect, useState } from 'react';
 import storage from '../utils/storage';
 import { View, ActivityIndicator } from 'react-native';
+import { LIGHT_COLORS } from '../constants/theme';
 
 export default function Index() {
     const [isLoggedIn, setIsLoggedIn] = useState<boolean | null>(null);
@@ -23,7 +24,7 @@ export default function Index() {
     if (isLoggedIn === null) {
         return (
             <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-                <ActivityIndicator size="large" color="#2563eb" />
+                <ActivityIndicator size="large" color={LIGHT_COLORS.primary} />
             </View>
         );
     }

@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { CameraView, Camera } from 'expo-camera';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { LIGHT_COLORS } from '../constants/theme';
 
 interface QRScannerProps {
     visible: boolean;
@@ -57,7 +58,7 @@ export default function QRScanner({ visible, onClose, onScan, title = 'Scan Part
         return (
             <Modal visible={visible} animationType="slide">
                 <View style={styles.centerContainer}>
-                    <ActivityIndicator size="large" color="#2563eb" />
+                    <ActivityIndicator size="large" color={LIGHT_COLORS.info} />
                     <Text style={styles.messageText}>Requesting camera permission...</Text>
                 </View>
             </Modal>
@@ -68,7 +69,7 @@ export default function QRScanner({ visible, onClose, onScan, title = 'Scan Part
         return (
             <Modal visible={visible} animationType="slide">
                 <View style={styles.centerContainer}>
-                    <MaterialCommunityIcons name="camera-off" size={64} color="#ef4444" />
+                    <MaterialCommunityIcons name="camera-off" size={64} color={LIGHT_COLORS.danger} />
                     <Text style={styles.errorTitle}>Camera Permission Denied</Text>
                     <Text style={styles.errorText}>
                         Please enable camera access in your device settings to scan QR codes.
@@ -137,7 +138,7 @@ export default function QRScanner({ visible, onClose, onScan, title = 'Scan Part
                 {/* Bottom Actions */}
                 <View style={styles.bottomContainer}>
                     <TouchableOpacity style={styles.manualButton} onPress={handleClose}>
-                        <MaterialCommunityIcons name="keyboard" size={24} color="#2563eb" />
+                        <MaterialCommunityIcons name="keyboard" size={24} color={LIGHT_COLORS.info} />
                         <Text style={styles.manualButtonText}>Enter Manually</Text>
                     </TouchableOpacity>
                 </View>
@@ -164,7 +165,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         padding: 16,
         paddingTop: 50,
-        backgroundColor: '#2563eb',
+        backgroundColor: LIGHT_COLORS.primary,
     },
     title: {
         fontSize: 20,
@@ -243,7 +244,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 8,
-        backgroundColor: '#10b981',
+        backgroundColor: LIGHT_COLORS.success,
         paddingHorizontal: 16,
         paddingVertical: 8,
         borderRadius: 20,

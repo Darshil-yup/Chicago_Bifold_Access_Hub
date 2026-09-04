@@ -14,7 +14,7 @@ import { useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import storage from '../../utils/storage';
 import apiClient from '../../lib/api';
-import { getThemeColors, SPACING, BORDER_RADIUS } from '../../constants/theme';
+import { getThemeColors, SPACING, BORDER_RADIUS, TRANSACTION_COLORS } from '../../constants/theme';
 import { useTheme } from '../../contexts/ThemeContext';
 
 export default function HomeScreen() {
@@ -84,7 +84,7 @@ export default function HomeScreen() {
             title: 'Requisition',
             subtitle: 'Take parts out',
             icon: 'file-document-edit',
-            color: '#ef4444',
+            color: TRANSACTION_COLORS.requisition,
             route: '/transactions/requisition',
         },
         {
@@ -92,7 +92,7 @@ export default function HomeScreen() {
             title: 'Receiving',
             subtitle: 'Add new stock',
             icon: 'package-variant-closed',
-            color: '#10b981',
+            color: TRANSACTION_COLORS.receiving,
             route: '/transactions/receiving',
         },
         {
@@ -100,7 +100,7 @@ export default function HomeScreen() {
             title: 'MTO',
             subtitle: 'Material Transfer Out',
             icon: 'truck-delivery',
-            color: '#f59e0b',
+            color: TRANSACTION_COLORS.mto,
             route: '/transactions/mto',
         },
         {
@@ -108,7 +108,7 @@ export default function HomeScreen() {
             title: 'Inventory',
             subtitle: 'Physical count',
             icon: 'clipboard-list',
-            color: '#3b82f6',
+            color: TRANSACTION_COLORS.inventory,
             route: '/transactions/inventory',
         },
     ];

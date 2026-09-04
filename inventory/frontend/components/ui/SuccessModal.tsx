@@ -75,8 +75,8 @@ export default function SuccessModal({
         (variant === 'danger'
             ? colors.danger
             : variant === 'warning'
-            ? '#f59e0b'
-            : '#10b981');
+            ? colors.warning
+            : colors.success);
 
     const iconName = icon || (variant === 'danger' ? 'alert-circle' : variant === 'warning' ? 'alert' : 'check-circle');
 

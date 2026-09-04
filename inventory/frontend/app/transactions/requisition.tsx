@@ -15,7 +15,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useOutbox } from '../../contexts/OutboxContext';
 import SearchablePartSelector from '../../components/SearchablePartSelector';
 import SearchableProjectSelector from '../../components/SearchableProjectSelector';
-import { getThemeColors, COLORS, SPACING, TYPOGRAPHY, BORDER_RADIUS } from '../../constants/theme';
+import { getThemeColors, COLORS, SPACING, TYPOGRAPHY, BORDER_RADIUS, TRANSACTION_COLORS } from '../../constants/theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
@@ -147,7 +147,7 @@ export default function RequisitionScreen() {
                         title="Requisition Submitted!"
                         message="Parts have been successfully requisitioned for this project."
                         detail={`${successModal.count} part(s) issued`}
-                        color="#ef4444"
+                        color={TRANSACTION_COLORS.requisition}
                         icon="file-document-check"
                         onClose={() => { setSuccessModal({ visible: false, count: 0 }); router.back(); }}
                         confirmLabel="Done"

@@ -15,7 +15,7 @@ import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useOutbox } from '../../contexts/OutboxContext';
 import SearchablePartSelector from '../../components/SearchablePartSelector';
 import SearchableProjectSelector from '../../components/SearchableProjectSelector';
-import { getThemeColors, COLORS, SPACING, BORDER_RADIUS } from '../../constants/theme';
+import { getThemeColors, COLORS, SPACING, BORDER_RADIUS, TRANSACTION_COLORS } from '../../constants/theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
@@ -164,6 +164,8 @@ export default function MTOScreen() {
                         title="MTO Submitted!"
                         message="Material Transfer Out has been recorded successfully."
                         detail={`${successModal.count} part(s) logged`}
+                        color={TRANSACTION_COLORS.mto}
+                        icon="truck-delivery"
                         onClose={() => { setSuccessModal({ visible: false, count: 0 }); router.back(); }}
                         confirmLabel="Done"
                     />

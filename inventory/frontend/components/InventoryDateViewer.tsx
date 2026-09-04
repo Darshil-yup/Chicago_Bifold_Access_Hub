@@ -356,7 +356,7 @@ export default function InventoryDateViewer({ selectedDate, parts: propParts, em
                                                 </TouchableOpacity>
 
                                                 <TouchableOpacity onPress={() => removeItem(originalIndex)}>
-                                                    <MaterialCommunityIcons name="delete" size={20} color="#ef4444" />
+                                                    <MaterialCommunityIcons name="delete" size={20} color={colors.danger} />
                                                 </TouchableOpacity>
                                             </View>
 
