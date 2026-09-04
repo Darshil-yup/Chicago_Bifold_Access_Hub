@@ -14,6 +14,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import Card from './ui/Card';
 import Button from './ui/Button';
 import Input from './ui/Input';
+import PartThumb from './ui/PartThumb';
 import SearchablePartSelector from './SearchablePartSelector';
 import apiClient from '../lib/api';
 
@@ -22,6 +23,7 @@ interface Part {
     vendor_part_no: string;
     finish: string;
     part_description: string;
+    has_image?: boolean;
 }
 
 interface ProjectPart {
@@ -327,15 +329,18 @@ export default function ProjectPartsViewer({
                                     style={[styles.tableRow, { borderBottomColor: colors.border }]}
                                     onPress={() => setEditingRowIndex(originalIndex)}
                                 >
-                                    <View style={{ flex: 2, paddingRight: SPACING.sm }}>
-                                        <Text style={[styles.partNumberText, { color: colors.textPrimary }]} numberOfLines={1}>
-                                            {entry.cbf_part_number || '<Empty>'}
-                                        </Text>
-                                        {partDetails && (
-                                            <Text style={[styles.partDescText, { color: colors.textSecondary }]} numberOfLines={1}>
-                                                {partDetails.part_description}
+                                    <View style={styles.partCell}>
+                                        <PartThumb part={partDetails} size={36} />
+                                        <View style={{ flex: 1 }}>
+                                            <Text style={[styles.partNumberText, { color: colors.textPrimary }]} numberOfLines={1}>
+                                                {entry.cbf_part_number || '<Empty>'}
                                             </Text>
-                                        )}
+                                            {partDetails && (
+                                                <Text style={[styles.partDescText, { color: colors.textSecondary }]} numberOfLines={1}>
+                                                    {partDetails.part_description}
+                                                </Text>
+                                            )}
+                                        </View>
                                     </View>
 
                                     {transactionType === 'mto' ? (
@@ -488,6 +493,13 @@ const styles = StyleSheet.create({
         paddingHorizontal: SPACING.md,
         borderBottomWidth: 1,
         alignItems: 'center',
+    },
+    partCell: {
+        flex: 2,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: SPACING.sm,
+        paddingRight: SPACING.sm,
     },
     partNumberText: {
         fontSize: 14,

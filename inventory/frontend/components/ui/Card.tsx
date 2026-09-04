@@ -17,10 +17,7 @@ export default function Card({ children, style, noPadding = false }: CardProps) 
         <View
             style={[
                 styles.card,
-                {
-                    backgroundColor: colors.card,
-                    borderColor: colors.border,
-                },
+                { backgroundColor: colors.card },
                 noPadding ? { padding: 0 } : { padding: SPACING.md },
                 style,
             ]}
@@ -32,9 +29,11 @@ export default function Card({ children, style, noPadding = false }: CardProps) 
 
 const styles = StyleSheet.create({
     card: {
-        borderRadius: BORDER_RADIUS.md,
-        ...SHADOWS.sm,
+        // Borderless + soft shadow reads as a modern "floating" surface rather
+        // than a bordered box — definition comes from the card/background
+        // color difference plus the shadow, not a hairline.
+        borderRadius: BORDER_RADIUS.lg,
+        ...SHADOWS.md,
         marginBottom: SPACING.md,
-        borderWidth: 1,
     },
 });

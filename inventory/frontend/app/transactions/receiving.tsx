@@ -21,6 +21,7 @@ import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import AppHeader from '../../components/ui/AppHeader';
+import EmployeeBadge from '../../components/ui/EmployeeBadge';
 import { useMasterData } from '../../contexts/MasterDataContext';
 import ProjectPartsViewer from '../../components/ProjectPartsViewer';
 import SuccessModal from '../../components/ui/SuccessModal';
@@ -138,7 +139,13 @@ export default function ReceivingScreen() {
     return (
         <View style={{ flex: 1, backgroundColor: colors.background }}>
             <SafeAreaView style={styles.container}>
-                <AppHeader showBackButton />
+                <AppHeader
+                    showBackButton
+                    title="Receiving"
+                    subtitle="Add new stock"
+                    icon="package-variant-closed"
+                    accentColor={TRANSACTION_COLORS.receiving}
+                />
 
                 <ScrollView style={styles.content}>
                     <SuccessModal
@@ -150,18 +157,7 @@ export default function ReceivingScreen() {
                         onClose={() => { setSuccessModal({ visible: false, count: 0 }); router.back(); }}
                         confirmLabel="Done"
                     />
-                    <View style={styles.infoRow}>
-                        <Card style={styles.infoCard}>
-                            <MaterialCommunityIcons name="truck-delivery" size={24} color={colors.accent} />
-                            <Text style={[styles.infoValue, { color: colors.textPrimary }]}>Receiving</Text>
-                            <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>Type</Text>
-                        </Card>
-                        <Card style={styles.infoCard}>
-                            <MaterialCommunityIcons name="account" size={24} color={colors.accent} />
-                            <Text style={[styles.infoValue, { color: colors.textPrimary }]}>{user?.name?.split(' ')[0]}</Text>
-                            <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>Employee</Text>
-                        </Card>
-                    </View>
+                    <EmployeeBadge name={user?.name} accentColor={TRANSACTION_COLORS.receiving} />
 
                     <Card>
                         <SearchableProjectSelector

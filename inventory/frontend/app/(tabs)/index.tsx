@@ -14,8 +14,15 @@ import { useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import storage from '../../utils/storage';
 import apiClient from '../../lib/api';
-import { getThemeColors, SPACING, BORDER_RADIUS, TRANSACTION_COLORS } from '../../constants/theme';
+import { getThemeColors, SPACING, BORDER_RADIUS, SHADOWS, TRANSACTION_COLORS } from '../../constants/theme';
 import { useTheme } from '../../contexts/ThemeContext';
+
+function greeting(): string {
+    const h = new Date().getHours();
+    if (h < 12) return 'Good morning';
+    if (h < 17) return 'Good afternoon';
+    return 'Good evening';
+}
 
 export default function HomeScreen() {
     const router = useRouter();
@@ -113,10 +120,17 @@ export default function HomeScreen() {
         },
     ];
 
+    const today = new Date().toLocaleDateString(undefined, {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+    });
+
     return (
         <SafeAreaView style={[styles.container, { backgroundColor: colors.background, paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0 }]}>
             <View style={[styles.content, { backgroundColor: colors.background }]}>
-                <View style={[styles.logoHeader, { borderBottomColor: colors.border }]}>
+                {/* Brand strip */}
+                <View style={styles.brandRow}>
                     <Image
                         source={require('../../assets/images/logo.png')}
                         style={styles.logo}
@@ -124,25 +138,33 @@ export default function HomeScreen() {
                     />
                     <View style={styles.headerActions}>
                         <TouchableOpacity
-                            style={[styles.themeButton, { backgroundColor: colors.accent + '20' }]}
+                            style={[styles.iconButton, { backgroundColor: colors.cardSecondary }]}
                             onPress={toggleTheme}
                         >
                             <MaterialCommunityIcons
                                 name={isDark ? "weather-sunny" : "moon-waning-crescent"}
-                                size={22}
+                                size={20}
                                 color={colors.accent}
                             />
                         </TouchableOpacity>
                         <TouchableOpacity
-                            style={[styles.logoutButton, { backgroundColor: colors.danger + '20' }]}
+                            style={[styles.iconButton, { backgroundColor: colors.cardSecondary }]}
                             onPress={handleLogout}
                         >
-                            <MaterialCommunityIcons name="logout" size={22} color={colors.danger} />
+                            <MaterialCommunityIcons name="logout" size={20} color={colors.danger} />
                         </TouchableOpacity>
                     </View>
                 </View>
 
-                <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Select Transaction Type</Text>
+                {/* Greeting */}
+                <View style={styles.greetingBlock}>
+                    <Text style={[styles.greeting, { color: colors.textPrimary }]}>
+                        {greeting()}{userName ? `, ${userName.split(' ')[0]}` : ''}
+                    </Text>
+                    <Text style={[styles.dateText, { color: colors.textSecondary }]}>{today}</Text>
+                </View>
+
+                <Text style={[styles.sectionLabel, { color: colors.textLight }]}>SELECT TRANSACTION TYPE</Text>
 
                 <View style={styles.gridContainer}>
                     {menuItems.map((item) => {
@@ -150,14 +172,14 @@ export default function HomeScreen() {
                         return (
                             <TouchableOpacity
                                 key={item.id}
-                                style={[styles.card, { backgroundColor: colors.card, borderLeftColor: item.color }]}
+                                style={[styles.card, { backgroundColor: colors.card }]}
                                 onPress={() => router.push(item.route as any)}
-                                activeOpacity={0.7}
+                                activeOpacity={0.75}
                             >
-                                <View style={[styles.iconContainer, { backgroundColor: item.color + '20' }]}>
+                                <View style={[styles.iconContainer, { backgroundColor: item.color + '16' }]}>
                                     <MaterialCommunityIcons
                                         name={item.icon as any}
-                                        size={40}
+                                        size={26}
                                         color={item.color}
                                     />
                                 </View>
@@ -172,11 +194,13 @@ export default function HomeScreen() {
                                     </View>
                                     <Text style={[styles.cardSubtitle, { color: colors.textSecondary }]}>{item.subtitle}</Text>
                                 </View>
-                                <MaterialCommunityIcons
-                                    name="chevron-right"
-                                    size={24}
-                                    color={colors.textSecondary}
-                                />
+                                <View style={[styles.chevronDot, { backgroundColor: colors.background }]}>
+                                    <MaterialCommunityIcons
+                                        name="chevron-right"
+                                        size={18}
+                                        color={colors.textSecondary}
+                                    />
+                                </View>
                             </TouchableOpacity>
                         );
                     })}
@@ -194,53 +218,58 @@ const styles = StyleSheet.create({
         flex: 1,
         padding: SPACING.lg,
     },
-    logoHeader: {
+    brandRow: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
         marginBottom: SPACING.lg,
-        paddingBottom: SPACING.md,
-        borderBottomWidth: 1,
     },
     logo: {
-        width: 180,
-        height: 60,
+        width: 150,
+        height: 52,
     },
     headerActions: {
         flexDirection: 'row',
         gap: SPACING.sm,
     },
-    themeButton: {
-        padding: SPACING.sm,
+    iconButton: {
+        width: 38,
+        height: 38,
         borderRadius: BORDER_RADIUS.md,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
-    logoutButton: {
-        padding: SPACING.sm,
-        borderRadius: BORDER_RADIUS.md,
+    greetingBlock: {
+        marginBottom: SPACING.lg,
     },
-    sectionTitle: {
-        fontSize: 18,
-        fontWeight: '600',
-        marginBottom: SPACING.md,
+    greeting: {
+        fontSize: 24,
+        fontWeight: '700',
+        letterSpacing: -0.4,
+    },
+    dateText: {
+        fontSize: 14,
+        marginTop: 2,
+    },
+    sectionLabel: {
+        fontSize: 12,
+        fontWeight: '700',
+        letterSpacing: 0.8,
+        marginBottom: SPACING.sm,
     },
     gridContainer: {
         gap: SPACING.md,
     },
     card: {
-        borderRadius: BORDER_RADIUS.md,
-        padding: SPACING.lg,
+        borderRadius: BORDER_RADIUS.lg,
+        padding: SPACING.md,
         flexDirection: 'row',
         alignItems: 'center',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-        elevation: 3,
-        borderLeftWidth: 4,
+        ...SHADOWS.md,
     },
     iconContainer: {
-        width: 60,
-        height: 60,
+        width: 52,
+        height: 52,
         borderRadius: BORDER_RADIUS.md,
         justifyContent: 'center',
         alignItems: 'center',
@@ -254,14 +283,22 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         flexWrap: 'wrap',
         gap: SPACING.sm,
-        marginBottom: 4,
+        marginBottom: 2,
     },
     cardTitle: {
-        fontSize: 18,
-        fontWeight: '600',
+        fontSize: 16,
+        fontWeight: '700',
+        letterSpacing: -0.1,
     },
     cardSubtitle: {
-        fontSize: 14,
+        fontSize: 13,
+    },
+    chevronDot: {
+        width: 28,
+        height: 28,
+        borderRadius: BORDER_RADIUS.sm,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     badge: {
         paddingHorizontal: 8,

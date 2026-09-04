@@ -9,15 +9,12 @@ import {
     SafeAreaView,
     TextInput,
     Alert,
-    Image,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { COLORS, SPACING, BORDER_RADIUS, TYPOGRAPHY } from '../constants/theme';
-import Button from './ui/Button';
-import Input from './ui/Input';
-import Card from './ui/Card';
+import { getThemeColors, SPACING, BORDER_RADIUS, TYPOGRAPHY, SHADOWS } from '../constants/theme';
+import { useTheme } from '../contexts/ThemeContext';
 import QRScanner from './QRScanner';
-import { partImageUrl } from '../lib/api';
+import PartThumb from './ui/PartThumb';
 
 interface Part {
     cbf_part_no: string;
@@ -44,6 +41,8 @@ export default function SearchablePartSelector({
     placeholder = 'Search by part number or description...',
     showExternalScanner = false,
 }: SearchablePartSelectorProps) {
+    const { isDark } = useTheme();
+    const colors = getThemeColors(isDark);
     const [modalVisible, setModalVisible] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [scannerVisible, setScannerVisible] = useState(false);
@@ -101,50 +100,58 @@ export default function SearchablePartSelector({
 
     return (
         <View style={styles.container}>
-            <Text style={styles.label}>{label} *</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>{label} *</Text>
 
             <View style={styles.selectorRow}>
                 <TouchableOpacity
-                    style={[styles.selector, showExternalScanner && styles.selectorWithScanner]}
+                    style={[
+                        styles.selector,
+                        { backgroundColor: colors.inputBackground, borderColor: colors.border },
+                    ]}
                     onPress={() => setModalVisible(true)}
+                    activeOpacity={0.7}
                 >
+                    {/* The picture is the point of "display after selection" — always visible once a part is picked */}
+                    {selectedPartData && (
+                        <PartThumb part={selectedPartData} size={44} />
+                    )}
                     <View style={styles.selectorContent}>
                         {selectedPartData ? (
                             <>
-                                <Text style={styles.selectedPartNo}>{selectedPartData.cbf_part_no}</Text>
-                                <Text style={styles.selectedPartDesc} numberOfLines={1}>
+                                <Text style={[styles.selectedPartNo, { color: colors.textPrimary }]}>{selectedPartData.cbf_part_no}</Text>
+                                <Text style={[styles.selectedPartDesc, { color: colors.textSecondary }]} numberOfLines={1}>
                                     {selectedPartData.part_description}
                                 </Text>
                             </>
                         ) : (
-                            <Text style={styles.placeholderText}>Select a part...</Text>
+                            <Text style={[styles.placeholderText, { color: colors.textSecondary }]}>Select a part...</Text>
                         )}
                     </View>
-                    <MaterialCommunityIcons name="chevron-down" size={24} color={COLORS.textSecondary} />
+                    <MaterialCommunityIcons name="chevron-down" size={22} color={colors.textLight} />
                 </TouchableOpacity>
 
                 {showExternalScanner && (
                     <TouchableOpacity
-                        style={styles.scannerButton}
+                        style={[styles.scannerButton, { backgroundColor: colors.card, borderColor: colors.border }]}
                         onPress={() => setScannerVisible(true)}
                     >
-                        <MaterialCommunityIcons name="qrcode-scan" size={24} color={COLORS.primary} />
+                        <MaterialCommunityIcons name="qrcode-scan" size={22} color={colors.primary} />
                     </TouchableOpacity>
                 )}
             </View>
 
             {/* Part Details - Show vendor and finish for quick verification */}
             {selectedPartData && (
-                <View style={styles.partDetails}>
+                <View style={[styles.partDetails, { backgroundColor: colors.cardSecondary }]}>
                     <View style={styles.detailRow}>
-                        <MaterialCommunityIcons name="package-variant" size={14} color={COLORS.textSecondary} />
-                        <Text style={styles.detailLabel}>Vendor:</Text>
-                        <Text style={styles.detailValue}>{selectedPartData.vendor_part_no || 'N/A'}</Text>
+                        <MaterialCommunityIcons name="package-variant" size={14} color={colors.textSecondary} />
+                        <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Vendor:</Text>
+                        <Text style={[styles.detailValue, { color: colors.textPrimary }]}>{selectedPartData.vendor_part_no || 'N/A'}</Text>
                     </View>
                     <View style={styles.detailRow}>
-                        <MaterialCommunityIcons name="palette" size={14} color={COLORS.textSecondary} />
-                        <Text style={styles.detailLabel}>Finish:</Text>
-                        <Text style={styles.detailValue}>{selectedPartData.finish || 'N/A'}</Text>
+                        <MaterialCommunityIcons name="palette" size={14} color={colors.textSecondary} />
+                        <Text style={[styles.detailLabel, { color: colors.textSecondary }]}>Finish:</Text>
+                        <Text style={[styles.detailValue, { color: colors.textPrimary }]}>{selectedPartData.finish || 'N/A'}</Text>
                     </View>
                 </View>
             )}
@@ -154,35 +161,35 @@ export default function SearchablePartSelector({
                 animationType="slide"
                 onRequestClose={() => setModalVisible(false)}
             >
-                <SafeAreaView style={styles.modalContainer}>
-                    <View style={styles.modalHeader}>
-                        <Text style={styles.modalTitle}>Select Part</Text>
-                        <TouchableOpacity onPress={() => setModalVisible(false)}>
-                            <MaterialCommunityIcons name="close" size={28} color={COLORS.textPrimary} />
+                <SafeAreaView style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+                    <View style={[styles.modalHeader, { backgroundColor: colors.card }]}>
+                        <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Select Part</Text>
+                        <TouchableOpacity onPress={() => setModalVisible(false)} style={[styles.closeBtn, { backgroundColor: colors.cardSecondary }]}>
+                            <MaterialCommunityIcons name="close" size={22} color={colors.textPrimary} />
                         </TouchableOpacity>
                     </View>
 
-                    <View style={styles.searchContainer}>
-                        <MaterialCommunityIcons name="magnify" size={20} color={COLORS.textSecondary} />
+                    <View style={[styles.searchContainer, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                        <MaterialCommunityIcons name="magnify" size={20} color={colors.textSecondary} />
                         <TextInput
-                            style={styles.searchInput}
+                            style={[styles.searchInput, { color: colors.textPrimary }]}
                             placeholder={placeholder}
                             value={searchQuery}
                             onChangeText={setSearchQuery}
                             autoFocus
                             autoCapitalize="none"
                             autoCorrect={false}
-                            placeholderTextColor={COLORS.textSecondary}
+                            placeholderTextColor={colors.textSecondary}
                         />
                         {searchQuery.length > 0 && (
                             <TouchableOpacity onPress={() => setSearchQuery('')}>
-                                <MaterialCommunityIcons name="close-circle" size={20} color={COLORS.textSecondary} />
+                                <MaterialCommunityIcons name="close-circle" size={20} color={colors.textSecondary} />
                             </TouchableOpacity>
                         )}
                     </View>
 
                     <View style={styles.resultCount}>
-                        <Text style={styles.resultCountText}>
+                        <Text style={[styles.resultCountText, { color: colors.textSecondary }]}>
                             {filteredParts.length} part{filteredParts.length !== 1 ? 's' : ''} found
                         </Text>
                     </View>
@@ -191,42 +198,39 @@ export default function SearchablePartSelector({
                         data={filteredParts}
                         keyExtractor={(item) => item.cbf_part_no}
                         contentContainerStyle={styles.listContent}
-                        renderItem={({ item }) => (
-                            <TouchableOpacity
-                                style={[
-                                    styles.partItem,
-                                    item.cbf_part_no === selectedPart && styles.partItemSelected,
-                                ]}
-                                onPress={() => handleSelect(item.cbf_part_no)}
-                            >
-                                {item.has_image && (
-                                    <Image
-                                        source={{ uri: partImageUrl(item.cbf_part_no) }}
-                                        style={styles.partThumb}
-                                        resizeMode="cover"
-                                    />
-                                )}
-                                <View style={styles.partItemContent}>
-                                    <Text style={styles.partNo}>{item.cbf_part_no}</Text>
-                                    <Text style={styles.partDesc} numberOfLines={2}>
-                                        {item.part_description}
-                                    </Text>
-                                    <View style={styles.partMeta}>
-                                        <Text style={styles.partMetaText}>Vendor: {item.vendor_part_no}</Text>
-                                        <Text style={styles.partMetaText}>• {item.finish}</Text>
+                        renderItem={({ item }) => {
+                            const isSelected = item.cbf_part_no === selectedPart;
+                            return (
+                                <TouchableOpacity
+                                    style={[
+                                        styles.partItem,
+                                        { backgroundColor: isSelected ? colors.accent + '12' : colors.card },
+                                    ]}
+                                    onPress={() => handleSelect(item.cbf_part_no)}
+                                >
+                                    <PartThumb part={item} size={48} />
+                                    <View style={styles.partItemContent}>
+                                        <Text style={[styles.partNo, { color: colors.textPrimary }]}>{item.cbf_part_no}</Text>
+                                        <Text style={[styles.partDesc, { color: colors.textSecondary }]} numberOfLines={2}>
+                                            {item.part_description}
+                                        </Text>
+                                        <View style={styles.partMeta}>
+                                            <Text style={[styles.partMetaText, { color: colors.textLight }]}>Vendor: {item.vendor_part_no || '—'}</Text>
+                                            <Text style={[styles.partMetaText, { color: colors.textLight }]}>• {item.finish || '—'}</Text>
+                                        </View>
                                     </View>
-                                </View>
-                                {item.cbf_part_no === selectedPart && (
-                                    <MaterialCommunityIcons name="check-circle" size={24} color={COLORS.success} />
-                                )}
-                            </TouchableOpacity>
-                        )}
-                        ItemSeparatorComponent={() => <View style={styles.separator} />}
+                                    {isSelected && (
+                                        <MaterialCommunityIcons name="check-circle" size={22} color={colors.success} />
+                                    )}
+                                </TouchableOpacity>
+                            );
+                        }}
+                        ItemSeparatorComponent={() => <View style={[styles.separator, { backgroundColor: colors.border }]} />}
                         ListEmptyComponent={() => (
                             <View style={styles.emptyContainer}>
-                                <MaterialCommunityIcons name="package-variant-closed" size={64} color={COLORS.border} />
-                                <Text style={styles.emptyText}>No parts found</Text>
-                                <Text style={styles.emptySubtext}>Try a different search term</Text>
+                                <MaterialCommunityIcons name="package-variant-closed" size={64} color={colors.border} />
+                                <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No parts found</Text>
+                                <Text style={[styles.emptySubtext, { color: colors.textLight }]}>Try a different search term</Text>
                             </View>
                         )}
                     />
@@ -250,7 +254,6 @@ const styles = StyleSheet.create({
     label: {
         ...TYPOGRAPHY.label,
         marginBottom: SPACING.xs,
-        color: COLORS.primary,
     },
     selectorRow: {
         flexDirection: 'row',
@@ -261,23 +264,16 @@ const styles = StyleSheet.create({
         flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'space-between',
+        gap: SPACING.sm,
         borderWidth: 1,
-        borderColor: COLORS.border,
         borderRadius: BORDER_RADIUS.md,
-        padding: SPACING.md,
-        backgroundColor: COLORS.inputBackground,
-    },
-    selectorWithScanner: {
-        // Additional styling when scanner button is shown
+        padding: SPACING.sm,
     },
     scannerButton: {
         width: 50,
         height: 50,
         borderRadius: BORDER_RADIUS.md,
         borderWidth: 1,
-        borderColor: COLORS.border,
-        backgroundColor: COLORS.card,
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -285,64 +281,56 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     selectedPartNo: {
-        fontSize: 16,
-        fontWeight: '600',
-        color: COLORS.textPrimary,
-        marginBottom: 4,
+        fontSize: 15,
+        fontWeight: '700',
+        marginBottom: 2,
     },
     selectedPartDesc: {
-        fontSize: 14,
-        color: COLORS.textSecondary,
+        fontSize: 13,
     },
     placeholderText: {
-        fontSize: 16,
-        color: COLORS.textSecondary,
+        fontSize: 15,
     },
     modalContainer: {
         flex: 1,
-        backgroundColor: COLORS.background,
     },
     modalHeader: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
         padding: SPACING.md,
-        backgroundColor: COLORS.card,
-        borderBottomWidth: 1,
-        borderBottomColor: COLORS.border,
+        ...SHADOWS.sm,
     },
     modalTitle: {
-        fontSize: 20,
-        fontWeight: 'bold',
-        color: COLORS.textPrimary,
+        fontSize: 18,
+        fontWeight: '700',
+    },
+    closeBtn: {
+        width: 34,
+        height: 34,
+        borderRadius: BORDER_RADIUS.md,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     searchContainer: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: COLORS.card,
         margin: SPACING.md,
         padding: 12,
         borderRadius: BORDER_RADIUS.md,
         borderWidth: 1,
-        borderColor: COLORS.border,
         gap: 8,
     },
     searchInput: {
         flex: 1,
         fontSize: 16,
-        color: COLORS.textPrimary,
-    },
-    scanButton: {
-        marginHorizontal: SPACING.md,
-        marginBottom: SPACING.md,
     },
     resultCount: {
         paddingHorizontal: SPACING.md,
         paddingBottom: SPACING.sm,
     },
     resultCountText: {
-        fontSize: 14,
-        color: COLORS.textSecondary,
+        fontSize: 13,
     },
     listContent: {
         paddingBottom: SPACING.xl,
@@ -350,44 +338,30 @@ const styles = StyleSheet.create({
     partItem: {
         flexDirection: 'row',
         alignItems: 'center',
+        gap: SPACING.sm,
         padding: SPACING.md,
-        backgroundColor: COLORS.card,
-    },
-    partItemSelected: {
-        backgroundColor: '#f0fdf4', // Light green bg for selected
-    },
-    partThumb: {
-        width: 44,
-        height: 44,
-        borderRadius: BORDER_RADIUS.sm,
-        marginRight: SPACING.sm,
-        backgroundColor: COLORS.border,
     },
     partItemContent: {
         flex: 1,
     },
     partNo: {
-        fontSize: 16,
-        fontWeight: '600',
-        color: COLORS.textPrimary,
-        marginBottom: 4,
+        fontSize: 15,
+        fontWeight: '700',
+        marginBottom: 3,
     },
     partDesc: {
-        fontSize: 14,
-        color: COLORS.textSecondary,
-        marginBottom: 6,
+        fontSize: 13,
+        marginBottom: 5,
     },
     partMeta: {
         flexDirection: 'row',
         gap: 8,
     },
     partMetaText: {
-        fontSize: 12,
-        color: COLORS.textSecondary,
+        fontSize: 11.5,
     },
     separator: {
         height: 1,
-        backgroundColor: COLORS.border,
     },
     emptyContainer: {
         alignItems: 'center',
@@ -395,20 +369,17 @@ const styles = StyleSheet.create({
         padding: 48,
     },
     emptyText: {
-        fontSize: 18,
+        fontSize: 17,
         fontWeight: '600',
-        color: COLORS.textSecondary,
         marginTop: 16,
     },
     emptySubtext: {
-        fontSize: 14,
-        color: COLORS.textLight,
+        fontSize: 13,
         marginTop: 4,
     },
     partDetails: {
         marginTop: SPACING.xs,
         padding: SPACING.sm,
-        backgroundColor: '#f8fafc',
         borderRadius: BORDER_RADIUS.sm,
         gap: 4,
     },
@@ -419,12 +390,10 @@ const styles = StyleSheet.create({
     },
     detailLabel: {
         fontSize: 12,
-        color: COLORS.textSecondary,
         fontWeight: '500',
     },
     detailValue: {
         fontSize: 12,
-        color: COLORS.textPrimary,
         fontWeight: '600',
         flex: 1,
     },

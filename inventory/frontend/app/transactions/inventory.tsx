@@ -17,6 +17,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import apiClient from '../../lib/api';
 import { useOutbox } from '../../contexts/OutboxContext';
 import SearchablePartSelector from '../../components/SearchablePartSelector';
+import PartThumb from '../../components/ui/PartThumb';
 import SearchableProjectSelector from '../../components/SearchableProjectSelector';
 import { getThemeColors, COLORS, SPACING, BORDER_RADIUS, TRANSACTION_COLORS } from '../../constants/theme';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -24,6 +25,7 @@ import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import AppHeader from '../../components/ui/AppHeader';
+import EmployeeBadge from '../../components/ui/EmployeeBadge';
 import InventoryDateViewer from '../../components/InventoryDateViewer';
 import QRScanner from '../../components/QRScanner';
 import { useMasterData } from '../../contexts/MasterDataContext';
@@ -201,7 +203,13 @@ export default function InventoryScreen() {
     return (
         <View style={{ flex: 1, backgroundColor: colors.background }}>
             <SafeAreaView style={styles.container}>
-                <AppHeader showBackButton />
+                <AppHeader
+                    showBackButton
+                    title="Inventory"
+                    subtitle="Physical count"
+                    icon="clipboard-list"
+                    accentColor={TRANSACTION_COLORS.inventory}
+                />
 
                 <ScrollView style={styles.content}>
                     <SuccessModal
@@ -214,18 +222,7 @@ export default function InventoryScreen() {
                         onClose={() => { setSuccessModal({ visible: false, count: 0 }); router.back(); }}
                         confirmLabel="Done"
                     />
-                    <View style={styles.infoRow}>
-                        <Card style={styles.infoCard}>
-                            <MaterialCommunityIcons name="warehouse" size={24} color={colors.accent} />
-                            <Text style={[styles.infoValue, { color: colors.textPrimary }]}>Inventory</Text>
-                            <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>Type</Text>
-                        </Card>
-                        <Card style={styles.infoCard}>
-                            <MaterialCommunityIcons name="account" size={24} color={colors.accent} />
-                            <Text style={[styles.infoValue, { color: colors.textPrimary }]}>{user?.name?.split(' ')[0]}</Text>
-                            <Text style={[styles.infoLabel, { color: colors.textSecondary }]}>Employee</Text>
-                        </Card>
-                    </View>
+                    <EmployeeBadge name={user?.name} accentColor={TRANSACTION_COLORS.inventory} />
 
                     {/* View Past Inventory Section */}
                     <Card style={styles.viewSection}>
@@ -459,15 +456,18 @@ export default function InventoryScreen() {
                                                     style={[styles.tableRow, { borderBottomColor: colors.border }]}
                                                     onPress={() => setEditingRowIndex(originalIndex)}
                                                 >
-                                                    <View style={{ flex: 2, paddingRight: SPACING.sm }}>
-                                                        <Text style={[styles.partNumberText, { color: colors.textPrimary }]} numberOfLines={1}>
-                                                            {entry.cbf_part_number || '<Empty>'}
-                                                        </Text>
-                                                        {partDetails && (
-                                                            <Text style={[styles.partDescText, { color: colors.textSecondary }]} numberOfLines={1}>
-                                                                {partDetails.part_description}
+                                                    <View style={styles.partCell}>
+                                                        <PartThumb part={partDetails} size={32} />
+                                                        <View style={{ flex: 1 }}>
+                                                            <Text style={[styles.partNumberText, { color: colors.textPrimary }]} numberOfLines={1}>
+                                                                {entry.cbf_part_number || '<Empty>'}
                                                             </Text>
-                                                        )}
+                                                            {partDetails && (
+                                                                <Text style={[styles.partDescText, { color: colors.textSecondary }]} numberOfLines={1}>
+                                                                    {partDetails.part_description}
+                                                                </Text>
+                                                            )}
+                                                        </View>
                                                     </View>
                                                     <Text style={[styles.cellText, { flex: 1, textAlign: 'center', color: colors.textPrimary }]}>{entry.rack || '-'}</Text>
                                                     <Text style={[styles.cellText, { flex: 1, textAlign: 'center', color: colors.textPrimary }]}>{entry.level || '-'}</Text>
@@ -721,6 +721,13 @@ const styles = StyleSheet.create({
         paddingHorizontal: SPACING.md,
         borderBottomWidth: 1,
         alignItems: 'center',
+    },
+    partCell: {
+        flex: 2,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: SPACING.sm,
+        paddingRight: SPACING.sm,
     },
     partNumberText: {
         fontSize: 14,
