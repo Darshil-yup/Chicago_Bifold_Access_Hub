@@ -17,9 +17,12 @@ import config
 import dashboard_auth
 from logging_setup import configure_logging
 from database import init_db, get_db_connection
-from schemas import TransactionCreate, TransactionResponse, TransactionUpdate, HeartbeatRequest
+from schemas import (
+    TransactionCreate, TransactionResponse, TransactionUpdate, HeartbeatRequest,
+    AutoSyncSettings,
+)
 from sync_preview import preview_transaction
-from sync_runner import sync_all_pending
+from sync_runner import sync_all_pending, get_auto_sync_settings, set_auto_sync_settings
 from access_bridge_test import is_access_file_locked, get_connection as get_access_connection
 from mirror.routes import router as mirror_router
 from mirror.refresh import refresh_all
@@ -49,16 +52,31 @@ def _mirror_refresh_loop():
 
 
 def _auto_sync_loop():
-    """Drain the pending queue into Access every AUTO_SYNC_SECONDS. Daemon.
+    """
+    Drain the pending queue into Access on a timer. Daemon; ticks every second
+    and re-reads the on/off flag and interval each tick, so a change made on
+    the dashboard (GET/PUT /api/settings/auto-sync) takes effect within ~1s
+    without restarting the Hub — no fixed interval is captured at startup.
 
     Only 'pending' rows are touched (sync_all_pending filters on status), so
     'needs_review' / 'discarded' rows sit untouched until an owner acts.
     """
-    interval = max(5, config.AUTO_SYNC_SECONDS)
+    elapsed = 0
     while True:
-        time.sleep(interval)
+        time.sleep(1)
+        elapsed += 1
         try:
-            res = sync_all_pending()
+            enabled, interval = get_auto_sync_settings()
+        except Exception as e:  # noqa: BLE001 - never let the loop die
+            log.warning("auto-sync: could not read settings: %s", e)
+            continue
+        if elapsed < interval:
+            continue
+        elapsed = 0
+        if not enabled:
+            continue
+        try:
+            res = sync_all_pending(trigger="auto")
             if res.get("total_processed"):
                 log.info("auto-sync: processed=%s ok=%s failed=%s",
                          res["total_processed"], res["succeeded"], res["failed"])
@@ -76,12 +94,13 @@ async def lifespan(app: FastAPI):
             target=_mirror_refresh_loop, name="mirror-refresh", daemon=True
         )
         _mirror_thread.start()
-    if config.AUTO_SYNC_ENABLED and _autosync_thread is None:
+    # Always running; the loop itself checks the (dashboard-editable) enabled
+    # flag every tick, so turning auto-sync on/off never needs a restart.
+    if _autosync_thread is None:
         _autosync_thread = threading.Thread(
             target=_auto_sync_loop, name="auto-sync", daemon=True
         )
         _autosync_thread.start()
-        log.info("auto-sync enabled (every %ss)", config.AUTO_SYNC_SECONDS)
     yield
 
 app = FastAPI(
@@ -131,7 +150,7 @@ def health():
         )}
         last = conn.execute(
             "SELECT ran_at, trigger, processed, succeeded, failed "
-            "FROM sync_log ORDER BY id DESC LIMIT 1"
+            "FROM sync_log WHERE processed > 0 ORDER BY id DESC LIMIT 1"
         ).fetchone()
     finally:
         conn.close()
@@ -170,10 +189,7 @@ def health():
         },
         "access": {"reachable": access_reachable, "locked": locked},
         "mirror": mirror,
-        "auto_sync": {
-            "enabled": config.AUTO_SYNC_ENABLED,
-            "interval_seconds": config.AUTO_SYNC_SECONDS,
-        },
+        "auto_sync": dict(zip(("enabled", "interval_seconds"), get_auto_sync_settings())),
         "last_sync": dict(last) if last else None,
     }
 
@@ -564,7 +580,7 @@ def fetch_dashboard_data_dict() -> dict:
         history = [
             dict(r) for r in conn.execute(
                 "SELECT id, ran_at, trigger, processed, succeeded, failed "
-                "FROM sync_log ORDER BY id DESC LIMIT 8"
+                "FROM sync_log WHERE processed > 0 ORDER BY id DESC LIMIT 8"
             )
         ]
 
@@ -588,10 +604,7 @@ def fetch_dashboard_data_dict() -> dict:
             "connected_users": connected_users,
             "mirror": mirror_health,
             "history": history,
-            "auto_sync": {
-                "enabled": config.AUTO_SYNC_ENABLED,
-                "interval_seconds": config.AUTO_SYNC_SECONDS,
-            },
+            "auto_sync": dict(zip(("enabled", "interval_seconds"), get_auto_sync_settings())),
         }
     finally:
         conn.close()
@@ -694,16 +707,35 @@ def get_sync_history(
     limit: int = Query(default=25, ge=1, le=200),
     _auth: dict = Depends(dashboard_auth.require_dashboard),
 ):
+    """Only runs that actually processed something — no-op ticks aren't logged
+    going forward, and this filters out any that were logged before that changed."""
     conn = get_db_connection()
     try:
         rows = conn.execute(
             "SELECT id, ran_at, trigger, processed, succeeded, failed "
-            "FROM sync_log ORDER BY id DESC LIMIT ?",
+            "FROM sync_log WHERE processed > 0 ORDER BY id DESC LIMIT ?",
             (limit,),
         ).fetchall()
         return [dict(r) for r in rows]
     finally:
         conn.close()
+
+
+@app.get("/api/settings/auto-sync", response_model=AutoSyncSettings)
+def read_auto_sync_settings(_auth: dict = Depends(dashboard_auth.require_dashboard)):
+    enabled, interval = get_auto_sync_settings()
+    return AutoSyncSettings(enabled=enabled, interval_seconds=interval)
+
+
+@app.put("/api/settings/auto-sync", response_model=AutoSyncSettings)
+def write_auto_sync_settings(
+    body: AutoSyncSettings, _auth: dict = Depends(dashboard_auth.require_dashboard)
+):
+    """Dashboard-editable: how often the Hub drains the queue, and whether it does
+    at all. Takes effect within ~1s, no restart (see _auto_sync_loop)."""
+    enabled, interval = set_auto_sync_settings(body.enabled, body.interval_seconds)
+    log.info("auto-sync settings changed: enabled=%s interval=%ss", enabled, interval)
+    return AutoSyncSettings(enabled=enabled, interval_seconds=interval)
 
 
 @app.post("/api/sync-all")

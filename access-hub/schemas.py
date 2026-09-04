@@ -43,3 +43,7 @@ class TransactionUpdate(BaseModel):
 
 class HeartbeatRequest(BaseModel):
     employee_name: str = Field(..., min_length=1)
+
+class AutoSyncSettings(BaseModel):
+    enabled: bool
+    interval_seconds: int = Field(..., ge=5, le=3600)

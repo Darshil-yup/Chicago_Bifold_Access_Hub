@@ -131,6 +131,34 @@ def test_sync_all_skips_non_pending(monkeypatch):
     assert _row(dc)["status"] == "discarded"      # untouched
 
 
+# ── empty runs are not logged; settings are runtime-editable ────────────
+def test_empty_sync_run_is_not_logged():
+    conn = get_db_connection()
+    with conn:
+        conn.execute("DELETE FROM sync_log")
+    conn.close()
+
+    result = sync_runner.sync_all_pending(trigger="auto")
+    assert result["total_processed"] == 0
+
+    conn = get_db_connection()
+    n = conn.execute("SELECT COUNT(*) FROM sync_log").fetchone()[0]
+    conn.close()
+    assert n == 0, "a no-op run must not add a sync_log row"
+
+
+def test_auto_sync_settings_roundtrip_and_clamp():
+    enabled, interval = sync_runner.set_auto_sync_settings(True, 42)
+    assert (enabled, interval) == (True, 42)
+    assert sync_runner.get_auto_sync_settings() == (True, 42)
+
+    # out-of-range values clamp to the min/max, never raise
+    _, low = sync_runner.set_auto_sync_settings(False, 0)
+    assert low == sync_runner.AUTO_SYNC_MIN_SECONDS
+    _, high = sync_runner.set_auto_sync_settings(False, 999999)
+    assert high == sync_runner.AUTO_SYNC_MAX_SECONDS
+
+
 # ── migration ───────────────────────────────────────────────────────────
 def test_init_db_migrates_legacy_table(tmp_path, monkeypatch):
     legacy = tmp_path / "legacy.db"

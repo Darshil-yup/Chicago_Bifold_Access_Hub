@@ -62,6 +62,20 @@
     .pill.bad .dot { background:var(--bad); }
     .pill b { font-weight:600; }
 
+    .autosync-bar {
+      display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+      background:var(--card); border:1px solid var(--border); border-radius:10px;
+      padding:9px 14px; margin-bottom:14px; font-size:13px; box-shadow:var(--shadow);
+    }
+    .as-toggle { display:flex; align-items:center; gap:7px; font-weight:600; cursor:pointer; }
+    .as-toggle input { width:16px; height:16px; accent-color:var(--brand-blue); cursor:pointer; }
+    .as-every { color:var(--muted); }
+    .autosync-bar select {
+      border:1px solid var(--border-strong); border-radius:7px; padding:5px 8px; font-size:13px;
+      background:var(--card); color:var(--text);
+    }
+    #as-save:disabled { opacity:.4; cursor:default; }
+    .as-status { color:var(--ok); font-size:12.5px; font-weight:600; min-width:60px; }
     .toolbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
     .chip {
       border:1px solid var(--border-strong); background:var(--card); color:var(--muted);
@@ -161,6 +175,26 @@
   <section class="tiles" id="tiles"></section>
   <section class="health" id="health"></section>
 
+  <div class="autosync-bar">
+    <label class="as-toggle">
+      <input type="checkbox" id="as-enabled">
+      <span>Auto-sync</span>
+    </label>
+    <span class="as-every">every</span>
+    <select id="as-interval">
+      <option value="5">5 sec</option>
+      <option value="10">10 sec</option>
+      <option value="15">15 sec</option>
+      <option value="30">30 sec</option>
+      <option value="60">1 min</option>
+      <option value="120">2 min</option>
+      <option value="300">5 min</option>
+      <option value="600">10 min</option>
+    </select>
+    <button class="btn sm" id="as-save" disabled>Save</button>
+    <span class="as-status" id="as-status"></span>
+  </div>
+
   <div class="toolbar">
     <button class="chip active" data-filter="all">All</button>
     <button class="chip" data-filter="needs_review">Needs review</button>
@@ -229,6 +263,7 @@
   var filter = "all";
   var query = "";
   var editingId = null;
+  var autoSyncDirty = false; // true while the user has unsaved changes to the timer
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -349,10 +384,70 @@
       : '<div class="row" style="color:var(--faint)">No workers seen.</div>';
   }
 
+  function renderAutoSyncControl() {
+    if (autoSyncDirty) return; // don't clobber an in-progress edit on poll
+    var as = state.auto_sync || { enabled: false, interval_seconds: 15 };
+    var enabledEl = document.getElementById("as-enabled");
+    var intervalEl = document.getElementById("as-interval");
+    enabledEl.checked = !!as.enabled;
+    var have = Array.prototype.some.call(intervalEl.options, function (o) {
+      return Number(o.value) === Number(as.interval_seconds);
+    });
+    if (!have) {
+      var opt = document.createElement("option");
+      opt.value = as.interval_seconds;
+      opt.textContent = as.interval_seconds + " sec";
+      intervalEl.appendChild(opt);
+    }
+    intervalEl.value = String(as.interval_seconds);
+  }
+
   function renderAll() {
     renderTiles(); renderHealth(); renderRows(); renderHistory(); renderUsers();
+    renderAutoSyncControl();
     document.getElementById("updated").textContent = "updated " + new Date().toLocaleTimeString();
   }
+
+  // ── auto-sync timer control ──────────────────────────────────────────
+  var asEnabled = document.getElementById("as-enabled");
+  var asInterval = document.getElementById("as-interval");
+  var asSave = document.getElementById("as-save");
+  var asStatus = document.getElementById("as-status");
+
+  function markAutoSyncDirty() {
+    autoSyncDirty = true;
+    asSave.disabled = false;
+    asStatus.textContent = "";
+  }
+  asEnabled.addEventListener("change", markAutoSyncDirty);
+  asInterval.addEventListener("change", markAutoSyncDirty);
+
+  asSave.addEventListener("click", async function () {
+    asSave.disabled = true;
+    asStatus.style.color = "var(--ok)";
+    asStatus.textContent = "Saving…";
+    try {
+      var r = await fetch("/api/settings/auto-sync", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({
+          enabled: asEnabled.checked,
+          interval_seconds: Number(asInterval.value),
+        }),
+      });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      var saved = await r.json();
+      state.auto_sync = saved;
+      autoSyncDirty = false;
+      asStatus.textContent = "Saved";
+      renderHealth();
+      setTimeout(function () { if (!autoSyncDirty) asStatus.textContent = ""; }, 3000);
+    } catch (e) {
+      asStatus.style.color = "var(--bad)";
+      asStatus.textContent = "Failed to save";
+      asSave.disabled = false;
+    }
+  });
 
   // ── actions ──────────────────────────────────────────────────────────
   function findItem(id) {

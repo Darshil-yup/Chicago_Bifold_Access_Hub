@@ -5,8 +5,31 @@ from datetime import datetime, timezone
 from typing import Dict, Any, Union, List, Optional
 
 import config
-from database import get_db_connection
+from database import get_db_connection, get_setting, set_setting
 from access_bridge_test import get_connection as get_access_connection
+
+AUTO_SYNC_MIN_SECONDS = 5
+AUTO_SYNC_MAX_SECONDS = 3600
+
+
+def get_auto_sync_settings() -> tuple[bool, int]:
+    """(enabled, interval_seconds) — runtime-editable, defaults from config/env."""
+    enabled = get_setting("auto_sync_enabled")
+    interval = get_setting("auto_sync_seconds")
+    enabled_bool = (str(enabled).strip() == "1") if enabled is not None else config.AUTO_SYNC_ENABLED
+    try:
+        interval_int = int(interval) if interval is not None else config.AUTO_SYNC_SECONDS
+    except (TypeError, ValueError):
+        interval_int = config.AUTO_SYNC_SECONDS
+    interval_int = max(AUTO_SYNC_MIN_SECONDS, min(AUTO_SYNC_MAX_SECONDS, interval_int))
+    return enabled_bool, interval_int
+
+
+def set_auto_sync_settings(enabled: bool, interval_seconds: int) -> tuple[bool, int]:
+    interval_seconds = max(AUTO_SYNC_MIN_SECONDS, min(AUTO_SYNC_MAX_SECONDS, int(interval_seconds)))
+    set_setting("auto_sync_enabled", "1" if enabled else "0")
+    set_setting("auto_sync_seconds", interval_seconds)
+    return enabled, interval_seconds
 
 # Failure reasons that will never succeed on retry — park the row for a human.
 PERMANENT_REASONS = {"unresolved_fields", "unknown_type"}
@@ -237,7 +260,8 @@ def sync_all_pending(trigger: str = "manual") -> Dict[str, Any]:
     if not rows:
         print("No pending unsynced transactions to process.")
         print("==================================================\n")
-        _write_sync_log(0, 0, 0, trigger)
+        # Nothing happened -- don't log a no-op run; the history panel would
+        # otherwise fill up with "0/0/0" rows every auto-sync tick.
         return {"total_processed": 0, "succeeded": 0, "failed": 0, "results": []}
 
     results   = []

@@ -95,6 +95,26 @@ def test_ip_allowlist(monkeypatch):
     assert client.get("/api/dashboard-data").status_code == 200
 
 
+# ── auto-sync settings ────────────────────────────────────────────────────
+def test_auto_sync_settings_requires_auth(with_password):
+    assert client.get("/api/settings/auto-sync").status_code == 401
+    assert client.put("/api/settings/auto-sync", json={"enabled": True, "interval_seconds": 30}).status_code == 401
+
+
+def test_auto_sync_settings_get_and_put():
+    r = client.put("/api/settings/auto-sync", json={"enabled": True, "interval_seconds": 20})
+    assert r.status_code == 200
+    assert r.json() == {"enabled": True, "interval_seconds": 20}
+
+    r2 = client.get("/api/settings/auto-sync")
+    assert r2.json() == {"enabled": True, "interval_seconds": 20}
+
+
+def test_auto_sync_settings_rejects_out_of_range_interval():
+    r = client.put("/api/settings/auto-sync", json={"enabled": True, "interval_seconds": 2})
+    assert r.status_code == 422  # below the 5s floor
+
+
 # ── sync history ─────────────────────────────────────────────────────────
 def test_sync_history_records_and_lists():
     from sync_runner import _write_sync_log
