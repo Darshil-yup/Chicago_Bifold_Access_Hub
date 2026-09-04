@@ -162,6 +162,20 @@ def test_has_image_uses_flat_folder_scan(store, tmp_path, monkeypatch):
     assert store.get_part("CBF-000")["has_image"] == 0        # no file, no PartPicture
 
 
+def test_has_image_falls_back_to_vendor_part_number(store, tmp_path, monkeypatch):
+    """Some real client images are filed under the vendor part number, not the CBF one."""
+    import config
+    imgdir = tmp_path / "Part Images"
+    imgdir.mkdir()
+    (imgdir / "E0056.jpg").write_bytes(b"x")  # FakeAccess: E0056-C2's VendorPartNumber
+    monkeypatch.setattr(config, "PART_IMAGE_BASE_DIR", str(imgdir))
+
+    refresh.refresh_parts(store, conn_factory=lambda: FakeAccess())
+    assert store.get_part("E0056-C2")["has_image"] == 1
+    # CBF-000 has no PartPicture and no file under its CBF number or vendor number
+    assert store.get_part("CBF-000")["has_image"] == 0
+
+
 def test_has_image_falls_back_to_partpicture_when_folder_missing(store, monkeypatch):
     import config
     monkeypatch.setattr(config, "PART_IMAGE_BASE_DIR", "Z:\\nope\\does-not-exist")

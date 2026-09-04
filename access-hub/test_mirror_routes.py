@@ -87,6 +87,22 @@ def test_part_image_flat_folder_convention(tmp_path, monkeypatch):
     assert r2.status_code == 304
 
 
+def test_part_image_vendor_part_number_fallback(tmp_path, monkeypatch):
+    """No file named after the CBF number, but one named after the vendor part number."""
+    base = tmp_path / "Part Images"
+    base.mkdir(parents=True)
+    jpg = b"\xff\xd8\xff\xe0" + b"v" * 40
+    (base / "CBF-101.jpg").write_bytes(jpg)  # CBF-101GL-DB's vendor_part_no
+
+    from mirror import images
+    monkeypatch.setattr(images, "_resolver",
+                        images.ImageResolver(cache_dir=str(tmp_path / "c"), base_dir=str(base)))
+
+    r = client.get("/api/parts/CBF-101GL-DB/image")
+    assert r.status_code == 200
+    assert r.content == jpg
+
+
 def test_part_image_served_and_etag_roundtrip(tmp_path, monkeypatch):
     base = tmp_path / "b"
     (base / "CBF-101GL-DB").mkdir(parents=True)

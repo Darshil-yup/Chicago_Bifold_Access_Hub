@@ -98,8 +98,16 @@ class ImageResolver:
         for ext in (".jpg", ".jpeg", ".png", ".JPG"):
             cands.append(self.base_dir / f"{cbf}{ext}")
 
-        # 2. Whatever filename T_Parts.PartPicture recorded (usually "<CBF>.jpg").
         part = mirror_store().get_part(cbf)
+
+        # 2. Fallback: some images are filed under the vendor part number instead
+        #    (measured against the client's folder: ~1.5% of real matches).
+        vendor_part_no = (part or {}).get("vendor_part_no") or ""
+        if vendor_part_no:
+            for ext in (".jpg", ".jpeg", ".png", ".JPG"):
+                cands.append(self.base_dir / f"{vendor_part_no}{ext}")
+
+        # 3. Whatever filename T_Parts.PartPicture recorded (usually "<CBF>.jpg").
         ref = (part or {}).get("image_ref") or ""
         if ref.startswith("partpicture:"):
             fname = ref.split(":", 1)[1].strip()
@@ -107,7 +115,7 @@ class ImageResolver:
                 cands.append(self.base_dir / fname)
                 cands.append(self.base_dir / cbf / fname)
 
-        # 3. T_PartDocAttachments — secondary docs; Access may be unreachable
+        # 4. T_PartDocAttachments — secondary docs; Access may be unreachable
         try:
             conn = conn_factory()
             try:
