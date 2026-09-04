@@ -108,6 +108,12 @@ LAST_SYNC_RESULTS = None
 _STARTED_AT = datetime.now(timezone.utc)
 
 
+@app.get("/", include_in_schema=False)
+def root():
+    """Bare host -> the console. (API lives under /api, health at /health.)"""
+    return RedirectResponse(url="/dashboard", status_code=307)
+
+
 @app.get("/health")
 def health():
     """
