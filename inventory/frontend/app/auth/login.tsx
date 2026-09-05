@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import storage from '../../utils/storage';
-import apiClient from '../../lib/api';
+import { hubClient, HubError, isOffline } from '../../lib/api';
 import { COLORS, SPACING, TYPOGRAPHY, BORDER_RADIUS } from '../../constants/theme';
 import GradientBackground from '../../components/ui/GradientBackground';
 import Card from '../../components/ui/Card';
@@ -56,15 +56,19 @@ export default function LoginScreen() {
         setLoading(true);
 
         try {
-            const response = await apiClient.post('/api/auth/login', {
+            const response = await hubClient.post('/api/auth/login', {
                 name: selectedEmployee.trim(),
                 pin: pin,
             });
 
             if (response.data.success) {
+                // The PIN is deliberately NOT stored. It used to be kept here in
+                // plaintext so change-pin could compare against it locally; the
+                // Hub verifies the current PIN itself now, so there is no reason
+                // to keep a credential on the device.
                 const userData = {
-                    name: selectedEmployee,
-                    pin: pin,
+                    name: response.data.name ?? selectedEmployee.trim(),
+                    role: response.data.role ?? '',
                     loginTime: new Date().toISOString(),
                 };
 
@@ -73,10 +77,16 @@ export default function LoginScreen() {
             }
         } catch (error: any) {
             console.error('Login error:', error);
-            if (error.response?.status === 401) {
-                Alert.alert('Error', 'Incorrect PIN');
-            } else if (error.response?.status === 404) {
-                Alert.alert('Error', 'Employee not found');
+            if (isOffline(error)) {
+                Alert.alert(
+                    'Hub unreachable',
+                    'Could not reach the Hub. Check the Wi-Fi connection and try again.'
+                );
+            } else if (error instanceof HubError && error.status === 429) {
+                // Too many wrong PINs — the Hub tells us how long the lockout lasts.
+                Alert.alert('Too many attempts', error.detail);
+            } else if (error instanceof HubError && error.status === 401) {
+                Alert.alert('Error', 'Incorrect name or PIN');
             } else {
                 Alert.alert('Error', 'Login failed. Please try again.');
             }

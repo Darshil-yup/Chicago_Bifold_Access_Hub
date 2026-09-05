@@ -11,7 +11,7 @@ import {
 import { useRouter } from 'expo-router';
 import storage from '../../utils/storage';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import apiClient from '../../lib/api';
+import { hubClient, isOffline } from '../../lib/api';
 import { COLORS, SPACING, TYPOGRAPHY, BORDER_RADIUS } from '../../constants/theme';
 import GradientBackground from '../../components/ui/GradientBackground';
 import Card from '../../components/ui/Card';
@@ -49,10 +49,8 @@ export default function ChangePINScreen() {
             return;
         }
 
-        if (currentPIN !== user.pin) {
-            Alert.alert('Error', 'Current PIN is incorrect');
-            return;
-        }
+        // The current PIN is verified by the Hub, not compared against a copy
+        // kept on the device — nothing here knows it any more.
 
         if (newPIN.length !== 4 || !/^\d+$/.test(newPIN)) {
             Alert.alert('Error', 'New PIN must be exactly 4 digits');
@@ -72,22 +70,24 @@ export default function ChangePINScreen() {
         setLoading(true);
 
         try {
-            await apiClient.post('/api/auth/change-pin', {
+            // PUT, not POST: the endpoint has always been a PUT, so the old
+            // POST here returned 405 and PIN changes never actually worked.
+            await hubClient.put('/api/auth/change-pin', {
                 name: user.name,
                 current_pin: currentPIN,
                 new_pin: newPIN,
             });
-
-            const updatedUser = { ...user, pin: newPIN };
-            await storage.setItem('user', JSON.stringify(updatedUser));
-            setUser(updatedUser);
 
             Alert.alert('Success', 'PIN changed successfully', [
                 { text: 'OK', onPress: () => router.back() },
             ]);
         } catch (error: any) {
             console.error('Error changing PIN:', error);
-            Alert.alert('Error', error.response?.data?.detail || 'Failed to change PIN');
+            if (isOffline(error)) {
+                Alert.alert('Hub unreachable', 'Could not reach the Hub. Try again on the shop Wi-Fi.');
+            } else {
+                Alert.alert('Error', error?.detail || 'Failed to change PIN');
+            }
         } finally {
             setLoading(false);
         }

@@ -11,7 +11,7 @@ import {
 import { useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import storage from '../../utils/storage';
-import apiClient from '../../lib/api';
+import { hubClient } from '../../lib/api';
 import { getThemeColors, SPACING, BORDER_RADIUS, SHADOWS, TRANSACTION_COLORS } from '../../constants/theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import AppHeader from '../../components/ui/AppHeader';
@@ -50,10 +50,10 @@ export default function HomeScreen() {
     const loadTodayCounts = async () => {
         try {
             const [receiving, inventory, mto, requisition] = await Promise.allSettled([
-                apiClient.get('/api/receiving/today-count'),
-                apiClient.get('/api/inventory/today-count'),
-                apiClient.get('/api/mto/today-count'),
-                apiClient.get('/api/requisition/today-count'),
+                hubClient.get('/api/receiving/today-count'),
+                hubClient.get('/api/inventory/today-count'),
+                hubClient.get('/api/mto/today-count'),
+                hubClient.get('/api/requisition/today-count'),
             ]);
             setTodayCounts({
                 receiving: receiving.status === 'fulfilled' ? (receiving.value.data.count ?? 0) : 0,

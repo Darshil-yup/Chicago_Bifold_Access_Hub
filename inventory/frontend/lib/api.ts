@@ -47,36 +47,67 @@ const apiClient = {
     },
 };
 
+/**
+ * Error thrown by hubClient. Carries the HTTP status and the Hub's `detail`
+ * message so callers can tell "wrong PIN" (401) from "locked out" (429) from
+ * "Hub unreachable" (status 0). The old apiClient threw a bare Error, so the
+ * `error.response?.status` checks written against it never matched and every
+ * failure collapsed into one generic message.
+ */
+export class HubError extends Error {
+    status: number;
+    detail: string;
+    constructor(status: number, detail: string) {
+        super(detail || `Hub request failed (${status})`);
+        this.name = 'HubError';
+        this.status = status;
+        this.detail = detail;
+    }
+}
+
+/** True when the request never reached the Hub (offline, wrong IP, timeout). */
+export function isOffline(error: any): boolean {
+    return error instanceof HubError && error.status === 0;
+}
+
+async function hubRequest(method: string, path: string, body?: any) {
+    let response: Response;
+    try {
+        response = await fetchWithTimeout(`${HUB_BASE_URL}${path}`, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        }, HUB_TIMEOUT_MS);
+    } catch {
+        // Network failure or the AbortController timeout — the Hub was never reached.
+        throw new HubError(0, 'Could not reach the Hub.');
+    }
+
+    if (!response.ok) {
+        let detail = '';
+        try {
+            const parsed = await response.json();
+            detail = typeof parsed?.detail === 'string' ? parsed.detail : JSON.stringify(parsed);
+        } catch {
+            detail = await response.text().catch(() => '');
+        }
+        throw new HubError(response.status, detail);
+    }
+    return { data: await response.json() };
+}
+
 const hubClient = {
-    get: async (path: string) => {
-        const response = await fetchWithTimeout(`${HUB_BASE_URL}${path}`, {
-            method: 'GET',
-            headers: { 'Content-Type': 'application/json' },
-        }, HUB_TIMEOUT_MS);
-        if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(`Hub request failed (${response.status}): ${errorText}`);
-        }
-        return { data: await response.json() };
-    },
+    get: (path: string) => hubRequest('GET', path),
+    put: (path: string, body: any) => hubRequest('PUT', path, body),
     post: async (path: string, body: any) => {
-        const response = await fetchWithTimeout(`${HUB_BASE_URL}${path}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-        }, HUB_TIMEOUT_MS);
-        if (!response.ok) {
-            const errorText = await response.text();
-            throw new Error(`Hub request failed (${response.status}): ${errorText}`);
-        }
-        const data = await response.json();
+        const result = await hubRequest('POST', path, body);
 
         // Fire-and-forget presence heartbeat on successful transaction queue submission
         if (path === '/api/queue' && body?.employee_name) {
             sendHeartbeat(body.employee_name);
         }
 
-        return { data };
+        return result;
     },
 };
 
