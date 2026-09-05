@@ -24,6 +24,25 @@ been exercised end-to-end under supervision.
 | `deploy/run-hub.bat` pre-flight | placeholder password → `[FATAL]`, exit 1, uvicorn never starts |
 | Secrets hygiene | `.env` files gitignored; no credentials committed |
 
+### Development database
+
+Phase 0 asked for "a test DB that is not the live `Z:\` file" and never got
+one. There is now a copy at **`D:\HubDevDB\DBMS_be_dev.accdb`** (outside the
+repo). The auth migration and the end-to-end write tests were proven against
+it. Refresh it from the live file whenever the schema changes:
+
+```
+Copy-Item "Z:\Database\DBMS_be.accdb" "D:\HubDevDB\DBMS_be_dev.accdb" -Force
+```
+
+```
+set ACCESS_DB_PATH=D:\HubDevDB\DBMS_be_dev.accdb
+pytest -m access
+```
+
+`test_auth_access_e2e.py` refuses to run when `ACCESS_DB_PATH` points at `Z:`
+or at a file named `DBMS_be.accdb`.
+
 ### Not verified — needs a decision before running
 
 These are the tests that would actually prove the system works, and none of
@@ -44,20 +63,36 @@ them have been run in this state:
 
 ## Blocking
 
-### 1. Login still runs on the old Render/Sheets server — *backend now done, not yet cut over*
+### 1. Login still runs on the old Render/Sheets server — *mostly done*
 
-**Status:** the Hub now serves `POST /api/auth/login`, `PUT /api/auth/change-pin`
-and `GET /api/employees` against `T_AppUsers` (commits `1f4e272`, `84638b4`).
-Three things remain before the Render server can be switched off:
+Auth, change-PIN, the employee list and the four today-counts now run on the
+Hub against `T_AppUsers`, and the frontend calls them (`1f4e272`, `84638b4`,
+`cf544bd`, `1d7f3ff`). Verified end to end against a Hub pointed at a copy of
+the production `.accdb`.
 
-- [ ] Run `tools/migrate_app_users.py --apply` to add `PinHash` / `PinSetAt`
-      to `T_AppUsers`. **Not yet applied** — it is an `ALTER TABLE` against the
-      live company database. Until then the Hub falls back to the legacy
-      `Password` column and `change-pin` returns 503 by design.
-- [ ] Repoint the frontend (`login.tsx`, `change-pin.tsx`) at `hubClient` and
-      teach it to cache the `offline` verifier.
-- [ ] Re-home the remaining legacy calls: the four `today-count` endpoints and
-      `GET /api/projects/{n}/parts`.
+Remaining before the Render server can be switched off:
+
+- [ ] **Apply the schema migration to the live database.**
+      `tools/migrate_app_users.py --apply` adds `PinHash` / `PinSetAt`.
+      Proven on the copy — the `ALTER TABLE` works, is idempotent, and a real
+      90-char PBKDF2 hash round-trips through `TEXT(255)`. **Not applied to
+      live**: it needs a backup of the `.accdb` first, and `access.locked` is
+      currently true. Until it runs, the Hub falls back to the legacy
+      `Password` column and `change-pin` returns a clear 503 by design.
+- [ ] **Check `PIN_SECRET` on the Render server** and set `LEGACY_PIN_SECRET`
+      on the Hub to match. It defaults to `chicago-bifold-default-secret`; if
+      Render's differs, every un-migrated user is locked out at cutover.
+- [ ] **Decide the offline-login mechanism.** The Hub returns a PBKDF2
+      `offline` verifier, but the app has no `expo-crypto` and no secure
+      storage, so it cannot check it on-device. Either add a crypto dependency
+      (needs a native rebuild) or have the Hub emit a cheaper format. **Login is
+      online-only until this is resolved** — which is the one gap left in the
+      offline story.
+- [ ] **Re-home `GET /api/projects/{n}/parts`.** The last legacy caller
+      (`ProjectPartsViewer`). Needs a real Access-side aggregation of
+      MTO / receiving / requisition per project; the Sheets version reads four
+      worksheets and keeps the latest row per part.
+- [ ] Then delete `inventory/backend`.
 
 The original problem, for the record:
 The plan's stated goal is to replace **both** Google Sheets and the Render
@@ -131,6 +166,10 @@ justifies the whole refactor is only true for new transactions.
 | No limit on PIN guessing against a 10,000-entry keyspace — added lockout, including for names that do not exist | `1f4e272` |
 | Login leaked the employee list (404 "not found" vs 401 "wrong PIN") — now identical responses | `84638b4` |
 | Anyone could `POST /api/auth/register` and append themselves to the employee sheet — endpoint not carried over | `84638b4` |
+| The four `today-count` endpoints the home screen calls **never existed** on the Sheets backend; `Promise.allSettled` + `?? 0` meant the tiles showed a hard zero for every user since launch | `cf544bd` |
+| The app stored the user's PIN in plaintext in AsyncStorage | `1d7f3ff` |
+| Change-PIN `POST`ed to a `PUT` route — every PIN change returned 405 | `1d7f3ff` |
+| Login's 401/404 branches tested an axios error shape the fetch client never produced, so every failure showed one generic message | `1d7f3ff` |
 
 ---
 
