@@ -29,6 +29,7 @@ from mirror.refresh import refresh_all
 from mirror.store import mirror_store
 from inventory_routes import router as inventory_router
 from auth_routes import router as auth_router
+from stats_routes import router as stats_router
 
 configure_logging()
 log = logging.getLogger("hub")
@@ -129,6 +130,7 @@ app.add_middleware(GZipMiddleware, minimum_size=1024)
 app.include_router(mirror_router)
 app.include_router(inventory_router)
 app.include_router(auth_router)
+app.include_router(stats_router)
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 LAST_SYNC_RESULTS = None
