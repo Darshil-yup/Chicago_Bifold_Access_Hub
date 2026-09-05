@@ -122,6 +122,23 @@ DASHBOARD_SECRET: str = (
 DASHBOARD_SESSION_HOURS: int = _int("DASHBOARD_SESSION_HOURS", 12)
 
 # ─────────────────────────────────────────────────────────────
+# Mobile-app user auth (Hub-owned; replaces the Sheets backend)
+# ─────────────────────────────────────────────────────────────
+# Secret the old Render/Sheets server used for its unsalted HMAC PIN hashes.
+# Only needed to verify not-yet-migrated accounts on first login, after which
+# they are rewritten as pbkdf2_sha256. Must match the old server's PIN_SECRET
+# or every un-migrated user is locked out at cutover.
+LEGACY_PIN_SECRET: str = os.getenv("LEGACY_PIN_SECRET", "chicago-bifold-default-secret")
+
+# Online-guessing limits for the 4-digit PIN keyspace.
+LOGIN_MAX_ATTEMPTS: int = _int("LOGIN_MAX_ATTEMPTS", 5)
+LOGIN_LOCKOUT_MINUTES: int = _int("LOGIN_LOCKOUT_MINUTES", 15)
+
+# How long a device may re-use its cached offline verifier before it must
+# reach the Hub again. 0 disables offline login entirely.
+OFFLINE_LOGIN_DAYS: int = _int("OFFLINE_LOGIN_DAYS", 14)
+
+# ─────────────────────────────────────────────────────────────
 # CORS
 # ─────────────────────────────────────────────────────────────
 CORS_ALLOW_ORIGINS: list[str] = [

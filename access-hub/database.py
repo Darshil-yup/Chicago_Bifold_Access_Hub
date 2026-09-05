@@ -114,6 +114,19 @@ def init_db():
                     value TEXT NOT NULL
                 )
             """)
+
+            # Failed-login counters for mobile-app users. A 4-digit PIN has a
+            # 10,000-entry keyspace, so bounding online guesses matters more
+            # than the hash cost. Lives here rather than in Access so a lockout
+            # survives a restart but never touches the system of record.
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS login_attempts (
+                    username TEXT PRIMARY KEY,
+                    failures INTEGER NOT NULL DEFAULT 0,
+                    locked_until TIMESTAMP NULL,
+                    last_failure_at TIMESTAMP NULL
+                )
+            """)
     finally:
         conn.close()
 
