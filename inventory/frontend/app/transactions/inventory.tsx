@@ -362,7 +362,7 @@ export default function InventoryScreen() {
                                         <View style={styles.emptyState}>
                                             <MaterialCommunityIcons name="clipboard-off-outline" size={40} color={colors.textLight} />
                                             <Text style={[styles.emptyStateText, { color: colors.textSecondary }]}>No entries yet</Text>
-                                            <Text style={[styles.emptyStateSubText, { color: colors.textLight }]}>Tap "Add Another Entry" to begin</Text>
+                                            <Text style={[styles.emptyStateSubText, { color: colors.textLight }]}>{'Tap "Add Another Entry" to begin'}</Text>
                                         </View>
                                     ) : entries
                                         .map((entry, index) => ({ entry, originalIndex: index }))
