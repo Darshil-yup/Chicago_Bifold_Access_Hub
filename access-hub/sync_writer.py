@@ -10,6 +10,28 @@ MAX_LOCK_RETRIES = 3
 RETRY_BACKOFF_SECONDS = 2.0
 
 
+def parse_recording_date(raw: Any) -> datetime:
+    """
+    Parses a recording-date value into a midnight-normalized datetime.
+    Accepts a datetime, an ISO 'YYYY-MM-DD' string (used by tests and direct
+    API callers), or 'DD/MM/YYYY' (what the worker app's date picker actually
+    sends via Date.toLocaleDateString('en-GB')). Previously only the ISO
+    format was accepted, so every real submission from the app silently fell
+    back to "today" instead of the date the user picked.
+    Falls back to today at midnight if the value is missing or unparsable.
+    """
+    if isinstance(raw, datetime):
+        return raw.replace(hour=0, minute=0, second=0, microsecond=0)
+    if raw:
+        date_str = str(raw).strip()[:10]
+        for fmt in ("%Y-%m-%d", "%d/%m/%Y"):
+            try:
+                return datetime.strptime(date_str, fmt)
+            except ValueError:
+                continue
+    return datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+
+
 def is_access_lock_error(exc: Exception) -> bool:
     """Checks whether an exception indicates an Access file or record locking/contention error."""
     msg = str(exc).lower()
@@ -627,18 +649,7 @@ def write_inventory_transaction(
     location_status = payload.get("location_status") or payload.get("loc_status") or "Active"
 
     # Inventory_Date: recording_date normalised to midnight (00:00:00)
-    recording_date_raw = payload.get("recording_date")
-    if recording_date_raw:
-        try:
-            if isinstance(recording_date_raw, datetime):
-                inventory_date = recording_date_raw.replace(hour=0, minute=0, second=0, microsecond=0)
-            else:
-                date_str = str(recording_date_raw).strip()[:10]
-                inventory_date = datetime.strptime(date_str, "%Y-%m-%d")
-        except (ValueError, TypeError):
-            inventory_date = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
-    else:
-        inventory_date = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    inventory_date = parse_recording_date(payload.get("recording_date"))
 
     created_by_str = str(user_input)
 
@@ -735,6 +746,69 @@ def write_inventory_transaction(
                 pass
         else:
             _restore_autocommit(conn)
+
+
+def update_inventory_transaction(inventory_log_id: int, payload: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Edits an existing T_InventoryLog row (used by the app's "View Past
+    Inventory" editor) — resolves the new part/location the same way a fresh
+    write does, then updates Part_ID, Location_ID, Quantity and CreatedBy in
+    place. The row's Inventory_Date and ID are never changed by an edit.
+
+    Returns {"success": False, "reason": "not_found"} if no row has that ID,
+    or {"success": False, "reason": "unresolved_fields", "details": [...]}
+    if the new part/location can't be resolved.
+    """
+    part_input = payload.get("part") or payload.get("cbf_part_number")
+    rack = payload.get("rack")
+    level = payload.get("level")
+    bin_ = payload.get("bin")
+
+    qty = 0.0
+    try:
+        qty = float(payload.get("quantity") or 0)
+    except (ValueError, TypeError):
+        qty = 0.0
+
+    created_by = payload.get("employee") or payload.get("employee_name") or ""
+
+    conn = get_connection()
+    try:
+        part_id = resolve_part_id(part_input, conn=conn) if part_input else None
+        location_id = (
+            resolve_location_id(rack, level, bin_, conn=conn)
+            if rack is not None and level is not None and bin_ is not None
+            else None
+        )
+
+        unresolved = []
+        if part_id is None:
+            unresolved.append({"field": "part_id", "input": part_input})
+        if location_id is None:
+            unresolved.append({"field": "location_id", "input": {"rack": rack, "level": level, "bin": bin_}})
+        if unresolved:
+            return {"success": False, "reason": "unresolved_fields", "details": unresolved}
+
+        cursor = conn.cursor()
+        cursor.execute("SELECT ID FROM T_InventoryLog WHERE ID = ?", (inventory_log_id,))
+        if cursor.fetchone() is None:
+            return {"success": False, "reason": "not_found"}
+
+        cursor.execute(
+            """
+            UPDATE T_InventoryLog
+            SET Part_ID = ?, Location_ID = ?, Quantity = ?, CreatedBy = ?
+            WHERE ID = ?
+            """,
+            (part_id, location_id, qty, str(created_by), inventory_log_id),
+        )
+        conn.commit()
+        return {"success": True, "inventory_log_id": inventory_log_id}
+    except Exception as e:
+        conn.rollback()
+        return {"success": False, "reason": "write_error", "error": str(e)}
+    finally:
+        conn.close()
 
 
 def delete_inventory_transaction(inventory_log_id: int) -> bool:

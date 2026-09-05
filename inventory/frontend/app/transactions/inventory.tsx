@@ -14,7 +14,7 @@ import { useRouter } from 'expo-router';
 import storage from '../../utils/storage';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import apiClient from '../../lib/api';
+import { hubClient } from '../../lib/api';
 import { useOutbox } from '../../contexts/OutboxContext';
 import SearchablePartSelector from '../../components/SearchablePartSelector';
 import PartThumb from '../../components/ui/PartThumb';
@@ -91,7 +91,7 @@ export default function InventoryScreen() {
             // Parts come from shared context (no extra network call if already cached)
             await Promise.all([
                 ensureDataLoaded(),
-                apiClient.get('/api/inventory/dates').catch(() => ({ data: [] }))
+                hubClient.get('/api/inventory/dates').catch(() => ({ data: [] }))
                     .then(res => setAvailableDates(res.data)),
             ]);
             setLoadingData(false);

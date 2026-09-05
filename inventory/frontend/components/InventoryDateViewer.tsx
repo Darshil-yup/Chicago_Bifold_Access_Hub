@@ -9,7 +9,7 @@ import {
     Alert,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import apiClient from '../lib/api';
+import { hubClient } from '../lib/api';
 import { getThemeColors, COLORS, SPACING, BORDER_RADIUS } from '../constants/theme';
 import { useTheme } from '../contexts/ThemeContext';
 import Card from './ui/Card';
@@ -28,6 +28,7 @@ interface Part {
 }
 
 interface InventoryItem {
+    id?: number;  // T_InventoryLog row ID — present for rows loaded from Access, used to target edits precisely
     cbf_part_no: string;
     vendor_part_no: string;
     finish: string;
@@ -74,7 +75,7 @@ export default function InventoryDateViewer({ selectedDate, parts: propParts, em
     const loadInventoryForDate = async () => {
         try {
             setLoading(true);
-            const response = await apiClient.get(`/api/inventory/by-date?date=${encodeURIComponent(selectedDate)}`);
+            const response = await hubClient.get(`/api/inventory/by-date?date=${encodeURIComponent(selectedDate)}`);
             setInventoryItems(response.data);
             // Keep a deep snapshot so we know which rows changed
             setOriginalItems(JSON.parse(JSON.stringify(response.data)));
@@ -186,14 +187,10 @@ export default function InventoryDateViewer({ selectedDate, parts: propParts, em
                 const qty = typeof current.quantity === 'string' ? parseInt(current.quantity) : current.quantity;
 
                 if (!original) {
-                    // NEW item added via "Add Another Item" — append to sheet
-                    await apiClient.post('/api/inventory/update_row', {
+                    // NEW item added via "Add Another Item" — append a new record for this date
+                    await hubClient.post('/api/inventory/update_row', {
                         employee_name: employeeName,
                         original_date: selectedDate,
-                        original_part:  '',
-                        original_rack:  '',
-                        original_level: '',
-                        original_bin:   '',
                         cbf_part_number: current.cbf_part_no,
                         rack:  current.rack,
                         level: current.level,
@@ -212,13 +209,12 @@ export default function InventoryDateViewer({ selectedDate, parts: propParts, em
                         qty                 !== origQty;
 
                     if (changed) {
-                        await apiClient.post('/api/inventory/update_row', {
+                        // original.id is the T_InventoryLog row — edits target it directly
+                        // rather than re-matching by date+part+location.
+                        await hubClient.post('/api/inventory/update_row', {
                             employee_name:  employeeName,
+                            inventory_log_id: original.id,
                             original_date:  selectedDate,
-                            original_part:  original.cbf_part_no,
-                            original_rack:  original.rack,
-                            original_level: original.level,
-                            original_bin:   original.bin,
                             cbf_part_number: current.cbf_part_no,
                             rack:  current.rack,
                             level: current.level,
