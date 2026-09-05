@@ -21,7 +21,7 @@ def parse_recording_date(raw: Any) -> datetime:
     Falls back to today at midnight if the value is missing or unparsable.
     """
     if isinstance(raw, datetime):
-        return raw.replace(hour=0, minute=0, second=0, microsecond=0)
+        return date_only(raw)
     if raw:
         date_str = str(raw).strip()[:10]
         for fmt in ("%Y-%m-%d", "%d/%m/%Y"):
@@ -29,7 +29,26 @@ def parse_recording_date(raw: Any) -> datetime:
                 return datetime.strptime(date_str, fmt)
             except ValueError:
                 continue
-    return datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    return date_only(datetime.now())
+
+
+def date_only(dt: datetime) -> datetime:
+    """
+    Strips the time component off a business/document date.
+
+    Every date column the client's own Access forms filter on is stored
+    date-only in this database — verified against the live data: of the
+    timestamped values in T_MTODocs.Request_Date, T_MTODocDetails.Request_Date
+    and T_PurchasingDocs.Created_Date, zero belong to client-entered rows;
+    they were all written by the Hub or by test suites. T_MTODocs.Pulled_Date
+    (269 rows) and T_InventoryLog.Inventory_Date (12,728 rows) have never held
+    a time at all. A time component breaks Access's date filters on those
+    columns, which is what this normalisation exists to prevent.
+
+    Audit columns (DateCreated / DateModified) deliberately keep the full
+    timestamp — the client's own rows carry a time there too.
+    """
+    return dt.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
 def is_access_lock_error(exc: Exception) -> bool:
@@ -183,6 +202,13 @@ def write_mto_transaction(
         # ── Write phase ──────────────────────────────────────────────────────
         for attempt in range(1, MAX_LOCK_RETRIES + 1):
             now = datetime.now()
+            # Document dates are date-only so the client's Access filters work;
+            # DateCreated keeps the full timestamp as an audit trail.
+            doc_date = date_only(now)
+            # A requisition asserts the parts were pulled now (Doc_Status Closed,
+            # Pulled_Qty == Requested_Qty), so it carries a pull date too. A plain
+            # MTO is a future requirement and leaves it blank until it's pulled.
+            pulled_date = doc_date if is_requisition else None
             created_by_str = str(user_input)
 
             conn.autocommit = False
@@ -194,13 +220,14 @@ def write_mto_transaction(
 
                 insert_header_sql = """
                     INSERT INTO T_MTODocs (
-                        Project_ID, RequestedBy_ID, PulledBy_ID, Request_Date,
+                        Project_ID, RequestedBy_ID, PulledBy_ID, Request_Date, Pulled_Date,
                         Notes, Doc_Status, DateCreated, CreatedBy
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """
                 cursor.execute(
                     insert_header_sql,
-                    (project_id, user_id, user_id, now, notes, doc_status, now, created_by_str)
+                    (project_id, user_id, user_id, doc_date, pulled_date,
+                     notes, doc_status, now, created_by_str)
                 )
                 cursor.execute("SELECT @@IDENTITY")
                 identity_row = cursor.fetchone()
@@ -214,9 +241,9 @@ def write_mto_transaction(
                 insert_detail_sql = """
                     INSERT INTO T_MTODocDetails (
                         MTODoc_ID, Item_No, Part_ID, Requested_Qty, Pulled_Qty,
-                        RequestedBy_ID, PulledBy_ID, Request_Date, Notes,
+                        RequestedBy_ID, PulledBy_ID, Request_Date, Pulled_Date, Notes,
                         DateCreated, CreatedBy
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """
                 for item in resolved_items:
                     cursor.execute(
@@ -224,7 +251,7 @@ def write_mto_transaction(
                         (
                             mto_doc_id, item["item_no"], item["part_id"],
                             item["qty"], item["pulled_qty"],
-                            user_id, user_id, now, item["notes"],
+                            user_id, user_id, doc_date, pulled_date, item["notes"],
                             now, created_by_str
                         )
                     )
@@ -330,7 +357,7 @@ def simulate_crash_after_header(payload: Dict[str, Any]) -> Dict[str, Any]:
                 Notes, Doc_Status, DateCreated, CreatedBy
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (project_id, user_id, user_id, now, "TEST CRASH HEADER", "Open", now, created_by_str)
+            (project_id, user_id, user_id, date_only(now), "TEST CRASH HEADER", "Open", now, created_by_str)
         )
         cursor.execute("SELECT @@IDENTITY")
         mto_doc_id = int(cursor.fetchone()[0])
@@ -482,6 +509,9 @@ def write_receiving_transaction(
         # ── Write phase ──────────────────────────────────────────────────────
         for attempt in range(1, MAX_LOCK_RETRIES + 1):
             now = datetime.now()
+            # Created_Date is the document date the client filters on -> date-only;
+            # DateCreated stays a full timestamp as the audit trail.
+            doc_date = date_only(now)
             created_by_str = str(user_input)
 
             conn.autocommit = False
@@ -497,7 +527,7 @@ def write_receiving_transaction(
                         Created_Date, Notes, DocStatus, DateCreated, CreatedBy
                     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (doc_type_id, doc_no, ref_po, project_id, user_id, now, notes, "Open", now, created_by_str)
+                    (doc_type_id, doc_no, ref_po, project_id, user_id, doc_date, notes, "Open", now, created_by_str)
                 )
                 cursor.execute("SELECT @@IDENTITY")
                 identity_row = cursor.fetchone()

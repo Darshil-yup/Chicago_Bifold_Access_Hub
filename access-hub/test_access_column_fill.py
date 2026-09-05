@@ -146,6 +146,20 @@ def _is_blankish(v) -> bool:
     return False
 
 
+def assert_date_only(row: dict, col: str, table: str) -> list[str]:
+    """Business/document date columns must carry no time component — a time
+    breaks the date filters on the client's Access list forms."""
+    v = row[col]
+    if not isinstance(v, datetime):
+        return [f"{table}.{col} is not a datetime: {v!r}"]
+    if (v.hour, v.minute, v.second, v.microsecond) != (0, 0, 0, 0):
+        return [
+            f"{table}.{col} = {v!r} carries a time component — must be date-only "
+            f"or Access date filters on this column will not match"
+        ]
+    return []
+
+
 def audit_table(table: str, row: dict, spec: dict[str, tuple]) -> list[str]:
     """
     spec maps EVERY column of `table` to one of:
@@ -246,6 +260,11 @@ def test_mto_fills_every_expected_column():
             "ModifiedBy": (_BLANK, "only set on edit"),
         }
         fails = audit_table("T_MTODocs", hdr, header_spec)
+        fails += assert_date_only(hdr, "Request_Date", "T_MTODocs")
+        # DateCreated is the audit trail and must KEEP its full timestamp.
+        assert abs((datetime.now() - hdr["DateCreated"]).total_seconds()) < 600, (
+            f"DateCreated should be an audit timestamp near now, got {hdr['DateCreated']!r}"
+        )
 
         details = _rows_as_dicts("T_MTODocDetails", "MTODoc_ID", doc_id, "Item_No")
         assert len(details) == 2, f"expected 2 detail rows, got {len(details)}"
@@ -275,6 +294,7 @@ def test_mto_fills_every_expected_column():
                 "ModifiedBy": (_BLANK, "only set on edit"),
             }
             fails += audit_table(f"T_MTODocDetails[item {e['Item_No']}]", d, detail_spec)
+            fails += assert_date_only(d, "Request_Date", "T_MTODocDetails")
 
         assert not fails, "\n - " + "\n - ".join(fails)
     finally:
@@ -283,7 +303,9 @@ def test_mto_fills_every_expected_column():
 
 
 def test_requisition_sets_pulled_and_closed_columns():
-    """A requisition must land Pulled_Qty == Requested_Qty and Doc_Status Closed."""
+    """A requisition must land Pulled_Qty == Requested_Qty, Doc_Status Closed,
+    and a date-only Pulled_Date on both header and detail — a doc we mark fully
+    pulled and closed should not leave the client's Pulled Date column blank."""
     payload = {
         "employee": EMP,
         "project": PROJECT,
@@ -301,7 +323,22 @@ def test_requisition_sets_pulled_and_closed_columns():
         assert _norm(d["Pulled_Qty"]) == 4.0, (
             f"requisition Pulled_Qty should equal Requested_Qty, got {d['Pulled_Qty']!r}"
         )
-        print(f"\n  requisition #{doc_id}: Doc_Status=Closed, Requested_Qty=4, Pulled_Qty=4  OK")
+
+        fails = []
+        for row, table in ((hdr, "T_MTODocs"), (d, "T_MTODocDetails")):
+            for col in ("Request_Date", "Pulled_Date"):
+                if row[col] is None:
+                    fails.append(f"{table}.{col} is blank on a Closed / fully-pulled requisition")
+                else:
+                    fails += assert_date_only(row, col, table)
+        assert hdr["Request_Date"] == hdr["Pulled_Date"], (
+            "a requisition is pulled the same day it is requested"
+        )
+        assert not fails, "\n - " + "\n - ".join(fails)
+        print(
+            f"\n  requisition #{doc_id}: Doc_Status=Closed, Requested_Qty=4, Pulled_Qty=4, "
+            f"Request_Date=Pulled_Date={hdr['Request_Date'].date()} (date-only)  OK"
+        )
     finally:
         delete_mto_transaction(doc_id)
         _delete_queue_row(qid)
@@ -367,6 +404,10 @@ def test_receiving_fills_every_expected_column():
             "ModifiedBy": (_BLANK, "only set on edit"),
         }
         fails = audit_table("T_PurchasingDocs", hdr, header_spec)
+        fails += assert_date_only(hdr, "Created_Date", "T_PurchasingDocs")
+        assert abs((datetime.now() - hdr["DateCreated"]).total_seconds()) < 600, (
+            f"DateCreated should stay an audit timestamp, got {hdr['DateCreated']!r}"
+        )
 
         d = _rows_as_dicts("T_PurchaseDocDetails", "PurchDoc_ID", doc_id, "Item_No")[0]
         detail_spec = {
