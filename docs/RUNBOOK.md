@@ -97,6 +97,18 @@ Start the service.
 - **Access compact & repair** — monthly, or if writes slow down / the file bloats.
   Do it in the Access app with everyone out (Database Tools → Compact and Repair).
 - **Log review** — `logs/hub.log`; `hub.log.1`..`.10` are rotations.
+- **Queue retention** — the queue table never shrinks on its own (`discard` is
+  soft, `synced` rows are kept). The dashboard re-counts every row on a 4 s poll,
+  so let it grow unbounded and the console gets slower. Prune quarterly:
+
+  ```
+  python access-hub\queue_maintenance.py                    # dry run, always
+  python access-hub\queue_maintenance.py --apply --vacuum
+  ```
+
+  Defaults: delete `synced` older than 90 days, `discarded` older than 30 days.
+  **`pending` and `needs_review` are never deleted at any age** — they are
+  transactions Access has not accepted yet. Safe to run while the Hub is up.
 - **Load check** — `python access-hub/tools/loadtest.py --url http://<hub-ip>:8000 --devices 40`
   against a Hub started with a throwaway `DB_PATH`. Watch p95 enqueue latency and the
   error count.
