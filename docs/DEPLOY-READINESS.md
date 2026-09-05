@@ -44,7 +44,22 @@ them have been run in this state:
 
 ## Blocking
 
-### 1. Login still runs on the old Render/Sheets server
+### 1. Login still runs on the old Render/Sheets server — *backend now done, not yet cut over*
+
+**Status:** the Hub now serves `POST /api/auth/login`, `PUT /api/auth/change-pin`
+and `GET /api/employees` against `T_AppUsers` (commits `1f4e272`, `84638b4`).
+Three things remain before the Render server can be switched off:
+
+- [ ] Run `tools/migrate_app_users.py --apply` to add `PinHash` / `PinSetAt`
+      to `T_AppUsers`. **Not yet applied** — it is an `ALTER TABLE` against the
+      live company database. Until then the Hub falls back to the legacy
+      `Password` column and `change-pin` returns 503 by design.
+- [ ] Repoint the frontend (`login.tsx`, `change-pin.tsx`) at `hubClient` and
+      teach it to cache the `offline` verifier.
+- [ ] Re-home the remaining legacy calls: the four `today-count` endpoints and
+      `GET /api/projects/{n}/parts`.
+
+The original problem, for the record:
 The plan's stated goal is to replace **both** Google Sheets and the Render
 backend. It has not been met. The app still calls
 `https://inventoryapp-hyoz.onrender.com` for:
@@ -112,6 +127,10 @@ justifies the whole refactor is only true for new transactions.
 | `run-hub.bat` would happily start with the placeholder password and a wide-open ops console; now refuses, and checks `ACCESS_DB_PATH` resolves | `9c1259c` |
 | 2 blocking `expo lint` errors | `c6ef886` |
 | Queue table grew forever (3,069 rows in 3 weeks, re-counted on a 4 s dashboard poll); added retention with `pending`/`needs_review` protected at any age | `cbab42a` |
+| PINs were unsalted HMAC-SHA256 over one shared secret with a plaintext fallback — replaced with per-user-salted PBKDF2, legacy formats upgraded silently on next login | `1f4e272` |
+| No limit on PIN guessing against a 10,000-entry keyspace — added lockout, including for names that do not exist | `1f4e272` |
+| Login leaked the employee list (404 "not found" vs 401 "wrong PIN") — now identical responses | `84638b4` |
+| Anyone could `POST /api/auth/register` and append themselves to the employee sheet — endpoint not carried over | `84638b4` |
 
 ---
 
