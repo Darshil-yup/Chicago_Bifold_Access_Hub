@@ -178,6 +178,49 @@ def test_dashboard_data_api_endpoint():
     assert "preview" in data["items"][0]
     print("[OK] test_dashboard_data_api_endpoint passed")
 
+def test_sync_run_drilldown():
+    """GET /api/sync-history/{run_id} lists the transactions stamped with that run,
+    each carrying its Access-side id and type."""
+    init_db()
+    from sync_runner import _write_sync_log
+    from database import get_db_connection
+
+    run_id = _write_sync_log(2, 1, 1, "cli")
+    assert run_id is not None
+
+    conn = get_db_connection()
+    with conn:
+        conn.execute(
+            "INSERT INTO pending_transactions "
+            "(transaction_type, payload, employee_name, status, access_doc_id, sync_run_id) "
+            "VALUES ('inventory', '{\"part\": \"CBF-1104\", \"quantity\": 3}', 'Darshil', 'synced', '14645', ?)",
+            (run_id,),
+        )
+        conn.execute(
+            "INSERT INTO pending_transactions "
+            "(transaction_type, payload, employee_name, status, sync_run_id) "
+            "VALUES ('inventory', '{\"part\": \"BAD\"}', 'Darshil', 'needs_review', ?)",
+            (run_id,),
+        )
+    conn.close()
+
+    res = client.get(f"/api/sync-history/{run_id}")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["run"]["id"] == run_id
+    txns = body["transactions"]
+    assert len(txns) == 2
+    ok = next(t for t in txns if t["status"] == "synced")
+    assert ok["access_doc_id"] == "14645"
+    assert ok["transaction_type"] == "inventory"
+    assert "CBF-1104" in ok["summary"]
+    parked = next(t for t in txns if t["status"] == "needs_review")
+    assert parked["access_doc_id"] is None
+
+    assert client.get("/api/sync-history/99999999").status_code == 404
+    print("[OK] test_sync_run_drilldown passed")
+
+
 def test_heartbeat_and_presence():
     init_db()
     # 1. Send heartbeat

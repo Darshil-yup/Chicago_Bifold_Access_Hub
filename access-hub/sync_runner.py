@@ -59,8 +59,13 @@ def parse_payload(payload_raw: Union[str, dict]) -> dict:
     return {"raw_payload": payload_raw}
 
 
-def mark_row_synced_in_sqlite(queue_id: int) -> bool:
-    """Mark a queue row synced: status='synced', synced=1, synced_at/last_attempt_at=now."""
+def mark_row_synced_in_sqlite(
+    queue_id: int,
+    sync_run_id: Optional[int] = None,
+    access_doc_id: Optional[str] = None,
+) -> bool:
+    """Mark a queue row synced: status='synced', synced=1, synced_at/last_attempt_at=now.
+    Also stamps the sync_log run that processed it and the Access-side id it got."""
     ts = datetime.now(timezone.utc).isoformat()
     conn = get_db_connection()
     try:
@@ -69,10 +74,12 @@ def mark_row_synced_in_sqlite(queue_id: int) -> bool:
                 """
                 UPDATE pending_transactions
                 SET synced = 1, synced_at = ?, status = 'synced',
-                    last_error = NULL, last_attempt_at = ?, attempts = attempts + 1
+                    last_error = NULL, last_attempt_at = ?, attempts = attempts + 1,
+                    sync_run_id = COALESCE(?, sync_run_id),
+                    access_doc_id = COALESCE(?, access_doc_id)
                 WHERE id = ?
                 """,
-                (ts, ts, queue_id),
+                (ts, ts, sync_run_id, access_doc_id, queue_id),
             )
             return cursor.rowcount > 0
     finally:
@@ -89,7 +96,9 @@ def _summarize_failure(res: Dict[str, Any]) -> str:
     return f"{reason}: {err}" if err else reason
 
 
-def record_failure_in_sqlite(queue_id: int, res: Dict[str, Any]) -> str:
+def record_failure_in_sqlite(
+    queue_id: int, res: Dict[str, Any], sync_run_id: Optional[int] = None
+) -> str:
     """
     Update a queue row after a failed sync attempt. Returns the new status.
 
@@ -116,17 +125,20 @@ def record_failure_in_sqlite(queue_id: int, res: Dict[str, Any]) -> str:
             conn.execute(
                 """
                 UPDATE pending_transactions
-                SET status = ?, attempts = ?, last_error = ?, last_attempt_at = ?
+                SET status = ?, attempts = ?, last_error = ?, last_attempt_at = ?,
+                    sync_run_id = COALESCE(?, sync_run_id)
                 WHERE id = ?
                 """,
-                (new_status, attempts, summary[:1000], ts, queue_id),
+                (new_status, attempts, summary[:1000], ts, sync_run_id, queue_id),
             )
         return new_status
     finally:
         conn.close()
 
 
-def sync_one_pending(row: Union[dict, Any], shared_conn=None) -> Dict[str, Any]:
+def sync_one_pending(
+    row: Union[dict, Any], shared_conn=None, sync_run_id: Optional[int] = None
+) -> Dict[str, Any]:
     """
     Synchronizes a single pending transaction from the SQLite queue into MS Access.
 
@@ -177,35 +189,79 @@ def sync_one_pending(row: Union[dict, Any], shared_conn=None) -> Dict[str, Any]:
             "error": f"Unknown transaction type: '{ttype}'",
         }
 
+    # Access-side identity assigned by the writer on success — the key differs
+    # by transaction type (mto/requisition -> mto_doc_id, receiving ->
+    # purchdoc_id, inventory -> inventory_log_id).
+    access_doc_id = None
+    if writer_res.get("success") is True:
+        raw_doc_id = (
+            writer_res.get("mto_doc_id")
+            or writer_res.get("purchdoc_id")
+            or writer_res.get("inventory_log_id")
+        )
+        if raw_doc_id is not None:
+            access_doc_id = str(raw_doc_id)
+
     result: Dict[str, Any] = {
         "queue_id": row_id,
         "transaction_type": ttype,
         "success": writer_res.get("success") is True,
+        "access_doc_id": access_doc_id,
         "detail": writer_res,
     }
 
     if result["success"]:
-        result["sqlite_updated"] = mark_row_synced_in_sqlite(row_id)
+        result["sqlite_updated"] = mark_row_synced_in_sqlite(row_id, sync_run_id, access_doc_id)
     else:
         # Records status (needs_review vs pending), attempts, last_error.
-        result["new_status"] = record_failure_in_sqlite(row_id, result)
+        result["new_status"] = record_failure_in_sqlite(row_id, result, sync_run_id)
 
     return result
 
 
-def _write_sync_log(processed: int, succeeded: int, failed: int, trigger: str) -> None:
+def _create_sync_log(trigger: str) -> Optional[int]:
+    """Open a sync_log row (counts zeroed) and return its id so each processed
+    transaction can be stamped with it as the batch runs. Only called once we
+    know there's at least one row to process, so no-op ticks never get logged."""
+    conn = get_db_connection()
+    try:
+        with conn:
+            cur = conn.execute(
+                "INSERT INTO sync_log (ran_at, trigger, processed, succeeded, failed) "
+                "VALUES (?, ?, 0, 0, 0)",
+                (datetime.now(timezone.utc).isoformat(), trigger),
+            )
+            return int(cur.lastrowid)
+    except Exception as e:  # noqa: BLE001 - logging must never break a sync
+        print(f"[SYNC LOG] could not open run: {e}", file=sys.stderr)
+        return None
+    finally:
+        conn.close()
+
+
+def _finalize_sync_log(run_id: Optional[int], processed: int, succeeded: int, failed: int) -> None:
+    if run_id is None:
+        return
     conn = get_db_connection()
     try:
         with conn:
             conn.execute(
-                "INSERT INTO sync_log (ran_at, trigger, processed, succeeded, failed) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (datetime.now(timezone.utc).isoformat(), trigger, processed, succeeded, failed),
+                "UPDATE sync_log SET processed = ?, succeeded = ?, failed = ? WHERE id = ?",
+                (processed, succeeded, failed, run_id),
             )
     except Exception as e:  # noqa: BLE001 - logging must never break a sync
-        print(f"[SYNC LOG] could not record run: {e}", file=sys.stderr)
+        print(f"[SYNC LOG] could not finalize run {run_id}: {e}", file=sys.stderr)
     finally:
         conn.close()
+
+
+def _write_sync_log(processed: int, succeeded: int, failed: int, trigger: str) -> Optional[int]:
+    """Insert one already-finished sync_log row in a single call. Kept for CLI
+    and tests that just need a completed run in the table; the live batch path
+    uses _create_sync_log() + _finalize_sync_log() so it can stamp rows mid-run."""
+    run_id = _create_sync_log(trigger)
+    _finalize_sync_log(run_id, processed, succeeded, failed)
+    return run_id
 
 
 def sync_all_pending(trigger: str = "manual") -> Dict[str, Any]:
@@ -264,6 +320,9 @@ def sync_all_pending(trigger: str = "manual") -> Dict[str, Any]:
         # otherwise fill up with "0/0/0" rows every auto-sync tick.
         return {"total_processed": 0, "succeeded": 0, "failed": 0, "results": []}
 
+    # Open the run row now so every transaction below can point back to it.
+    run_id = _create_sync_log(trigger)
+
     results   = []
     succeeded = 0
     failed    = 0
@@ -277,7 +336,7 @@ def sync_all_pending(trigger: str = "manual") -> Dict[str, Any]:
         print(f"\n-> Processing Queue ID #{row_id} (Type: '{ttype}')...")
 
         try:
-            res = sync_one_pending(row, shared_conn=access_conn)
+            res = sync_one_pending(row, shared_conn=access_conn, sync_run_id=run_id)
 
         except Exception as conn_err:
             # ── Connection-level error recovery ──────────────────────────────
@@ -295,7 +354,7 @@ def sync_all_pending(trigger: str = "manual") -> Dict[str, Any]:
 
             try:
                 access_conn = get_access_connection()
-                res = sync_one_pending(row, shared_conn=access_conn)
+                res = sync_one_pending(row, shared_conn=access_conn, sync_run_id=run_id)
             except Exception as retry_err:
                 # Both attempts failed — record as failed and continue the batch
                 res = {
@@ -335,12 +394,13 @@ def sync_all_pending(trigger: str = "manual") -> Dict[str, Any]:
     print(f"Failed:          {failed}")
     print("==================================================\n")
 
-    _write_sync_log(len(rows), succeeded, failed, trigger)
+    _finalize_sync_log(run_id, len(rows), succeeded, failed)
 
     return {
         "total_processed": len(rows),
         "succeeded": succeeded,
         "failed": failed,
+        "sync_run_id": run_id,
         "results": results
     }
 

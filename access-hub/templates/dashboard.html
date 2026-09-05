@@ -62,20 +62,19 @@
     .pill.bad .dot { background:var(--bad); }
     .pill b { font-weight:600; }
 
-    .autosync-bar {
-      display:flex; align-items:center; gap:10px; flex-wrap:wrap;
-      background:var(--card); border:1px solid var(--border); border-radius:10px;
-      padding:9px 14px; margin-bottom:14px; font-size:13px; box-shadow:var(--shadow);
+    /* Auto-sync is a live control styled as one of the health pills, not a
+       separate bar — toggle or interval change saves immediately. */
+    .as-pill { gap:8px; transition:box-shadow .2s; }
+    .as-pill .as-lab { display:inline-flex; align-items:center; gap:6px; font-weight:600; cursor:pointer; }
+    .as-pill input[type=checkbox] { width:14px; height:14px; accent-color:var(--brand-blue); cursor:pointer; margin:0; }
+    .as-pill .as-every { color:var(--muted); }
+    .as-pill select {
+      border:1px solid var(--border); border-radius:6px; padding:2px 5px; font-size:12px;
+      background:var(--sunken); color:var(--text); cursor:pointer;
     }
-    .as-toggle { display:flex; align-items:center; gap:7px; font-weight:600; cursor:pointer; }
-    .as-toggle input { width:16px; height:16px; accent-color:var(--brand-blue); cursor:pointer; }
-    .as-every { color:var(--muted); }
-    .autosync-bar select {
-      border:1px solid var(--border-strong); border-radius:7px; padding:5px 8px; font-size:13px;
-      background:var(--card); color:var(--text);
-    }
-    #as-save:disabled { opacity:.4; cursor:default; }
-    .as-status { color:var(--ok); font-size:12.5px; font-weight:600; min-width:60px; }
+    .as-pill.saving { opacity:.55; }
+    .as-pill.saved  { box-shadow:0 0 0 2px var(--ok-bd); }
+    .as-pill.error  { box-shadow:0 0 0 2px var(--bad-bd); }
     .toolbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
     .chip {
       border:1px solid var(--border-strong); background:var(--card); color:var(--muted);
@@ -116,6 +115,8 @@
     }
     .schip.pending { background:var(--brand-blue); color:#fff; opacity:.9; }
     .schip.needs_review { background:var(--warn-bg); color:var(--warn); border:1px solid var(--warn-bd); }
+    .schip.synced { background:var(--ok-bg); color:var(--ok); border:1px solid var(--ok-bd); }
+    .schip.discarded { background:var(--sunken); color:var(--muted); border:1px solid var(--border-strong); }
     .actions { display:flex; gap:6px; flex-wrap:wrap; }
     .empty { padding:40px; text-align:center; color:var(--faint); }
 
@@ -128,6 +129,22 @@
     .row .mono { font-family:var(--mono); font-size:12px; color:var(--muted); }
     .u-dot { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:7px; background:var(--faint); }
     .u-dot.on { background:var(--ok); }
+
+    /* Expandable "Recent sync runs" row -> the transactions it processed */
+    .run-row { cursor:pointer; user-select:none; }
+    .run-row:hover { background:var(--sunken); }
+    .run-row .caret { color:var(--faint); margin-left:8px; font-size:10px; }
+    .run-detail { background:var(--sunken); border-top:1px solid var(--border); }
+    .run-detail.note { padding:9px 14px; color:var(--faint); font-size:12.5px; }
+    .run-detail .txn {
+      display:grid; grid-template-columns:78px 1fr auto auto; gap:10px; align-items:center;
+      padding:7px 14px; font-size:12.5px; border-top:1px solid var(--border);
+    }
+    .run-detail .txn:first-child { border-top:0; }
+    .run-detail .txn-type { font-weight:700; text-transform:capitalize; }
+    .run-detail .txn-sum { color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .run-detail .txn-uid { font-family:var(--mono); font-size:11.5px; color:var(--text); }
+    .run-detail .txn-uid .dash { color:var(--faint); }
 
     .modal-bg {
       position:fixed; inset:0; background:rgba(15,23,42,.45); display:none;
@@ -173,27 +190,24 @@
   {% endif %}
 
   <section class="tiles" id="tiles"></section>
-  <section class="health" id="health"></section>
-
-  <div class="autosync-bar">
-    <label class="as-toggle">
-      <input type="checkbox" id="as-enabled">
-      <span>Auto-sync</span>
-    </label>
-    <span class="as-every">every</span>
-    <select id="as-interval">
-      <option value="5">5 sec</option>
-      <option value="10">10 sec</option>
-      <option value="15">15 sec</option>
-      <option value="30">30 sec</option>
-      <option value="60">1 min</option>
-      <option value="120">2 min</option>
-      <option value="300">5 min</option>
-      <option value="600">10 min</option>
-    </select>
-    <button class="btn sm" id="as-save" disabled>Save</button>
-    <span class="as-status" id="as-status"></span>
-  </div>
+  <section class="health">
+    <span id="health" style="display:contents"></span>
+    <span class="pill as-pill" id="as-pill" title="Changes save immediately">
+      <span class="dot"></span>
+      <label class="as-lab"><input type="checkbox" id="as-enabled"> Auto-sync</label>
+      <span class="as-every">every</span>
+      <select id="as-interval">
+        <option value="5">5s</option>
+        <option value="10">10s</option>
+        <option value="15">15s</option>
+        <option value="30">30s</option>
+        <option value="60">1m</option>
+        <option value="120">2m</option>
+        <option value="300">5m</option>
+        <option value="600">10m</option>
+      </select>
+    </span>
+  </section>
 
   <div class="toolbar">
     <button class="chip active" data-filter="all">All</button>
@@ -263,7 +277,7 @@
   var filter = "all";
   var query = "";
   var editingId = null;
-  var autoSyncDirty = false; // true while the user has unsaved changes to the timer
+  var savingAutoSync = false; // true only while a PUT to the auto-sync endpoint is in flight
 
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -316,9 +330,6 @@
         (m.parts_count || 0) + " parts, " + (m.projects_count || 0) + " projects" +
         (m.parts_age_seconds != null ? " · " + Math.round(m.parts_age_seconds / 60) + "m ago" : "") + "</span>");
     }
-    var as = state.auto_sync || {};
-    h.push('<span class="pill ' + (as.enabled ? "ok" : "") + '"><span class="dot"></span>Auto-sync ' +
-      (as.enabled ? "on · every " + as.interval_seconds + "s" : "off") + "</span>");
     document.getElementById("health").innerHTML = h.join("");
   }
 
@@ -362,16 +373,55 @@
     }).join("");
   }
 
+  var runCache = {};   // run id -> transactions[] (fetched lazily on expand)
+  var openRun = null;
+
   function renderHistory() {
     var rows = state.history || [];
-    document.getElementById("history").innerHTML = rows.length
-      ? rows.map(function (r) {
-          return '<div class="row"><span class="mono">' + fmt(r.ran_at) + "</span>" +
-            "<span>" + esc(r.trigger) + " · " + r.processed + " / " +
-            '<b style="color:var(--ok)">' + r.succeeded + "</b> / " +
-            '<b style="color:var(--bad)">' + r.failed + "</b></span></div>";
-        }).join("")
-      : '<div class="row" style="color:var(--faint)">No runs yet.</div>';
+    var host = document.getElementById("history");
+    if (!rows.length) {
+      host.innerHTML = '<div class="row" style="color:var(--faint)">No runs yet.</div>';
+      return;
+    }
+    host.innerHTML = rows.map(function (r) {
+      var open = String(openRun) === String(r.id);
+      var head = '<div class="row run-row" data-run="' + r.id + '">' +
+        '<span class="mono">' + fmt(r.ran_at) + "</span>" +
+        "<span>" + esc(r.trigger) + " · " + r.processed + " / " +
+        '<b style="color:var(--ok)">' + r.succeeded + "</b> / " +
+        '<b style="color:var(--bad)">' + r.failed + "</b>" +
+        '<span class="caret">' + (open ? "▾" : "▸") + "</span></span></div>";
+      if (!open) return head;
+      var txns = runCache[r.id];
+      var body;
+      if (!txns) body = '<div class="run-detail note">Loading…</div>';
+      else if (!txns.length) body = '<div class="run-detail note">No transactions linked to this run.</div>';
+      else body = '<div class="run-detail">' + txns.map(function (t) {
+        var st = t.status || "synced";
+        return '<div class="txn">' +
+          '<span class="txn-type">' + esc(t.transaction_type) + "</span>" +
+          '<span class="txn-sum">' + esc(t.summary || "") + "</span>" +
+          '<span class="txn-uid">' + (t.access_doc_id
+            ? "#" + esc(t.access_doc_id)
+            : '<span class="dash">no id</span>') + "</span>" +
+          '<span class="schip ' + esc(st) + '">' + esc(st.replace("_", " ")) + "</span>" +
+          "</div>";
+      }).join("") + "</div>";
+      return head + body;
+    }).join("");
+  }
+
+  async function toggleRun(id) {
+    if (String(openRun) === String(id)) { openRun = null; renderHistory(); return; }
+    openRun = id;
+    renderHistory();  // paints the "Loading…" note
+    if (!runCache[id]) {
+      try {
+        var r = await fetch("/api/sync-history/" + id, { headers: { "Accept": "application/json" } });
+        runCache[id] = r.ok ? ((await r.json()).transactions || []) : [];
+      } catch (e) { runCache[id] = []; }
+      if (String(openRun) === String(id)) renderHistory();
+    }
   }
 
   function renderUsers() {
@@ -385,21 +435,20 @@
   }
 
   function renderAutoSyncControl() {
-    if (autoSyncDirty) return; // don't clobber an in-progress edit on poll
+    if (savingAutoSync) return; // don't clobber a save that's in flight
     var as = state.auto_sync || { enabled: false, interval_seconds: 15 };
-    var enabledEl = document.getElementById("as-enabled");
-    var intervalEl = document.getElementById("as-interval");
-    enabledEl.checked = !!as.enabled;
-    var have = Array.prototype.some.call(intervalEl.options, function (o) {
+    asEnabled.checked = !!as.enabled;
+    var have = Array.prototype.some.call(asInterval.options, function (o) {
       return Number(o.value) === Number(as.interval_seconds);
     });
     if (!have) {
       var opt = document.createElement("option");
       opt.value = as.interval_seconds;
-      opt.textContent = as.interval_seconds + " sec";
-      intervalEl.appendChild(opt);
+      opt.textContent = as.interval_seconds + "s";
+      asInterval.appendChild(opt);
     }
-    intervalEl.value = String(as.interval_seconds);
+    asInterval.value = String(as.interval_seconds);
+    asPill.classList.toggle("ok", !!as.enabled);
   }
 
   function renderAll() {
@@ -408,24 +457,15 @@
     document.getElementById("updated").textContent = "updated " + new Date().toLocaleTimeString();
   }
 
-  // ── auto-sync timer control ──────────────────────────────────────────
+  // ── auto-sync live control (saves on change; no separate Save button) ─
+  var asPill = document.getElementById("as-pill");
   var asEnabled = document.getElementById("as-enabled");
   var asInterval = document.getElementById("as-interval");
-  var asSave = document.getElementById("as-save");
-  var asStatus = document.getElementById("as-status");
 
-  function markAutoSyncDirty() {
-    autoSyncDirty = true;
-    asSave.disabled = false;
-    asStatus.textContent = "";
-  }
-  asEnabled.addEventListener("change", markAutoSyncDirty);
-  asInterval.addEventListener("change", markAutoSyncDirty);
-
-  asSave.addEventListener("click", async function () {
-    asSave.disabled = true;
-    asStatus.style.color = "var(--ok)";
-    asStatus.textContent = "Saving…";
+  async function saveAutoSync() {
+    savingAutoSync = true;
+    asPill.classList.remove("saved", "error");
+    asPill.classList.add("saving");
     try {
       var r = await fetch("/api/settings/auto-sync", {
         method: "PUT",
@@ -436,18 +476,20 @@
         }),
       });
       if (!r.ok) throw new Error("HTTP " + r.status);
-      var saved = await r.json();
-      state.auto_sync = saved;
-      autoSyncDirty = false;
-      asStatus.textContent = "Saved";
-      renderHealth();
-      setTimeout(function () { if (!autoSyncDirty) asStatus.textContent = ""; }, 3000);
+      state.auto_sync = await r.json();
+      asPill.classList.add("saved");
+      setTimeout(function () { asPill.classList.remove("saved"); }, 1400);
     } catch (e) {
-      asStatus.style.color = "var(--bad)";
-      asStatus.textContent = "Failed to save";
-      asSave.disabled = false;
+      asPill.classList.add("error");
+      setTimeout(function () { asPill.classList.remove("error"); }, 2200);
+    } finally {
+      savingAutoSync = false;
+      asPill.classList.remove("saving");
+      renderAutoSyncControl();
     }
-  });
+  }
+  asEnabled.addEventListener("change", saveAutoSync);
+  asInterval.addEventListener("change", saveAutoSync);
 
   // ── actions ──────────────────────────────────────────────────────────
   function findItem(id) {
@@ -458,6 +500,11 @@
     if (!r.ok) throw new Error("HTTP " + r.status);
     return r.json();
   }
+  document.getElementById("history").addEventListener("click", function (e) {
+    var row = e.target.closest(".run-row");
+    if (row) toggleRun(row.dataset.run);
+  });
+
   document.getElementById("rows").addEventListener("click", async function (e) {
     var btn = e.target.closest("button[data-act]");
     if (!btn) return;

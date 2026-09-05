@@ -723,6 +723,54 @@ def get_sync_history(
         conn.close()
 
 
+@app.get("/api/sync-history/{run_id}")
+def get_sync_run_detail(
+    run_id: int, _auth: dict = Depends(dashboard_auth.require_dashboard)
+):
+    """The transactions processed in one sync run — each with its type, the
+    Access-side id it was written as (mto_doc_id / purchdoc_id /
+    inventory_log_id), the device idempotency key, and its final status.
+    Powers the expandable row in the dashboard's 'Recent sync runs' panel."""
+    conn = get_db_connection()
+    try:
+        run = conn.execute(
+            "SELECT id, ran_at, trigger, processed, succeeded, failed "
+            "FROM sync_log WHERE id = ?",
+            (run_id,),
+        ).fetchone()
+        if run is None:
+            raise HTTPException(status_code=404, detail=f"Sync run {run_id} not found.")
+        rows = conn.execute(
+            """
+            SELECT id, transaction_type, employee_name, status, access_doc_id,
+                   client_txn_id, payload, synced_at
+            FROM pending_transactions
+            WHERE sync_run_id = ?
+            ORDER BY id
+            """,
+            (run_id,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    return {
+        "run": dict(run),
+        "transactions": [
+            {
+                "id": r["id"],
+                "transaction_type": r["transaction_type"],
+                "employee_name": r["employee_name"],
+                "status": r["status"],
+                "access_doc_id": r["access_doc_id"],
+                "client_txn_id": r["client_txn_id"],
+                "summary": summarize_payload(r["payload"], r["transaction_type"]),
+                "synced_at": str(r["synced_at"]) if r["synced_at"] else None,
+            }
+            for r in rows
+        ],
+    }
+
+
 @app.get("/api/settings/auto-sync", response_model=AutoSyncSettings)
 def read_auto_sync_settings(_auth: dict = Depends(dashboard_auth.require_dashboard)):
     enabled, interval = get_auto_sync_settings()

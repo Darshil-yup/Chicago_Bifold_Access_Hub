@@ -19,6 +19,11 @@ _MIGRATION_COLUMNS = {
     "attempts": "INTEGER NOT NULL DEFAULT 0",
     "last_error": "TEXT NULL",
     "last_attempt_at": "TIMESTAMP NULL",
+    # Access-side identity assigned on a successful write (mto_doc_id /
+    # purchdoc_id / inventory_log_id) and the sync_log run that processed the
+    # row — together these power the "what was in this sync run" drill-down.
+    "access_doc_id": "TEXT NULL",
+    "sync_run_id": "INTEGER NULL",
 }
 
 def get_db_connection():
@@ -45,7 +50,9 @@ def init_db():
                     status TEXT NOT NULL DEFAULT 'pending',
                     attempts INTEGER NOT NULL DEFAULT 0,
                     last_error TEXT NULL,
-                    last_attempt_at TIMESTAMP NULL
+                    last_attempt_at TIMESTAMP NULL,
+                    access_doc_id TEXT NULL,
+                    sync_run_id INTEGER NULL
                 )
             """)
 
@@ -73,6 +80,10 @@ def init_db():
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_pending_status "
                 "ON pending_transactions (status)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_pending_sync_run "
+                "ON pending_transactions (sync_run_id)"
             )
 
             # User presence table for active worker tracking
