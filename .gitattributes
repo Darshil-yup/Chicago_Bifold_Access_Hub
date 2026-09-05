@@ -1,6 +1,12 @@
 # Normalize line endings — LF in the repo, checkout as-is.
 * text=auto eol=lf
 
+# ...except Windows batch files. cmd.exe requires CRLF: with LF endings it
+# mis-parses REM/SET lines ("'M' is not recognized...") and the deploy
+# launcher silently fails. These only ever run on the Hub PC.
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+
 *.py   text eol=lf
 *.ts   text eol=lf
 *.tsx  text eol=lf
