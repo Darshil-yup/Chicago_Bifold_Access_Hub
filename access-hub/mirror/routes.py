@@ -6,15 +6,16 @@ mirror instead of Google Sheets / Access directly.
     GET  /api/projects?open_only=1
     GET  /api/parts/{cbf_part_no}/image
     GET  /api/mirror/health
-    POST /api/mirror/refresh          (manual trigger; auth-gated in Phase 4)
+    POST /api/mirror/refresh          (manual trigger; requires dashboard auth)
 
 Response shapes match what the legacy backend returned so the frontend change
 is only the base URL.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 
+import dashboard_auth
 from mirror.images import image_resolver
 from mirror.refresh import refresh_all
 from mirror.store import mirror_store
@@ -85,6 +86,10 @@ def mirror_health():
 
 
 @router.post("/api/mirror/refresh")
-def mirror_refresh():
-    # TODO(Phase 4): require dashboard auth
+def mirror_refresh(_auth: dict = Depends(dashboard_auth.require_dashboard)):
+    """
+    Rebuilds the mirror from Access. Auth-gated: a refresh is a burst of reads
+    against the live .accdb, so it must not be triggerable by anything on the
+    LAN that can reach port 8000. The 10-minute background cycle is unaffected.
+    """
     return refresh_all()

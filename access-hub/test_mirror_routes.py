@@ -137,3 +137,38 @@ def test_get_parts_503_when_empty(monkeypatch):
     monkeypatch.setattr(store, "freshness", lambda: {"empty": True})
     r = client.get("/api/parts")
     assert r.status_code == 503
+
+
+# ── POST /api/mirror/refresh is auth-gated ────────────────────────────────
+def test_mirror_refresh_requires_auth_when_password_set(monkeypatch):
+    """A refresh is a burst of live-Access reads — it must not be open on the LAN."""
+    import config
+    monkeypatch.setattr(config, "DASHBOARD_PASSWORD", "s3cret")
+    monkeypatch.setattr(config, "DASHBOARD_IP_ALLOWLIST", [])
+    assert client.post("/api/mirror/refresh").status_code == 401
+
+
+def test_mirror_refresh_allowed_with_session_cookie(monkeypatch):
+    import config
+    import dashboard_auth
+    from mirror import routes as mirror_routes
+
+    monkeypatch.setattr(config, "DASHBOARD_PASSWORD", "s3cret")
+    monkeypatch.setattr(config, "DASHBOARD_SECRET", "fixed-test-secret")
+    monkeypatch.setattr(config, "DASHBOARD_IP_ALLOWLIST", [])
+    # don't touch the real Access DB
+    monkeypatch.setattr(mirror_routes, "refresh_all", lambda: {"parts": 0, "projects": 0, "errors": []})
+
+    cookie, _ = dashboard_auth.make_cookie_value()
+    c = TestClient(app)
+    c.cookies.set(dashboard_auth.COOKIE_NAME, cookie)
+    r = c.post("/api/mirror/refresh")
+    assert r.status_code == 200
+    assert r.json()["errors"] == []
+
+
+def test_mirror_refresh_open_when_no_password(monkeypatch):
+    """Unconfigured dev box keeps working (same rule as the rest of the console)."""
+    from mirror import routes as mirror_routes
+    monkeypatch.setattr(mirror_routes, "refresh_all", lambda: {"parts": 0, "projects": 0, "errors": []})
+    assert client.post("/api/mirror/refresh").status_code == 200
