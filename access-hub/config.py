@@ -121,6 +121,11 @@ DASHBOARD_SECRET: str = (
 )
 DASHBOARD_SESSION_HOURS: int = _int("DASHBOARD_SESSION_HOURS", 12)
 
+# Absolute URL a worker device should open to reach this app (trailing slash
+# optional). Used for the dashboard onboarding QR. When unset, the QR falls
+# back to whatever Host the operator used to reach the dashboard.
+PUBLIC_APP_URL: str = os.getenv("PUBLIC_APP_URL", "").strip()
+
 # ─────────────────────────────────────────────────────────────
 # Mobile-app user auth (Hub-owned; replaces the Sheets backend)
 # ─────────────────────────────────────────────────────────────

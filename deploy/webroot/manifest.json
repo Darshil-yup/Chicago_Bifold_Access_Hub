@@ -1,0 +1,12 @@
+{
+  "name": "Chicago BiFold Inventory",
+  "short_name": "CBF Inventory",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#00305E",
+  "theme_color": "#00305E",
+  "icons": []
+}

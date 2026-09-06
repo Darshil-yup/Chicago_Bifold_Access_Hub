@@ -1,15 +1,17 @@
 import json
 import logging
+import os
 import sys
 import threading
 import time
 from datetime import datetime, timezone
+from io import BytesIO
 from typing import List, Optional
 from pathlib import Path
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from contextlib import asynccontextmanager
@@ -157,10 +159,67 @@ LAST_SYNC_RESULTS = None
 _STARTED_AT = datetime.now(timezone.utc)
 
 
+# ── Serving the built worker app (deploy/webroot) ──────────────────────────
+# One origin, one port: the Hub serves the PWA so workers just open its URL.
+# deploy/webroot/ is produced by deploy/build-web.ps1 and committed.
+WEBROOT = Path(
+    os.environ.get("WEBROOT_DIR", "")
+    or (Path(__file__).resolve().parent.parent / "deploy" / "webroot")
+).resolve()
+_WEBROOT_INDEX = WEBROOT / "index.html"
+
+# GET paths that belong to the API / console. These never fall back to the
+# SPA shell — they 404 as themselves so callers see a real error.
+_RESERVED_PREFIXES = ("api/", "static/", "dashboard")
+_RESERVED_EXACT = {"health", "favicon.ico", "openapi.json", "docs", "redoc"}
+_IMMUTABLE_PREFIXES = ("_expo/",)
+
+
+def _asset_response(path: Path) -> FileResponse:
+    """FileResponse with a cache policy: hashed bundles forever, HTML never."""
+    rel = path.relative_to(WEBROOT).as_posix()
+    if rel.startswith(_IMMUTABLE_PREFIXES):
+        cache = "public, max-age=31536000, immutable"
+    elif rel == "manifest.json" or rel.endswith(".html"):
+        cache = "no-cache"
+    else:
+        cache = "public, max-age=3600"
+    return FileResponse(path, headers={"Cache-Control": cache})
+
+
+def _safe_webroot_file(rel_path: str) -> Optional[Path]:
+    """An existing regular file inside WEBROOT for rel_path, or None (blocks ..)."""
+    if not rel_path:
+        return None
+    candidate = (WEBROOT / rel_path).resolve()
+    try:
+        candidate.relative_to(WEBROOT)
+    except ValueError:
+        return None
+    return candidate if candidate.is_file() else None
+
+
+def _resolve_app_url(request: Request) -> str:
+    """The URL a worker device should open — trailing slash, no path."""
+    if config.PUBLIC_APP_URL:
+        return config.PUBLIC_APP_URL.rstrip("/") + "/"
+    host = request.headers.get("host")
+    if host:
+        scheme = request.headers.get("x-forwarded-proto", request.url.scheme)
+        return f"{scheme}://{host}/"
+    return "http://localhost:8000/"
+
+
 @app.get("/", include_in_schema=False)
 def root():
-    """Bare host -> the console. (API lives under /api, health at /health.)"""
-    return RedirectResponse(url="/dashboard", status_code=307)
+    """Bare host -> the worker app. The ops console is at /dashboard."""
+    if _WEBROOT_INDEX.is_file():
+        return _asset_response(_WEBROOT_INDEX)
+    return PlainTextResponse(
+        "Worker app not built. Run deploy/build-web.ps1 and redeploy.\n"
+        "API is at /api, console at /dashboard.\n",
+        status_code=503,
+    )
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -850,4 +909,20 @@ def trigger_sync_all(request: Request, _auth: dict = Depends(dashboard_auth.requ
         return results
 
     return RedirectResponse(url="/dashboard", status_code=303)
+
+
+# ── MUST BE LAST ──────────────────────────────────────────────────────────
+# Everything not matched above: serve a real file from deploy/webroot, else
+# the SPA shell so client-side routes and hard refreshes resolve.
+@app.get("/{full_path:path}", include_in_schema=False)
+def spa_catch_all(full_path: str):
+    norm = full_path.lstrip("/")
+    if norm in _RESERVED_EXACT or norm.startswith(_RESERVED_PREFIXES):
+        raise HTTPException(status_code=404)
+    hit = _safe_webroot_file(norm)
+    if hit is not None:
+        return _asset_response(hit)
+    if _WEBROOT_INDEX.is_file():
+        return _asset_response(_WEBROOT_INDEX)
+    raise HTTPException(status_code=404)
 
