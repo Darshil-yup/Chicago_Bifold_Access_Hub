@@ -105,10 +105,20 @@ Re-running `install.ps1` at any time is safe: it updates dependencies and
 restarts the service. Add `-Reconfigure` to change the answers above, or
 `-CheckOnly` to run just the preflight and change nothing.
 
+The installer also opens **TCP 8000 inbound** on the Windows firewall for the
+Domain and Private network profiles. Without that rule the Hub answers on the
+PC itself but every phone times out, so if your security policy manages
+firewall rules centrally, allow that port before you start.
+
 ## 4. Verify
 
-Open `http://<hub-ip>:8000/dashboard` from any PC on the LAN, log in with the
-dashboard password, and confirm the health panel is green:
+The installer finishes by checking the Hub twice: on the PC itself, and again
+over the LAN address the phones will use. Both must pass — a green local check
+with a failed LAN check means a firewall rule or a network profile set to
+"Public" is blocking the shop floor.
+
+Then open `http://<hub-ip>:8000/dashboard` from a different PC on the LAN, log
+in with the dashboard password, and confirm the health panel is green:
 `0 pending`, `0 needs review`, and a recent mirror refresh time.
 
 If the service starts but health never goes green, the two logs to read are

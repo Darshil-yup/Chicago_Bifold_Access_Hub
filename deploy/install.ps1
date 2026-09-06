@@ -372,6 +372,31 @@ if ($svcUser) {
 $svcPass = $null
 Ok "service configured"
 
+# -- 5b. firewall --------------------------------------------
+# Windows blocks unsolicited inbound connections by default, so without this
+# rule the Hub answers on localhost - which is all the health check below would
+# ever see - while every phone on the LAN times out. Domain + Private only; the
+# Hub has no business being reachable from a public network.
+$fwName = "Chicago Bifold Access Hub (TCP 8000)"
+$fwExisting = Get-NetFirewallRule -DisplayName $fwName -ErrorAction SilentlyContinue
+if ($fwExisting) {
+    Set-NetFirewallRule -DisplayName $fwName -Enabled True -Action Allow `
+        -Profile Domain, Private -ErrorAction SilentlyContinue | Out-Null
+    Ok "firewall rule present (TCP 8000 inbound, Domain+Private)"
+} else {
+    try {
+        New-NetFirewallRule -DisplayName $fwName -Direction Inbound -Action Allow `
+            -Protocol TCP -LocalPort 8000 -Profile Domain, Private `
+            -Description "Worker devices reach the Access Hub PWA and API on this port." `
+            -ErrorAction Stop | Out-Null
+        Ok "opened TCP 8000 inbound (Domain+Private)"
+    } catch {
+        Fail "could not add the firewall rule for TCP 8000."
+        Note "Phones will not reach the Hub until it exists. Add it by hand:"
+        Note "  netsh advfirewall firewall add rule name=`"$fwName`" dir=in action=allow protocol=TCP localport=8000"
+    }
+}
+
 # -- 6. start + verify ---------------------------------------
 & $nssm start $ServiceName 2>$null | Out-Null
 Start-Sleep -Milliseconds 500
@@ -393,6 +418,19 @@ if ($ok) {
     Write-Host "  Worker app : http://${ip}:8000/"
     Write-Host "  Console    : http://${ip}:8000/dashboard"
     Write-Host "  Onboard devices: open the console and show the QR under 'Add a worker device'."
+    # The loop above proved localhost. Phones use the LAN address, and that is
+    # the path a firewall or an adapter on the wrong profile actually breaks.
+    if ($ip -notlike "<*") {
+        Write-Host ""
+        try {
+            $lanHealth = Invoke-RestMethod -Uri "http://${ip}:8000/health" -TimeoutSec 5
+            if ($lanHealth.status -in @("ok", "attention")) { Ok "reachable over the LAN at $ip - phones can connect" }
+        } catch {
+            Fail "the Hub answers on localhost but NOT on $ip - phones will not connect."
+            Note "Check the firewall rule '$fwName' and that this adapter's network"
+            Note "profile is Private or Domain, not Public:  Get-NetConnectionProfile"
+        }
+    }
 } else {
     Write-Host "Service started but /health did not report healthy in 30s." -ForegroundColor Yellow
     $svc = Get-CimInstance Win32_Service -Filter "Name='$ServiceName'" -ErrorAction SilentlyContinue
