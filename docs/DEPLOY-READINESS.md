@@ -48,12 +48,16 @@ or at a file named `DBMS_be.accdb`.
 These are the tests that would actually prove the system works, and none of
 them have been run in this state:
 
-- `test_access_column_fill.py` (5), `test_sync_writer` access paths — they
-  write real rows into `Z:\Database\DBMS_be.accdb`. They self-clean, but a
-  crash mid-run leaves rows in the live company database. **Run against a copy.**
-- `test_integration_stress.py` (7), `test_load_concurrency.py` (4) — script-style,
-  known to leak marker rows across runs (the 48 `discarded` rows in the queue
-  today are exactly this).
+- ~~`test_access_column_fill.py` (5), `test_sync_writer` access paths~~ — **now
+  run against the dev copy: 19 passed under `-m access`.** The per-column write
+  verification passes, so the Hub fills every Access column it is supposed to.
+  Still must not be pointed at the live file.
+- `test_integration_stress.py` (7), `test_load_concurrency.py` (4) — **3 of these
+  fail**, and they are not regressions: `assert 120 == 20` is the documented
+  marker-row leak, counting rows left by earlier runs. One run against the dev
+  copy left **984 rows in Access** and 143 in the queue, cleaned up afterwards
+  with the suite's own `run_cleanup()`. These need to be made pytest-native
+  before they mean anything — and they must never point at the live database.
 - The Phase 5 exit criterion "load test (40 devices) passes" — never run.
 - The Phase 2 exit criterion "Wi-Fi off→on submit lands exactly one row" —
   never run on a real device. The offline outbox is code-complete and untested
@@ -72,13 +76,19 @@ the production `.accdb`.
 
 Remaining before the Render server can be switched off:
 
-- [ ] **Apply the schema migration to the live database.**
-      `tools/migrate_app_users.py --apply` adds `PinHash` / `PinSetAt`.
-      Proven on the copy — the `ALTER TABLE` works, is idempotent, and a real
-      90-char PBKDF2 hash round-trips through `TEXT(255)`. **Not applied to
-      live**: it needs a backup of the `.accdb` first, and `access.locked` is
-      currently true. Until it runs, the Hub falls back to the legacy
-      `Password` column and `change-pin` returns a clear 503 by design.
+- [ ] **Apply the schema migration to the live database** — the one step left
+      to switch auth over:
+
+      ```
+      cd access-hub && python tools/migrate_app_users.py --apply
+      ```
+
+      Proven on the copy: the `ALTER TABLE` works, is idempotent, and a real
+      90-char PBKDF2 hash round-trips through `TEXT(255)`. A verified backup of
+      the live file is at `D:\HubBackups\20260906-123028\DBMS_be.accdb`.
+      Until it runs, the Hub falls back to the legacy `Password` column,
+      `change-pin` returns a clear 503, and user creation returns 409 — all by
+      design, so deploying the code first is safe.
 - [ ] **Check `PIN_SECRET` on the Render server** and set `LEGACY_PIN_SECRET`
       on the Hub to match. It defaults to `chicago-bifold-default-secret`; if
       Render's differs, every un-migrated user is locked out at cutover.
@@ -170,6 +180,7 @@ justifies the whole refactor is only true for new transactions.
 | The app stored the user's PIN in plaintext in AsyncStorage | `1d7f3ff` |
 | Change-PIN `POST`ed to a `PUT` route — every PIN change returned 405 | `1d7f3ff` |
 | Login's 401/404 branches tested an axios error shape the fetch client never produced, so every failure showed one generic message | `1d7f3ff` |
+| No way to add a user or reset a forgotten PIN once `register` was removed — added to the console, behind the dashboard login | `255d7f7` |
 
 ---
 
