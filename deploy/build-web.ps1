@@ -29,11 +29,17 @@ try {
         npm ci
         if (-not $?) { throw "npm ci failed" }
     }
-    Write-Host "==> expo export (web, static)"
+    # EXPO_NO_DOTENV=1: do NOT load inventory/frontend/.env. That file sets
+    # EXPO_PUBLIC_HUB_URL to a dev LAN address; letting it into a production
+    # bundle would hard-code an absolute Hub URL and break same-origin
+    # serving. With no env override, lib/api.ts falls back to '' (relative).
+    Write-Host "==> expo export (web, static; no .env)"
+    $env:EXPO_NO_DOTENV = "1"
     npx expo export --platform web
     if (-not $?) { throw "expo export failed" }
 }
 finally {
+    Remove-Item Env:\EXPO_NO_DOTENV -ErrorAction SilentlyContinue
     Pop-Location
 }
 
