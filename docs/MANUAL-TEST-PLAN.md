@@ -169,6 +169,26 @@ Measured on a local copy for reference (the real share will be slower):
 
 ---
 
+## Deployment & worker onboarding
+
+Run on a staging Windows PC against a **copy** of a client `.accdb` (never the
+live `Z:\` file).
+
+| # | Step | Expected |
+|---|---|---|
+| D1 | `deploy\install.ps1 -CheckOnly` with Python missing from PATH | Preflight prints `[FAIL] Python not on PATH`, links python.org, exits 1 |
+| D2 | `deploy\install.ps1 -CheckOnly` with all prereqs present | All `[ ok ]`, exits 0, no changes made |
+| D3 | `deploy\install.ps1` full run | `.venv` created, deps installed, `hub.local.bat` written, service `ChicagoAccessHub` registered + started, `/health` reported healthy, app + console URLs printed |
+| D4 | Re-run `deploy\install.ps1` | `hub.local.bat` left untouched, deps re-checked, service stopped + updated + restarted, no errors |
+| D5 | `deploy\install.ps1 -Reconfigure` | Re-prompts for config, rewrites `hub.local.bat` |
+| D6 | Browse `http://<hub-ip>:8000/` from a desktop | Worker app shell loads (not a redirect to `/dashboard`) |
+| D7 | Browse `http://<hub-ip>:8000/dashboard` | Ops console loads; "Add a worker device" panel shows a QR and the app URL |
+| D8 | Scan the QR from a phone on the same Wi-Fi | Phone opens the worker app; login screen appears |
+| D9 | Phone browser → Add to Home Screen (over HTTPS) | Installs as a standalone app; launching the icon opens chrome-less |
+| D10 | `deploy\build-web.ps1` on a dev machine, commit, `git pull` on the Hub, `nssm restart ChicagoAccessHub` | New bundle served; `/` reflects the rebuild |
+
+---
+
 ## Notes while testing
 
 - `access-hub/logs/hub.log` is the first place to look.

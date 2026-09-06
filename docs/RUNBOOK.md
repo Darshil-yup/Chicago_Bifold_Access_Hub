@@ -26,25 +26,55 @@ mirror-refresh and auto-sync loops racing each other.
 
 ## 2. First-time deploy
 
-1. On the Hub PC: install Python 3.10+, the **64-bit** *Microsoft Access Database Engine*
-   (must match the Python bitness), and `pip install -r access-hub/requirements.txt`.
-2. Give the PC a **static / DHCP-reserved IP** on the router. The mobile app is
-   built with the Hub's address baked in — if it changes, every device breaks.
-3. Edit `deploy/run-hub.bat`:
-   - `ACCESS_DB_PATH` → the real `.accdb` path
-   - `DASHBOARD_PASSWORD` → a real password (leaving it unset = open dashboard + red banner)
-   - `PART_IMAGE_BASE_DIR` → the part-image share folder
-4. Test in a console: run `deploy\run-hub.bat`, open `http://<hub-ip>:8000/dashboard`.
-5. Install as a service (elevated PowerShell, NSSM on PATH):
-   `powershell -File deploy\install-service.ps1` then `nssm start ChicagoAccessHub`.
-6. Schedule `deploy\backup.ps1` daily (Task Scheduler, ~02:00).
-7. Point the mobile app's `EXPO_PUBLIC_HUB_URL` at `http://<hub-ip>:8000` and rebuild.
+On the Hub PC (an always-on office PC on the client LAN):
+
+1. Install the prerequisites the installer checks for:
+   - **64-bit Python 3.10+** (tick "Add to PATH").
+   - **Microsoft Access Database Engine 2016 (x64)** — https://www.microsoft.com/en-us/download/details.aspx?id=54920
+     (with 32-bit Office present: `AccessDatabaseEngine_X64.exe /quiet`).
+   - **NSSM** — put `win64/nssm.exe` at `deploy/vendor/nssm.exe` (see
+     `deploy/vendor/README.md`) or `nssm` on PATH.
+2. Give the PC a **static / DHCP-reserved IP** on the router. The onboarding
+   QR and any installed PWAs point at this address.
+3. From the repo root, in PowerShell:
+
+       .\deploy\install.ps1
+
+   It runs a preflight, creates `.venv`, installs dependencies, prompts for
+   the dashboard password + Access DB path + part-image folder (+ optional
+   public app URL), registers and starts the `ChicagoAccessHub` service, and
+   prints the app and console URLs.
+
+   Re-run any time to update dependencies or restart the service;
+   `-Reconfigure` re-prompts for config, `-CheckOnly` just runs the preflight.
+   (`deploy\install-service.ps1` still works for a service-only install, but
+   `install.ps1` is the recommended path.)
+4. Open `http://<hub-ip>:8000/dashboard`, confirm health is green.
+5. Schedule `deploy\backup.ps1` daily (Task Scheduler, ~02:00).
+6. **Onboard worker devices:** on the same Wi-Fi, open
+   `http://<hub-ip>:8000/` on each phone (or scan the QR on the dashboard
+   under "Add a worker device"), then Add to Home Screen.
+
+### Updating the worker app
+
+The built app lives in `deploy/webroot/` (committed). To ship a new build,
+on a **dev machine with Node 20+**:
+
+    .\deploy\build-web.ps1
+    git add deploy/webroot && git commit -m "chore(deploy): rebuild worker web bundle"
+
+Then on the Hub PC: `git pull` and restart the service
+(`nssm restart ChicagoAccessHub`). The Hub PC never needs Node.
 
 ### HTTPS
-The app talks plain HTTP on the LAN. If the app is ever served to browsers over
-HTTPS, the Hub must be HTTPS too (mixed-content is blocked). Terminate TLS with a
-reverse proxy (Caddy / nginx) in front of port 8000, or run uvicorn with
-`--ssl-keyfile/--ssl-certfile`.
+
+The app installs as a real standalone PWA only over HTTPS (service workers
+need a secure context). On plain HTTP over a LAN IP, "Add to Home Screen"
+makes a browser bookmark, not an app. Terminate TLS with a reverse proxy
+(Caddy / nginx) in front of port 8000, or run uvicorn with
+`--ssl-keyfile/--ssl-certfile`. Because the app and API are now one origin,
+one certificate covers both. Set `PUBLIC_APP_URL` to the `https://` URL so
+the onboarding QR matches.
 
 ---
 
@@ -148,6 +178,8 @@ Start the service.
 | `MIRROR_REFRESH_SECONDS` | `600` | `0` disables the background refresh |
 | `PART_IMAGE_BASE_DIR` | `Z:\Database\Documnts\Part` | |
 | `DASHBOARD_IP_ALLOWLIST` | — | comma list of IPs that skip the login |
+| `PUBLIC_APP_URL` | — | absolute URL workers open to reach the app; used for the dashboard onboarding QR. Unset = derived from the Host used to reach the dashboard |
+| `WEBROOT_DIR` | `deploy/webroot` | folder of the built worker app the Hub serves at `/`; absent folder = `/` returns a 503 and the API/console still run |
 | `LEGACY_PIN_SECRET` | `chicago-bifold-default-secret` | must match the old Render server's `PIN_SECRET`, or un-migrated users cannot log in |
 | `LOGIN_MAX_ATTEMPTS` | `5` | wrong PINs before an app account locks |
 | `LOGIN_LOCKOUT_MINUTES` | `15` | how long that lock lasts |
