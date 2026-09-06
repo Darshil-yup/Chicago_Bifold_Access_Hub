@@ -106,6 +106,26 @@ def test_dashboard_shows_the_wordmark_not_a_text_placeholder(page):
     assert ">CB<" not in page, "the placeholder mark should be gone"
 
 
+def test_hidden_attribute_is_forced_off(page):
+    """
+    [hidden] is display:none only in the UA stylesheet, so any author rule that
+    sets display beats it. That shipped once: .appbar .logo{display:block} kept
+    a broken <img> visible next to its own text fallback. Several elements here
+    toggle .hidden from JS, so the guard has to stay.
+    """
+    assert re.search(r"\[hidden\]\s*\{[^}]*display\s*:\s*none\s*!important", page), \
+        "the [hidden] { display:none !important } guard is missing"
+
+
+def test_logo_fallback_removes_the_broken_image(page):
+    """Hiding it was not enough — it must leave the layout entirely."""
+    m = re.search(r'<img class="logo".*?onerror="([^"]+)"', page, re.S)
+    assert m, "logo has no onerror fallback"
+    handler = m.group(1)
+    assert "this.remove()" in handler, "must remove the img, not just hide it"
+    assert 'id="logo-fallback" hidden' in page, "the text fallback must start hidden"
+
+
 def test_pages_carry_the_company_name(page):
     assert "Chicago BiFold" in page
     assert "<title>Chicago BiFold — Access Hub</title>" in page

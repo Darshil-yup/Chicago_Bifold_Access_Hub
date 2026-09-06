@@ -20,6 +20,10 @@
       --r:10px;
     }
     * { box-sizing:border-box; }
+    /* [hidden] is only display:none in the UA stylesheet, so ANY author rule
+       that sets display (e.g. .logo{display:block}) silently beats it and the
+       element stays visible. Several things here toggle .hidden from JS. */
+    [hidden] { display:none !important; }
     body {
       margin:0; background:var(--bg); color:var(--text);
       font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
@@ -279,7 +283,7 @@
          restart, so a running-but-older process would show a broken image.
          Fall back to a text wordmark rather than a torn icon. -->
     <img class="logo" src="/static/logo.png" alt="Chicago BiFold" width="381" height="85"
-         onerror="this.hidden=true;document.getElementById('logo-fallback').hidden=false;">
+         onerror="this.remove();document.getElementById('logo-fallback').hidden=false;">
     <span class="logo-text" id="logo-fallback" hidden>Chicago<b>BIFOLD</b></span>
     <span class="divider"></span>
     <div>
