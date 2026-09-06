@@ -32,6 +32,7 @@ from inventory_routes import router as inventory_router
 from auth_routes import router as auth_router
 from stats_routes import router as stats_router
 from admin_user_routes import router as admin_user_router
+from project_routes import router as project_router
 
 configure_logging()
 log = logging.getLogger("hub")
@@ -144,6 +145,7 @@ app.include_router(inventory_router)
 app.include_router(auth_router)
 app.include_router(stats_router)
 app.include_router(admin_user_router)
+app.include_router(project_router)
 
 STATIC_DIR = Path(__file__).parent / "static"
 # Brand assets (the Chicago BiFold wordmark, favicon). Long cache: these

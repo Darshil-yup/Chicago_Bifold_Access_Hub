@@ -16,7 +16,7 @@ import Button from './ui/Button';
 import Input from './ui/Input';
 import PartThumb from './ui/PartThumb';
 import SearchablePartSelector from './SearchablePartSelector';
-import apiClient from '../lib/api';
+import { hubClient } from '../lib/api';
 
 interface Part {
     cbf_part_no: string;
@@ -77,7 +77,7 @@ export default function ProjectPartsViewer({
     const loadProjectParts = async () => {
         setLoading(true);
         try {
-            const response = await apiClient.get(`/api/projects/${projectNumber}/parts`);
+            const response = await hubClient.get(`/api/projects/${projectNumber}/parts`);
             const parts: ProjectPart[] = response.data;
             setProjectParts(parts);
 

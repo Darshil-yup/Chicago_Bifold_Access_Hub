@@ -1,6 +1,9 @@
 // API client — pure fetch, no axios (avoids Node http adapter on web)
 
-const API_BASE_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://inventoryapp-hyoz.onrender.com';
+// The Access Hub is the only backend. The Google-Sheets server that used to
+// live at EXPO_PUBLIC_BACKEND_URL is gone: its sheets stopped being written
+// when submissions moved to the Hub queue, so it had degraded to serving
+// near-empty data (30 MTO rows against 2,894 transactions in Access).
 const HUB_BASE_URL = process.env.EXPO_PUBLIC_HUB_URL || 'http://localhost:8000';
 
 const API_HEADERS: Record<string, string> = {
@@ -10,7 +13,6 @@ const API_HEADERS: Record<string, string> = {
 
 // Never let a request hang forever — an unreachable Hub (firewall, wrong IP,
 // Wi-Fi drop) should fail in seconds so the caller can fall back to cache.
-const DEFAULT_TIMEOUT_MS = 12000;
 const HUB_TIMEOUT_MS = 8000;
 
 async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number) {
@@ -23,34 +25,10 @@ async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: numbe
     }
 }
 
-const apiClient = {
-    get: async (path: string) => {
-        const response = await fetchWithTimeout(`${API_BASE_URL}${path}`, {
-            method: 'GET',
-            headers: API_HEADERS,
-        }, DEFAULT_TIMEOUT_MS);
-        if (!response.ok) {
-            throw new Error(`Request failed (${response.status})`);
-        }
-        return { data: await response.json() };
-    },
-    post: async (path: string, body: any) => {
-        const response = await fetchWithTimeout(`${API_BASE_URL}${path}`, {
-            method: 'POST',
-            headers: API_HEADERS,
-            body: JSON.stringify(body),
-        }, DEFAULT_TIMEOUT_MS);
-        if (!response.ok) {
-            throw new Error(`Request failed (${response.status})`);
-        }
-        return { data: await response.json() };
-    },
-};
-
 /**
  * Error thrown by hubClient. Carries the HTTP status and the Hub's `detail`
  * message so callers can tell "wrong PIN" (401) from "locked out" (429) from
- * "Hub unreachable" (status 0). The old apiClient threw a bare Error, so the
+ * "Hub unreachable" (status 0). The old Sheets client threw a bare Error, so the
  * `error.response?.status` checks written against it never matched and every
  * failure collapsed into one generic message.
  */
@@ -147,5 +125,4 @@ export function partImageUrl(cbfPartNo: string): string {
     return `${HUB_BASE_URL}/api/parts/${encodeURIComponent(cbfPartNo)}/image`;
 }
 
-export default apiClient;
-export { API_BASE_URL, HUB_BASE_URL, hubClient };
+export { HUB_BASE_URL, hubClient };
