@@ -6,6 +6,7 @@ pytest>=7.0.0
 pyodbc>=4.0.0
 python-dotenv>=1.0.0
 jinja2>=3.1.0
+segno==1.6.1  # pure-Python QR for the dashboard worker-onboarding panel
 python-multipart>=0.0.9  # FastAPI Form() parsing for the dashboard login
 psutil>=5.9.0  # used by test_load_concurrency.py for process memory measurement
 

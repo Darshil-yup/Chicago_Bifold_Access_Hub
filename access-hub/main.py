@@ -16,6 +16,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from contextlib import asynccontextmanager
 
+import segno
+
 import config
 import dashboard_auth
 from logging_setup import configure_logging
@@ -804,6 +806,21 @@ def get_dashboard(request: Request):
 
     return templates.TemplateResponse(
         request=request, name="dashboard.html", context=data
+    )
+
+
+@app.get("/dashboard/qr.svg", include_in_schema=False)
+def dashboard_qr(request: Request):
+    """QR for the worker-app URL, shown on the dashboard onboarding panel."""
+    if not dashboard_auth.auth_state(request)["allowed"]:
+        return RedirectResponse(url="/dashboard/login?next=/dashboard", status_code=303)
+    qr = segno.make(_resolve_app_url(request), error="m")
+    buf = BytesIO()
+    qr.save(buf, kind="svg", scale=6, border=2)
+    return Response(
+        content=buf.getvalue(),
+        media_type="image/svg+xml",
+        headers={"Cache-Control": "no-store"},
     )
 
 

@@ -152,6 +152,37 @@ def test_referenced_static_assets_actually_resolve(path, monkeypatch):
         assert client.get(src).status_code == 200, f"{path} references missing asset {src}"
 
 
+# ── worker-device onboarding QR ───────────────────────────────────────────
+def test_qr_redirects_to_login_without_auth(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "DASHBOARD_PASSWORD", "s3cret")
+    monkeypatch.setattr(config, "DASHBOARD_IP_ALLOWLIST", [])
+    r = client.get("/dashboard/qr.svg", follow_redirects=False)
+    assert r.status_code == 303
+    assert "/dashboard/login" in r.headers["location"]
+
+
+def test_qr_svg_is_served_when_allowed(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "DASHBOARD_PASSWORD", "")   # unprotected -> allowed
+    monkeypatch.setattr(config, "DASHBOARD_IP_ALLOWLIST", [])
+    r = client.get("/dashboard/qr.svg")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("image/svg+xml")
+    assert b"<svg" in r.content
+
+
+def test_qr_encodes_public_app_url_when_set(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "DASHBOARD_PASSWORD", "")
+    monkeypatch.setattr(config, "PUBLIC_APP_URL", "https://hub.example.com")
+    r = client.get("/dashboard/qr.svg")
+    assert r.status_code == 200
+    # segno SVG embeds the payload only as modules, so just assert it renders;
+    # URL selection is covered by test_app_url.py.
+    assert b"<svg" in r.content
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_inline_js_parses(inline_js):
     """
