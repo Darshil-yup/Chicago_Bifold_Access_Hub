@@ -4,7 +4,10 @@
 // live at EXPO_PUBLIC_BACKEND_URL is gone: its sheets stopped being written
 // when submissions moved to the Hub queue, so it had degraded to serving
 // near-empty data (30 MTO rows against 2,894 transactions in Access).
-const HUB_BASE_URL = process.env.EXPO_PUBLIC_HUB_URL || 'http://localhost:8000';
+// Empty default = same-origin: in production the Hub serves this app, so
+// requests go to its own origin (`/api/...`). Dev overrides via
+// EXPO_PUBLIC_HUB_URL in inventory/frontend/.env to point at a running Hub.
+const HUB_BASE_URL = process.env.EXPO_PUBLIC_HUB_URL ?? '';
 
 const API_HEADERS: Record<string, string> = {
     'Content-Type': 'application/json',
