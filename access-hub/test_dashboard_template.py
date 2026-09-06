@@ -86,6 +86,52 @@ def test_css_custom_properties_are_all_defined(page):
     assert not missing, f"var() references undefined custom properties: {missing}"
 
 
+# ── branding ──────────────────────────────────────────────────────────────
+def test_logo_is_served():
+    r = client.get("/static/logo.png")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "image/png"
+    assert r.content[:8] == b"\x89PNG\r\n\x1a\n", "not a valid PNG"
+
+
+def test_favicon_is_served():
+    """Browsers request this unprompted; a 404 on every tab is noise in the log."""
+    r = client.get("/favicon.ico")
+    assert r.status_code == 200
+
+
+def test_dashboard_shows_the_wordmark_not_a_text_placeholder(page):
+    assert '/static/logo.png' in page
+    assert 'alt="Chicago BiFold"' in page
+    assert ">CB<" not in page, "the placeholder mark should be gone"
+
+
+def test_pages_carry_the_company_name(page):
+    assert "Chicago BiFold" in page
+    assert "<title>Chicago BiFold — Access Hub</title>" in page
+
+
+def test_login_page_is_branded(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "DASHBOARD_PASSWORD", "s3cret")
+    monkeypatch.setattr(config, "DASHBOARD_IP_ALLOWLIST", [])
+    r = client.get("/dashboard/login")
+    assert r.status_code == 200
+    assert "/static/logo.png" in r.text
+    assert "Chicago BiFold" in r.text
+
+
+@pytest.mark.parametrize("path", ["/dashboard", "/dashboard/login"])
+def test_referenced_static_assets_actually_resolve(path, monkeypatch):
+    """A logo <img> pointing at a moved file fails silently as a broken image."""
+    import config
+    monkeypatch.setattr(config, "DASHBOARD_PASSWORD", "s3cret")
+    monkeypatch.setattr(config, "DASHBOARD_IP_ALLOWLIST", ["testclient"])
+    html = client.get(path).text
+    for src in set(re.findall(r'(?:src|href)="(/static/[^"]+)"', html)):
+        assert client.get(src).status_code == 200, f"{path} references missing asset {src}"
+
+
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_inline_js_parses(inline_js):
     """

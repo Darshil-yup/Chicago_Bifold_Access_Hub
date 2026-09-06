@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Access Hub — Sign in</title>
+  <title>Chicago BiFold — Access Hub</title>
+  <link rel="icon" type="image/png" href="/static/logo.png">
   <style>
     :root {
       --brand-blue: #004485; --brand-red: #BF161B;
@@ -21,8 +22,8 @@
       padding: 32px; width: 100%; max-width: 380px;
       box-shadow: 0 10px 30px rgba(15,23,42,.08);
     }
-    h1 { font-size: 1.15rem; margin: 0 0 4px; }
-    p.sub { margin: 0 0 22px; color: var(--muted); font-size: .9rem; }
+    h1 { font-size: 1.15rem; margin: 0 0 4px; text-align: center; }
+    p.sub { margin: 0 0 22px; color: var(--muted); font-size: .9rem; text-align: center; }
     label { display: block; font-size: .8rem; font-weight: 600; color: var(--muted);
             text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
     input[type=password] {
@@ -43,6 +44,7 @@
 </head>
 <body>
   <form class="card" method="POST" action="/dashboard/login">
+    <img src="/static/logo.png" alt="Chicago BiFold" style="height:34px;width:auto;display:block;margin:2px auto 16px;">
     <h1>Access Hub</h1>
     <p class="sub">Owner sync dashboard</p>
     {% if error %}<p class="err">Incorrect password.</p>{% endif %}

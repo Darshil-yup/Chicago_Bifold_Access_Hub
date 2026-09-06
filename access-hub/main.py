@@ -9,7 +9,8 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from contextlib import asynccontextmanager
 
@@ -134,6 +135,11 @@ app.include_router(auth_router)
 app.include_router(stats_router)
 app.include_router(admin_user_router)
 
+STATIC_DIR = Path(__file__).parent / "static"
+# Brand assets (the Chicago BiFold wordmark, favicon). Long cache: these
+# change roughly never, and the console re-polls every 4 seconds.
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 LAST_SYNC_RESULTS = None
 _STARTED_AT = datetime.now(timezone.utc)
@@ -143,6 +149,13 @@ _STARTED_AT = datetime.now(timezone.utc)
 def root():
     """Bare host -> the console. (API lives under /api, health at /health.)"""
     return RedirectResponse(url="/dashboard", status_code=307)
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    """Browsers ask for this unprompted; serve the mark rather than 404 on every tab."""
+    return FileResponse(STATIC_DIR / "logo.png", media_type="image/png",
+                        headers={"Cache-Control": "public, max-age=86400"})
 
 
 @app.get("/health")

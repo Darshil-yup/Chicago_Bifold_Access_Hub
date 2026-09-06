@@ -122,8 +122,11 @@ def test_dashboard_renders_html():
 
     res = client.get("/dashboard")
     assert res.status_code == 200, f"Expected 200, got {res.status_code}"
-    # New ops console shell (rows render client-side from the embedded bootstrap JSON)
-    assert "Access Hub" in res.text and "Sync Console" in res.text
+    # New ops console shell (rows render client-side from the embedded bootstrap JSON).
+    # Identity is the Chicago BiFold wordmark + "Access Hub"; the page was
+    # titled "Sync Console" before the console was rebranded.
+    assert "Access Hub" in res.text and "Chicago BiFold" in res.text
+    assert "Operations console" in res.text
     assert "Needs review" in res.text and "Pending" in res.text
     assert 'id="bootstrap"' in res.text
     # the embedded state still carries the resolution preview

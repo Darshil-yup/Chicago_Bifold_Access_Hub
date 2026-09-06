@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Access Hub — Sync Console</title>
+  <title>Chicago BiFold — Access Hub</title>
+  <link rel="icon" type="image/png" href="/static/logo.png">
   <style>
     :root {
       --brand:#004485; --brand-dark:#00305E; --brand-hover:#003366; --brand-red:#BF161B;
@@ -29,34 +30,37 @@
     .wrap { max-width:1240px; margin:0 auto; padding:22px 24px 72px; }
     a { color:var(--brand); }
 
-    /* ── app bar ─────────────────────────────────────────────────────── */
+    /* ── app bar ─────────────────────────────────────────────────────────
+       Light, because the Chicago BiFold wordmark is dark red on dark blue
+       with a transparent ground — on a navy bar it would all but disappear,
+       and there is no knockout version of it. The red rule underneath carries
+       the brand instead. */
     .appbar {
-      background:var(--brand-dark); color:#fff;
-      border-bottom:3px solid var(--brand-red);
+      background:var(--card); border-bottom:3px solid var(--brand-red);
+      box-shadow:0 1px 3px rgba(16,24,40,.05);
     }
     .appbar .inner {
-      max-width:1240px; margin:0 auto; padding:0 24px; height:56px;
-      display:flex; align-items:center; gap:16px;
+      max-width:1240px; margin:0 auto; padding:0 24px; height:60px;
+      display:flex; align-items:center; gap:14px;
     }
-    .appbar .mark {
-      width:30px; height:30px; border-radius:7px; background:var(--brand-red);
-      display:grid; place-items:center; font-weight:800; font-size:13px; letter-spacing:-.02em;
-      flex:none;
+    .appbar .logo { height:30px; width:auto; display:block; flex:none; }
+    .appbar .divider { width:1px; height:26px; background:var(--border-strong); flex:none; }
+    .appbar h1 {
+      font-size:.9rem; margin:0; font-weight:650; color:var(--text); letter-spacing:-.005em;
     }
-    .appbar h1 { font-size:.98rem; margin:0; font-weight:650; letter-spacing:.01em; }
-    .appbar .sub { font-size:11.5px; color:rgba(255,255,255,.62); margin-top:1px; }
+    .appbar .sub { font-size:11.5px; color:var(--muted); margin-top:1px; }
     .appbar .spacer { flex:1; }
     .appbar .env {
-      font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
-      background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.18);
-      padding:4px 9px; border-radius:6px; color:rgba(255,255,255,.9);
+      font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
+      background:var(--bad-bg); border:1px solid var(--bad-bd); color:var(--bad);
+      padding:4px 9px; border-radius:6px;
     }
-    .updated { color:rgba(255,255,255,.6); font-size:11.5px; }
+    .updated { color:var(--faint); font-size:11.5px; }
     .linkbtn {
-      color:rgba(255,255,255,.78); font-size:12.5px; text-decoration:none; font-weight:600;
+      color:var(--muted); font-size:12.5px; text-decoration:none; font-weight:600;
       padding:6px 10px; border-radius:6px;
     }
-    .linkbtn:hover { color:#fff; background:rgba(255,255,255,.1); }
+    .linkbtn:hover { color:var(--brand-red); background:var(--sunken); }
 
     .banner {
       margin:18px 0 0; padding:12px 15px; border-radius:var(--r); font-size:.9rem;
@@ -251,6 +255,8 @@
       .status .lead { min-width:0; }
       .appbar .inner { height:52px; gap:11px; padding:0 16px; }
       .appbar .sub, .updated { display:none; }
+      .appbar .logo { height:26px; }
+      .appbar .divider { display:none; }
       .toolbar input[type=search] { order:5; min-width:100%; }
     }
     @media (max-width:520px) {
@@ -265,7 +271,8 @@
 <body>
 <div class="appbar">
   <div class="inner">
-    <div class="mark">CB</div>
+    <img class="logo" src="/static/logo.png" alt="Chicago BiFold" width="381" height="85">
+    <span class="divider"></span>
     <div>
       <h1>Access Hub</h1>
       <div class="sub">Operations console</div>
