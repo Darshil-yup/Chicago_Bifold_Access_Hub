@@ -826,11 +826,22 @@
   }
 
   async function loadAppUsers() {
+    var empty = document.getElementById("apiusers-empty");
     try {
       var r = await fetch("/api/admin/users", { headers: { "Accept": "application/json" } });
       if (r.status === 401) { location.href = "/dashboard/login?next=/dashboard"; return; }
+      if (r.status === 404) {
+        // Template is newer than the running process — Jinja reloads the HTML
+        // from disk, but the routes only appear on restart. Say so, rather
+        // than showing "No app users found" and implying the table is empty.
+        appUsers = []; renderAppUsers();
+        empty.textContent = "User management needs a Hub restart to become available.";
+        empty.hidden = false;
+        return;
+      }
       if (!r.ok) return;
       appUsers = await r.json();
+      empty.textContent = "No app users found.";
       renderAppUsers();
     } catch (e) { /* leave the last good list on screen */ }
   }
