@@ -65,8 +65,11 @@ reverse proxy (Caddy / nginx) in front of port 8000, or run uvicorn with
    mount; the auto-sync loop resumes on its own.
 2. `access.locked` true for a long time? Someone has the DB open exclusively in the
    Access app. Ask them to close it (shared open is fine).
-3. `auto_sync.enabled` false? Set `AUTO_SYNC_ENABLED=1` in `run-hub.bat`, restart the
-   service. Or hit **Sync now** on the dashboard.
+3. `auto_sync.enabled` false? **Turn it on with the dashboard toggle**, not the env var.
+   `AUTO_SYNC_ENABLED` in `run-hub.bat` is only a first-run default: once the toggle has
+   been used, the value is stored in the Hub database and `get_auto_sync_settings()`
+   reads that in preference to the environment, so editing the `.bat` and restarting
+   will appear to do nothing. Or hit **Sync now** for a one-off drain.
 4. Check `logs/hub.log` for `[LOCK RETRY]` / `write_error`.
 
 ### A row is stuck in "needs review"
@@ -139,8 +142,8 @@ Start the service.
 |---|---|---|
 | `ACCESS_DB_PATH` | — | path to the `.accdb` (required) |
 | `DASHBOARD_PASSWORD` | — | unset = open dashboard + warning banner |
-| `AUTO_SYNC_ENABLED` | `0` | set `1` in production |
-| `AUTO_SYNC_SECONDS` | `15` | queue drain interval |
+| `AUTO_SYNC_ENABLED` | `0` | **first-run default only** — once the dashboard toggle is used, the stored value wins and this is ignored |
+| `AUTO_SYNC_SECONDS` | `15` | queue drain interval (same: dashboard value wins) |
 | `SYNC_MAX_ATTEMPTS` | `8` | transient failures before a row → needs_review |
 | `MIRROR_REFRESH_SECONDS` | `600` | `0` disables the background refresh |
 | `PART_IMAGE_BASE_DIR` | `Z:\Database\Documnts\Part` | |

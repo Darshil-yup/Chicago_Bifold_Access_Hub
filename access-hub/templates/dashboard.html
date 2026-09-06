@@ -6,55 +6,110 @@
   <title>Access Hub — Sync Console</title>
   <style>
     :root {
-      --brand-blue:#004485; --brand-blue-hover:#003366; --brand-red:#BF161B;
-      --bg:#F4F6F9; --card:#FFFFFF; --sunken:#F1F5F9;
-      --border:#E2E8F0; --border-strong:#CBD5E1;
-      --text:#0F172A; --muted:#64748B; --faint:#94A3B8;
-      --ok:#047857; --ok-bg:#ECFDF5; --ok-bd:#A7F3D0;
-      --warn:#B45309; --warn-bg:#FFFBEB; --warn-bd:#FDE68A;
-      --bad:#B91C1C; --bad-bg:#FEF2F2; --bad-bd:#FECACA;
-      --shadow:0 1px 2px rgba(15,23,42,.04), 0 8px 24px rgba(15,23,42,.06);
+      --brand:#004485; --brand-dark:#00305E; --brand-hover:#003366; --brand-red:#BF161B;
+      --bg:#F5F7FA; --card:#FFFFFF; --sunken:#F7F9FC;
+      --border:#E4E9F0; --border-strong:#CFD8E3;
+      --text:#101828; --muted:#5A6B84; --faint:#8B9AAF;
+      --ok:#046C4E; --ok-bg:#ECFDF3; --ok-bd:#A9E5C3;
+      --warn:#B54708; --warn-bg:#FFFAEB; --warn-bd:#FDDCAB;
+      --bad:#B42318; --bad-bg:#FEF3F2; --bad-bd:#FECDCA;
+      --shadow:0 1px 2px rgba(16,24,40,.04);
+      --shadow-lg:0 1px 3px rgba(16,24,40,.06), 0 12px 32px rgba(16,24,40,.08);
       --mono:"SFMono-Regular",ui-monospace,Menlo,Consolas,monospace;
+      --r:10px;
     }
     * { box-sizing:border-box; }
     body {
       margin:0; background:var(--bg); color:var(--text);
-      font-family:-apple-system,"Segoe UI",Roboto,sans-serif; font-size:14px; line-height:1.5;
+      font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+      font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased;
     }
-    .wrap { max-width:1180px; margin:0 auto; padding:28px 22px 80px; }
-    a { color:var(--brand-blue); }
+    /* Every figure on this page is meant to be compared down a column. */
+    .num, .tile .n, td, .stat-v { font-variant-numeric:tabular-nums; }
+    .wrap { max-width:1240px; margin:0 auto; padding:22px 24px 72px; }
+    a { color:var(--brand); }
 
-    header.bar { display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:6px; }
-    header.bar h1 { font-size:1.15rem; margin:0; font-weight:700; }
-    header.bar .spacer { flex:1; }
-    .updated { color:var(--faint); font-size:12px; font-family:var(--mono); }
-    .linkbtn { color:var(--muted); font-size:12px; text-decoration:none; }
-    .linkbtn:hover { color:var(--brand-red); }
+    /* ── app bar ─────────────────────────────────────────────────────── */
+    .appbar {
+      background:var(--brand-dark); color:#fff;
+      border-bottom:3px solid var(--brand-red);
+    }
+    .appbar .inner {
+      max-width:1240px; margin:0 auto; padding:0 24px; height:56px;
+      display:flex; align-items:center; gap:16px;
+    }
+    .appbar .mark {
+      width:30px; height:30px; border-radius:7px; background:var(--brand-red);
+      display:grid; place-items:center; font-weight:800; font-size:13px; letter-spacing:-.02em;
+      flex:none;
+    }
+    .appbar h1 { font-size:.98rem; margin:0; font-weight:650; letter-spacing:.01em; }
+    .appbar .sub { font-size:11.5px; color:rgba(255,255,255,.62); margin-top:1px; }
+    .appbar .spacer { flex:1; }
+    .appbar .env {
+      font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
+      background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.18);
+      padding:4px 9px; border-radius:6px; color:rgba(255,255,255,.9);
+    }
+    .updated { color:rgba(255,255,255,.6); font-size:11.5px; }
+    .linkbtn {
+      color:rgba(255,255,255,.78); font-size:12.5px; text-decoration:none; font-weight:600;
+      padding:6px 10px; border-radius:6px;
+    }
+    .linkbtn:hover { color:#fff; background:rgba(255,255,255,.1); }
 
     .banner {
-      margin:14px 0; padding:11px 14px; border-radius:10px; font-size:.9rem;
+      margin:18px 0 0; padding:12px 15px; border-radius:var(--r); font-size:.9rem;
       background:var(--bad-bg); border:1px solid var(--bad-bd); color:var(--bad); font-weight:600;
     }
     .flash {
-      margin:14px 0; padding:11px 14px; border-radius:10px; font-size:.9rem;
+      margin:18px 0 0; padding:12px 15px; border-radius:var(--r); font-size:.9rem;
       background:var(--ok-bg); border:1px solid var(--ok-bd); color:var(--ok);
     }
 
-    .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:18px 0; }
-    .tile {
-      background:var(--card); border:1px solid var(--border); border-radius:12px;
-      padding:16px 18px; box-shadow:var(--shadow);
+    /* ── status band: the "is anything wrong" answer ─────────────────── */
+    .status {
+      display:flex; align-items:center; gap:18px; flex-wrap:wrap;
+      background:var(--card); border:1px solid var(--border); border-left:4px solid var(--faint);
+      border-radius:var(--r); padding:14px 18px; margin:18px 0 16px; box-shadow:var(--shadow);
     }
-    .tile .n { font-size:1.7rem; font-weight:700; font-variant-numeric:tabular-nums; }
-    .tile .l { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
-    .tile.review .n { color:var(--warn); }
-    .tile.pending .n { color:var(--brand-blue); }
+    .status.ok   { border-left-color:var(--ok); }
+    .status.warn { border-left-color:var(--warn); }
+    .status.bad  { border-left-color:var(--bad); }
+    /* flex-start + offset keeps the beacon on the status word's line whether
+       the explanation wraps to one line or three. */
+    .status .lead { display:flex; align-items:flex-start; gap:11px; min-width:190px; }
+    .status .beacon { width:10px; height:10px; border-radius:50%; background:var(--faint);
+                      flex:none; margin-top:6px; }
+    .status.ok   .beacon { background:var(--ok);   box-shadow:0 0 0 4px var(--ok-bg); }
+    .status.warn .beacon { background:var(--warn); box-shadow:0 0 0 4px var(--warn-bg); }
+    .status.bad  .beacon { background:var(--bad);  box-shadow:0 0 0 4px var(--bad-bg); }
+    .status .word { font-size:1.02rem; font-weight:700; letter-spacing:-.01em; }
+    .status .why { font-size:12.5px; color:var(--muted); margin-top:1px; }
+    .status .facts { display:flex; gap:26px; flex-wrap:wrap; margin-left:auto; }
+    .stat-k { font-size:11px; text-transform:uppercase; letter-spacing:.055em; color:var(--faint); font-weight:650; }
+    .stat-v { font-size:13px; font-weight:600; margin-top:2px; }
+    .stat-v.dim { color:var(--muted); font-weight:500; }
 
-    .health { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:18px; }
+    /* ── KPI tiles ───────────────────────────────────────────────────── */
+    .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:0 0 16px; }
+    .tile {
+      background:var(--card); border:1px solid var(--border); border-radius:var(--r);
+      padding:15px 17px; box-shadow:var(--shadow); position:relative; overflow:hidden;
+    }
+    .tile .n { font-size:1.85rem; font-weight:700; letter-spacing:-.02em; line-height:1.15; }
+    .tile .l { color:var(--muted); font-size:12px; font-weight:600; margin-top:2px; }
+    .tile .hint { color:var(--faint); font-size:11px; margin-top:3px; }
+    /* Colour is reserved for the number that needs a human. */
+    .tile.review.hot { border-color:var(--warn-bd); background:linear-gradient(var(--warn-bg),var(--card) 70%); }
+    .tile.review.hot .n { color:var(--warn); }
+    .tile.pending.hot .n { color:var(--brand); }
+    .tile.idle .n { color:var(--text); }
+
     .pill {
       display:inline-flex; align-items:center; gap:7px; font-size:12.5px;
       background:var(--card); border:1px solid var(--border); border-radius:999px;
-      padding:6px 12px; box-shadow:var(--shadow);
+      padding:6px 12px;
     }
     .pill .dot { width:8px; height:8px; border-radius:50%; background:var(--faint); }
     .pill.ok .dot { background:var(--ok); }
@@ -66,7 +121,7 @@
        separate bar — toggle or interval change saves immediately. */
     .as-pill { gap:8px; transition:box-shadow .2s; }
     .as-pill .as-lab { display:inline-flex; align-items:center; gap:6px; font-weight:600; cursor:pointer; }
-    .as-pill input[type=checkbox] { width:14px; height:14px; accent-color:var(--brand-blue); cursor:pointer; margin:0; }
+    .as-pill input[type=checkbox] { width:14px; height:14px; accent-color:var(--brand); cursor:pointer; margin:0; }
     .as-pill .as-every { color:var(--muted); }
     .as-pill select {
       border:1px solid var(--border); border-radius:6px; padding:2px 5px; font-size:12px;
@@ -75,59 +130,75 @@
     .as-pill.saving { opacity:.55; }
     .as-pill.saved  { box-shadow:0 0 0 2px var(--ok-bd); }
     .as-pill.error  { box-shadow:0 0 0 2px var(--bad-bd); }
-    .toolbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+    .toolbar { display:flex; gap:9px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
     .chip {
       border:1px solid var(--border-strong); background:var(--card); color:var(--muted);
-      border-radius:999px; padding:6px 13px; font-size:12.5px; font-weight:600; cursor:pointer;
+      border-radius:7px; padding:7px 13px; font-size:12.5px; font-weight:600; cursor:pointer;
     }
-    .chip.active { background:var(--brand-blue); border-color:var(--brand-blue); color:#fff; }
+    .chip:hover { color:var(--text); border-color:var(--faint); }
+    .chip.active { background:var(--brand); border-color:var(--brand); color:#fff; }
+    .chip .cnt { opacity:.65; margin-left:5px; font-variant-numeric:tabular-nums; }
     .toolbar input[type=search] {
-      flex:1; min-width:180px; padding:8px 12px; border:1px solid var(--border-strong);
-      border-radius:9px; font-size:13px;
+      flex:1; min-width:200px; padding:8px 12px; border:1px solid var(--border-strong);
+      border-radius:7px; font-size:13px; background:var(--card); color:inherit;
     }
+    .toolbar input[type=search]:focus { outline:2px solid var(--brand); outline-offset:-1px; }
     .btn {
-      border:0; border-radius:9px; padding:8px 15px; font-size:13px; font-weight:600;
-      cursor:pointer; color:#fff; background:var(--brand-blue);
+      border:1px solid var(--brand); border-radius:7px; padding:8px 15px; font-size:13px;
+      font-weight:600; cursor:pointer; color:#fff; background:var(--brand);
     }
-    .btn:hover { background:var(--brand-blue-hover); }
-    .btn.ghost { background:transparent; color:var(--muted); border:1px solid var(--border-strong); }
-    .btn.ghost:hover { color:var(--text); }
+    .btn:hover { background:var(--brand-hover); border-color:var(--brand-hover); }
+    .btn:disabled { opacity:.5; cursor:default; }
+    .btn.ghost { background:var(--card); color:var(--muted); border-color:var(--border-strong); }
+    .btn.ghost:hover { color:var(--text); background:var(--sunken); border-color:var(--faint); }
     .btn.sm { padding:5px 10px; font-size:12px; }
-    .btn.warn { background:var(--warn); }
-    .btn.bad  { background:var(--bad); }
+    /* Row actions stay quiet until you reach for them: a table full of solid
+       red buttons puts all the visual weight on the destructive path. */
+    .btn.warn { background:var(--card); color:var(--warn); border-color:var(--warn-bd); }
+    .btn.warn:hover { background:var(--warn); color:#fff; border-color:var(--warn); }
+    .btn.bad { background:var(--card); color:var(--bad); border-color:var(--bad-bd); }
+    .btn.bad:hover { background:var(--bad); color:#fff; border-color:var(--bad); }
 
-    .panel { background:var(--card); border:1px solid var(--border); border-radius:12px;
+    .panel { background:var(--card); border:1px solid var(--border); border-radius:var(--r);
              box-shadow:var(--shadow); overflow:hidden; }
+    .sec-head { display:flex; align-items:baseline; gap:10px; margin:22px 0 10px; }
+    .sec-head h2 { font-size:.95rem; font-weight:650; margin:0; letter-spacing:-.01em;
+                   text-transform:none; color:var(--text); padding:0; border:0; }
+    .sec-head .note { font-size:12.5px; color:var(--muted); }
     .tablewrap { overflow-x:auto; }
     table { width:100%; border-collapse:collapse; font-size:13px; }
     thead th {
-      text-align:left; padding:10px 14px; background:var(--sunken); color:var(--muted);
-      font-size:11px; text-transform:uppercase; letter-spacing:.05em; border-bottom:1px solid var(--border-strong);
-      white-space:nowrap;
+      text-align:left; padding:9px 14px; background:var(--sunken); color:var(--faint);
+      font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; font-weight:700;
+      border-bottom:1px solid var(--border); white-space:nowrap;
     }
     tbody td { padding:11px 14px; border-bottom:1px solid var(--border); vertical-align:top; }
     tbody tr:last-child td { border-bottom:0; }
-    td.mono { font-family:var(--mono); font-size:12px; color:var(--muted); }
+    tbody tr:hover { background:var(--sunken); }
+    td.who { font-weight:600; }
+    td.type { text-transform:capitalize; }
+    td.mono { font-family:var(--mono); font-size:12px; color:var(--faint); }
     td .err { color:var(--bad); font-size:12px; margin-top:3px; max-width:340px; word-break:break-word; }
     .schip {
       display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:5px;
       text-transform:uppercase; letter-spacing:.03em;
     }
-    .schip.pending { background:var(--brand-blue); color:#fff; opacity:.9; }
+    .schip.pending { background:var(--brand); color:#fff; opacity:.9; }
     .schip.needs_review { background:var(--warn-bg); color:var(--warn); border:1px solid var(--warn-bd); }
     .schip.synced { background:var(--ok-bg); color:var(--ok); border:1px solid var(--ok-bd); }
     .schip.discarded { background:var(--sunken); color:var(--muted); border:1px solid var(--border-strong); }
     .actions { display:flex; gap:6px; flex-wrap:wrap; }
     .empty { padding:40px; text-align:center; color:var(--faint); }
 
-    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:18px; }
-    .panel h2 { font-size:.85rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted);
-                margin:0; padding:12px 14px; border-bottom:1px solid var(--border); }
-    .panel .body { padding:6px 0; }
-    .u-lab { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
-    .u-in { width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:8px;
+    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
+    .panel h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--faint);
+                font-weight:700; margin:0; padding:12px 14px; border-bottom:1px solid var(--border);
+                background:var(--sunken); }
+    .panel .body { padding:4px 0; }
+    .u-lab { display:block; font-size:12px; color:var(--muted); font-weight:600; margin:12px 0 5px; }
+    .u-in { width:100%; padding:9px 11px; border:1px solid var(--border-strong); border-radius:7px;
             background:var(--card); color:inherit; font:inherit; box-sizing:border-box; }
-    .u-in:focus { outline:2px solid var(--accent); outline-offset:-1px; }
+    .u-in:focus { outline:2px solid var(--brand); outline-offset:-1px; border-color:var(--brand); }
     .row { display:flex; justify-content:space-between; gap:10px; padding:8px 14px; font-size:13px; }
     .row + .row { border-top:1px solid var(--border); }
     .row .mono { font-family:var(--mono); font-size:12px; color:var(--muted); }
@@ -167,21 +238,46 @@
     .modal .m-foot { padding:12px 18px; border-top:1px solid var(--border); display:flex; gap:10px; justify-content:flex-end; }
     .modal .m-err { color:var(--bad); font-size:12.5px; margin-top:8px; min-height:16px; }
 
+    /* The Hub is usually driven from an office desktop, but the owner checks
+       it from a phone on the shop floor, so everything has to stack cleanly. */
+    @media (max-width:1000px) {
+      .status .facts { margin-left:0; gap:20px; width:100%; }
+    }
     @media (max-width:820px) {
+      .wrap { padding:16px 16px 56px; }
       .tiles { grid-template-columns:repeat(2,1fr); }
       .grid2 { grid-template-columns:1fr; }
+      .status { align-items:flex-start; gap:12px; }
+      .status .lead { min-width:0; }
+      .appbar .inner { height:52px; gap:11px; padding:0 16px; }
+      .appbar .sub, .updated { display:none; }
+      .toolbar input[type=search] { order:5; min-width:100%; }
+    }
+    @media (max-width:520px) {
+      .tiles { grid-template-columns:1fr 1fr; gap:10px; }
+      .tile .n { font-size:1.55rem; }
+      .tile .hint { display:none; }
+      .appbar .env { display:none; }
+      .status .facts { gap:14px 20px; }
     }
   </style>
 </head>
 <body>
-<div class="wrap">
-  <header class="bar">
-    <h1>Access Hub · Sync Console</h1>
+<div class="appbar">
+  <div class="inner">
+    <div class="mark">CB</div>
+    <div>
+      <h1>Access Hub</h1>
+      <div class="sub">Operations console</div>
+    </div>
     <span class="spacer"></span>
-    <span class="updated" id="updated">—</span>
+    <span class="env" title="This console writes to the company Access database">Production</span>
+    <span class="updated">Updated <span id="updated">—</span></span>
     <a class="linkbtn" href="/dashboard/logout">Sign out</a>
-  </header>
+  </div>
+</div>
 
+<div class="wrap">
   {% if auth_warning %}
   <div class="banner">⚠ No DASHBOARD_PASSWORD is set — this console is unprotected. Set it before running the Hub as a shared service.</div>
   {% endif %}
@@ -193,10 +289,16 @@
   </div>
   {% endif %}
 
-  <section class="tiles" id="tiles"></section>
-  <section class="health">
-    <span id="health" style="display:contents"></span>
-    <span class="pill as-pill" id="as-pill" title="Changes save immediately">
+  <section class="status" id="status">
+    <div class="lead">
+      <span class="beacon"></span>
+      <div>
+        <div class="word" id="status-word">Checking…</div>
+        <div class="why" id="status-why">Contacting the Hub</div>
+      </div>
+    </div>
+    <div class="facts" id="status-facts"></div>
+    <span class="pill as-pill" id="as-pill" title="Saved immediately; this setting lives in the Hub database, not the .bat file">
       <span class="dot"></span>
       <label class="as-lab"><input type="checkbox" id="as-enabled"> Auto-sync</label>
       <span class="as-every">every</span>
@@ -212,6 +314,13 @@
       </select>
     </span>
   </section>
+
+  <section class="tiles" id="tiles"></section>
+
+  <div class="sec-head">
+    <h2>Transaction queue</h2>
+    <span class="note">Everything the app has submitted that has not settled into Access.</span>
+  </div>
 
   <div class="toolbar">
     <button class="chip active" data-filter="all">All</button>
@@ -349,38 +458,82 @@
     return isNaN(t) ? String(iso) : t.toLocaleString();
   }
 
+  function nf(n) { return Number(n || 0).toLocaleString(); }
+
   function renderTiles() {
     var c = state.counts || {};
     var online = (state.connected_users || []).filter(function (u) { return u.online; }).length;
+    var review = c.needs_review || 0, pending = c.pending || 0;
     var tiles = [
-      ["review", c.needs_review || 0, "Needs review"],
-      ["pending", c.pending || 0, "Pending"],
-      ["", c.synced || 0, "Synced"],
-      ["", online, "Workers online"]
+      { cls: "review" + (review ? " hot" : " idle"), n: nf(review), l: "Needs review",
+        hint: review ? "Waiting on you" : "Nothing parked" },
+      { cls: "pending" + (pending ? " hot" : " idle"), n: nf(pending), l: "Pending",
+        hint: pending ? "Queued for Access" : "Queue is clear" },
+      { cls: "idle", n: nf(online), l: "Workers online",
+        hint: "Seen in the last few minutes" },
+      // Lifetime total, not a daily figure — labelled so it is not misread as
+      // "today", which is what an unqualified big number implies on a console.
+      { cls: "idle", n: nf(c.synced), l: "Synced", hint: "All time" }
     ];
     document.getElementById("tiles").innerHTML = tiles.map(function (t) {
-      return '<div class="tile ' + t[0] + '"><div class="n">' + t[1] +
-             '</div><div class="l">' + t[2] + "</div></div>";
+      return '<div class="tile ' + t.cls + '">' +
+             '<div class="n">' + t.n + "</div>" +
+             '<div class="l">' + t.l + "</div>" +
+             '<div class="hint">' + t.hint + "</div></div>";
     }).join("");
   }
 
+  /**
+   * One verdict, in the order an operator cares about: can we reach Access at
+   * all, is anything parked waiting for a human, is the queue draining.
+   * Everything else is supporting detail.
+   */
   function renderHealth() {
-    var h = [];
+    var c = state.counts || {};
     var lock = state.lock_info || {};
-    if (lock.locked) {
-      var who = (lock.users && lock.users.length) ? lock.users.join(", ") : "unknown";
-      h.push('<span class="pill warn"><span class="dot"></span>Access open by <b>' + esc(who) + "</b></span>");
-    } else {
-      h.push('<span class="pill ok"><span class="dot"></span>Access not locked</span>');
+    var m = state.mirror || null;
+    var stale = m && (m.parts_stale || m.projects_stale);
+    var auto = state.auto_sync || {};
+
+    var level = "ok", word = "Operational", why = "Queue is draining into Access normally.";
+
+    if (c.needs_review) {
+      level = "warn";
+      word = "Needs attention";
+      why = c.needs_review + (c.needs_review === 1 ? " transaction is" : " transactions are") +
+            " parked with bad data — fix or discard them below.";
+    } else if (!auto.enabled && (c.pending || 0) > 0) {
+      level = "warn"; word = "Not syncing";
+      why = "Auto-sync is off and " + c.pending + " row(s) are waiting. Turn it on or hit Sync now.";
+    } else if (stale) {
+      level = "warn"; word = "Mirror stale";
+      why = "Parts and projects have not refreshed recently — the app may show old data.";
+    } else if (lock.locked) {
+      level = "warn"; word = "Access locked";
+      why = "Someone has the database open exclusively; writes will wait until they close it.";
+    } else if (!c.pending && !c.needs_review) {
+      why = "Nothing waiting. Everything submitted has reached Access.";
     }
-    var m = state.mirror;
-    if (m) {
-      var stale = m.parts_stale || m.projects_stale;
-      h.push('<span class="pill ' + (stale ? "warn" : "ok") + '"><span class="dot"></span>Mirror: ' +
-        (m.parts_count || 0) + " parts, " + (m.projects_count || 0) + " projects" +
-        (m.parts_age_seconds != null ? " · " + Math.round(m.parts_age_seconds / 60) + "m ago" : "") + "</span>");
-    }
-    document.getElementById("health").innerHTML = h.join("");
+
+    var el = document.getElementById("status");
+    el.className = "status " + level;
+    document.getElementById("status-word").textContent = word;
+    document.getElementById("status-why").textContent = why;
+
+    var lastRun = (state.history || [])[0];
+    var who = (lock.users && lock.users.length) ? lock.users.join(", ") : "someone";
+    var facts = [
+      ["Access", lock.locked ? "Open by " + esc(who) : "Available", lock.locked ? "" : "dim"],
+      ["Mirror", m ? nf(m.parts_count) + " parts · " + nf(m.projects_count) + " projects" +
+                     (m.parts_age_seconds != null ? " · " + Math.round(m.parts_age_seconds / 60) + "m ago" : "")
+                 : "unknown", stale ? "" : "dim"],
+      ["Last sync", lastRun ? age(lastRun.ran_at) + " ago · " + lastRun.succeeded + "/" +
+                              lastRun.processed + " ok" : "no runs yet", "dim"]
+    ];
+    document.getElementById("status-facts").innerHTML = facts.map(function (f) {
+      return '<div><div class="stat-k">' + f[0] + '</div>' +
+             '<div class="stat-v ' + f[2] + '">' + f[1] + "</div></div>";
+    }).join("");
   }
 
   function visibleItems() {
@@ -412,8 +565,8 @@
         "</div>";
       return "<tr>" +
         '<td class="mono">' + it.id + "</td>" +
-        "<td>" + esc(it.transaction_type) + "</td>" +
-        "<td>" + esc(it.employee_name) + "</td>" +
+        '<td class="type">' + esc(it.transaction_type) + "</td>" +
+        '<td class="who">' + esc(it.employee_name) + "</td>" +
         '<td class="mono">' + age(it.created_at || it.created_at_formatted) + "</td>" +
         "<td>" + esc(it.payload_summary) + err + "</td>" +
         '<td><span class="schip ' + esc(st) + '">' + esc(st.replace("_", " ")) + "</span></td>" +
@@ -435,11 +588,15 @@
     }
     host.innerHTML = rows.map(function (r) {
       var open = String(openRun) === String(r.id);
+      // "2 / 2 / 0" needed a decoder ring. Say it in words, and only colour
+      // the failure count when there actually is one.
+      var outcome = r.failed
+        ? '<b style="color:var(--bad)">' + r.failed + " failed</b> of " + r.processed
+        : '<span style="color:var(--ok)">' + r.succeeded + " ok</span>";
       var head = '<div class="row run-row" data-run="' + r.id + '">' +
-        '<span class="mono">' + fmt(r.ran_at) + "</span>" +
-        "<span>" + esc(r.trigger) + " · " + r.processed + " / " +
-        '<b style="color:var(--ok)">' + r.succeeded + "</b> / " +
-        '<b style="color:var(--bad)">' + r.failed + "</b>" +
+        "<span>" + age(r.ran_at) + " ago " +
+        '<span style="color:var(--faint)">· ' + esc(r.trigger) + "</span></span>" +
+        "<span>" + outcome +
         '<span class="caret">' + (open ? "▾" : "▸") + "</span></span></div>";
       if (!open) return head;
       var txns = runCache[r.id];
@@ -501,10 +658,22 @@
     asPill.classList.toggle("ok", !!as.enabled);
   }
 
+  function renderChipCounts() {
+    var c = state.counts || {};
+    var n = { all: (c.pending || 0) + (c.needs_review || 0),
+              needs_review: c.needs_review || 0, pending: c.pending || 0 };
+    document.querySelectorAll(".chip[data-filter]").forEach(function (chip) {
+      var v = n[chip.dataset.filter];
+      var cnt = chip.querySelector(".cnt");
+      if (!cnt) { cnt = document.createElement("span"); cnt.className = "cnt"; chip.appendChild(cnt); }
+      cnt.textContent = v ? v : "";
+    });
+  }
+
   function renderAll() {
     renderTiles(); renderHealth(); renderRows(); renderHistory(); renderUsers();
-    renderAutoSyncControl();
-    document.getElementById("updated").textContent = "updated " + new Date().toLocaleTimeString();
+    renderAutoSyncControl(); renderChipCounts();
+    document.getElementById("updated").textContent = new Date().toLocaleTimeString();
   }
 
   // ── auto-sync live control (saves on change; no separate Save button) ─
