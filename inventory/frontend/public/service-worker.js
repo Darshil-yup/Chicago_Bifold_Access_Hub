@@ -1,4 +1,5 @@
-const CACHE_NAME = 'cbf-inventory-static-v1';
+// Bump this to force every client to drop the old shell cache on next load.
+const CACHE_NAME = 'cbf-inventory-static-v2';
 
 // Static asset file extensions eligible for cache-first strategy
 const STATIC_EXTENSIONS = [
@@ -48,15 +49,21 @@ self.addEventListener('fetch', (event) => {
 
   /**
    * CRITICAL CACHING EXCLUSION:
-   * DO NOT cache any API responses or transactional backend calls.
-   * All Render cloud backend calls, local Offline HUB calls, and API routes
-   * must always hit the network live to preserve real-time data integrity.
+   * DO NOT cache any API responses or transactional backend calls. Every call
+   * to the Access Hub must hit the network live so the queue and mirror stay
+   * authoritative. The app has its own 4-hour data cache in localStorage for
+   * offline reads; the service worker only ever caches the app shell.
+   *
+   * Cross-origin is the reliable signal here: the Hub is always a different
+   * origin from wherever this PWA is hosted (different host and/or port), so
+   * anything not same-origin is treated as an API call. The /api and Accept
+   * checks are belt-and-braces for a future same-origin reverse-proxy setup.
    */
+  const isCrossOrigin = url.origin !== self.location.origin;
   const isApiRequest =
+    isCrossOrigin ||
     url.pathname.startsWith('/api') ||
     url.pathname.includes('/hub/') ||
-    url.hostname.includes('onrender.com') ||
-    url.port === '8000' ||
     (request.headers.get('accept')?.includes('application/json') && !url.pathname.endsWith('.json'));
 
   if (isApiRequest) {

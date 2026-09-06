@@ -1,10 +1,11 @@
 {
-  "name": "Chicago Bifold Inventory",
+  "name": "Chicago BiFold Inventory",
   "short_name": "CBF Inventory",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FFFFFF",
-  "theme_color": "#FFFFFF",
+  "orientation": "portrait",
+  "background_color": "#00305E",
+  "theme_color": "#00305E",
   "icons": [
     {
       "src": "/icons/icon-192.png",
@@ -15,6 +16,12 @@
       "src": "/icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
