@@ -5,6 +5,7 @@ import {
     StyleSheet,
     SafeAreaView,
     Alert,
+    Image,
     KeyboardAvoidingView,
     Platform,
     ScrollView,
@@ -104,10 +105,17 @@ export default function LoginScreen() {
                 >
                     <ScrollView contentContainerStyle={styles.scrollContent}>
                         <View style={styles.header}>
-                            <View style={styles.iconContainer}>
-                                <MaterialCommunityIcons name="cube-scan" size={48} color={COLORS.accent} />
+                            {/* The wordmark is dark red/blue on transparent and this
+                                screen is a dark gradient, so it sits on a white plate
+                                rather than disappearing into the background. */}
+                            <View style={styles.logoPlate}>
+                                <Image
+                                    source={require('../../assets/images/logo.png')}
+                                    style={styles.logo}
+                                    resizeMode="contain"
+                                    accessibilityLabel="Chicago BiFold"
+                                />
                             </View>
-                            <Text style={styles.title}>Chicago Bifold</Text>
                             <Text style={styles.subtitle}>Inventory Management</Text>
                         </View>
 
@@ -181,22 +189,23 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         marginBottom: SPACING.xl,
     },
-    iconContainer: {
-        width: 80,
-        height: 80,
-        borderRadius: BORDER_RADIUS.circle,
-        backgroundColor: 'rgba(255, 255, 255, 0.1)',
-        justifyContent: 'center',
-        alignItems: 'center',
+    logoPlate: {
+        backgroundColor: '#FFFFFF',
+        borderRadius: BORDER_RADIUS.lg,
+        paddingHorizontal: SPACING.lg,
+        paddingVertical: SPACING.md,
         marginBottom: SPACING.md,
-        borderWidth: 1,
-        borderColor: 'rgba(245, 158, 11, 0.3)',
+        // lifts the plate off the gradient so it reads as a brand lockup
+        shadowColor: '#000',
+        shadowOpacity: 0.18,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 4 },
+        elevation: 4,
     },
-    title: {
-        fontSize: 32,
-        fontWeight: '700',
-        color: COLORS.textInverse,
-        marginBottom: SPACING.xs,
+    logo: {
+        // native size is 381x85 (4.48:1); keep the ratio exactly
+        width: 232,
+        height: 52,
     },
     subtitle: {
         fontSize: 16,
