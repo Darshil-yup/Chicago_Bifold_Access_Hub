@@ -207,6 +207,24 @@
                 font-weight:700; margin:0; padding:12px 14px; border-bottom:1px solid var(--border);
                 background:var(--sunken); }
     .panel .body { padding:4px 0; }
+
+    /* App-users panel: header-anchored primary action, aligned body */
+    .panel.panel--users > h2 {
+      display:flex; align-items:center; justify-content:space-between; gap:12px;
+      padding-top:8px; padding-bottom:8px;
+    }
+    .panel.panel--users > h2 > span { min-width:0; }
+    .panel.panel--users > h2 .btn.sm {
+      flex:none; text-transform:none; letter-spacing:0; font-weight:600;
+    }
+    .panel.panel--users > .body { padding:14px; }
+    .panel.panel--users .intro { margin:0 0 12px; color:var(--muted); font-size:12.5px; line-height:1.5; }
+    .panel.panel--users .tablewrap { margin:0 -14px -14px; border-top:1px solid var(--border); }
+    .panel.panel--users thead th:first-child,
+    .panel.panel--users tbody td:first-child { padding-left:14px; }
+    .panel.panel--users thead th:last-child,
+    .panel.panel--users tbody td:last-child { padding-right:14px; }
+    .panel.panel--users .empty { margin:0 -14px -14px; border-top:1px solid var(--border); padding:28px; }
     .u-lab { display:block; font-size:12px; color:var(--muted); font-weight:600; margin:12px 0 5px; }
     .u-in { width:100%; padding:9px 11px; border:1px solid var(--border-strong); border-radius:7px;
             background:var(--card); color:inherit; font:inherit; box-sizing:border-box; }
@@ -378,10 +396,13 @@
     </div>
   </div>
 
-  <div class="panel" style="margin-top:14px;">
-    <h2>App users &mdash; who can sign in on a device</h2>
+  <div class="panel panel--users" style="margin-top:14px;">
+    <h2>
+      <span>App users &mdash; who can sign in on a device</span>
+      <button class="btn sm" id="newuser-open">+ Add user</button>
+    </h2>
     <div class="body">
-      <p style="margin:0 0 10px; color:var(--muted); font-size:12.5px;">
+      <p class="intro">
         These are <span class="mono">T_AppUsers</span> rows. A person must exist here to sign in
         <em>and</em> for their submissions to resolve on sync. Creating someone here does not
         give them a desktop Access account.
@@ -395,7 +416,6 @@
         </table>
       </div>
       <div class="empty" id="apiusers-empty" hidden>No app users found.</div>
-      <button class="btn sm" id="newuser-open" style="margin-top:10px;">+ Add user</button>
     </div>
   </div>
 </div>
