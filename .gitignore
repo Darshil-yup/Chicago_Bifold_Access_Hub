@@ -78,3 +78,6 @@ Thumbs.db
 *.log
 logs/
 *.local
+
+# Hub launcher machine-local secrets (see deploy/hub.local.bat.example)
+deploy/hub.local.bat

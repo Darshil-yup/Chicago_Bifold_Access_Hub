@@ -5,6 +5,11 @@ REM  Edit the SET lines below, then either double-click this file to run the
 REM  Hub in a console, or point a Windows service (see install-service.ps1)
 REM  at it.
 REM
+REM  SECRETS: do NOT put the dashboard password in this file - it is tracked in
+REM  git. Put it (and any machine-specific override) in deploy\hub.local.bat,
+REM  which is git-ignored. This launcher calls it automatically if it exists.
+REM  See deploy\hub.local.bat.example for the template.
+REM
 REM  IMPORTANT: --workers 1. The mirror-refresh and auto-sync loops and the
 REM  SQLite queue are per-process; more than one worker means duplicate sync
 REM  loops racing each other.
@@ -15,10 +20,10 @@ cd /d "%~dp0..\access-hub"
 REM --- required -------------------------------------------------------------
 set ACCESS_DB_PATH=Z:\Database\DBMS_be.accdb
 
-REM  Set a real password before deploying. Leaving the placeholder (or unset)
-REM  means an OPEN operations console: anyone who can reach port 8000 can
-REM  retry/discard/edit queued transactions and force a mirror refresh.
-set DASHBOARD_PASSWORD=CHANGE-ME-BEFORE-DEPLOY
+REM  DASHBOARD_PASSWORD is intentionally NOT set here. Set it in
+REM  deploy\hub.local.bat. Leaving it unset means an OPEN operations console:
+REM  anyone who can reach port 8000 can retry/discard/edit queued transactions.
+set DASHBOARD_PASSWORD=
 
 REM --- automatic sync -----------------------------------------------------
 set AUTO_SYNC_ENABLED=1
@@ -42,19 +47,24 @@ REM set DASHBOARD_IP_ALLOWLIST=192.168.31.10,192.168.31.11
 REM set CORS_ALLOW_ORIGINS=*
 
 REM ===========================================================================
+REM  Machine-local overrides + secrets (git-ignored). Loaded last so it wins.
+REM ===========================================================================
+if exist "%~dp0hub.local.bat" call "%~dp0hub.local.bat"
+
+REM ===========================================================================
 REM  Pre-flight: refuse to start unprotected or misconfigured.
 REM ===========================================================================
 if "%DASHBOARD_PASSWORD%"=="CHANGE-ME-BEFORE-DEPLOY" (
   echo.
   echo  [FATAL] DASHBOARD_PASSWORD is still the placeholder.
-  echo          Edit this file and set a real password, or set
-  echo          DASHBOARD_IP_ALLOWLIST if you deliberately want IP-only access.
+  echo          Set it in deploy\hub.local.bat  ^(copy hub.local.bat.example^).
   echo.
   exit /b 1
 )
 if "%DASHBOARD_PASSWORD%"=="" (
   echo.
   echo  [FATAL] DASHBOARD_PASSWORD is empty - the console would be unprotected.
+  echo          Set it in deploy\hub.local.bat  ^(copy hub.local.bat.example^).
   echo.
   exit /b 1
 )
