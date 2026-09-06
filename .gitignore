@@ -81,3 +81,6 @@ logs/
 
 # Hub launcher machine-local secrets (see deploy/hub.local.bat.example)
 deploy/hub.local.bat
+
+# deploy vendor binaries (obtained out-of-band, see deploy/vendor/README.md)
+deploy/vendor/nssm.exe

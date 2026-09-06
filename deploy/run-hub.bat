@@ -80,4 +80,6 @@ if not exist "%PART_IMAGE_BASE_DIR%" (
   echo          Part thumbnails will 404. Continuing anyway.
 )
 
-python -m uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1
+set HUB_PY=python
+if exist "%~dp0..\.venv\Scripts\python.exe" set HUB_PY=%~dp0..\.venv\Scripts\python.exe
+"%HUB_PY%" -m uvicorn main:app --host 0.0.0.0 --port 8000 --workers 1
