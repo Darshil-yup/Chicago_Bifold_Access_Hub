@@ -44,6 +44,10 @@
       display:flex; align-items:center; gap:14px;
     }
     .appbar .logo { height:30px; width:auto; display:block; flex:none; }
+    .appbar .logo-text {
+      font-size:1.05rem; font-weight:800; color:var(--brand-red); letter-spacing:-.01em; flex:none;
+    }
+    .appbar .logo-text b { color:var(--brand); font-weight:800; }
     .appbar .divider { width:1px; height:26px; background:var(--border-strong); flex:none; }
     .appbar h1 {
       font-size:.9rem; margin:0; font-weight:650; color:var(--text); letter-spacing:-.005em;
@@ -271,7 +275,12 @@
 <body>
 <div class="appbar">
   <div class="inner">
-    <img class="logo" src="/static/logo.png" alt="Chicago BiFold" width="381" height="85">
+    <!-- Jinja reloads this file from disk, but /static is only mounted after a
+         restart, so a running-but-older process would show a broken image.
+         Fall back to a text wordmark rather than a torn icon. -->
+    <img class="logo" src="/static/logo.png" alt="Chicago BiFold" width="381" height="85"
+         onerror="this.hidden=true;document.getElementById('logo-fallback').hidden=false;">
+    <span class="logo-text" id="logo-fallback" hidden>Chicago<b>BIFOLD</b></span>
     <span class="divider"></span>
     <div>
       <h1>Access Hub</h1>
