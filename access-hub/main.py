@@ -51,8 +51,14 @@ def _mirror_refresh_loop():
             else:
                 log.info("mirror refreshed: parts=%s projects=%s",
                          result.get("parts"), result.get("projects"))
-        except Exception as e:  # noqa: BLE001 - never let the loop die
-            log.warning("mirror refresh loop error: %s", e)
+        except BaseException as e:  # noqa: BLE001
+            # BaseException, not Exception: sys.exit() inside a helper raises
+            # SystemExit, which `except Exception` misses -- that silently
+            # killed this thread on any Access blip, and the queue then stopped
+            # draining with /health still reporting healthy.
+            if isinstance(e, KeyboardInterrupt):
+                raise
+            log.warning("mirror refresh loop error (%s): %s", type(e).__name__, e)
         time.sleep(interval)
 
 
@@ -72,8 +78,10 @@ def _auto_sync_loop():
         elapsed += 1
         try:
             enabled, interval = get_auto_sync_settings()
-        except Exception as e:  # noqa: BLE001 - never let the loop die
-            log.warning("auto-sync: could not read settings: %s", e)
+        except BaseException as e:  # noqa: BLE001 - see _mirror_refresh_loop
+            if isinstance(e, KeyboardInterrupt):
+                raise
+            log.warning("auto-sync: could not read settings (%s): %s", type(e).__name__, e)
             continue
         if elapsed < interval:
             continue
@@ -85,8 +93,10 @@ def _auto_sync_loop():
             if res.get("total_processed"):
                 log.info("auto-sync: processed=%s ok=%s failed=%s",
                          res["total_processed"], res["succeeded"], res["failed"])
-        except Exception as e:  # noqa: BLE001 - never let the loop die
-            log.warning("auto-sync loop error: %s", e)
+        except BaseException as e:  # noqa: BLE001 - see _mirror_refresh_loop
+            if isinstance(e, KeyboardInterrupt):
+                raise
+            log.warning("auto-sync loop error (%s): %s", type(e).__name__, e)
 
 
 @asynccontextmanager
@@ -192,8 +202,22 @@ def health():
         mirror = None
 
     needs_review = counts.get("needs_review", 0)
+    auto_enabled, auto_interval = get_auto_sync_settings()
+
+    # Whether the daemons are actually RUNNING, not just configured on. These
+    # used to be unreported, so a dead auto-sync thread looked identical to a
+    # healthy one: "enabled: true" came from the settings row while nothing was
+    # draining the queue.
+    workers_alive = {
+        "auto_sync": bool(_autosync_thread and _autosync_thread.is_alive()),
+        "mirror_refresh": bool(_mirror_thread and _mirror_thread.is_alive()),
+    }
+    # A configured-on but dead sync worker is the failure that hides best:
+    # nothing reaches Access and every other signal still looks fine.
+    sync_worker_down = auto_enabled and not workers_alive["auto_sync"]
+
     status_str = "ok"
-    if not access_reachable:
+    if not access_reachable or sync_worker_down:
         status_str = "degraded"
     elif needs_review:
         status_str = "attention"
@@ -210,7 +234,12 @@ def health():
         },
         "access": {"reachable": access_reachable, "locked": locked},
         "mirror": mirror,
-        "auto_sync": dict(zip(("enabled", "interval_seconds"), get_auto_sync_settings())),
+        "auto_sync": {
+            "enabled": auto_enabled,
+            "interval_seconds": auto_interval,
+            "worker_alive": workers_alive["auto_sync"],
+        },
+        "workers": workers_alive,
         "last_sync": dict(last) if last else None,
     }
 

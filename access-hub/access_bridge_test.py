@@ -24,46 +24,66 @@ except ImportError:
 
 DRIVER_NAME = "Microsoft Access Driver (*.mdb, *.accdb)"
 
+
+class AccessUnavailable(RuntimeError):
+    """
+    Access cannot be reached right now: share unmounted, path wrong, driver
+    missing, file locked exclusively.
+
+    This used to be `sys.exit(1)`, which is fine for a one-off script and
+    actively dangerous inside a long-lived server. sys.exit raises SystemExit,
+    a BaseException, so `except Exception` does not catch it — a momentary Z:
+    blip killed the auto-sync and mirror-refresh threads outright and the queue
+    then stopped draining silently, with /health still reporting healthy.
+    A normal exception lets callers retry on the next tick.
+    """
+
+
 def check_environment():
-    """Checks pyodbc installation and driver availability."""
+    """Raises AccessUnavailable if pyodbc or the ACE driver is missing."""
     if not HAS_PYODBC:
-        print("[ERROR] 'pyodbc' Python package is not installed.")
-        print("        Please run: pip install pyodbc python-dotenv")
-        sys.exit(1)
+        raise AccessUnavailable(
+            "The 'pyodbc' package is not installed. Run: pip install pyodbc python-dotenv"
+        )
 
     available_drivers = pyodbc.drivers()
     if DRIVER_NAME not in available_drivers:
-        print(f"[ERROR] Required ODBC driver standard '{DRIVER_NAME}' was not found.")
-        print("\nAvailable ODBC Drivers on this system:")
-        for drv in available_drivers:
-            print(f"  - {drv}")
-        print("\n[SOLUTION] Please install Microsoft Access Database Engine Redistributable (64-bit):")
-        print("           https://www.microsoft.com/en-us/download/details.aspx?id=54920")
-        sys.exit(1)
+        raise AccessUnavailable(
+            f"ODBC driver '{DRIVER_NAME}' not found (have: {', '.join(available_drivers) or 'none'}). "
+            "Install the 64-bit Microsoft Access Database Engine Redistributable: "
+            "https://www.microsoft.com/en-us/download/details.aspx?id=54920"
+        )
+
 
 def get_connection():
-    """Establishes and returns a pyodbc connection to the MS Access database."""
+    """
+    Returns a pyodbc connection to the Access database.
+
+    Raises AccessUnavailable rather than exiting — see the class docstring.
+    Callers in request handlers turn this into a 500; the background loops
+    log it and try again on the next tick.
+    """
     check_environment()
 
     db_path = os.getenv("ACCESS_DB_PATH")
     if not db_path:
-        print("[ERROR] ACCESS_DB_PATH environment variable is not set.")
-        print("        Please set ACCESS_DB_PATH in a .env file or environment variable.")
-        print("        Example: ACCESS_DB_PATH=C:/path/to/your/database.accdb")
-        sys.exit(1)
+        raise AccessUnavailable(
+            "ACCESS_DB_PATH is not set. Point it at the .accdb in the environment or a .env file."
+        )
 
     db_file = Path(db_path)
     if not db_file.exists():
-        print(f"[ERROR] MS Access database file not found at path: {db_path}")
-        sys.exit(1)
+        raise AccessUnavailable(
+            # ASCII only: hub.log is written in the console codepage (cp1252),
+            # where an em-dash comes out as a replacement character.
+            f"Access database not found at {db_path} - is the share mounted for this account?"
+        )
 
     conn_str = f"Driver={{{DRIVER_NAME}}};DBQ={db_file.resolve()};"
     try:
-        conn = pyodbc.connect(conn_str, autocommit=True)
-        return conn
+        return pyodbc.connect(conn_str, autocommit=True)
     except pyodbc.Error as e:
-        print(f"[ERROR] Failed to connect to Access database: {e}")
-        sys.exit(1)
+        raise AccessUnavailable(f"Could not open {db_path}: {e}") from e
 
 def list_tables():
     """Lists all user tables in the connected MS Access database."""
