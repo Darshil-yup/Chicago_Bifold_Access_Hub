@@ -153,3 +153,68 @@ def test_employees_endpoint_reads_real_rows():
     body = client.get("/api/employees").json()
     assert len(body) >= 1
     assert all(set(e) == {"name", "role"} for e in body), "must not leak credential columns"
+
+
+# ── admin-created users, against real Access ──────────────────────────────
+@pytest.fixture()
+def temp_user():
+    """Creates nothing; yields a name and deletes that row afterwards."""
+    name = "ZZTestUser_E2E"
+    yield name
+    from access_bridge_test import get_connection
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("DELETE FROM T_AppUsers WHERE UserName = ?", (name,))
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def test_create_user_assigns_an_autonumber_id(temp_user):
+    """UserID is a COUNTER -- the insert must not supply it and must read it back."""
+    if not app_users.columns_present():
+        pytest.skip("migration not applied to this database")
+
+    created = app_users.create_user(temp_user, "User", hub_auth.hash_pin("4821"))
+    assert isinstance(created["user_id"], int) and created["user_id"] > 0
+
+    back = app_users.get_user(temp_user)
+    assert back is not None
+    assert back["user_id"] == created["user_id"], "@@IDENTITY must match the stored row"
+    assert back["role"] == "User"
+
+
+def test_a_newly_created_user_can_log_in(temp_user):
+    if not app_users.columns_present():
+        pytest.skip("migration not applied to this database")
+
+    app_users.create_user(temp_user, "User", hub_auth.hash_pin("4821"))
+
+    ok = client.post("/api/auth/login", json={"name": temp_user, "pin": "4821"})
+    assert ok.status_code == 200 and ok.json()["name"] == temp_user
+    assert client.post("/api/auth/login",
+                       json={"name": temp_user, "pin": "0000"}).status_code == 401
+
+
+def test_duplicate_name_rejected_by_real_access(temp_user):
+    if not app_users.columns_present():
+        pytest.skip("migration not applied to this database")
+
+    app_users.create_user(temp_user, "User", hub_auth.hash_pin("4821"))
+    with pytest.raises(ValueError, match="already exists"):
+        app_users.create_user(temp_user.lower(), "User", hub_auth.hash_pin("9999"))
+
+
+def test_created_user_resolves_for_sync(temp_user):
+    """
+    The whole reason auth moved here: a user who can log in must also resolve
+    when their submissions sync, or every row lands in needs_review.
+    """
+    if not app_users.columns_present():
+        pytest.skip("migration not applied to this database")
+
+    created = app_users.create_user(temp_user, "User", hub_auth.hash_pin("4821"))
+
+    from resolvers import resolve_user_id
+    assert resolve_user_id(temp_user) == created["user_id"]

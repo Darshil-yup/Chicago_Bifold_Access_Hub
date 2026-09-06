@@ -124,6 +124,10 @@
     .panel h2 { font-size:.85rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted);
                 margin:0; padding:12px 14px; border-bottom:1px solid var(--border); }
     .panel .body { padding:6px 0; }
+    .u-lab { display:block; font-size:12px; color:var(--muted); margin:10px 0 4px; }
+    .u-in { width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:8px;
+            background:var(--card); color:inherit; font:inherit; box-sizing:border-box; }
+    .u-in:focus { outline:2px solid var(--accent); outline-offset:-1px; }
     .row { display:flex; justify-content:space-between; gap:10px; padding:8px 14px; font-size:13px; }
     .row + .row { border-top:1px solid var(--border); }
     .row .mono { font-family:var(--mono); font-size:12px; color:var(--muted); }
@@ -242,6 +246,52 @@
     <div class="panel">
       <h2>Connected workers</h2>
       <div class="body" id="users"></div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:14px;">
+    <h2>App users &mdash; who can sign in on a device</h2>
+    <div class="body">
+      <p style="margin:0 0 10px; color:var(--muted); font-size:12.5px;">
+        These are <span class="mono">T_AppUsers</span> rows. A person must exist here to sign in
+        <em>and</em> for their submissions to resolve on sync. Creating someone here does not
+        give them a desktop Access account.
+      </p>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr><th>Name</th><th>Role</th><th>Mobile PIN</th><th style="text-align:right;">Action</th></tr>
+          </thead>
+          <tbody id="apiusers-rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="apiusers-empty" hidden>No app users found.</div>
+      <button class="btn sm" id="newuser-open" style="margin-top:10px;">+ Add user</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="user-modal-bg">
+  <div class="modal">
+    <h3 id="u-title">Add app user</h3>
+    <div class="m-body">
+      <p style="margin:0 0 8px; color:var(--muted); font-size:12.5px;" id="u-help">
+        The name must match exactly what the worker types on the login screen.
+      </p>
+      <label class="u-lab">Name</label>
+      <input class="u-in" id="u-name" autocomplete="off" placeholder="e.g. Nina">
+      <label class="u-lab">Role</label>
+      <select class="u-in" id="u-role">
+        <option>User</option><option>Admin</option><option>Developer</option>
+        <option>Sales</option><option>DataEntry</option><option>Accountant</option>
+      </select>
+      <label class="u-lab">PIN (4 digits)</label>
+      <input class="u-in" id="u-pin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="••••">
+      <div class="m-err" id="u-err"></div>
+    </div>
+    <div class="m-foot">
+      <button class="btn ghost" id="u-cancel">Cancel</button>
+      <button class="btn" id="u-save">Save</button>
     </div>
   </div>
 </div>
@@ -580,8 +630,116 @@
     renderRows();
   });
 
+  // ── app users (T_AppUsers) ───────────────────────────────────────────
+  // Loaded on demand rather than on the 4s poll: it hits Access, and the
+  // roster changes a few times a year, not every four seconds.
+  var appUsers = [];
+  var editingUser = null;  // null = creating, otherwise {user_id, name}
+  var ubg = document.getElementById("user-modal-bg");
+
+  function renderAppUsers() {
+    var tb = document.getElementById("apiusers-rows");
+    document.getElementById("apiusers-empty").hidden = appUsers.length > 0;
+    tb.innerHTML = appUsers.map(function (u) {
+      var pin = u.has_pin === null
+        ? '<span style="color:var(--muted);">unknown</span>'
+        : (u.has_pin ? '<span class="pill ok">set</span>'
+                     : '<span class="pill warn">not set</span>');
+      return '<tr>' +
+        '<td>' + esc(u.name) + '</td>' +
+        '<td>' + esc(u.role || '') + '</td>' +
+        '<td>' + pin + '</td>' +
+        '<td style="text-align:right;">' +
+          '<button class="btn sm ghost" data-uact="pin" data-uid="' + u.user_id +
+          '" data-uname="' + esc(u.name) + '">Reset PIN</button>' +
+        '</td></tr>';
+    }).join("");
+  }
+
+  async function loadAppUsers() {
+    try {
+      var r = await fetch("/api/admin/users", { headers: { "Accept": "application/json" } });
+      if (r.status === 401) { location.href = "/dashboard/login?next=/dashboard"; return; }
+      if (!r.ok) return;
+      appUsers = await r.json();
+      renderAppUsers();
+    } catch (e) { /* leave the last good list on screen */ }
+  }
+
+  function openUserModal(mode, uid, uname) {
+    editingUser = mode === "pin" ? { user_id: uid, name: uname } : null;
+    var creating = editingUser === null;
+    document.getElementById("u-title").textContent =
+      creating ? "Add app user" : "Reset PIN for " + uname;
+    document.getElementById("u-help").textContent = creating
+      ? "The name must match exactly what the worker types on the login screen."
+      : "Sets a new PIN without needing the old one, and clears any lockout.";
+    document.getElementById("u-name").value = creating ? "" : uname;
+    document.getElementById("u-name").disabled = !creating;
+    document.getElementById("u-role").style.display = creating ? "" : "none";
+    document.querySelectorAll(".u-lab")[1].style.display = creating ? "" : "none";
+    document.getElementById("u-pin").value = "";
+    document.getElementById("u-err").textContent = "";
+    ubg.classList.add("open");
+    setTimeout(function () {
+      document.getElementById(creating ? "u-name" : "u-pin").focus();
+    }, 0);
+  }
+  function closeUserModal() { ubg.classList.remove("open"); editingUser = null; }
+
+  document.getElementById("newuser-open").addEventListener("click", function () {
+    openUserModal("new");
+  });
+  document.getElementById("apiusers-rows").addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-uact]");
+    if (btn) openUserModal("pin", btn.dataset.uid, btn.dataset.uname);
+  });
+  document.getElementById("u-cancel").addEventListener("click", closeUserModal);
+  ubg.addEventListener("click", function (e) { if (e.target === ubg) closeUserModal(); });
+
+  document.getElementById("u-save").addEventListener("click", async function () {
+    var errEl = document.getElementById("u-err");
+    var pin = document.getElementById("u-pin").value.trim();
+    var name = document.getElementById("u-name").value.trim();
+    errEl.textContent = "";
+
+    if (!/^\d{4}$/.test(pin)) { errEl.textContent = "PIN must be exactly 4 digits."; return; }
+    if (editingUser === null && !name) { errEl.textContent = "A name is required."; return; }
+
+    this.disabled = true;
+    try {
+      var r;
+      if (editingUser === null) {
+        r = await fetch("/api/admin/users", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ name: name, role: document.getElementById("u-role").value, pin: pin })
+        });
+      } else {
+        r = await fetch("/api/admin/users/" + editingUser.user_id + "/pin", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ pin: pin })
+        });
+      }
+      if (!r.ok) {
+        var detail = "";
+        try { var body = await r.json(); detail = typeof body.detail === "string" ? body.detail : ""; } catch (e) {}
+        errEl.textContent = detail || ("Failed: HTTP " + r.status);
+        this.disabled = false;
+        return;
+      }
+      closeUserModal();
+      await loadAppUsers();
+    } catch (e) {
+      errEl.textContent = "Failed: " + e.message;
+    }
+    this.disabled = false;
+  });
+
   renderAll();
   poll();
+  loadAppUsers();
   setInterval(poll, 4000);
 })();
 </script>

@@ -121,6 +121,111 @@ def list_usernames() -> list[dict]:
         conn.close()
 
 
+def list_users_admin() -> list[dict]:
+    """
+    Full picture for the ops console: who exists, what role, and whether they
+    have a mobile PIN set. Never returns hash material.
+    """
+    conn = get_connection()
+    try:
+        has_cols = columns_present(conn)
+        cur = conn.cursor()
+        if has_cols:
+            cur.execute("SELECT UserID, UserName, [Access], PinHash, PinSetAt "
+                        "FROM T_AppUsers ORDER BY UserName")
+            rows = cur.fetchall()
+            return [{
+                "user_id": int(r[0]),
+                "name": (r[1] or "").strip(),
+                "role": (r[2] or "").strip(),
+                "has_pin": bool(r[3]),
+                "pin_set_at": r[4].isoformat() if r[4] else None,
+            } for r in rows]
+
+        cur.execute("SELECT UserID, UserName, [Access] FROM T_AppUsers ORDER BY UserName")
+        return [{
+            "user_id": int(r[0]),
+            "name": (r[1] or "").strip(),
+            "role": (r[2] or "").strip(),
+            "has_pin": None,  # unknowable before the migration
+            "pin_set_at": None,
+        } for r in cur.fetchall()]
+    finally:
+        conn.close()
+
+
+def name_taken(username: str, conn=None) -> bool:
+    """
+    Case-insensitive existence check. Login and resolve_user_id both match on
+    UserName, so two rows differing only in case would be ambiguous for both.
+    """
+    target = (username or "").strip().lower()
+    if not target:
+        return False
+    own = conn is None
+    conn = conn or get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT UserName FROM T_AppUsers WHERE UserName IS NOT NULL")
+        return any((r[0] or "").strip().lower() == target for r in cur.fetchall())
+    finally:
+        if own:
+            conn.close()
+
+
+def create_user(username: str, role: str, pin_hash: str) -> dict:
+    """
+    Insert a new T_AppUsers row. Returns {"user_id", "name", "role"}.
+
+    Raises ValueError for a duplicate name or a field that will not fit --
+    Access truncates silently otherwise, and a truncated UserName would stop
+    matching the name the app sends.
+
+    The desktop app's `Password` column is left NULL: this creates a
+    mobile-app login, not an Access desktop account.
+
+    UserID is a COUNTER (AutoNumber), so it is never supplied here -- Access
+    assigns it and we read it back via @@IDENTITY.
+    """
+    username = (username or "").strip()
+    role = (role or "").strip()
+
+    if not username:
+        raise ValueError("A user name is required.")
+    if len(username) > 255:
+        raise ValueError("User name is too long (max 255 characters).")
+    if not role:
+        raise ValueError("A role is required.")
+    if len(role) > 10:
+        raise ValueError("Role is too long (max 10 characters).")
+    if not pin_hash:
+        raise ValueError("A PIN is required.")
+    if len(pin_hash) > 255:
+        raise ValueError("PIN hash does not fit the PinHash column.")
+
+    conn = get_connection()
+    try:
+        if not columns_present(conn):
+            raise ValueError(
+                "T_AppUsers is missing PinHash/PinSetAt - run tools/migrate_app_users.py --apply."
+            )
+        if name_taken(username, conn):
+            raise ValueError(f"A user named '{username}' already exists.")
+
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO T_AppUsers (UserName, [Access], PinHash, PinSetAt) VALUES (?,?,?,?)",
+            (username, role, pin_hash, datetime.now()),
+        )
+        cur.execute("SELECT @@IDENTITY")
+        new_id = int(cur.fetchone()[0])
+        conn.commit()
+        logger.info("Created app user '%s' (UserID=%s, role=%s)", username, new_id, role)
+        return {"user_id": new_id, "name": username, "role": role}
+    finally:
+        conn.close()
+
+
 def set_pin_hash(user_id: int, pin_hash: str) -> bool:
     """
     Write a new PIN hash. Returns False (and logs) rather than raising when the

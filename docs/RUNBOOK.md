@@ -75,6 +75,24 @@ On the dashboard: **Edit** the payload (fix the project number / part / name) �
 requeues as `pending`; or **Discard** if it's junk. Discard is soft — the row stays
 in the table, never syncs.
 
+### Someone new needs to use the app / has forgotten their PIN
+Dashboard → **App users**.
+
+- **Add user** — name, role, 4-digit PIN. The name must match exactly what the
+  worker types on the login screen. This creates a `T_AppUsers` row, which is
+  what both the login *and* the sync resolver read, so the account works for
+  signing in and for their submissions landing correctly.
+- **Reset PIN** — sets a new PIN without needing the old one, and clears any
+  lockout in the same step.
+
+Notes:
+- This does **not** create a desktop Access account. The desktop `Password`
+  column is left alone; these are mobile-app logins only.
+- There is no delete. `UserID` is referenced by transaction history in Access,
+  so removing a row would orphan it — retire people in Access instead.
+- Five wrong PINs locks an account for 15 minutes (`LOGIN_MAX_ATTEMPTS`,
+  `LOGIN_LOCKOUT_MINUTES`). A PIN reset clears it immediately.
+
 ### Hub PC rebooted
 The service is `SERVICE_AUTO_START` and restarts on crash. Confirm with
 `Get-Service ChicagoAccessHub`. The queue is durable; unsynced rows drain once it's up.
@@ -127,5 +145,9 @@ Start the service.
 | `MIRROR_REFRESH_SECONDS` | `600` | `0` disables the background refresh |
 | `PART_IMAGE_BASE_DIR` | `Z:\Database\Documnts\Part` | |
 | `DASHBOARD_IP_ALLOWLIST` | — | comma list of IPs that skip the login |
+| `LEGACY_PIN_SECRET` | `chicago-bifold-default-secret` | must match the old Render server's `PIN_SECRET`, or un-migrated users cannot log in |
+| `LOGIN_MAX_ATTEMPTS` | `5` | wrong PINs before an app account locks |
+| `LOGIN_LOCKOUT_MINUTES` | `15` | how long that lock lasts |
+| `OFFLINE_LOGIN_DAYS` | `14` | offline-verifier lifetime (client side not wired up yet) |
 | `LOG_DIR` / `LOG_LEVEL` | `access-hub/logs` / `INFO` | |
 | `CORS_ALLOW_ORIGINS` | `*` | comma list to narrow |

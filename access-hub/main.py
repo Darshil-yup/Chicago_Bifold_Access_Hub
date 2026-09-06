@@ -30,6 +30,7 @@ from mirror.store import mirror_store
 from inventory_routes import router as inventory_router
 from auth_routes import router as auth_router
 from stats_routes import router as stats_router
+from admin_user_routes import router as admin_user_router
 
 configure_logging()
 log = logging.getLogger("hub")
@@ -131,6 +132,7 @@ app.include_router(mirror_router)
 app.include_router(inventory_router)
 app.include_router(auth_router)
 app.include_router(stats_router)
+app.include_router(admin_user_router)
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 LAST_SYNC_RESULTS = None
