@@ -152,6 +152,16 @@ def test_referenced_static_assets_actually_resolve(path, monkeypatch):
         assert client.get(src).status_code == 200, f"{path} references missing asset {src}"
 
 
+def test_add_device_panel_present(page):
+    assert "Add a worker device" in page
+    assert 'src="/dashboard/qr.svg"' in page
+
+
+def test_add_device_panel_shows_a_url(page):
+    # the resolved app URL is rendered as selectable text (testclient Host)
+    assert re.search(r"http://testserver/?", page)
+
+
 # ── worker-device onboarding QR ───────────────────────────────────────────
 def test_qr_redirects_to_login_without_auth(monkeypatch):
     import config

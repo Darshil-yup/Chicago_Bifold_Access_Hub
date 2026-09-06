@@ -803,6 +803,7 @@ def get_dashboard(request: Request):
     data["sync_results"] = LAST_SYNC_RESULTS
     LAST_SYNC_RESULTS = None  # Consume flash results
     data["auth_warning"] = state["unprotected"]
+    data["app_url"] = _resolve_app_url(request)
 
     return templates.TemplateResponse(
         request=request, name="dashboard.html", context=data

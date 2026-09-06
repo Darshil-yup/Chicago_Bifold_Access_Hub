@@ -225,6 +225,9 @@
     .panel.panel--users thead th:last-child,
     .panel.panel--users tbody td:last-child { padding-right:14px; }
     .panel.panel--users .empty { margin:0 -14px -14px; border-top:1px solid var(--border); padding:28px; }
+    .qr-row { display:flex; gap:18px; align-items:center; flex-wrap:wrap; }
+    .qr-img { border:1px solid var(--border); border-radius:8px; background:#fff; flex:none; }
+    .qr-url { font-family:var(--mono); font-size:13px; user-select:all; word-break:break-all; color:var(--text); }
     .u-lab { display:block; font-size:12px; color:var(--muted); font-weight:600; margin:12px 0 5px; }
     .u-in { width:100%; padding:9px 11px; border:1px solid var(--border-strong); border-radius:7px;
             background:var(--card); color:inherit; font:inherit; box-sizing:border-box; }
@@ -416,6 +419,22 @@
         </table>
       </div>
       <div class="empty" id="apiusers-empty" hidden>No app users found.</div>
+    </div>
+  </div>
+
+  <div class="panel panel--users" style="margin-top:14px;">
+    <h2><span>Add a worker device</span></h2>
+    <div class="body">
+      <p class="intro">
+        On the <strong>same Wi-Fi</strong> as this PC, open this link on the
+        phone (or scan the code), then use the browser&rsquo;s
+        <em>Add to Home Screen</em>.
+      </p>
+      <div class="qr-row">
+        <img src="/dashboard/qr.svg" alt="QR code for the worker app URL"
+             width="150" height="150" class="qr-img">
+        <code class="qr-url">{{ app_url }}</code>
+      </div>
     </div>
   </div>
 </div>
