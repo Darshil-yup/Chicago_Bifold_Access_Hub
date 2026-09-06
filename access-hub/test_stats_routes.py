@@ -141,8 +141,17 @@ def test_unparseable_timestamp_is_skipped_not_counted():
 
 
 def test_does_not_shadow_the_existing_inventory_routes():
-    """/api/{type}/today-count must not swallow /api/inventory/dates."""
-    paths = {getattr(r, "path", "") for r in app.routes}
-    assert "/api/inventory/dates" in paths
-    r = client.get("/api/inventory/today-count")
-    assert r.status_code == 200 and "count" in r.json()
+    """/api/{type}/today-count must not swallow /api/inventory/dates.
+
+    Asserted by dispatching real requests rather than by reading app.routes:
+    since FastAPI 0.116 include_router keeps a nested `_IncludedRouter` instead
+    of flattening every sub-route into app.routes, so the old path-set check
+    passed vacuously on older versions and failed for the wrong reason on new
+    ones. Both endpoints answering distinctly is the property that matters.
+    """
+    dates = client.get("/api/inventory/dates")
+    assert dates.status_code == 200, "/api/inventory/dates was shadowed"
+    assert isinstance(dates.json(), list)
+
+    counted = client.get("/api/inventory/today-count")
+    assert counted.status_code == 200 and "count" in counted.json()

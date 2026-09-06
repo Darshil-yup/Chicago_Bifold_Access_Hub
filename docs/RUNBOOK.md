@@ -36,17 +36,27 @@ On the Hub PC (an always-on office PC on the client LAN):
      `deploy/vendor/README.md`) or `nssm` on PATH.
 2. Give the PC a **static / DHCP-reserved IP** on the router. The onboarding
    QR and any installed PWAs point at this address.
-3. From the repo root, in PowerShell:
+3. From the repo root, in an **elevated** PowerShell (the installer registers a
+   service and refuses to run unelevated):
 
        .\deploy\install.ps1
 
    It runs a preflight, creates `.venv`, installs dependencies, prompts for
-   the dashboard password + Access DB path + part-image folder (+ optional
-   public app URL), registers and starts the `ChicagoAccessHub` service, and
-   prints the app and console URLs.
+   the dashboard password + Access DB path + part-image folder + public app URL
+   (it detects and offers the LAN IP), registers and starts the
+   `ChicagoAccessHub` service, and prints the app and console URLs.
+
+   **Mapped drives.** If `ACCESS_DB_PATH` or the image folders sit on a mapped
+   letter (`Z:\...`), the installer rewrites them to their UNC form and asks for
+   a **service account** with rights on the share. This is not optional
+   polish: a service runs without the interactive user's drive mappings, and as
+   `LocalSystem` it reaches the network as the *computer* account, which most
+   file servers do not grant. Symptom if skipped: the service starts, `/health`
+   never goes green, and `hub.log` shows the `.accdb` cannot be opened.
 
    Re-run any time to update dependencies or restart the service;
-   `-Reconfigure` re-prompts for config, `-CheckOnly` just runs the preflight.
+   `-Reconfigure` re-prompts for config (including the service account),
+   `-CheckOnly` just runs the preflight.
    (`deploy\install-service.ps1` still works for a service-only install, but
    `install.ps1` is the recommended path.)
 4. Open `http://<hub-ip>:8000/dashboard`, confirm health is green.
