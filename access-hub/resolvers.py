@@ -1,4 +1,6 @@
+import json as _json
 import sys
+from pathlib import Path as _Path
 from typing import Optional, Union
 from access_bridge_test import get_connection
 
@@ -212,3 +214,274 @@ if __name__ == "__main__":
     print(f"resolve_location_id('A', 1, '-') -> {loc_id}")
 
     find_duplicate_locations()
+
+
+import os as _os
+_overlay = _os.environ.get("HUB_RESOURCES_DIR", "").strip()
+_candidate = _Path(_overlay) / "service_item_aliases.json" if _overlay else None
+_ALIAS_FILE = _candidate if (_candidate and _candidate.exists()) else _Path(__file__).resolve().parent / "service_item_aliases.json"
+_alias_cache: dict = {"mtime": None, "map": {}}
+
+
+def _service_item_aliases() -> dict:
+    """
+    Workbook service-item name -> Access name, from service_item_aliases.json.
+
+    Re-read whenever the file changes so an owner can correct a mapping and see
+    it take effect on the next sync without restarting the Hub — the client
+    explicitly wants to adjust this kind of thing himself.
+
+    A broken or missing file is not fatal: the aliases simply do not apply and
+    the affected lines fail the way they did before, with a message naming the
+    item. Losing a translation must never take the Hub down.
+    """
+    try:
+        mtime = _ALIAS_FILE.stat().st_mtime
+    except OSError:
+        return {}
+    if _alias_cache["mtime"] == mtime:
+        return _alias_cache["map"]
+    try:
+        raw = _json.loads(_ALIAS_FILE.read_text(encoding="utf-8"))
+        merged = {}
+        for section in ("certain", "review"):
+            for k, v in (raw.get(section) or {}).items():
+                if isinstance(k, str) and isinstance(v, str):
+                    merged[k.strip().lower()] = v
+        _alias_cache.update({"mtime": mtime, "map": merged})
+    except Exception as e:  # noqa: BLE001
+        print(f"[WARN] service_item_aliases.json unusable ({e}); aliases disabled",
+              file=sys.stderr)
+        _alias_cache.update({"mtime": mtime, "map": {}})
+    return _alias_cache["map"]
+
+
+def resolve_service_item_id(service_item: str, conn=None) -> Optional[int]:
+    """
+    Looks up T_TimeSheetServiceItems.ID by ServiceItem name.
+    Returns None if no match is found.
+
+    The table doubles as the picker's display list, so it contains separator
+    rows like '------Fabrication-----' that are headings rather than real
+    service items. Those resolve like anything else if asked for by name; it is
+    the caller's job not to offer them as choices. Matching is exact on the
+    trimmed name — these come from a dropdown, not free text.
+
+    conn: optional shared pyodbc connection. If provided it is used directly
+          and NOT closed here (caller owns the lifecycle).
+    """
+    if not service_item or not isinstance(service_item, str):
+        return None
+
+    _own_conn = conn is None
+    if _own_conn:
+        conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        name = service_item.strip()
+        cursor.execute(
+            "SELECT TOP 1 ID FROM T_TimeSheetServiceItems WHERE ServiceItem = ?", (name,)
+        )
+        row = cursor.fetchone()
+        if row is None:
+            # Only after an exact miss: a name Access already knows always wins
+            # over a translation, so adding the item in Access supersedes the
+            # alias without anyone having to remove it here.
+            alias = _service_item_aliases().get(name.lower())
+            if alias:
+                cursor.execute(
+                    "SELECT TOP 1 ID FROM T_TimeSheetServiceItems WHERE ServiceItem = ?",
+                    (alias,),
+                )
+                row = cursor.fetchone()
+        return int(row[0]) if row and row[0] is not None else None
+    except Exception as e:
+        print(f"[DEBUG] resolve_service_item_id error for '{service_item}': {e}", file=sys.stderr)
+        return None
+    finally:
+        if _own_conn:
+            conn.close()
+
+
+def _normalise_name(*parts) -> str:
+    """Collapse name parts to a single lowercase space-separated string."""
+    return " ".join(" ".join(str(p or "") for p in parts).split()).lower()
+
+
+def resolve_employee_id(full_name: str, conn=None) -> Optional[int]:
+    """
+    Looks up T_Contacts.ID by a display name like 'Hector I Hernandez'.
+
+    The timesheet tables' Employee_ID points at T_Contacts, NOT at
+    T_AppUsers.UserID — T_AppUsers holds only a handful of logins (1 'Brian',
+    2 'Developer') while the timesheet rows carry contact IDs in the 2000s.
+    Using resolve_user_id here would silently file hours against the wrong
+    person, so this is deliberately a separate function.
+
+    Matching is done in Python rather than SQL: candidates are narrowed by
+    surname, then First/Middle/Last are normalised and compared. Access's `&`
+    concatenation leaves a double space when Middle Name is empty, which an
+    exact SQL comparison would miss.
+
+    Returns None if there is no match, or if the surname is ambiguous and no
+    candidate matches in full.
+    """
+    if not full_name or not isinstance(full_name, str):
+        return None
+    tokens = full_name.split()
+    if not tokens:
+        return None
+    surname = tokens[-1]
+    wanted = _normalise_name(full_name)
+
+    _own_conn = conn is None
+    if _own_conn:
+        conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT ID, [First Name], [Middle Name], [Last Name] "
+            "FROM T_Contacts WHERE [Last Name] = ?",
+            (surname.strip(),),
+        )
+        rows = cursor.fetchall()
+        for row in rows:
+            if _normalise_name(row[1], row[2], row[3]) == wanted:
+                return int(row[0])
+        # Fall back to first+last when the caller omitted a middle initial.
+        for row in rows:
+            if _normalise_name(row[1], row[3]) == wanted:
+                return int(row[0])
+        return None
+    except Exception as e:
+        print(f"[DEBUG] resolve_employee_id error for '{full_name}': {e}", file=sys.stderr)
+        return None
+    finally:
+        if _own_conn:
+            conn.close()
+
+
+def resolve_employee_contact_id(display_name: str, conn=None) -> Optional[int]:
+    """
+    The contact id for a timesheet employee, preferring the owner-confirmed
+    mapping over a name match.
+
+    Workbook names are nicknames — 'Chris', 'Emanuel', 'Les' — and Access holds
+    legal names, so `resolve_employee_id` cannot match a first name on its own
+    and must not try: guessing here puts one person's hours on another's
+    payroll. migrations/003 records the mapping once, confirmed by the owner,
+    in Timesheet/timesheet.db employees.contact_id.
+
+    Consulting it at resolve time, rather than only at enqueue time, is what
+    lets an already-parked week heal. A queued payload froze
+    `employee_contact_id: null` when the worker saved it; without this, linking
+    the person in Access afterwards would fix nothing for the rows already in
+    the queue and Retry would fail for the same reason forever.
+    """
+    if not display_name or not isinstance(display_name, str):
+        return None
+
+    contact_id = None
+    try:
+        # config puts the repo root on sys.path; importing it here keeps this
+        # resolver usable from a bare script, not only from the running Hub.
+        import config  # noqa: F401
+        from Timesheet import db as _tdb
+
+        tconn = _tdb.get_connection()
+        try:
+            row = tconn.execute(
+                "SELECT contact_id FROM employees WHERE name = ? AND contact_id IS NOT NULL",
+                (display_name.strip(),),
+            ).fetchone()
+            if row is not None:
+                contact_id = row[0]
+        finally:
+            tconn.close()
+    except Exception as e:  # noqa: BLE001
+        print(f"[DEBUG] employee mapping lookup failed for '{display_name}': {e}",
+              file=sys.stderr)
+
+    if contact_id is None:
+        return resolve_employee_id(display_name, conn=conn)
+
+    # The mapping is a local note about a remote table, so it can rot: a
+    # contact can be deleted in Access long after being linked here. Filing
+    # hours against an id that no longer exists would be worse than parking
+    # the week, so the row is verified before it is trusted.
+    _own_conn = conn is None
+    if _own_conn:
+        conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT ID FROM T_Contacts WHERE ID = ?", (int(contact_id),))
+        if cursor.fetchone() is None:
+            print(f"[DEBUG] mapped contact {contact_id} for '{display_name}' "
+                  "no longer exists in T_Contacts", file=sys.stderr)
+            return None
+        return int(contact_id)
+    except Exception as e:  # noqa: BLE001
+        print(f"[DEBUG] resolve_employee_contact_id error for '{display_name}': {e}",
+              file=sys.stderr)
+        return None
+    finally:
+        if _own_conn:
+            conn.close()
+
+
+def resolve_job_contact_id(job_name: str, conn=None) -> Optional[int]:
+    """
+    Looks up the T_Contacts.ID a timesheet job refers to.
+
+    T_TimeSheetDetails.Project_ID does NOT point at T_ProjectManagement — it
+    points at T_Contacts. Every Project_ID already stored by the Access
+    timesheet form resolves there and none of them exist in
+    T_ProjectManagement, and the Access form's own Job Name list (Q_JobList)
+    is built from contacts too. Jobs in this database are contact rows of type
+    'Job-Location': the shop's non-project buckets live there as well
+    ("Overhead" 2266, "Administrative" 2267, "Time Off" 2268).
+
+    Resolving against T_ProjectManagement instead meant every single timesheet
+    week failed with "project '<name>' not found" — 0 of 24 job names used in
+    real entries could ever have matched.
+
+    'Job-Location' is preferred over any other contact type: a customer and one
+    of its job sites can share a name, and hours belong to the site.
+    """
+    if job_name is None:
+        return None
+
+    _own_conn = conn is None
+    if _own_conn:
+        conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        name = str(job_name).strip()
+        if not name:
+            return None
+
+        # A caller may already hold the contact id (the console, a re-queued
+        # payload, a test). Accept it, but only after confirming the row exists
+        # — echoing an unchecked number back would write a Project_ID pointing
+        # at nothing.
+        if name.isdigit():
+            cursor.execute("SELECT TOP 1 ID FROM T_Contacts WHERE ID = ?", (int(name),))
+            row = cursor.fetchone()
+            if row:
+                return int(row[0])
+            return None
+        cursor.execute(
+            "SELECT TOP 1 ID FROM T_Contacts WHERE Company = ? AND [Contact Type] = ?",
+            (name, "Job-Location"),
+        )
+        row = cursor.fetchone()
+        if row is None:
+            cursor.execute("SELECT TOP 1 ID FROM T_Contacts WHERE Company = ?", (name,))
+            row = cursor.fetchone()
+        return int(row[0]) if row and row[0] is not None else None
+    except Exception as e:
+        print(f"[DEBUG] resolve_job_contact_id error for '{job_name}': {e}", file=sys.stderr)
+        return None
+    finally:
+        if _own_conn:
+            conn.close()

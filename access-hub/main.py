@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 import os
@@ -20,6 +21,7 @@ import segno
 
 import config
 import dashboard_auth
+import worker_auth
 from logging_setup import configure_logging
 from database import init_db, get_db_connection
 from schemas import (
@@ -37,6 +39,29 @@ from auth_routes import router as auth_router
 from stats_routes import router as stats_router
 from admin_user_routes import router as admin_user_router
 from project_routes import router as project_router
+from console_routes import router as console_router
+
+# The timesheet module lives in the repo root's Timesheet/ package (it replaces
+# the CBF Timesheet workbook and owns its own SQLite file), so the repo root
+# has to be importable — access-hub/ is what is on sys.path when uvicorn starts.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from Timesheet.routes import router as timesheet_router  # noqa: E402
+from Timesheet.db import init_db as init_timesheet_db  # noqa: E402
+
+
+def _resource_path(name: str) -> Path:
+    """
+    Resolve a bundled resource dir/file (templates, static, JSON) preferring a
+    loose overlay under HUB_RESOURCES_DIR so update modules can patch these
+    without shipping a new exe. Falls back to the frozen bundle location.
+    """
+    overlay = os.environ.get("HUB_RESOURCES_DIR", "").strip()
+    if overlay:
+        candidate = Path(overlay) / name
+        if candidate.exists():
+            return candidate
+    return Path(__file__).resolve().parent / name
+
 
 configure_logging()
 log = logging.getLogger("hub")
@@ -108,6 +133,8 @@ def _auto_sync_loop():
 async def lifespan(app: FastAPI):
     # Initialize DB on application startup
     init_db()
+    # The timesheet module owns a separate SQLite file; same deal.
+    init_timesheet_db()
     global _mirror_thread, _autosync_thread
     if config.MIRROR_REFRESH_SECONDS > 0 and _mirror_thread is None:
         _mirror_thread = threading.Thread(
@@ -150,13 +177,27 @@ app.include_router(auth_router)
 app.include_router(stats_router)
 app.include_router(admin_user_router)
 app.include_router(project_router)
+app.include_router(console_router)
+app.include_router(timesheet_router)
 
-STATIC_DIR = Path(__file__).parent / "static"
+STATIC_DIR = _resource_path("static")
 # Brand assets (the Chicago BiFold wordmark, favicon). Long cache: these
 # change roughly never, and the console re-polls every 4 seconds.
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
-templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+templates = Jinja2Templates(directory=str(_resource_path("templates")))
+
+# Cache-bust the shared stylesheet by its own modification time. /static is
+# served with a long cache because the brand assets never change, which meant
+# an edit to hub.css kept rendering from the browser's cached copy — the fix
+# looked like it had not been applied. The mtime changes only when the file
+# does, so this keeps the long cache for everything else.
+try:
+    _hub_css = _resource_path("static") / "hub.css"
+    templates.env.globals["hub_css_v"] = str(int(_hub_css.stat().st_mtime))
+except OSError:
+    templates.env.globals["hub_css_v"] = "0"
+
 LAST_SYNC_RESULTS = None
 _STARTED_AT = datetime.now(timezone.utc)
 
@@ -172,7 +213,7 @@ _WEBROOT_INDEX = WEBROOT / "index.html"
 
 # GET paths that belong to the API / console. These never fall back to the
 # SPA shell — they 404 as themselves so callers see a real error.
-_RESERVED_PREFIXES = ("api/", "static/", "dashboard")
+_RESERVED_PREFIXES = ("api/", "static/", "dashboard", "timesheet")
 _RESERVED_EXACT = {"health", "favicon.ico", "openapi.json", "docs", "redoc"}
 _IMMUTABLE_PREFIXES = ("_expo/",)
 
@@ -334,7 +375,16 @@ def format_row_to_response(row) -> TransactionResponse:
     )
 
 @app.post("/api/queue", response_model=TransactionResponse, status_code=201)
-def enqueue_transaction(item: TransactionCreate, response: Response):
+def enqueue_transaction(
+    item: TransactionCreate,
+    response: Response,
+    # Anything enqueued here is written into the company Access database by the
+    # sync runner, so an unauthenticated POST was a way to forge a requisition,
+    # MTO or inventory movement and have the Hub commit it for real. Staged
+    # behind REQUIRE_WORKER_AUTH because the built worker app replays offline
+    # transactions through this endpoint and does not send a token yet.
+    _worker: dict = Depends(worker_auth.current_worker),
+):
     """
     Inserts a new transaction into the pending queue.
     If client_txn_id is provided and already exists, returns the existing record with HTTP 200 (idempotent).
@@ -375,6 +425,7 @@ def enqueue_transaction(item: TransactionCreate, response: Response):
 
 @app.get("/api/queue", response_model=List[TransactionResponse])
 def get_queued_transactions(
+    _auth: dict = Depends(dashboard_auth.require_dashboard),
     synced: bool = Query(default=False, description="Legacy filter: synced true/false"),
     status: Optional[str] = Query(
         default=None,
@@ -523,6 +574,37 @@ def summarize_payload(payload_raw: str, ttype: str) -> str:
     if not isinstance(payload, dict):
         return str(payload)[:60]
 
+    # A timesheet week shares no keys with the part-and-quantity transactions
+    # below (it carries employee / week_start / entries), so without this it
+    # fell through to the raw-JSON fallback and the queue showed a wall of
+    # braces. The week and the hour total are what an owner actually scans for.
+    if ttype == "timesheet" or "entries" in payload:
+        entries = payload.get("entries")
+        entries = entries if isinstance(entries, list) else []
+        hours = 0.0
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            for day in ("sun", "mon", "tue", "wed", "thu", "fri", "sat"):
+                try:
+                    hours += float(entry.get(day) or 0)
+                except (TypeError, ValueError):
+                    pass
+        bits = []
+        week_start = payload.get("week_start")
+        if week_start:
+            try:
+                from Timesheet.weeks import week_number
+                from datetime import date as _date
+
+                wk = _date.fromisoformat(str(week_start)[:10])
+                bits.append(f"Week {week_number(wk)} ({wk:%d %b})")
+            except Exception:
+                bits.append(f"Week of {week_start}")
+        bits.append(f"{len(entries)} line{'' if len(entries) == 1 else 's'}")
+        bits.append(f"{hours:g} h")
+        return " · ".join(bits)
+
     parts = []
     if payload.get("project"):
         parts.append(f"Proj: {payload['project']}")
@@ -561,6 +643,36 @@ def summarize_payload(payload_raw: str, ttype: str) -> str:
         return json.dumps(payload)[:60]
     return ", ".join(parts)
 
+# Dry-run previews are the expensive part of a dashboard poll: each pending row
+# is re-resolved against Access, and the console polls every 4 seconds forever.
+# Opening the ODBC connection alone costs ~500 ms, so the browser effectively
+# never stopped loading and the .accdb was queried around the clock.
+#
+# A pending row's preview only changes when its payload is edited (the hash
+# covers that) or when the Access data behind it changes — a missing part being
+# added, say. The TTL covers the second case: a fix in Access shows up within a
+# minute instead of being recomputed fifteen times a minute.
+_PREVIEW_TTL_SECONDS = 60
+_preview_cache: dict = {}
+
+
+def _cached_preview(row_id: int, payload_hash: str):
+    hit = _preview_cache.get(row_id)
+    if hit and hit[0] == payload_hash and (time.time() - hit[1]) < _PREVIEW_TTL_SECONDS:
+        return hit[2]
+    return None
+
+
+def _store_preview(row_id: int, payload_hash: str, preview: dict) -> None:
+    _preview_cache[row_id] = (payload_hash, time.time(), preview)
+    # Drop entries for rows that have left the queue so this cannot grow
+    # without bound on a long-running Hub.
+    if len(_preview_cache) > 500:
+        cutoff = time.time() - _PREVIEW_TTL_SECONDS
+        for key in [k for k, v in _preview_cache.items() if v[1] < cutoff]:
+            _preview_cache.pop(key, None)
+
+
 def fetch_dashboard_data_dict() -> dict:
     """
     Fetches unsynced transactions from SQLite and resolves preview status using
@@ -583,9 +695,25 @@ def fetch_dashboard_data_dict() -> dict:
         ready_count = 0
         attention_count = 0
 
-        # Open ONE shared Access connection for the entire dashboard preview batch
+        # Open ONE shared Access connection for the entire dashboard preview
+        # batch — but only if something actually needs one, i.e. only when some
+        # row's preview is not still cached.
+        #
+        # needs_review rows are previewed too. Their stored last_error is a
+        # record of one past attempt, and the reasons a row parks — a missing
+        # contact, a missing job, an unmapped service item — are fixed in
+        # Access or in service_item_aliases.json, never in the payload. So the
+        # stored text goes stale the moment someone fixes the cause, and the
+        # console was still telling the owner to fix things already fixed while
+        # hiding which blockers genuinely remained. Re-previewing costs one
+        # lookup per row against the shared connection and self-heals within
+        # the 60-second preview TTL.
+        def _needs_fresh_preview(r) -> bool:
+            digest = hashlib.sha1(str(r["payload"]).encode("utf-8")).hexdigest()
+            return _cached_preview(r["id"], digest) is None
+
         access_conn = None
-        if rows:
+        if any(_needs_fresh_preview(r) for r in rows):
             try:
                 access_conn = get_access_connection()
             except Exception as conn_err:
@@ -609,21 +737,34 @@ def fetch_dashboard_data_dict() -> dict:
                 except Exception:
                     created_formatted = created_str
 
-                # Live dry-run preview only for rows still being retried; a
-                # needs_review row already carries its stored last_error.
-                if row_status == "pending":
+                # Live dry-run preview, for parked rows as well as retried ones.
+                digest = hashlib.sha1(str(raw_payload).encode("utf-8")).hexdigest()
+                preview = _cached_preview(row["id"], digest)
+                if preview is None:
                     try:
                         preview = preview_transaction(ttype, raw_payload, employee_name=emp_name, shared_conn=access_conn)
                     except Exception as prev_err:
                         print(f"[DASHBOARD] Preview error on row #{row['id']} with shared connection: {prev_err}. Retrying standalone...", file=sys.stderr)
                         preview = preview_transaction(ttype, raw_payload, employee_name=emp_name)
-                else:
-                    preview = {
-                        "would_succeed": False,
-                        "unresolved_fields": [],
-                        "resolved_fields": {},
-                        "note": last_error or "parked for review",
-                    }
+                    _store_preview(row["id"], digest, preview)
+
+                if row_status != "pending":
+                    preview = dict(preview)
+                    if preview.get("would_succeed"):
+                        # The cause was fixed after this row parked. Say so, and
+                        # say what to do about it: nothing retries a parked row
+                        # on its own, so it sits here until someone hits Retry.
+                        preview["note"] = "Whatever blocked this has been fixed — press Retry to file it."
+                        preview["resolved_since_failure"] = True
+                    else:
+                        # Prefer the freshly computed blockers over the stored
+                        # text: they describe the row as it stands now.
+                        blockers = preview.get("blockers") or []
+                        preview["note"] = (
+                            "Could not be filed in Access — " + "; ".join(blockers)
+                            if blockers
+                            else (last_error or "parked for review")
+                        )
 
                 if preview["would_succeed"]:
                     ready_count += 1
@@ -751,16 +892,37 @@ def record_heartbeat(req: HeartbeatRequest):
 # ─────────────────────────────────────────────────────────────
 # Dashboard auth (HMAC-signed session cookie; see dashboard_auth.py)
 # ─────────────────────────────────────────────────────────────
+# A session cookie was briefly issued with Path=/dashboard. The console's data
+# endpoints live under /api/, so such a cookie authenticates the PAGE but not
+# its polls: /dashboard renders, /api/dashboard-data 401s, the console sends the
+# browser to this login screen, the cookie satisfies the check here, and it
+# redirects straight back to /dashboard — an unbreakable reload loop that made
+# the console impossible to click or scroll.
+#
+# The code that set it is long reverted, but a browser that logged in during
+# that window still holds it, and it will keep looping forever on its own.
+# Expiring that exact path on every visit here heals those browsers: it is a
+# no-op for a correct Path=/ cookie (a different cookie entry entirely), and
+# for an affected one it clears the stale credential so the login form appears
+# and the next sign-in issues a correct cookie.
+_LEGACY_COOKIE_PATH = "/dashboard"
+
+
+def _expire_legacy_cookie(resp):
+    resp.delete_cookie(dashboard_auth.COOKIE_NAME, path=_LEGACY_COOKIE_PATH)
+    return resp
+
+
 @app.get("/dashboard/login", response_class=HTMLResponse)
 def dashboard_login_form(request: Request, next: str = "/dashboard", error: int = 0):
     if not config.DASHBOARD_PASSWORD:
-        return RedirectResponse(url=next or "/dashboard", status_code=303)
+        return _expire_legacy_cookie(RedirectResponse(url=next or "/dashboard", status_code=303))
     if dashboard_auth.auth_state(request)["allowed"]:
-        return RedirectResponse(url=next or "/dashboard", status_code=303)
-    return templates.TemplateResponse(
+        return _expire_legacy_cookie(RedirectResponse(url=next or "/dashboard", status_code=303))
+    return _expire_legacy_cookie(templates.TemplateResponse(
         request=request, name="login.html",
         context={"next": next or "/dashboard", "error": bool(error)},
-    )
+    ))
 
 
 @app.post("/dashboard/login")
@@ -774,9 +936,20 @@ def dashboard_login_submit(
         )
     value, max_age = dashboard_auth.make_cookie_value()
     resp = RedirectResponse(url=target, status_code=303)
+    _expire_legacy_cookie(resp)
     resp.set_cookie(
         dashboard_auth.COOKIE_NAME, value,
         max_age=max_age, httponly=True, samesite="lax",
+        # Path stays "/" on purpose. Scoping it to /dashboard looks tidier —
+        # the cookie then never rides along on worker requests — but the
+        # console's own data endpoints live under /api/ (dashboard-data,
+        # queue, admin/users, sync-history), so the browser stopped sending
+        # it to them and the console rendered with every panel 401ing.
+        #
+        # The shared-tablet worry that motivated the scoping is handled by the
+        # no-store header on /dashboard plus an explicit sign-out; the cookie
+        # is httponly and same-site either way, and it only exists in a
+        # browser where the owner actually signed in.
     )
     return resp
 
@@ -785,6 +958,7 @@ def dashboard_login_submit(
 def dashboard_logout():
     resp = RedirectResponse(url="/dashboard/login", status_code=303)
     resp.delete_cookie(dashboard_auth.COOKIE_NAME)
+    _expire_legacy_cookie(resp)
     return resp
 
 
@@ -804,10 +978,19 @@ def get_dashboard(request: Request):
     LAST_SYNC_RESULTS = None  # Consume flash results
     data["auth_warning"] = state["unprotected"]
     data["app_url"] = _resolve_app_url(request)
+    data["hub_module"] = "overview"
 
-    return templates.TemplateResponse(
+    resp = templates.TemplateResponse(
         request=request, name="dashboard.html", context=data
     )
+    # Without this the browser will re-display the rendered console from its
+    # back/forward cache after the session ends — press Back on a worker
+    # tablet and the owner's queue, users and sync controls reappear without
+    # any request reaching the Hub. no-store keeps Back a real request, which
+    # then redirects to the login screen.
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
+    resp.headers["Pragma"] = "no-cache"
+    return resp
 
 
 @app.get("/dashboard/qr.svg", include_in_schema=False)
