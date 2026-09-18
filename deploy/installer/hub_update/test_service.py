@@ -1,0 +1,20 @@
+from pathlib import Path
+from hub_update import service
+
+def test_stop_calls_nssm_with_service_name():
+    calls = []
+    service.stop(Path("nssm.exe"), "ChicagoAccessHub", runner=lambda *a, **k: calls.append(a))
+    assert calls and "stop" in calls[0][0] and "ChicagoAccessHub" in calls[0][0]
+
+def test_wait_healthy_true_when_opener_ok():
+    class OK:
+        status = 200
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    assert service.wait_healthy("http://x/health", timeout_s=1,
+                                opener=lambda *a, **k: OK(), sleep=lambda s: None) is True
+
+def test_wait_healthy_false_on_persistent_failure():
+    def boom(*a, **k): raise OSError("refused")
+    assert service.wait_healthy("http://x/health", timeout_s=0.2,
+                                opener=boom, sleep=lambda s: None) is False
