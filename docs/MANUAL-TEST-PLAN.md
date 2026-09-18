@@ -194,3 +194,19 @@ live `Z:\` file).
 - `access-hub/logs/hub.log` is the first place to look.
 - `/health` is the fastest overall check.
 - Anything parked in `needs_review` is a *finding*, not a failure — but note what caused it.
+
+---
+
+### Update module E2E (run on a clean Windows VM)
+
+**Note:** Building the full installer and compiling the .iss requires **Inno Setup 6 on the build machine** — it is not part of the automated tests; the ISCC compile/full-installer smoke is verified there.
+
+1. Install 1.0.0 via `AccessHub-Setup-1.0.0.exe`; confirm dashboard + PWA load.
+2. Edit a visible string in `deploy/webroot`, pack `-Include webroot -Version 1.1.0 -MinVersion 1.0.0`, double-click the `.hubpkg`.
+   - Expect: "Updated 1.0.0 -> 1.1.0", PWA shows the change, `VERSION` = 1.1.0.
+3. Make a backend change, pack `-Include exe -Version 1.2.0 -MinVersion 1.1.0`, apply.
+   - Expect: backend change live, service healthy, `VERSION` = 1.2.0.
+4. Hand-craft a corrupt module (edit a payload file after packing), apply.
+   - Expect: rejected before any change, Hub still healthy on 1.2.0.
+5. Craft a module whose migration deliberately throws, apply.
+   - Expect: auto-rollback message, Hub healthy on the prior version, `history.log` shows ROLLBACK.

@@ -1,0 +1,168 @@
+# Access Hub — customer-facing installer
+
+This folder builds `AccessHub-Setup-<version>.exe`, a one-click Windows
+installer for a customer's Hub PC. Everything else in `deploy/` is the older
+PowerShell path — leave that in place; this is the packaged version.
+
+## What the customer sees
+
+1. Double-click `AccessHub-Setup-1.0.0.exe`.
+2. UAC prompt → Yes.
+3. Inno Setup welcome screen → Next → Install.
+4. **First-run wizard** pops up:
+   - Pick the `DBMS_be.accdb` file.
+   - Set a dashboard admin password.
+   - If the Access ODBC driver is missing, the wizard blocks and links out
+     to Microsoft's download page.
+5. The installer registers `ChicagoAccessHub` as a Windows service and
+   starts it.
+6. Browser opens at `http://localhost:8000/dashboard`.
+
+No Python install. No `.bat` files. No `pip`. No editing.
+
+## The Access ODBC driver — fully hands-off when bundled
+
+Drop the 64-bit **Microsoft Access Database Engine 2016 Redistributable** into
+`deploy\installer\vendor\AccessDatabaseEngine_X64.exe` before building, and the
+installer will install it **silently** before the setup wizard runs — the
+customer clicks nothing. Download it once from:
+
+  https://www.microsoft.com/en-us/download/details.aspx?id=54920
+
+(Microsoft has no stable direct link, so this is placed by hand once and then
+cached in `vendor\`, same as `nssm.exe`.)
+
+If the file is **absent**, the installer still builds — it just skips the
+silent driver install, and the first-run wizard falls back to detecting the
+missing driver and linking the customer to the download page. So bundling it
+is the difference between "client does nothing" and "client does one download".
+
+**Caveat:** the ACE driver refuses to install alongside an *opposite-bitness*
+Microsoft Office (64-bit driver + 32-bit Office, or vice-versa). On a
+dedicated Hub PC with no Office this never comes up; on a shared PC, match the
+bitness or use the `/quiet` 32-bit redistributable instead.
+
+## What the installer does *not* do
+
+- Install Python — the Hub is bundled by PyInstaller and ships its own.
+- Reserve an IP for the Hub PC on the router — still the customer's IT
+  job (documented in `client-README-INSTALL.md`).
+
+## Layout on the installed PC
+
+```
+C:\Program Files\Chicago BiFold Hub\
+├── access-hub.exe          # the service target (PyInstaller bundle)
+├── hub-first-run.exe       # setup wizard, re-runnable from Start menu
+├── nssm.exe                # Windows service manager (BSD-licensed)
+├── _internal\              # bundled Python + deps
+└── access-hub\             # templates, static assets, JSON manifests
+
+C:\ProgramData\Chicago BiFold Hub\
+├── hub.env                 # ACCESS_DB_PATH, DASHBOARD_PASSWORD, …
+├── logs\                   # service stdout/stderr, hub log
+├── pending_transactions.db # the queue — never deleted by uninstall
+├── mirror.db
+└── timesheet.db
+```
+
+Uninstalling removes Program Files but preserves ProgramData, so a reinstall
+comes back with the queue intact.
+
+## Build machine prerequisites
+
+- Python 3.10+ 64-bit with the repo's `.venv` set up:
+
+  ```
+  python -m venv .venv
+  .\.venv\Scripts\pip install -r access-hub\requirements.txt pyinstaller
+  ```
+
+- **Inno Setup 6** — installer for the installer:
+  https://jrsoftware.org/isdl.php
+
+Nothing else. The build script downloads `nssm.exe` the first time it runs
+and caches it under `deploy\installer\vendor\`.
+
+## Building
+
+From the repo root, in PowerShell:
+
+```
+.\deploy\installer\build.ps1 -Version 1.0.0
+```
+
+Output: `dist\installer\AccessHub-Setup-1.0.0.exe`.
+
+Flags:
+
+- `-Version 1.2.3` — stamp a specific version into the installer and the
+  AppVersion metadata.
+- `-Clean` — wipe `dist\access-hub` first (do this after changing the spec).
+- `-SkipInstaller` — build the PyInstaller bundle only, skip the ISCC step.
+  Useful for iterating on the wizard without the full installer round-trip.
+
+## Iterating on the wizard
+
+Run it directly against a scratch config directory instead of building the
+installer every time:
+
+```
+python deploy\installer\first_run.py C:\Temp\hub-config
+```
+
+The wizard writes `C:\Temp\hub-config\hub.env`; delete the file to reset it
+and reopen the dialog.
+
+## Debugging the built exe
+
+Run it interactively from a terminal:
+
+```
+"C:\Program Files\Chicago BiFold Hub\access-hub.exe" --config-dir C:\ProgramData\Chicago BiFold Hub
+```
+
+That bypasses the service and streams uvicorn's log to the console. Stop the
+service first (`sc stop ChicagoAccessHub`) so it does not fight for port 8000.
+
+## Files in this folder
+
+| File | Purpose |
+|---|---|
+| `launcher.py`  | Entry point compiled by PyInstaller. Loads `hub.env`, exports the SQLite paths, then hands off to `uvicorn.run`. Runs the wizard automatically when `DASHBOARD_PASSWORD` is missing. |
+| `first_run.py` | Tkinter wizard: DB path picker, password fields, ODBC driver check. Writes `hub.env`. |
+| `hub.spec`     | PyInstaller spec — bundles `access-hub/`, `Timesheet/`, templates, static assets, and hidden imports for uvicorn's protocol modules. |
+| `AccessHub.iss` | Inno Setup script — file layout, service registration via nssm, firewall rule, shortcuts. |
+| `build.ps1`    | Orchestrator that runs PyInstaller then ISCC. |
+| `vendor/`      | Cached `nssm.exe`; the build script fills this on first run. |
+
+## Sending an update after install (.hubpkg modules)
+
+Once a customer is on a built version, ship changes as a small `.hubpkg`
+instead of the full installer:
+
+    # front-end / content only (tiny):
+    .\deploy\installer\pack-module.ps1 -Version 1.1.0 -MinVersion 1.0.0 -Include webroot
+
+    # backend logic change (carries a new access-hub.exe):
+    .\deploy\installer\pack-module.ps1 -Version 1.2.0 -MinVersion 1.1.0 -Include exe
+
+    # content + a DB migration:
+    .\deploy\installer\pack-module.ps1 -Version 1.3.0 -MinVersion 1.2.0 -Include resources,migrations
+
+Output: `dist\modules\AccessHub-Update-<version>.hubpkg`. Send that file to the
+site. Someone there double-clicks it (or runs `hub-update.exe <file>` elevated).
+The updater verifies it, snapshots the current install, stops the service,
+applies the change, runs migrations, restarts, and health-checks. **If anything
+fails it rolls back to the previous version automatically** and the Hub keeps
+running. A record of every attempt is in
+`%ProgramData%\Chicago BiFold Hub\updates\history.log`.
+
+Rules the module enforces: it will not downgrade, will not apply to a Hub below
+its `min_version`, and refuses any package whose contents do not match the
+hashes in its manifest.
+
+Resource modules (`resources`) and migration modules (`migrations`) read their
+source files from `deploy\installer\module-src\resources` and
+`deploy\installer\module-src\migrations` respectively — drop the changed files
+there before packing.
