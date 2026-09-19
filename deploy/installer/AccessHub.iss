@@ -156,11 +156,12 @@ Filename: "{app}\{#HubWizardExe}"; \
     StatusMsg: "Configuring the Hub for this machine..."; \
     Flags: waituntilterminated
 
-; 2. Register the Windows service with nssm. `install` is idempotent for our
-;    purposes because the [UninstallRun] section removes an old service first
-;    if any (see below); on a clean box this is the only call.
+; 2. Register the Windows service with nssm. InitializeSetup has already
+;    stopped and DELETED any pre-existing service, so this always creates a
+;    clean one. --config-dir pins the service to the same ProgramData folder
+;    the first-run wizard wrote hub.env to, so it never guesses the wrong dir.
 Filename: "{app}\nssm.exe"; \
-    Parameters: "install {#HubServiceName} ""{app}\{#HubExe}"""; \
+    Parameters: "install {#HubServiceName} ""{app}\{#HubExe}"" --config-dir ""{commonappdata}\{#HubName}"""; \
     Flags: runhidden waituntilterminated
 
 Filename: "{app}\nssm.exe"; \
@@ -246,16 +247,24 @@ UninstalledAll={#HubName} was uninstalled.%n%nYour queue database and logs under
 
 [Code]
 {
-  Belt-and-braces stop of a pre-existing service before we replace the .exe.
-  The [Run] section's nssm install runs after this; without the stop, a
-  running service holds a lock on access-hub.exe and the copy step fails
-  with a confusing "file in use" error.
+  Stop AND remove any pre-existing service before we install ours.
+
+  Two reasons:
+    1. A running service holds a lock on access-hub.exe, so the file copy
+       would fail with a confusing "file in use" error.
+    2. `nssm install` refuses to register a service name that already exists.
+       If a leftover ChicagoAccessHub service is present (e.g. from an older
+       deployment), our install would silently keep the OLD registration --
+       pointing at a stale/deleted path -- and the service would never start.
+       So we delete it here and let [Run] create a clean one.
 }
 function InitializeSetup(): Boolean;
 var
   ResultCode: Integer;
 begin
   Exec(ExpandConstant('{sys}\sc.exe'), 'stop {#HubServiceName}', '',
+       SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\sc.exe'), 'delete {#HubServiceName}', '',
        SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Result := True;
 end;
