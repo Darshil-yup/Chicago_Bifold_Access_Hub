@@ -140,7 +140,11 @@ if (Test-Path $webrootSrc) {
 }
 
 # Stamp the installed version so the updater knows what it is upgrading.
-Set-Content -Path (Join-Path $dist "access-hub\VERSION") -Value $Version -Encoding utf8
+# Write VERSION as UTF-8 WITHOUT a BOM. Set-Content -Encoding utf8 on Windows
+# PowerShell 5.1 prepends a BOM, which the updater's version reader would see
+# as a stray U+FEFF and fail to parse. WriteAllText with UTF8Encoding($false)
+# guarantees a clean, BOM-less file.
+[System.IO.File]::WriteAllText((Join-Path $dist "access-hub\VERSION"), $Version, (New-Object System.Text.UTF8Encoding($false)))
 Say "stamped VERSION=$Version"
 
 if ($SkipInstaller) {

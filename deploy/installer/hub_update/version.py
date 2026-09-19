@@ -21,7 +21,10 @@ def compare(a: str, b: str) -> int:
 def read_installed(version_file: Path) -> str:
     if not version_file.exists():
         return "0.0.0"
-    return version_file.read_text(encoding="utf-8").strip() or "0.0.0"
+    # utf-8-sig so a BOM-prefixed VERSION (e.g. written by PowerShell's
+    # Set-Content -Encoding utf8) is read without a stray U+FEFF that would
+    # break parse_version.
+    return version_file.read_text(encoding="utf-8-sig").strip() or "0.0.0"
 
 
 def write_installed(version_file: Path, version: str) -> None:
