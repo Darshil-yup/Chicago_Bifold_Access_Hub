@@ -158,10 +158,12 @@ Filename: "{app}\{#HubWizardExe}"; \
 
 ; 2. Register the Windows service with nssm. InitializeSetup has already
 ;    stopped and DELETED any pre-existing service, so this always creates a
-;    clean one. --config-dir pins the service to the same ProgramData folder
-;    the first-run wizard wrote hub.env to, so it never guesses the wrong dir.
+;    clean one. The data directory is pinned via the HUB_DATA_DIR environment
+;    variable below (NOT a --config-dir argument): the ProgramData path
+;    contains spaces, and a quoted argument does not survive Inno -> nssm ->
+;    argparse intact, whereas an environment value does.
 Filename: "{app}\nssm.exe"; \
-    Parameters: "install {#HubServiceName} ""{app}\{#HubExe}"" --config-dir ""{commonappdata}\{#HubName}"""; \
+    Parameters: "install {#HubServiceName} ""{app}\{#HubExe}"""; \
     Flags: runhidden waituntilterminated
 
 Filename: "{app}\nssm.exe"; \
@@ -203,7 +205,7 @@ Filename: "{app}\nssm.exe"; \
 ; same values in the machine environment for any other process that reads
 ; them, but nssm-managed services do not re-read HKLM env without this).
 Filename: "{app}\nssm.exe"; \
-    Parameters: "set {#HubServiceName} AppEnvironmentExtra ""WEBROOT_DIR={app}\webroot"" ""HUB_RESOURCES_DIR={app}\resources"""; \
+    Parameters: "set {#HubServiceName} AppEnvironmentExtra ""HUB_DATA_DIR={commonappdata}\{#HubName}"" ""WEBROOT_DIR={app}\webroot"" ""HUB_RESOURCES_DIR={app}\resources"""; \
     Flags: runhidden waituntilterminated
 
 ; 3. Firewall: TCP 8000 in for LAN devices. Ok if the rule already exists --
