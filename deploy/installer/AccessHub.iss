@@ -63,7 +63,7 @@ SolidCompression=yes
 ; is what actually requires elevation, so we force it here rather than
 ; letting a non-admin get halfway through and stall on the service step.
 PrivilegesRequired=admin
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayName={#HubName}
 UninstallDisplayIcon={app}\{#HubExe}
 ; A minimum supported Windows: the Hub runs a lot of Windows service and
@@ -239,10 +239,12 @@ Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""Chicago 
 ; The uninstaller says so on-screen (see [Messages] below).
 
 [Messages]
+; WelcomeLabel2 is the body text on the installer's first page. (Inno has no
+; "BeforeInstall" message; using it silently dropped this explanation.)
 #if HaveAce
-BeforeInstall=This installer will do everything for you:%n%n  1. Install the Access database driver%n  2. Copy the Hub to Program Files%n  3. Ask you where DBMS_be.accdb lives and set an admin password%n  4. Register a Windows service and open TCP {#HubPort} on the LAN%n  5. Start the Hub and open the dashboard%n%nYou do not need to install anything else by hand.
+WelcomeLabel2=This installer does everything for you:%n%n  1. Install the Access database driver%n  2. Copy the Hub to Program Files%n  3. Ask where DBMS_be.accdb lives and set an admin password%n  4. Register a Windows service and open TCP {#HubPort} on the LAN%n  5. Start the Hub and open the dashboard%n%nYou do not need to install anything else by hand. Just click Next.
 #else
-BeforeInstall=This installer will:%n%n  1. Copy the Hub to Program Files%n  2. Ask you where DBMS_be.accdb lives and set an admin password%n  3. Register a Windows service and open TCP {#HubPort} on the LAN%n  4. Start the Hub and open the dashboard%n%nIt does NOT install Python. If the Access ODBC driver is missing, the setup wizard will link you to Microsoft's download.
+WelcomeLabel2=This installer will:%n%n  1. Copy the Hub to Program Files%n  2. Ask where DBMS_be.accdb lives and set an admin password%n  3. Register a Windows service and open TCP {#HubPort} on the LAN%n  4. Start the Hub and open the dashboard%n%nIt does NOT install Python. If the Access ODBC driver is missing, the setup wizard links you to Microsoft's download.
 #endif
 FinishedLabel=Setup finished. The Hub is running as the "{#HubName}" Windows service and reachable at http://<this-pc>:{#HubPort}/dashboard.
 UninstalledAll={#HubName} was uninstalled.%n%nYour queue database and logs under %ProgramData%\{#HubName} were kept in case you reinstall. Delete that folder by hand if you no longer need them.
