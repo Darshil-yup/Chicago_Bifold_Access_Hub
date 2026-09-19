@@ -151,14 +151,7 @@ Filename: "{tmp}\AccessDatabaseEngine_X64.exe"; \
     Check: NeedAccessDriverInstall
 #endif
 
-; 1. First-run wizard: interactive, blocking. Runs as the installing user so
-;    the file picker sees their mapped drives.
-Filename: "{app}\{#HubWizardExe}"; \
-    Parameters: """{commonappdata}\{#HubName}"""; \
-    StatusMsg: "Configuring the Hub for this machine..."; \
-    Flags: waituntilterminated
-
-; 2. Register the Windows service with nssm. InitializeSetup has already
+; 1. Register the Windows service with nssm. InitializeSetup has already
 ;    stopped and DELETED any pre-existing service, so this always creates a
 ;    clean one. The data directory is pinned via the HUB_DATA_DIR environment
 ;    variable below (NOT a --config-dir argument): the ProgramData path
@@ -217,12 +210,22 @@ Filename: "netsh"; \
     Parameters: "advfirewall firewall add rule name=""Chicago BiFold Access Hub"" dir=in action=allow protocol=TCP localport={#HubPort} profile=any"; \
     Flags: runhidden waituntilterminated
 
-; 4. Start the service.
+; 4. First-run wizard: interactive, blocking. Runs AFTER the service is
+;    registered (so the wizard can set the service account for a network-share
+;    database via nssm ObjectName) and BEFORE it starts (so hub.env exists when
+;    the service boots). Runs as the installing user so its file picker can see
+;    the user's mapped drives.
+Filename: "{app}\{#HubWizardExe}"; \
+    Parameters: """{commonappdata}\{#HubName}"""; \
+    StatusMsg: "Configuring the Hub for this machine..."; \
+    Flags: waituntilterminated
+
+; 5. Start the service.
 Filename: "{app}\nssm.exe"; \
     Parameters: "start {#HubServiceName}"; \
     Flags: runhidden waituntilterminated
 
-; 5. Post-install: open the dashboard so the customer sees it come up.
+; 6. Post-install: open the dashboard so the customer sees it come up.
 Filename: "http://localhost:{#HubPort}/dashboard"; \
     Flags: shellexec postinstall skipifsilent nowait; \
     Description: "Open the dashboard now"
