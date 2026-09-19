@@ -28,7 +28,7 @@ def extract_package(pkg: Path, dest: Path) -> Manifest:
         for name in z.namelist():
             # Guard against zip-slip: no absolute paths, no traversal.
             target = (dest / name).resolve()
-            if not str(target).startswith(str(dest.resolve())):
+            if not target.is_relative_to(dest.resolve()):
                 raise VerifyError(f"unsafe path in package: {name}")
         z.extractall(dest)
     mtext = (dest / "manifest.json")

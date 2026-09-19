@@ -31,6 +31,7 @@ def _hooks(healthy=True):
     return SimpleNamespace(
         stop=lambda *a, **k: None, start=lambda *a, **k: None,
         wait_healthy=lambda *a, **k: healthy,
+        wait_stopped=lambda *a, **k: True,
         run_migrations=lambda *a, **k: [])
 
 def test_successful_update_swaps_files_and_bumps_version(tmp_path):
@@ -70,3 +71,63 @@ def test_db_paths_derive_from_data_root(tmp_path):
     assert dp["queue"] == str(tmp_path / "pd" / "pending_transactions.db")
     assert dp["timesheet"] == str(tmp_path / "pd" / "timesheet.db")
     assert dp["mirror"] == str(tmp_path / "pd" / "mirror.db")
+
+
+def test_db_paths_honor_hub_env(tmp_path):
+    from hub_update.orchestrator import _db_paths
+    from hub_update.paths import InstallLayout
+    lay = InstallLayout(tmp_path / "pf", tmp_path / "pd")
+    lay.data_root.mkdir(parents=True, exist_ok=True)
+    (lay.data_root / "hub.env").write_text(
+        "# comment\n"
+        "DB_PATH=D:\\custom\\queue.db\n"
+        "TIMESHEET_DB_PATH=\"D:\\custom\\timesheet.db\"\n",
+        encoding="utf-8")
+    dp = _db_paths(lay)
+    assert dp["queue"] == "D:\\custom\\queue.db"
+    assert dp["timesheet"] == "D:\\custom\\timesheet.db"
+    # MIRROR_DB_URL not set in hub.env -> falls back to data_root default
+    assert dp["mirror"] == str(tmp_path / "pd" / "mirror.db")
+
+
+def test_rollback_is_guarded_when_restore_itself_raises(tmp_path):
+    lay = _install(tmp_path); pkg = _webroot_pkg(tmp_path)
+
+    from hub_update import orchestrator as orch_mod
+    orig_create = orch_mod.Snapshot.create
+
+    def _create_then_break_restore(*a, **k):
+        snap = orig_create(*a, **k)
+        def _boom():
+            raise OSError("disk gone")
+        snap.restore = _boom
+        return snap
+
+    import unittest.mock as mock
+    with mock.patch.object(orch_mod.Snapshot, "create", staticmethod(_create_then_break_restore)):
+        res = apply_module(pkg, lay, hooks=_hooks(healthy=False))
+
+    assert res.ok is False
+    assert res.rolled_back is True
+    assert lay.history_log.exists()
+    assert "ROLLBACK-FAILED" in lay.history_log.read_text(encoding="utf-8")
+
+
+def test_prune_backups_keeps_only_two_most_recent(tmp_path):
+    lay = _install(tmp_path); pkg = _webroot_pkg(tmp_path, version="1.1.0")
+    lay.backups_dir.mkdir(parents=True, exist_ok=True)
+    import os, time as _time
+    for i, ver in enumerate(["0.7.0", "0.8.0", "0.9.0"]):
+        d = lay.backups_dir / ver
+        d.mkdir()
+        (d / "marker").write_text("x", encoding="utf-8")
+        stamp = _time.time() - (10 - i)
+        os.utime(d, (stamp, stamp))
+
+    res = apply_module(pkg, lay, hooks=_hooks(healthy=True))
+    assert res.ok
+
+    remaining = {p.name for p in lay.backups_dir.iterdir() if p.is_dir()}
+    assert len(remaining) == 2
+    # the oldest pre-existing backup must have been pruned
+    assert "0.7.0" not in remaining

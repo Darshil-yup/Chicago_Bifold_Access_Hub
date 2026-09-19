@@ -13,6 +13,26 @@ def start(nssm: Path, service: str, runner=subprocess.run) -> None:
     runner([str(nssm), "start", service], check=False)
 
 
+def wait_stopped(nssm: Path, service: str, timeout_s: float = 30.0,
+                 runner=subprocess.run, sleep=time.sleep) -> bool:
+    """Poll nssm status until the service reports stopped, or timeout.
+
+    A runner that raises (e.g. because the service no longer exists) is also
+    treated as "stopped" — there is nothing left to hold file locks.
+    """
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        try:
+            result = runner([str(nssm), "status", service],
+                            capture_output=True, text=True, check=False)
+            if "SERVICE_STOPPED" in (result.stdout or ""):
+                return True
+        except Exception:
+            return True
+        sleep(1.0)
+    return False
+
+
 def wait_healthy(url: str, timeout_s: float = 30.0,
                  opener=urllib.request.urlopen, sleep=time.sleep) -> bool:
     deadline = time.monotonic() + timeout_s

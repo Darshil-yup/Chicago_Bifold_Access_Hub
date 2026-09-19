@@ -166,3 +166,8 @@ Resource modules (`resources`) and migration modules (`migrations`) read their
 source files from `deploy\installer\module-src\resources` and
 `deploy\installer\module-src\migrations` respectively — drop the changed files
 there before packing.
+
+A `resources` (or `webroot`) module must contain the **complete** subtree it
+overlays — the whole `static/` or `templates/` directory, not just the one
+changed file — because the Hub resolves those directories wholesale from the
+overlay when it is present, rather than merging file-by-file.

@@ -18,3 +18,15 @@ def test_wait_healthy_false_on_persistent_failure():
     def boom(*a, **k): raise OSError("refused")
     assert service.wait_healthy("http://x/health", timeout_s=0.2,
                                 opener=boom, sleep=lambda s: None) is False
+
+def test_wait_stopped_true_when_status_reports_stopped():
+    class Result:
+        stdout = "SERVICE_STOPPED\r\n"
+    assert service.wait_stopped(Path("nssm.exe"), "ChicagoAccessHub", timeout_s=1,
+                                runner=lambda *a, **k: Result(), sleep=lambda s: None) is True
+
+def test_wait_stopped_false_on_persistent_running():
+    class Result:
+        stdout = "SERVICE_RUNNING\r\n"
+    assert service.wait_stopped(Path("nssm.exe"), "ChicagoAccessHub", timeout_s=0.2,
+                                runner=lambda *a, **k: Result(), sleep=lambda s: None) is False
