@@ -135,18 +135,20 @@ Name: "desktopicon"; Description: "Put a shortcut to the dashboard on the deskto
 
 [Run]
 #if HaveAce
-; 0. Access ODBC driver — silent, before anything that touches Access. The
-;    /passive UI shows a progress bar but needs no clicks; /norestart keeps
-;    the installer in control of any reboot. `skipifsilent` is intentionally
-;    NOT set: a silent (unattended) deployment still wants the driver. If the
-;    driver install fails (most often because an incompatible bitness of
-;    Office is already present), the customer sees that error — and the Hub's
-;    own first-run wizard, which runs next, re-checks for the driver and links
-;    to Microsoft's download if it is still missing.
+; 0. Access ODBC driver — installed silently and ONLY when it is genuinely
+;    missing (Check: NeedAccessDriverInstall). This is deliberate and important:
+;    the Access Database Engine corrupts itself if it is installed a second
+;    time on top of an existing copy, so we NEVER re-run it when a compatible
+;    driver is already registered. Combined with bundling (no download, so
+;    nothing to intercept or half-download) and never asking the customer to
+;    install it by hand, this makes the driver step single-path and hands-off.
+;    /quiet = no window for the customer to touch; /norestart keeps the
+;    installer in control of any reboot.
 Filename: "{tmp}\AccessDatabaseEngine_X64.exe"; \
-    Parameters: "/passive /norestart"; \
+    Parameters: "/quiet /norestart"; \
     StatusMsg: "Installing the Access database driver..."; \
-    Flags: waituntilterminated
+    Flags: waituntilterminated; \
+    Check: NeedAccessDriverInstall
 #endif
 
 ; 1. First-run wizard: interactive, blocking. Runs as the installing user so
@@ -271,4 +273,27 @@ begin
   Exec(ExpandConstant('{sys}\sc.exe'), 'delete {#HubServiceName}', '',
        SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Result := True;
+end;
+
+{
+  True when a Microsoft Access ODBC driver is ALREADY registered on this PC.
+
+  The Access Database Engine registers "Microsoft Access Driver (*.mdb,
+  *.accdb)" under ODBCINST.INI. We check both the 64-bit view and the 32-bit
+  (WOW6432Node) view, so a pre-existing engine of EITHER bitness counts. This
+  is what stops the double-install: the bundled engine is only ever run when
+  this returns False, because re-installing the engine on top of an existing
+  copy is exactly what corrupts it.
+}
+function AccessOdbcDriverInstalled(): Boolean;
+begin
+  Result :=
+    RegKeyExists(HKLM, 'SOFTWARE\ODBC\ODBCINST.INI\Microsoft Access Driver (*.mdb, *.accdb)') or
+    RegKeyExists(HKLM, 'SOFTWARE\WOW6432Node\ODBC\ODBCINST.INI\Microsoft Access Driver (*.mdb, *.accdb)');
+end;
+
+{ Check function for the bundled-driver [Run] entry: install only if missing. }
+function NeedAccessDriverInstall(): Boolean;
+begin
+  Result := not AccessOdbcDriverInstalled();
 end;

@@ -22,7 +22,12 @@
 param(
     [string]$Version = "1.0.0",
     [switch]$SkipInstaller,
-    [switch]$Clean
+    [switch]$Clean,
+    # Fail the build unless the Access ODBC redistributable is bundled. Use this
+    # for the build you hand to a client: it guarantees a true all-in-one,
+    # zero-manual-step installer and refuses to produce one that would send the
+    # customer off to install the driver by hand.
+    [switch]$RequireDriver
 )
 
 $ErrorActionPreference = "Stop"
@@ -85,17 +90,26 @@ if (-not (Test-Path $nssmExe)) {
 # absent the installer still builds and the wizard links the customer out.
 $aceRedist = Join-Path $vendor "AccessDatabaseEngine_X64.exe"
 if (Test-Path $aceRedist) {
-    Say "bundling the Access ODBC driver (fully hands-off install)" "Green"
+    Say "bundling the Access ODBC driver (all-in-one, hands-off, install-only-if-missing)" "Green"
 } else {
     Write-Host ""
-    Write-Host "  [note] vendor\AccessDatabaseEngine_X64.exe is not present." -ForegroundColor Yellow
-    Write-Host "         The installer will still build, but the customer will have to" -ForegroundColor DarkYellow
-    Write-Host "         install the Access driver themselves (the wizard links them out)." -ForegroundColor DarkYellow
-    Write-Host "         For a truly hands-off installer, download the 64-bit" -ForegroundColor DarkYellow
-    Write-Host "         'Microsoft Access Database Engine 2016 Redistributable' from" -ForegroundColor DarkYellow
-    Write-Host "         https://www.microsoft.com/en-us/download/details.aspx?id=54920" -ForegroundColor DarkYellow
-    Write-Host "         and save it as vendor\AccessDatabaseEngine_X64.exe, then rebuild." -ForegroundColor DarkYellow
+    Write-Host "  ##############################################################" -ForegroundColor Red
+    Write-Host "  #  NOT AN ALL-IN-ONE INSTALLER                               #" -ForegroundColor Red
+    Write-Host "  #  vendor\AccessDatabaseEngine_X64.exe is MISSING.           #" -ForegroundColor Red
+    Write-Host "  ##############################################################" -ForegroundColor Red
+    Write-Host "  This build will still work, BUT if the target PC does not already" -ForegroundColor Yellow
+    Write-Host "  have the Access ODBC driver, the customer will be asked to install" -ForegroundColor Yellow
+    Write-Host "  it by hand. DO NOT ship this build to a client." -ForegroundColor Yellow
     Write-Host ""
+    Write-Host "  To make it all-in-one (one file, zero manual steps):" -ForegroundColor Yellow
+    Write-Host "   1. Download the 64-bit 'Microsoft Access Database Engine 2016" -ForegroundColor Yellow
+    Write-Host "      Redistributable': https://www.microsoft.com/en-us/download/details.aspx?id=54920" -ForegroundColor Yellow
+    Write-Host "   2. Save it as: $aceRedist" -ForegroundColor Yellow
+    Write-Host "   3. Rebuild with:  .\deploy\installer\build.ps1 -RequireDriver" -ForegroundColor Yellow
+    Write-Host ""
+    if ($RequireDriver) {
+        Fail "Refusing to build a client installer without the bundled Access driver (-RequireDriver was set)."
+    }
 }
 
 # ── 3. PyInstaller ────────────────────────────────────────────────────────
