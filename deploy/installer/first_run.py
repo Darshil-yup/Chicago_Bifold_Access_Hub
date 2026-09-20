@@ -95,6 +95,24 @@ def _mapped_drive_to_unc(path: str) -> str | None:
     return None
 
 
+def _drive_type(path: str) -> int:
+    """
+    GetDriveType of the drive `path` sits on. Win32 codes: 2 removable,
+    3 DRIVE_FIXED (local disk), 4 DRIVE_REMOTE (network mapping); 0/1 when it
+    cannot be determined / the drive is not present in this session. Used to
+    tell a genuine network drive (which a service cannot see, and which needs a
+    UNC + service account) from a plain local disk that happens to be lettered
+    D:..Z:.
+    """
+    if os.name != "nt" or len(path) < 2 or path[1] != ":":
+        return 0
+    try:
+        import ctypes
+        return int(ctypes.windll.kernel32.GetDriveTypeW(path[:2] + "\\"))
+    except Exception:
+        return 0
+
+
 def _write_env(path: Path, values: dict[str, str]) -> None:
     """
     Write hub.env in KEY=VALUE lines. Values are quoted with double quotes so
@@ -291,16 +309,33 @@ class _Wizard:
                 foreground="#046C4E")
             return
         if self._is_drive_letter(path):
-            unc = _mapped_drive_to_unc(path)
-            if unc:
-                self.db_hint.config(
-                    text=f"Mapped drive — will be saved as its network path:\n{unc}",
-                    foreground="#B54708")
-            else:
-                self.db_hint.config(
-                    text="Mapped drive letter. A Windows service cannot use it. On "
-                         "save you'll be asked for the \\\\server\\share\\... path.",
-                    foreground="#B54708")
+            dt = _drive_type(path)
+            if dt == 4:  # DRIVE_REMOTE
+                unc = _mapped_drive_to_unc(path)
+                if unc:
+                    self.db_hint.config(
+                        text=f"Network drive — will be saved as its UNC path:\n{unc}",
+                        foreground="#B54708")
+                else:
+                    self.db_hint.config(
+                        text="Network drive. A service cannot use the drive letter; on "
+                             "save you'll be asked for the \\\\server\\share\\... path.",
+                        foreground="#B54708")
+                return
+            if dt == 3:  # DRIVE_FIXED — local disk
+                if Path(path).exists():
+                    self.db_hint.config(text="Local disk — reachable.", foreground="#046C4E")
+                else:
+                    self.db_hint.config(text="Local disk, but the file was not found. "
+                                             "Check the path or click Browse.",
+                                        foreground="#B42318")
+                return
+            # Drive not present in this session (often a network mapping the
+            # elevated installer cannot see).
+            self.db_hint.config(
+                text="Drive not visible here. If it is a network share you'll be "
+                     "asked for the \\\\server\\share\\... path on save.",
+                foreground="#B54708")
             return
         if not Path(path).exists():
             self.db_hint.config(text="File not found. Check the path or click Browse.",
@@ -311,14 +346,29 @@ class _Wizard:
     def _resolve_db_path(self, db_path: str) -> str | None:
         """
         Return the path to store for ACCESS_DB_PATH: UNC for a network share,
-        as-is for a local/UNC path, or None if the user cancels the UNC prompt.
+        as-is for a local disk / UNC, or None if the user cancels the UNC
+        prompt. A drive letter is ONLY treated as a network share when the OS
+        says so (DRIVE_REMOTE) — a local disk lettered D:..Z: is stored as-is.
         """
         if db_path.startswith("\\\\") or not self._is_drive_letter(db_path):
-            return db_path  # UNC or local disk — store as-is
-        unc = _mapped_drive_to_unc(db_path)
-        if unc:
-            return unc
-        # Elevated installer can't see the mapping; ask for the UNC directly.
+            return db_path  # UNC or local C:\ — store as-is
+        dt = _drive_type(db_path)
+        if dt == 3:  # DRIVE_FIXED — a local disk, even if lettered D:..Z:
+            return db_path
+        if dt == 4:  # DRIVE_REMOTE — a network mapping; store its UNC
+            unc = _mapped_drive_to_unc(db_path)
+            if unc:
+                return unc
+            return self._prompt_unc(db_path)
+        # Drive not present in this (possibly elevated) session. If the path is
+        # reachable here, treat it as local; otherwise it is very likely a
+        # network mapping the service will not see — ask for the UNC.
+        if Path(db_path).exists():
+            return db_path
+        return self._prompt_unc(db_path)
+
+    def _prompt_unc(self, db_path: str) -> str | None:
+        """Ask for a \\\\server\\share\\... path; return it or None."""
         prompt = tk.Toplevel(self.root)
         prompt.title("Network path needed")
         prompt.transient(self.root)
@@ -327,7 +377,7 @@ class _Wizard:
                   text=(f"{db_path[:2]} is a mapped drive, which a Windows service "
                         "cannot use. Enter the full network path to the database, "
                         "e.g. \\\\server\\Database\\DBMS_be.accdb")).pack(anchor="w")
-        var = tk.StringVar(value="\\\\")
+        var = tk.StringVar(value="")
         ttk.Entry(prompt, textvariable=var, width=52).pack(fill="x", padx=16)
         result: dict[str, str | None] = {"val": None}
 
@@ -344,8 +394,14 @@ class _Wizard:
         ttk.Button(btns, text="Cancel", command=_cancel).pack(side="right")
         ttk.Button(btns, text="OK", command=_ok).pack(side="right", padx=(0, 8))
         self.root.wait_window(prompt)
-        val = result["val"]
-        if not val or not val.startswith("\\\\"):
+        val = (result["val"] or "").strip()
+        # Must be a real \\server\share\... path, never a bare "\\".
+        if not val.startswith("\\\\") or val.strip("\\").strip() == "":
+            if val:  # user typed something unusable (e.g. left the "\\" default)
+                messagebox.showerror(
+                    "Access Hub",
+                    "Enter the full network path, e.g. "
+                    "\\\\server\\Database\\DBMS_be.accdb")
             return None
         return val
 
