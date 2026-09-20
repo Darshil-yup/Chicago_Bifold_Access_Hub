@@ -113,6 +113,25 @@ def _drive_type(path: str) -> int:
         return 0
 
 
+def _lan_ip() -> str:
+    """
+    The Hub PC's LAN IPv4 that worker phones should hit — the address of the
+    interface used for the default route. Opening a UDP socket to a public IP
+    (no packets are actually sent) makes the OS pick that interface, so this
+    ignores VirtualBox/host-only adapters (e.g. 192.168.56.x) and returns the
+    real Wi-Fi/Ethernet address. Empty string if it cannot be determined.
+    """
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("8.8.8.8", 80))
+        return s.getsockname()[0]
+    except Exception:
+        return ""
+    finally:
+        s.close()
+
+
 def _write_env(path: Path, values: dict[str, str]) -> None:
     """
     Write hub.env in KEY=VALUE lines. Values are quoted with double quotes so
@@ -255,6 +274,22 @@ class _Wizard:
         self.acct_pw_var = tk.StringVar()
         ttk.Entry(pass_row, textvariable=self.acct_pw_var, show="•", width=28).pack(
             side="left", fill="x", expand=True)
+
+        # ── worker app address (for the onboarding QR / phones) ────────
+        ttk.Separator(self._body, orient="horizontal").pack(fill="x", pady=(14, 10))
+        ttk.Label(self._body, text="Worker app address (what phones and the QR code open)",
+                  font=("Segoe UI", 9, "bold")).pack(anchor="w")
+        ip = _lan_ip()
+        self.app_url_var = tk.StringVar(
+            value=(f"http://{ip}:8000" if ip else "http://localhost:8000"))
+        ttk.Entry(self._body, textvariable=self.app_url_var, width=48).pack(
+            anchor="w", fill="x", pady=(4, 2))
+        ttk.Label(self._body,
+                  text=("Auto-detected from this PC's network. Workers scan the "
+                        "dashboard QR or type this address. Change it only if you "
+                        "reserved a fixed IP or hostname for the Hub PC."),
+                  wraplength=520, justify="left",
+                  foreground="#5a6b84", font=("Segoe UI", 9)).pack(anchor="w", pady=(2, 0))
 
         # ── footer ─────────────────────────────────────────────────────
         footer = ttk.Frame(self._body)
@@ -460,15 +495,23 @@ class _Wizard:
             ):
                 return
 
-        self.data_dir.mkdir(parents=True, exist_ok=True)
-        _write_env(self.data_dir / "hub.env", {
+        env_values = {
             "ACCESS_DB_PATH": stored_db,
             "DASHBOARD_PASSWORD": pw,
             "AUTO_SYNC_ENABLED": "1",
             "AUTO_SYNC_SECONDS": "15",
             "MIRROR_REFRESH_SECONDS": "60",
             "LOG_LEVEL": "INFO",
-        })
+        }
+        # The address the onboarding QR encodes and phones open. Pinning it
+        # avoids the QR inheriting "localhost" (unreachable from a phone) when
+        # the admin opens the dashboard on the PC itself.
+        app_url = self.app_url_var.get().strip().rstrip("/")
+        if app_url and "localhost" not in app_url and "127.0.0.1" not in app_url:
+            env_values["PUBLIC_APP_URL"] = app_url
+
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        _write_env(self.data_dir / "hub.env", env_values)
 
         if acct:
             ok, err = self._set_service_account(acct, acct_pw)
