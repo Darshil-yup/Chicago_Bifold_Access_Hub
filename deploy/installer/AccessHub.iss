@@ -300,3 +300,112 @@ function NeedAccessDriverInstall(): Boolean;
 begin
   Result := not AccessOdbcDriverInstalled();
 end;
+
+{ ── Preflight readiness check ─────────────────────────────────────────────
+  An industrial "is this PC ready?" page shown BEFORE anything is installed.
+  Every requirement is reported as [ OK ] / [WARN] / [FAIL], and Setup refuses
+  to continue while any [FAIL] remains -- so a problem is visible on screen up
+  front instead of surfacing half-way through the install in front of a client. }
+var
+  PreflightPage: TWizardPage;
+  PreflightMemo: TNewMemo;
+
+function HubServiceExists(): Boolean;
+begin
+  Result := RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\{#HubServiceName}');
+end;
+
+function BuildPreflightReport(var FatalCount: Integer): String;
+var
+  s: String;
+  ver: TWindowsVersion;
+begin
+  FatalCount := 0;
+  GetWindowsVersionEx(ver);
+  s := '';
+
+  if IsWin64 then
+    s := s + '[ OK ]   64-bit Windows' + #13#10
+  else begin
+    s := s + '[FAIL]   Not 64-bit Windows (required)' + #13#10;
+    FatalCount := FatalCount + 1;
+  end;
+
+  if ver.Major >= 10 then
+    s := s + '[ OK ]   Windows ' + IntToStr(ver.Major) + '.' + IntToStr(ver.Minor) +
+             ' (build ' + IntToStr(ver.Build) + ')' + #13#10
+  else begin
+    s := s + '[FAIL]   Windows 10 or newer required' + #13#10;
+    FatalCount := FatalCount + 1;
+  end;
+
+  if IsAdminInstallMode then
+    s := s + '[ OK ]   Administrator rights' + #13#10
+  else begin
+    s := s + '[FAIL]   Administrator rights required' + #13#10;
+    FatalCount := FatalCount + 1;
+  end;
+
+  if AccessOdbcDriverInstalled() then
+    s := s + '[ OK ]   Microsoft Access ODBC driver is installed' + #13#10
+  else begin
+#if HaveAce
+    s := s + '[ OK ]   Access ODBC driver will be installed (bundled)' + #13#10;
+#else
+    s := s + '[FAIL]   Access ODBC driver is MISSING and not bundled in this installer' + #13#10;
+    FatalCount := FatalCount + 1;
+#endif
+  end;
+
+  if HubServiceExists() then
+    s := s + '[WARN]   An existing Hub service was found -- it will be replaced' + #13#10
+  else
+    s := s + '[ OK ]   No conflicting Hub service' + #13#10;
+
+  Result := s;
+end;
+
+procedure InitializeWizard();
+begin
+  PreflightPage := CreateCustomPage(wpWelcome,
+    'System readiness check',
+    'Setup checked this PC before installing anything.');
+  PreflightMemo := TNewMemo.Create(PreflightPage);
+  PreflightMemo.Parent := PreflightPage.Surface;
+  PreflightMemo.SetBounds(0, 0, PreflightPage.SurfaceWidth, PreflightPage.SurfaceHeight);
+  PreflightMemo.ReadOnly := True;
+  PreflightMemo.ScrollBars := ssVertical;
+  PreflightMemo.Font.Name := 'Consolas';
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+var
+  report: String;
+  fatal: Integer;
+begin
+  if CurPageID = PreflightPage.ID then begin
+    report := BuildPreflightReport(fatal);
+    if fatal > 0 then
+      report := report + #13#10 + '>>> ' + IntToStr(fatal) +
+                ' problem(s) must be fixed before installing.'
+    else
+      report := report + #13#10 + 'All checks passed. Click Next to install.';
+    PreflightMemo.Lines.Text := report;
+  end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  fatal: Integer;
+begin
+  Result := True;
+  if CurPageID = PreflightPage.ID then begin
+    BuildPreflightReport(fatal);
+    if fatal > 0 then begin
+      MsgBox('This PC is not ready to install the Hub.' + #13#10#13#10 +
+             'Fix the items marked [FAIL] on the readiness page, then run Setup again.',
+             mbError, MB_OK);
+      Result := False;
+    end;
+  end;
+end;
