@@ -111,6 +111,41 @@ def _ensure_data_dir() -> Path:
     return d
 
 
+def _seed_timesheet_db(data_dir: Path) -> None:
+    """
+    Seed the customer's timesheet.db from the bundled roster when it is missing
+    or empty. The employees/jobs/PINs originate from a one-time workbook import;
+    the bundled DB is that import's result, so a fresh install starts with a
+    populated timesheet instead of an empty employee dropdown.
+
+    Only seeds when the target is absent OR has zero employees, so it never
+    overwrites a Hub that workers have already been using.
+    """
+    dst = data_dir / "timesheet.db"
+    seed = _bundle_root() / "Timesheet" / "timesheet.db"
+    if not seed.exists():
+        return
+    needs_seed = not dst.exists()
+    if dst.exists():
+        try:
+            import sqlite3
+            conn = sqlite3.connect(str(dst))
+            try:
+                n = conn.execute("SELECT COUNT(*) FROM employees").fetchone()[0]
+            finally:
+                conn.close()
+            needs_seed = (n == 0)
+        except Exception:
+            needs_seed = False  # unknown/newer schema — never clobber real data
+    if needs_seed:
+        import shutil
+        try:
+            shutil.copyfile(seed, dst)
+            logging.getLogger("hub").info("seeded timesheet.db from bundled roster")
+        except OSError as exc:  # pragma: no cover - environment dependent
+            logging.getLogger("hub").warning("could not seed timesheet.db: %s", exc)
+
+
 def _prepare_config(data_dir: Path) -> None:
     """
     Load `hub.env` if it exists and point the log directory and SQLite files
@@ -204,6 +239,7 @@ def main(argv: list[str] | None = None) -> int:
     data_dir = _ensure_data_dir()
     _prepare_import_path()
     _prepare_config(data_dir)
+    _seed_timesheet_db(data_dir)
 
     if args.wizard or _first_run_needed(data_dir):
         rc = _run_first_run_wizard(data_dir)

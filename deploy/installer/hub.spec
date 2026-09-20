@@ -37,6 +37,11 @@ datas = [
     (str(ACCESS_HUB / "service_item_aliases.json"), "access-hub"),
     (str(ACCESS_HUB / "access_schema.json"), "access-hub"),
     (str(TIMESHEET / "templates"),           "Timesheet/templates"),
+    # Seed roster: the timesheet employees/jobs/PINs come from a one-time
+    # workbook import, whose result is this DB. Bundling it lets the launcher
+    # seed a fresh install so the timesheet is populated out of the box (the
+    # launcher only seeds when the customer's timesheet.db is missing/empty).
+    (str(TIMESHEET / "timesheet.db"),        "Timesheet"),
 ]
 
 # uvicorn and starlette have several optional sub-modules resolved via string
