@@ -2,7 +2,7 @@ import json
 from typing import Literal, Any, Dict, Union, Optional
 from pydantic import BaseModel, Field, field_validator
 
-TransactionType = Literal["requisition", "receiving", "mto", "inventory"]
+TransactionType = Literal["requisition", "receiving", "mto", "inventory", "timesheet"]
 
 class TransactionCreate(BaseModel):
     transaction_type: TransactionType
@@ -47,3 +47,19 @@ class HeartbeatRequest(BaseModel):
 class AutoSyncSettings(BaseModel):
     enabled: bool
     interval_seconds: int = Field(..., ge=5, le=3600)
+
+
+class AppUrlSetting(BaseModel):
+    """The base URL worker phones open (and the onboarding QR encodes)."""
+    app_url: str = Field(..., description="e.g. http://192.168.1.50:8000")
+
+    @field_validator("app_url")
+    @classmethod
+    def _valid_lan_url(cls, v: str) -> str:
+        v = v.strip().rstrip("/")
+        if not (v.startswith("http://") or v.startswith("https://")):
+            raise ValueError("must start with http:// or https://")
+        low = v.lower()
+        if "localhost" in low or "127.0.0.1" in low:
+            raise ValueError("use the PC's LAN IP or hostname, not localhost")
+        return v

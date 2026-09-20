@@ -23,10 +23,10 @@ import config
 import dashboard_auth
 import worker_auth
 from logging_setup import configure_logging
-from database import init_db, get_db_connection
+from database import init_db, get_db_connection, get_setting, set_setting
 from schemas import (
     TransactionCreate, TransactionResponse, TransactionUpdate, HeartbeatRequest,
-    AutoSyncSettings,
+    AutoSyncSettings, AppUrlSetting,
 )
 from sync_preview import preview_transaction
 from sync_runner import sync_all_pending, get_auto_sync_settings, set_auto_sync_settings
@@ -242,8 +242,24 @@ def _safe_webroot_file(rel_path: str) -> Optional[Path]:
     return candidate if candidate.is_file() else None
 
 
+def _stored_app_url() -> str:
+    """Dashboard-editable worker URL from the settings store, or '' if unset."""
+    try:
+        return (get_setting("public_app_url") or "").strip()
+    except Exception:
+        return ""
+
+
 def _resolve_app_url(request: Request) -> str:
-    """The URL a worker device should open — trailing slash, no path."""
+    """
+    The URL a worker device should open — trailing slash, no path. Precedence:
+    the dashboard-editable setting, then PUBLIC_APP_URL from hub.env, then the
+    Host header of this request, then localhost. The dashboard setting wins so
+    an admin can correct the address in the UI without editing files.
+    """
+    stored = _stored_app_url()
+    if stored:
+        return stored.rstrip("/") + "/"
     if config.PUBLIC_APP_URL:
         return config.PUBLIC_APP_URL.rstrip("/") + "/"
     host = request.headers.get("host")
@@ -1096,6 +1112,25 @@ def write_auto_sync_settings(
     enabled, interval = set_auto_sync_settings(body.enabled, body.interval_seconds)
     log.info("auto-sync settings changed: enabled=%s interval=%ss", enabled, interval)
     return AutoSyncSettings(enabled=enabled, interval_seconds=interval)
+
+
+@app.get("/api/settings/app-url", response_model=AppUrlSetting)
+def read_app_url_setting(_auth: dict = Depends(dashboard_auth.require_dashboard)):
+    """The worker app URL currently in effect (stored setting, else hub.env)."""
+    return AppUrlSetting(app_url=(_stored_app_url() or config.PUBLIC_APP_URL
+                                  or "http://localhost:8000").rstrip("/"))
+
+
+@app.put("/api/settings/app-url", response_model=AppUrlSetting)
+def write_app_url_setting(
+    body: AppUrlSetting, _auth: dict = Depends(dashboard_auth.require_dashboard)
+):
+    """Dashboard-editable worker app URL (what the QR encodes and phones open).
+    Takes effect immediately — no restart — because _resolve_app_url reads the
+    settings store on every request."""
+    set_setting("public_app_url", body.app_url)
+    log.info("worker app URL changed to %s", body.app_url)
+    return AppUrlSetting(app_url=body.app_url)
 
 
 @app.post("/api/sync-all")
