@@ -544,6 +544,76 @@ def run_wizard(data_dir: Path) -> int:
     return _Wizard(Path(data_dir)).show()
 
 
+def _fetch_health(url: str, timeout_s: float) -> dict | None:
+    """Poll the Hub's /health until it answers 200, or None on timeout."""
+    import json
+    import time
+    import urllib.request
+
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        try:
+            with urllib.request.urlopen(url, timeout=4) as r:
+                if getattr(r, "status", 200) == 200:
+                    return json.loads(r.read().decode("utf-8"))
+        except Exception:
+            pass
+        time.sleep(1.5)
+    return None
+
+
+def run_verify(health_url: str = "http://localhost:8000/health",
+               timeout_s: float = 30.0) -> int:
+    """
+    Post-install check. Polls the running service's /health (so it reflects the
+    SERVICE's real state, including whether it can open the Access database as
+    its configured identity) and pops a dialog ONLY when something is wrong. A
+    fully healthy install stays silent so the normal "finished" flow is not
+    interrupted. Always returns 0 — this is informational, never fatal.
+    """
+    health = _fetch_health(health_url, timeout_s)
+
+    title, msg, kind = None, None, "info"
+    if health is None:
+        title = "Hub did not start"
+        msg = ("The Hub service was installed but is not responding on port 8000.\n\n"
+               "Open Services, restart \"Chicago BiFold Access Hub\", and check\n"
+               "%ProgramData%\\Chicago BiFold Access Hub\\logs\\service-stderr.log")
+        kind = "error"
+    else:
+        access = health.get("access") or {}
+        if access.get("reachable") is False:
+            title = "Hub running, but the database is unreachable"
+            msg = ("The Hub started, but it cannot open the Access database.\n\n"
+                   "Most common cause on a network share: the service account\n"
+                   "cannot reach \\\\server\\share, or the path is a mapped drive.\n\n"
+                   "Re-run \"Access Hub Setup\" from the Start menu and enter the\n"
+                   "UNC path and a share login the service can use.")
+            kind = "warn"
+
+    if title is None:
+        return 0  # all healthy — stay silent
+
+    try:
+        root = tk.Tk()
+        root.title("Chicago BiFold Access Hub — status")
+        root.minsize(480, 200)
+        frm = ttk.Frame(root, padding=(22, 18))
+        frm.pack(fill="both", expand=True)
+        ttk.Label(frm, text=title, font=("Segoe UI", 13, "bold"),
+                  foreground=("#B42318" if kind == "error" else "#B54708")).pack(anchor="w")
+        ttk.Label(frm, text=msg, font=("Segoe UI", 10), justify="left",
+                  wraplength=440).pack(anchor="w", pady=(10, 16))
+        ttk.Button(frm, text="OK", command=root.destroy).pack(side="right")
+        root.mainloop()
+    except Exception:
+        _cli = f"[{kind.upper()}] {title}: {msg}"
+        print(_cli, file=sys.stderr)
+    return 0
+
+
 if __name__ == "__main__":
+    if "--verify" in sys.argv[1:]:
+        sys.exit(run_verify())
     target = Path(sys.argv[1]) if len(sys.argv) > 1 else Path.cwd() / "_dev_config"
     sys.exit(run_wizard(target))

@@ -225,6 +225,16 @@ Filename: "{app}\nssm.exe"; \
     Parameters: "start {#HubServiceName}"; \
     Flags: runhidden waituntilterminated
 
+; 5b. Post-start verification: polls the service's own /health and warns ONLY
+;     if the Hub is not responding or cannot open the Access database. A
+;     healthy install shows nothing. This surfaces a network-share / account
+;     problem on-screen at install time instead of leaving it to be discovered
+;     from the dashboard later.
+Filename: "{app}\{#HubWizardExe}"; \
+    Parameters: "--verify"; \
+    StatusMsg: "Verifying the Hub is running and can reach the database..."; \
+    Flags: waituntilterminated
+
 ; 6. Post-install: open the dashboard so the customer sees it come up.
 Filename: "http://localhost:{#HubPort}/dashboard"; \
     Flags: shellexec postinstall skipifsilent nowait; \
