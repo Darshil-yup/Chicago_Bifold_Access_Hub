@@ -119,12 +119,12 @@ Name: "{app}\resources"
 
 [InstallDelete]
 ; A full install ships every template, stylesheet and web bundle itself, so any
-; loose overlay left in {app}esources by an earlier update module (or testing)
-; would shadow the new files and make the UI look like an old version. Clear it,
-; and drop web bundles from previous builds. Update modules re-apply on top later.
-Type: filesandordirs; Name: "{app}esources	emplates"
-Type: filesandordirs; Name: "{app}esources\static"
-Type: files;          Name: "{app}esources\*.json"
+; loose overlay left in {app}\resources by an earlier update module would shadow
+; the new files and make the UI look like an old version. Clear it, and drop web
+; bundles from previous builds. Update modules re-apply on top later.
+Type: filesandordirs; Name: "{app}\resources\templates"
+Type: filesandordirs; Name: "{app}\resources\static"
+Type: files;          Name: "{app}\resources\*.json"
 Type: filesandordirs; Name: "{app}\webroot\_expo"
 
 [Registry]
