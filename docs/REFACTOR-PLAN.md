@@ -15,6 +15,11 @@ within seconds. This replaces **both** Google Sheets and the Render backend.
 
 ## Phases
 
+```mermaid
+flowchart LR
+    P0[0 Safety net] --> P1[1 Hub serves reads] --> P2[2 All writes via queue] --> P3[3 Auto sync + failure handling] --> P4[4 Dashboard upgrade] --> P5[5 Hardening and ops]
+```
+
 | # | Phase | Goal | Exit criteria |
 |---|-------|------|---------------|
 | 0 | Safety net | Version control, test env, known-good baseline | Green core suite per commit; Access schema in hand; test DB that is not the live `Z:\` file |

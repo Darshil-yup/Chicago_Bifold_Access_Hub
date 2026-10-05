@@ -10,6 +10,20 @@ Worker devices talk to it over the LAN; nothing else touches Access directly.
 
 ## 1. What runs where
 
+```mermaid
+flowchart LR
+    D[Worker devices<br/>phones, tablets, PCs] -->|HTTP :8000| H
+    subgraph HUBPC[Hub PC - one process]
+      H[Hub API + dashboard]
+      Q[(pending_transactions.db<br/>durable queue)]
+      M[(mirror.db<br/>disposable read cache)]
+      H --- Q
+      H --- M
+    end
+    H ==>|ODBC, single writer| A[(DBMS_be.accdb<br/>file server)]
+    H -.-> L[logs/hub.log]
+```
+
 | Piece | Where | Notes |
 |---|---|---|
 | Hub API + dashboard | one always-on office PC, port **8000** | `deploy/run-hub.bat` |

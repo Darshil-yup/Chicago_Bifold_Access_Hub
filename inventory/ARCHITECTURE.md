@@ -21,6 +21,17 @@ The application utilizes **Google Sheets** as its primary persistent database. W
 
 ---
 
+
+```mermaid
+flowchart TB
+    App[Expo app] --> API[Backend API]
+    API --> Cache[TTL cache + O1 parts map]
+    Cache --> DB[(Google Sheets, legacy)]
+    API -. replaced by .-> Hub[Access Hub gateway + Access]
+```
+
+> Note: the Sheets backend described here is the legacy design. The current system routes everything through the Access Hub (see the root README).
+
 ## 2. Database Worksheet Schema
 
 The database consists of a single Google Sheets workbook with the ID `1U4Pmo2b9VW4MCWMCDPlZhCRQNR4LZP6yDzXHCmKMlv8`. It contains the following 7 worksheets:

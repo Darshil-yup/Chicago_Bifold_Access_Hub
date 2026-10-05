@@ -12,6 +12,9 @@ been exercised end-to-end under supervision.
 
 ---
 
+
+![Architecture](images/architecture.svg)
+
 ## What was actually verified
 
 | Check | Result |

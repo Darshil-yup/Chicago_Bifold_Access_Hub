@@ -1,0 +1,148 @@
+<div align="center">
+
+# Chicago BiFold — Access Hub
+
+**An offline-tolerant gateway that turns a legacy MS Access database into a modern, multi-device inventory and timesheet platform.**
+
+![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![React Native](https://img.shields.io/badge/React_Native-Expo-000020?logo=expo&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-WAL-003B57?logo=sqlite&logoColor=white)
+![MS Access](https://img.shields.io/badge/MS_Access-ODBC-A4373A?logo=microsoftaccess&logoColor=white)
+![Windows Service](https://img.shields.io/badge/Windows-Service_Installer-0078D6?logo=windows&logoColor=white)
+
+![Architecture](docs/images/architecture.svg)
+
+</div>
+
+## The problem
+
+A manufacturing client runs its business on a shared Microsoft Access database. Warehouse staff needed to
+record requisitions, receiving, make-to-order pulls and cycle counts from phones, and the shop floor tracked
+time in a macro-driven Excel workbook that only one person could open at a time. Letting phones write into an
+`.accdb` file directly is a good way to corrupt it.
+
+## The solution
+
+The **Hub** is the single process that talks to Access. Everything else talks to the Hub.
+
+- **Durable write queue.** Submissions are validated, stored in SQLite, and drained into Access on a timer by one
+  writer. Wi-Fi drops, reboots and Access file locks do not lose or duplicate rows.
+- **Fast read mirror.** Parts, projects and images are served from a local mirror rebuilt from Access, so the app
+  stays quick regardless of file-server latency.
+- **Bad data is parked, not blocking.** A row that cannot be resolved lands in a "needs review" list the owner clears
+  from the dashboard; the rest of the queue keeps flowing.
+- **Timesheet module.** Replaces the shared workbook with PBKDF2-hashed PINs, rate limiting, a clock-in/out terminal,
+  a weekly grid and job/employee reports, written back into Access.
+- **One-click Windows installer.** Inno Setup + PyInstaller + NSSM: no Python, no batch files, a first-run wizard,
+  a post-install health check, and signed-off in-place `.hubpkg` updates.
+
+![Offline sync](docs/images/offline-sync.svg)
+
+## Highlights
+
+| Area | What was built |
+|---|---|
+| **Backend** | FastAPI service, single-writer Access gateway over ODBC, SQLite queue and mirror, auth with roles |
+| **Reliability** | Idempotent sync, mid-sync-kill recovery, bad-row isolation, `/health` endpoint, rotating logs |
+| **Frontend** | React Native / Expo app (web build served by the Hub), QR scanner, searchable part picker |
+| **Operations** | Owner dashboard, sync preview and control, user and PIN administration, runbook |
+| **Delivery** | Windows installer, database upgrade tool with reports, client install guide, update packages |
+| **Quality** | Unit, end-to-end, auth, load and concurrency tests; tests are isolated from the dev database |
+
+## Screenshots
+
+<table>
+  <tr>
+    <td><img src="inventory/assets/screenshots/1_login_screen.png" width="220" alt="Login"/></td>
+    <td><img src="inventory/assets/screenshots/2_dashboard.png" width="220" alt="Dashboard"/></td>
+    <td><img src="inventory/assets/screenshots/3_requisition_parts_list.png" width="220" alt="Requisition parts list"/></td>
+  </tr>
+  <tr>
+    <td align="center">PIN login</td><td align="center">Home dashboard</td><td align="center">Requisition</td>
+  </tr>
+  <tr>
+    <td><img src="inventory/assets/screenshots/6_mto_pulled_status.png" width="220" alt="MTO"/></td>
+    <td><img src="inventory/assets/screenshots/7_inventory_cycle_count.png" width="220" alt="Cycle count"/></td>
+    <td><img src="inventory/assets/screenshots/4_requisition_edit_item_light.png" width="220" alt="Edit item"/></td>
+  </tr>
+  <tr>
+    <td align="center">Make-to-order status</td><td align="center">Cycle count</td><td align="center">Edit item</td>
+  </tr>
+</table>
+
+## How a request flows
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor W as Worker
+    participant A as App (Expo)
+    participant H as Hub (FastAPI)
+    participant Q as Queue (SQLite)
+    participant X as MS Access
+
+    W->>A: Submit requisition
+    A->>H: POST /api/queue
+    H->>H: Validate, resolve part / project / employee
+    H->>Q: Persist (survives reboot)
+    H-->>A: 200 queued
+    loop every sync interval
+        H->>Q: Claim ready rows
+        H->>X: Single-writer ODBC insert
+        X-->>H: Committed
+        H->>Q: Mark synced
+    end
+```
+
+## Repository map
+
+```mermaid
+flowchart LR
+    R[repo] --> AH[access-hub/<br/>FastAPI Hub, sync, tests]
+    R --> INV[inventory/<br/>Expo worker app]
+    R --> TS[Timesheet/<br/>timesheet module]
+    R --> DEP[deploy/<br/>installer, scripts, web build]
+    R --> DOC[docs/<br/>runbook, analysis, plans]
+    DEP --> INS[installer/<br/>Inno Setup + PyInstaller + NSSM]
+```
+
+| Path | Purpose |
+|---|---|
+| [`access-hub/`](access-hub/README.md) | The Hub: API, auth, queue, mirror, Access writer, console, tests |
+| [`inventory/`](inventory/README.md) | Cross-platform worker app (React Native / Expo) |
+| [`Timesheet/`](Timesheet/README.md) | Weekly timesheet, clock terminal, reports |
+| [`deploy/installer/`](deploy/installer/README.md) | One-click Windows installer and update packages |
+| [`docs/`](docs/) | Runbook, network setup, business analysis, refactor plan, design mockups |
+
+## Quick start (development)
+
+```bash
+cd access-hub
+pip install -r requirements.txt
+uvicorn main:app --reload --port 8000
+```
+
+Open <http://127.0.0.1:8000/docs> for the API, `/dashboard` for the owner console.
+Tests point at an isolated development database and never touch the live Access file:
+
+```bash
+cd access-hub && pytest -q
+```
+
+## Documentation
+
+| Audience | Read |
+|---|---|
+| Operators | [Runbook](docs/RUNBOOK.md) · [Network setup](docs/NETWORK_SETUP.md) · [Client install guide](deploy/installer/CLIENT-INSTALL.md) |
+| Engineers | [Hub README](access-hub/README.md) · [Refactor plan](docs/REFACTOR-PLAN.md) · [Inventory architecture](inventory/ARCHITECTURE.md) |
+| Decision makers | [Business and risk analysis](docs/BUSINESS-ANALYSIS.md) · [Deploy readiness](docs/DEPLOY-READINESS.md) |
+| Database | [Required Access changes](docs/CLIENT_DATABASE_CHANGES.md) · [Upgrade tool](deploy/installer/DATABASE-UPGRADE.md) |
+
+## Engineering notes
+
+- Access is the system of record. The Hub never lets a second writer in, and re-checks after commit because the
+  ACE engine can hide fresh commits for a few seconds.
+- The queue and mirror are plain SQLite, so the whole system runs on one ordinary Windows PC.
+- Secrets, databases and client data are excluded from version control (see `.gitignore`).

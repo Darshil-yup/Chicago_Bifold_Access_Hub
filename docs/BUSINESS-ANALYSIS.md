@@ -6,6 +6,9 @@ deliberate outage test.
 
 ---
 
+
+![Transaction lifecycle](images/offline-sync.svg)
+
 ## 1. The verdict in one page
 
 You have built something genuinely good. The core design decision — *put one

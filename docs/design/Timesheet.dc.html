@@ -1,0 +1,175 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin:0; font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+           font-size:14px; line-height:1.5; color:#101828; background:#F5F7FA;
+           -webkit-font-smoothing:antialiased; }
+    a { color:#004485; text-decoration:none; }
+    a:hover { color:#00305E; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    thead th { text-align:left; padding:9px 12px; background:#F7F9FC; color:#8B9AAF;
+               font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; font-weight:700;
+               border-bottom:1px solid #E4E9F0; white-space:nowrap; }
+    tbody td { padding:8px 12px; border-bottom:1px solid #E4E9F0; }
+    .day { text-align:center; width:66px; font-variant-numeric:tabular-nums; }
+    .cell { width:100%; box-sizing:border-box; text-align:center; padding:6px 4px;
+            border:1px solid #E4E9F0; border-radius:6px; background:#FFFFFF;
+            font-size:13px; font-variant-numeric:tabular-nums; color:#101828; }
+    .cell.zero { color:#C3CCD9; background:#F7F9FC; }
+    .btn { border:1px solid #004485; border-radius:7px; padding:8px 15px; font-size:13px;
+           font-weight:600; color:#fff; background:#004485; }
+    .btn.ghost { background:#FFFFFF; color:#5A6B84; border-color:#CFD8E3; }
+  </style>
+</helmet>
+
+<div style="display:flex; flex-direction:column; min-height:900px; background:#F5F7FA;">
+
+  <div style="background:#FFFFFF; box-shadow:0 1px 3px rgba(16,24,40,.05);">
+    <div style="max-width:1240px; margin:0 auto; padding:0 24px; height:60px; display:flex; align-items:center; gap:14px;">
+      <span style="font-size:1.05rem; font-weight:800; color:#BF161B; letter-spacing:-.01em;">Chicago<b style="color:#004485; font-weight:800;">BIFOLD</b></span>
+      <span style="width:1px; height:26px; background:#CFD8E3;"></span>
+      <div>
+        <h1 style="font-size:.9rem; margin:0; font-weight:650; letter-spacing:-.005em;">Timesheets</h1>
+        <div style="font-size:11.5px; color:#5A6B84; margin-top:1px;">Chicago BiFold Access Hub</div>
+      </div>
+      <span style="flex:1;"></span>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span style="width:28px; height:28px; border-radius:50%; background:#004485; color:#fff; font-size:11.5px; font-weight:700; display:flex; align-items:center; justify-content:center;">HH</span>
+        <span style="font-size:12.5px; font-weight:600; color:#5A6B84;">Hector I Hernandez</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="background:#004485; border-bottom:3px solid #BF161B;">
+    <div style="max-width:1240px; margin:0 auto; padding:0 24px; display:flex; align-items:stretch; gap:2px;">
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:600; color:#C7D7E8;">Overview</span>
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:600; color:#C7D7E8;">Queue</span>
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:650; color:#FFFFFF; background:rgba(255,255,255,.14); box-shadow:inset 0 -3px 0 #FFFFFF;">Timesheets</span>
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:600; color:#C7D7E8;">Clock</span>
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:600; color:#C7D7E8;">Inventory</span>
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:600; color:#C7D7E8;">Users</span>
+    </div>
+  </div>
+
+  <div style="max-width:1240px; margin:0 auto; padding:22px 24px 72px; width:100%;">
+
+    <!-- week navigator: the workbook pinned the week to TODAY(); prev/next is
+         the admin affordance, so it reads as navigation, not a filter -->
+    <div style="display:flex; align-items:center; gap:14px; background:#FFFFFF; border:1px solid #E4E9F0; border-radius:10px; padding:12px 18px; box-shadow:0 1px 2px rgba(16,24,40,.04); margin-bottom:16px;">
+      <span class="btn ghost" style="padding:6px 12px; font-size:12.5px;">← Previous</span>
+      <div>
+        <div style="font-size:1.02rem; font-weight:700; letter-spacing:-.01em;">Week 37</div>
+        <div style="font-size:12.5px; color:#5A6B84; margin-top:1px;">06 Sep – 12 Sep 2026</div>
+      </div>
+      <span class="btn ghost" style="padding:6px 12px; font-size:12.5px;">Next →</span>
+      <span style="flex:1;"></span>
+      <div style="text-align:right;">
+        <div style="font-size:11px; text-transform:uppercase; letter-spacing:.055em; color:#8B9AAF; font-weight:650;">Week total</div>
+        <div style="font-size:1.3rem; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:-.02em;">21.5</div>
+      </div>
+      <span style="width:1px; height:34px; background:#CFD8E3;"></span>
+      <span style="display:inline-flex; align-items:center; gap:7px; font-size:12.5px; background:#FFFFFF; border:1px solid #E4E9F0; border-radius:999px; padding:6px 12px;">
+        <span style="width:8px; height:8px; border-radius:50%; background:#046C4E;"></span>
+        <b style="font-weight:600;">Queued for Access</b>
+      </span>
+      <span class="btn">Save week</span>
+    </div>
+
+    <div style="background:#FFFFFF; border:1px solid #E4E9F0; border-radius:10px; box-shadow:0 1px 2px rgba(16,24,40,.04); overflow:hidden;">
+      <table>
+        <thead>
+          <tr>
+            <th style="min-width:200px;">Job</th>
+            <th style="min-width:150px;">Service item</th>
+            <th>Notes</th>
+            <th class="day">Sun<div style="font-weight:600; color:#C3CCD9; margin-top:1px;">09-06</div></th>
+            <th class="day">Mon<div style="font-weight:600; color:#C3CCD9; margin-top:1px;">09-07</div></th>
+            <th class="day">Tue<div style="font-weight:600; color:#C3CCD9; margin-top:1px;">09-08</div></th>
+            <th class="day">Wed<div style="font-weight:600; color:#C3CCD9; margin-top:1px;">09-09</div></th>
+            <th class="day">Thu<div style="font-weight:600; color:#C3CCD9; margin-top:1px;">09-10</div></th>
+            <th class="day">Fri<div style="font-weight:600; color:#C3CCD9; margin-top:1px;">09-11</div></th>
+            <th class="day">Sat<div style="font-weight:600; color:#C3CCD9; margin-top:1px;">09-12</div></th>
+            <th class="day" style="background:#EEF3F9; color:#004485;">Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td style="font-weight:600;">High Point Clubhouse</td>
+            <td>Assembly</td>
+            <td style="color:#8B9AAF;">—</td>
+            <td class="day"><div class="cell zero">0</div></td>
+            <td class="day"><div class="cell">3</div></td>
+            <td class="day"><div class="cell">5</div></td>
+            <td class="day"><div class="cell">6</div></td>
+            <td class="day"><div class="cell zero">0</div></td>
+            <td class="day"><div class="cell zero">0</div></td>
+            <td class="day"><div class="cell zero">0</div></td>
+            <td class="day" style="background:#F7F9FC; font-weight:700; font-variant-numeric:tabular-nums;">14.0</td>
+          </tr>
+          <tr>
+            <td style="font-weight:600;">Jim N Nicks — Holly Springs NC</td>
+            <td>Drawing Review</td>
+            <td style="color:#8B9AAF;">Banked, recall next week</td>
+            <td class="day"><div class="cell zero">0</div></td>
+            <td class="day"><div class="cell zero">0</div></td>
+            <td class="day"><div class="cell zero">0</div></td>
+            <td class="day"><div class="cell zero">0</div></td>
+            <td class="day"><div class="cell">7.5</div></td>
+            <td class="day"><div class="cell zero">0</div></td>
+            <td class="day"><div class="cell zero">0</div></td>
+            <td class="day" style="background:#F7F9FC; font-weight:700; font-variant-numeric:tabular-nums;">7.5</td>
+          </tr>
+          <tr>
+            <td colspan="3" style="color:#8B9AAF; font-size:12.5px;">+ Add a line</td>
+            <td class="day"><div class="cell zero">0</div></td>
+            <td class="day"><div class="cell zero">0</div></td>
+            <td class="day"><div class="cell zero">0</div></td>
+            <td class="day"><div class="cell zero">0</div></td>
+            <td class="day"><div class="cell zero">0</div></td>
+            <td class="day"><div class="cell zero">0</div></td>
+            <td class="day"><div class="cell zero">0</div></td>
+            <td class="day" style="background:#F7F9FC; color:#C3CCD9; font-variant-numeric:tabular-nums;">0.0</td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr>
+            <td colspan="3" style="padding:11px 12px; font-size:11px; text-transform:uppercase; letter-spacing:.055em; color:#8B9AAF; font-weight:650; border-top:1px solid #E4E9F0;">Daily total</td>
+            <td class="day" style="padding:11px 12px; border-top:1px solid #E4E9F0; color:#C3CCD9;">0</td>
+            <td class="day" style="padding:11px 12px; border-top:1px solid #E4E9F0; font-weight:600;">3</td>
+            <td class="day" style="padding:11px 12px; border-top:1px solid #E4E9F0; font-weight:600;">5</td>
+            <td class="day" style="padding:11px 12px; border-top:1px solid #E4E9F0; font-weight:600;">6</td>
+            <td class="day" style="padding:11px 12px; border-top:1px solid #E4E9F0; font-weight:600;">7.5</td>
+            <td class="day" style="padding:11px 12px; border-top:1px solid #E4E9F0; color:#C3CCD9;">0</td>
+            <td class="day" style="padding:11px 12px; border-top:1px solid #E4E9F0; color:#C3CCD9;">0</td>
+            <td class="day" style="padding:11px 12px; border-top:1px solid #E4E9F0; background:#EEF3F9; color:#004485; font-weight:700;">21.5</td>
+          </tr>
+          <tr>
+            <td colspan="3" style="padding:11px 12px; font-size:11px; text-transform:uppercase; letter-spacing:.055em; color:#8B9AAF; font-weight:650;">Clocked</td>
+            <td class="day" style="padding:11px 12px; color:#C3CCD9;">0</td>
+            <td class="day" style="padding:11px 12px; color:#5A6B84;">3.0</td>
+            <td class="day" style="padding:11px 12px; color:#5A6B84;">5.0</td>
+            <td class="day" style="padding:11px 12px; color:#B54708; font-weight:600;">6.5</td>
+            <td class="day" style="padding:11px 12px; color:#5A6B84;">7.5</td>
+            <td class="day" style="padding:11px 12px; color:#C3CCD9;">0</td>
+            <td class="day" style="padding:11px 12px; color:#C3CCD9;">0</td>
+            <td class="day" style="padding:11px 12px; background:#F7F9FC; color:#5A6B84; font-weight:600;">22.0</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <div style="margin-top:10px; font-size:12.5px; color:#5A6B84;">
+      Wednesday is <b style="color:#B54708; font-weight:600;">0.5 h</b> short of the clocked time — logged hours and the clock do not have to match, but a gap this size is usually a missing line.
+    </div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

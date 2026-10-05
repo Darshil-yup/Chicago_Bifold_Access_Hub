@@ -6,6 +6,17 @@ A lightweight, standalone FastAPI service with durable SQLite storage for queuin
 
 ## Features
 
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: POST /api/queue
+    Pending --> Ready: validated and resolved
+    Pending --> NeedsReview: unresolved part / project
+    NeedsReview --> Ready: owner fixes in dashboard
+    Ready --> Synced: auto-sync writes to Access
+    Ready --> Pending: Access locked, retry
+    Synced --> [*]
+```
+
 - **Durable Storage**: Built-in SQLite database (`pending_transactions.db`) created automatically on startup.
 - **RESTful API & Owner Web UI**:
   - `GET /dashboard`: Owner-facing management dashboard with status preview badges and sync trigger.
