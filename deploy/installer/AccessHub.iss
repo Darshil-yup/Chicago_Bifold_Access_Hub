@@ -117,6 +117,16 @@ Name: "{commonappdata}\{#HubName}\logs";  Permissions: users-modify
 ; add/replace resources without shipping a new exe.
 Name: "{app}\resources"
 
+[InstallDelete]
+; A full install ships every template, stylesheet and web bundle itself, so any
+; loose overlay left in {app}esources by an earlier update module (or testing)
+; would shadow the new files and make the UI look like an old version. Clear it,
+; and drop web bundles from previous builds. Update modules re-apply on top later.
+Type: filesandordirs; Name: "{app}esources	emplates"
+Type: filesandordirs; Name: "{app}esources\static"
+Type: files;          Name: "{app}esources\*.json"
+Type: filesandordirs; Name: "{app}\webroot\_expo"
+
 [Registry]
 ; Point the Hub at its loose webroot/resources so content modules can patch
 ; them without a new exe. HKLM environment is read by the LocalSystem service.
