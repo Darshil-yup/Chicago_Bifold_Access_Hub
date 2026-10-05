@@ -1,0 +1,153 @@
+/*
+ * Shared Hub shell — the module navigation that ties the Access Hub's pages
+ * together.
+ *
+ * Before this, the dashboard and the timesheet were two standalone pages that
+ * each rebuilt their own header, with no way to get from one to the other.
+ * Both already defined the SAME design tokens independently; they are repeated
+ * here (identical values) so a page that links this file alone still renders
+ * correctly, and so the tokens have one place to change in future.
+ *
+ * This file deliberately styles ONLY the shell. Page-level components (tiles,
+ * panels, tables, chips) stay in each template so restyling the nav can never
+ * disturb a working screen.
+ */
+:root {
+  --brand:#004485; --brand-dark:#00305E; --brand-hover:#003366; --brand-red:#BF161B;
+  --bg:#F5F7FA; --card:#FFFFFF; --sunken:#F7F9FC;
+  --border:#E4E9F0; --border-strong:#CFD8E3;
+  --text:#101828; --muted:#5A6B84; --faint:#8B9AAF;
+  --ok:#046C4E; --ok-bg:#ECFDF3; --ok-bd:#A9E5C3;
+  --warn:#B54708; --warn-bg:#FFFAEB; --warn-bd:#FDDCAB;
+  --bad:#B42318; --bad-bg:#FEF3F2; --bad-bd:#FECDCA;
+  --shadow:0 1px 2px rgba(16,24,40,.04);
+  --nav-on:#FFFFFF; --nav-off:#C7D7E8;
+  --r:10px;
+}
+
+/* ── module bar ───────────────────────────────────────────────────────────
+   Navy, sitting directly under the light brand bar, carrying the red rule
+   that the appbar used to carry on its own. The wordmark is dark red on dark
+   blue with a transparent ground and has no knockout version, so the brand bar
+   above stays light and this bar supplies the colour. */
+.hubnav {
+  background:var(--brand);
+  border-bottom:3px solid var(--brand-red);
+  /* Sticks directly under the appbar, which is itself sticky at top:0 with
+     z-index 20 on both pages. Without this the module bar scrolls away and
+     the pinned header alone gives no way to change module — the exact problem
+     this bar exists to solve. z-index sits one below the appbar so the two
+     never fight, and 60px is the appbar's height on every screen size (only
+     its horizontal padding changes on narrow viewports). */
+  position:sticky; top:60px; z-index:19;
+}
+.hubnav .inner {
+  max-width:1240px; margin:0 auto; padding:0 24px;
+  display:flex; align-items:stretch; gap:2px;
+  overflow-x:auto; scrollbar-width:none;
+}
+.hubnav .inner::-webkit-scrollbar { display:none; }
+
+.hubnav a {
+  display:flex; align-items:center; white-space:nowrap;
+  padding:0 16px; height:44px;
+  font-size:13px; font-weight:600; letter-spacing:-.005em;
+  color:var(--nav-off); text-decoration:none;
+  /* Transparent by default rather than absent, so the active underline does
+     not shift the row by 3px when it appears. */
+  box-shadow:inset 0 -3px 0 transparent;
+}
+.hubnav a:hover { color:var(--nav-on); background:rgba(255,255,255,.08); }
+.hubnav a[aria-current="page"] {
+  color:var(--nav-on); font-weight:650;
+  background:rgba(255,255,255,.14);
+  box-shadow:inset 0 -3px 0 var(--nav-on);
+}
+/* Keyboard focus has to survive on a saturated ground. */
+.hubnav a:focus-visible { outline:2px solid #fff; outline-offset:-3px; }
+
+/* Pending-notifications count next to the Notifications tab. Amber rather
+   than red because a pending request is a nudge, not an incident. */
+.nav-badge {
+  display:inline-flex; align-items:center; justify-content:center;
+  min-width:18px; height:18px; padding:0 5px; margin-left:7px;
+  border-radius:9px; font-size:11px; font-weight:700; line-height:1;
+  background:#f79009; color:#1a1204;
+  font-variant-numeric:tabular-nums;
+}
+
+.hubnav .spacer { flex:1; }
+.hubnav .who {
+  display:flex; align-items:center; gap:8px; padding:0 4px 0 16px;
+  color:var(--nav-off); font-size:12.5px; font-weight:600; white-space:nowrap;
+}
+.hubnav .who .avatar {
+  width:26px; height:26px; border-radius:50%; flex:none;
+  background:rgba(255,255,255,.16); color:#fff;
+  font-size:10.5px; font-weight:700;
+  display:flex; align-items:center; justify-content:center;
+}
+
+/* The appbar above owns the red rule on pages that do NOT show the module bar
+   (the login screen). Where the bar is present the rule belongs to the bar, so
+   the appbar drops it and the two do not stack into a 6px band. */
+.has-hubnav .appbar {
+  border-bottom:0;
+  /* Sticky here rather than per page. The timesheet's appbar set this itself
+     but the dashboard's never did, so the module bar pinned at top:60px while
+     the brand bar scrolled out from under it — leaving the nav floating over
+     a 60px gap. Declaring it alongside the bar keeps the pair travelling
+     together wherever the bar is included. */
+  position:sticky; top:0; z-index:20;
+}
+
+@media (max-width:720px) {
+  .hubnav .inner { padding:0 12px; }
+  .hubnav a { padding:0 12px; font-size:12.5px; }
+  .hubnav .who { display:none; }
+}
+
+@media print {
+  .hubnav { display:none; }
+}
+
+/* ── themed scrollbars ─────────────────────────────────────────────────────
+   The default Windows scrollbar is a chunky grey slab that reads as unfinished
+   next to the rest of the console — most visible on the timesheet grid's
+   horizontal bar and the long tables. Replace it with a thin, brand-tinted
+   track everywhere the shell is loaded. The .hubnav rule above hides its own
+   bar and is more specific, so the nav is untouched. */
+* {
+  scrollbar-width: thin;                              /* Firefox */
+  scrollbar-color: #B9C6D6 transparent;
+}
+*::-webkit-scrollbar { width: 11px; height: 11px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: #C2CEDC;
+  border-radius: 8px;
+  /* Transparent border + padding-box clip makes the thumb read as a slim pill
+     floating in the track rather than filling the full gutter. */
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover { background: #9FB2C7; }
+*::-webkit-scrollbar-corner { background: transparent; }
+
+/* ── shared focus ring ─────────────────────────────────────────────────────
+   One consistent keyboard-focus treatment for interactive controls, so tab
+   order is legible without each page inventing its own. Pointer clicks stay
+   quiet (:focus-visible only). Scoped away from the nav, which has its own
+   white ring for its saturated ground. */
+.has-hubnav a:not(.hubnav a):focus-visible,
+.has-hubnav button:focus-visible,
+.has-hubnav select:focus-visible,
+.has-hubnav input:focus-visible,
+.has-hubnav textarea:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+  border-radius: 6px;
+}
+
+/* Smooth in-page anchoring when a module section is opened from the nav. */
+html { scroll-behavior: smooth; }

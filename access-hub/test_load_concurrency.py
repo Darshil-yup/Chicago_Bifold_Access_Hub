@@ -485,6 +485,16 @@ def _wait_for_enter(prompt: str) -> None:
     input("  >>> Press ENTER when ready to continue... ")
 
 
+@pytest.mark.skipif(
+    not os.environ.get("HUB_MANUAL_TESTS"),
+    reason=(
+        "Interactive procedure, not an automated test: it prompts the tester to "
+        "open and lock the Access database by hand and waits on ENTER. Under "
+        "pytest that raises 'reading from stdin while output is captured', so "
+        "the suite failed on a test that was never meant to run unattended. "
+        "Run it deliberately with HUB_MANUAL_TESTS=1 and -s."
+    ),
+)
 def test_3_manual_concurrency() -> Dict[str, Any]:
     print(f"\n{SEP70}")
     print("TEST 3: MANUAL CONCURRENCY — REQUIRES HUMAN TESTER")

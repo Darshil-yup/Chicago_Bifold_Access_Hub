@@ -27,6 +27,9 @@
        that sets display (e.g. .logo{display:block}) silently beats it and the
        element stays visible. Several things here toggle .hidden from JS. */
     [hidden] { display:none !important; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration:0.01ms !important; animation-iteration-count:1 !important; transition-duration:0.01ms !important; scroll-behavior:auto !important; }
+    }
     body {
       margin:0; background:var(--bg); color:var(--text);
       font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
@@ -43,23 +46,38 @@
        and there is no knockout version of it. The red rule underneath carries
        the brand instead. */
     .appbar {
-      background:var(--card); border-bottom:3px solid var(--brand-red);
+      background:linear-gradient(180deg, #FFFFFF 0%, var(--sunken) 100%);
+      border-bottom:3px solid var(--brand-red);
       box-shadow:0 1px 3px rgba(16,24,40,.05);
     }
     .appbar .inner {
-      max-width:1240px; margin:0 auto; padding:0 24px; height:60px;
+      /* Full width, not the content column's max-width/centering: the
+         sidebar below now spans flush against the true left edge, and a
+         centered appbar above it would drift out of alignment with it on
+         any screen wider than 1240+48px. Only .wrap (the content column)
+         keeps a max-width, for line length -- the shell around it goes
+         edge to edge, same reasoning as .hub-body/.hubnav below. */
+      padding:0 24px; height:60px;
       display:flex; align-items:center; gap:14px;
+      position:relative; /* anchors .theme-note */
     }
     .appbar .logo { height:30px; width:auto; display:block; flex:none; }
     .appbar .logo-text {
       font-size:1.05rem; font-weight:800; color:var(--brand-red); letter-spacing:-.01em; flex:none;
     }
     .appbar .logo-text b { color:var(--brand); font-weight:800; }
-    .appbar .divider { width:1px; height:26px; background:var(--border-strong); flex:none; }
-    .appbar h1 {
-      font-size:.9rem; margin:0; font-weight:650; color:var(--text); letter-spacing:-.005em;
+    .appbar-divider { width:1px; height:24px; background:var(--border-strong); flex:none; }
+    .page-id { display:flex; flex-direction:column; justify-content:center; min-width:0; }
+    .page-id h1 { margin:0; font-size:.92rem; font-weight:700; color:var(--text); letter-spacing:-.01em; line-height:1.2; }
+    .page-sub { font-size:11px; color:var(--muted); line-height:1.2; margin-top:1px; }
+    /* setPageTitle() below toggles this class (with a reflow in between) each
+       time the section changes, so the name crossfades in rather than
+       snapping straight to the new text. */
+    .page-id.swap h1, .page-id.swap .page-sub { animation:titleSwap .3s ease both; }
+    @keyframes titleSwap {
+      from { opacity:0; transform:translateY(3px); }
+      to   { opacity:1; transform:translateY(0); }
     }
-    .appbar .sub { font-size:11.5px; color:var(--muted); margin-top:1px; }
     .appbar .spacer { flex:1; }
     .appbar .env {
       font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
@@ -67,11 +85,43 @@
       padding:4px 9px; border-radius:6px;
     }
     .updated { color:var(--faint); font-size:11.5px; }
+
     .linkbtn {
       color:var(--muted); font-size:12.5px; text-decoration:none; font-weight:600;
       padding:6px 10px; border-radius:6px;
     }
     .linkbtn:hover { color:var(--brand-red); background:var(--sunken); }
+
+    /* Notifications + theme icon buttons in the app bar. */
+    .iconbtn {
+      position:relative; flex:none;
+      display:flex; align-items:center; justify-content:center;
+      width:34px; height:34px; border-radius:9px;
+      border:0; background:transparent; color:var(--muted); cursor:pointer; text-decoration:none;
+      transition:background .15s ease, color .15s ease, transform .2s cubic-bezier(.34,1.56,.64,1);
+    }
+    .iconbtn:hover { background:var(--sunken); color:var(--brand); transform:translateY(-1px) scale(1.04); }
+    .iconbtn:active { transform:translateY(0) scale(.97); }
+    .iconbtn:focus-visible { outline:2px solid var(--brand); outline-offset:1px; }
+    .iconbtn svg {
+      width:19px; height:19px; fill:none; stroke:currentColor;
+      stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round;
+    }
+    .iconbtn[aria-pressed="true"] { color:var(--brand); background:var(--sunken); }
+    /* Sits on the icon itself rather than inline with a label, unlike the
+       sidebar's copy of this same badge — see .nav-badge in hub.css. */
+    .iconbtn .topbar-badge { position:absolute; top:1px; right:1px; margin:0; min-width:16px; height:16px; padding:0 4px; font-size:10px; }
+
+    .theme-note {
+      position:absolute; top:50px; right:24px; z-index:30;
+      background:var(--text); color:#fff; font-size:12px; font-weight:600;
+      padding:7px 12px; border-radius:8px; box-shadow:var(--shadow-lg);
+      white-space:nowrap;
+    }
+    .theme-note::after {
+      content:""; position:absolute; top:-4px; right:22px;
+      width:8px; height:8px; background:var(--text); transform:rotate(45deg);
+    }
 
     .banner {
       margin:18px 0 0; padding:12px 15px; border-radius:var(--r); font-size:.9rem;
@@ -97,8 +147,18 @@
     .status .beacon { width:10px; height:10px; border-radius:50%; background:var(--faint);
                       flex:none; margin-top:6px; }
     .status.ok   .beacon { background:var(--ok);   box-shadow:0 0 0 4px var(--ok-bg); }
-    .status.warn .beacon { background:var(--warn); box-shadow:0 0 0 4px var(--warn-bg); }
-    .status.bad  .beacon { background:var(--bad);  box-shadow:0 0 0 4px var(--bad-bg); }
+    /* A quiet breathing ring, only on the two states that actually want your
+       eye -- "ok" stays still, since there is nothing there to look at. */
+    .status.warn .beacon { background:var(--warn); box-shadow:0 0 0 4px var(--warn-bg); animation:beaconPulseWarn 2.4s ease-in-out infinite; }
+    .status.bad  .beacon { background:var(--bad);  box-shadow:0 0 0 4px var(--bad-bg); animation:beaconPulseBad 2.4s ease-in-out infinite; }
+    @keyframes beaconPulseWarn {
+      0%, 100% { box-shadow:0 0 0 4px var(--warn-bg); }
+      50% { box-shadow:0 0 0 7px var(--warn-bg); }
+    }
+    @keyframes beaconPulseBad {
+      0%, 100% { box-shadow:0 0 0 4px var(--bad-bg); }
+      50% { box-shadow:0 0 0 7px var(--bad-bg); }
+    }
     .status .word { font-size:1.02rem; font-weight:700; letter-spacing:-.01em; }
     .status .why { font-size:12.5px; color:var(--muted); margin-top:1px; }
     .status .facts { display:flex; gap:26px; flex-wrap:wrap; margin-left:auto; }
@@ -110,11 +170,48 @@
     .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:0 0 16px; }
     .tile {
       background:var(--card); border:1px solid var(--border); border-radius:var(--r);
-      padding:15px 17px; box-shadow:var(--shadow); position:relative; overflow:hidden;
+      padding:15px 17px 16px; box-shadow:var(--shadow); position:relative; overflow:hidden;
+      transition:transform .25s cubic-bezier(.34,1.56,.64,1), box-shadow .2s ease, border-color .2s ease;
+      animation:tileIn .32s cubic-bezier(.16,1,.3,1) both;
     }
-    .tile .n { font-size:1.85rem; font-weight:700; letter-spacing:-.02em; line-height:1.15; }
-    .tile .l { color:var(--muted); font-size:12px; font-weight:600; margin-top:2px; }
-    .tile .hint { color:var(--faint); font-size:11px; margin-top:3px; }
+    /* Industrial left accent rail on every tile -- the shop-floor console look.
+       Navy by default; warm when a tile is "hot" (needs a human). */
+    .tile::before {
+      content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--brand);
+    }
+    .tile.review.hot::before { background:var(--warn); }
+    .tile.pending.hot::before { background:var(--brand); }
+    .tile:hover { transform:translateY(-3px); box-shadow:var(--shadow-lg); border-color:var(--border-strong); }
+    .tile .tile-top { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:9px; }
+    .tile .tile-l {
+      color:var(--muted); font-size:10.5px; font-weight:700; letter-spacing:.07em;
+      text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    }
+    .tile .tile-chip {
+      flex:none; display:inline-flex; align-items:center; gap:4px; padding:2px 8px;
+      border-radius:999px; font-size:10px; font-weight:700; letter-spacing:.02em;
+      border:1px solid var(--border-strong); color:var(--muted); background:var(--sunken);
+    }
+    .tile .tile-chip::before { content:""; width:5px; height:5px; border-radius:50%; background:currentColor; }
+    .tile .tile-chip.ok   { color:var(--ok);   background:var(--ok-bg);   border-color:var(--ok-bd); }
+    .tile .tile-chip.warn { color:var(--warn); background:var(--warn-bg); border-color:var(--warn-bd); }
+    .tile .tile-chip.info { color:#175CD3; background:#F0F5FB; border-color:#D9E6F5; }
+    .tile .tile-chip.muted { color:var(--faint); }
+    /* Each tile a beat behind the last -- reads as one settling motion on
+       load rather than four things happening at once. */
+    .tile:nth-child(1) { animation-delay:0ms; }
+    .tile:nth-child(2) { animation-delay:40ms; }
+    .tile:nth-child(3) { animation-delay:80ms; }
+    .tile:nth-child(4) { animation-delay:120ms; }
+    @keyframes tileIn {
+      from { opacity:0; transform:translateY(6px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+    .tile .n {
+      font-size:2.4rem; font-weight:800; letter-spacing:-.03em; line-height:1.05;
+      font-variant-numeric:tabular-nums; color:var(--text);
+    }
+    .tile .hint { color:var(--faint); font-size:11px; margin-top:5px; }
     /* Colour is reserved for the number that needs a human. */
     .tile.review.hot { border-color:var(--warn-bd); background:linear-gradient(var(--warn-bg),var(--card) 70%); }
     .tile.review.hot .n { color:var(--warn); }
@@ -164,12 +261,16 @@
          underline that used to make those links read as raw hyperlinks. */
       display:inline-flex; align-items:center; justify-content:center; gap:6px;
       border:1px solid var(--brand); border-radius:7px; padding:8px 15px; font-size:13px;
-      font-weight:600; cursor:pointer; color:#fff; background:var(--brand);
+      font-weight:600; cursor:pointer; color:#fff;
+      background:linear-gradient(155deg, var(--brand) 0%, var(--brand-dark) 100%);
       text-decoration:none; white-space:nowrap; line-height:1.2;
-      transition:background .12s ease, border-color .12s ease, color .12s ease, box-shadow .12s ease;
+      transition:background .15s ease, border-color .12s ease, color .12s ease, box-shadow .15s ease, transform .2s cubic-bezier(.34,1.56,.64,1);
     }
-    .btn:hover { background:var(--brand-hover); border-color:var(--brand-hover); }
-    .btn:active { transform:translateY(0.5px); }
+    .btn:hover {
+      background:linear-gradient(155deg, var(--brand-hover) 0%, var(--brand-dark) 100%);
+      border-color:var(--brand-hover); box-shadow:0 3px 10px rgba(0,68,133,.28); transform:translateY(-1px);
+    }
+    .btn:active { transform:translateY(0.5px) scale(.98); box-shadow:none; }
     .btn:disabled { opacity:.5; cursor:default; }
     .btn.ghost { background:var(--card); color:var(--muted); border-color:var(--border-strong); }
     .btn.ghost:hover { color:var(--text); background:var(--sunken); border-color:var(--faint); }
@@ -184,8 +285,17 @@
     .panel { background:var(--card); border:1px solid var(--border); border-radius:var(--r);
              box-shadow:var(--shadow); overflow:hidden; }
     .sec-head { display:flex; align-items:baseline; gap:10px; margin:22px 0 10px; flex-wrap:wrap; }
-    .sec-head h2 { font-size:.95rem; font-weight:650; margin:0; letter-spacing:-.01em;
-                   text-transform:none; color:var(--text); padding:0; border:0; }
+    /* Industrial section marker: a short navy rule before each heading, and the
+       heading itself in the console's uppercase label voice. */
+    .sec-head h2 {
+      font-size:.82rem; font-weight:800; margin:0; letter-spacing:.04em;
+      text-transform:uppercase; color:var(--text); padding:0 0 0 12px; border:0;
+      position:relative;
+    }
+    .sec-head h2::before {
+      content:""; position:absolute; left:0; top:50%; transform:translateY(-50%);
+      width:4px; height:15px; border-radius:2px; background:var(--brand);
+    }
     .sec-head .note { font-size:12.5px; color:var(--muted); }
 
     /* Source-of-truth tag: shows which Access / Hub table a view reads or
@@ -237,17 +347,36 @@
     .empty { padding:40px; text-align:center; color:var(--faint); }
 
     /* ── overview vs. detail ─────────────────────────────────────────────
-       The landing view is deliberately brief: status band + KPI tiles only.
-       Queue/Timesheets/Clock/Inventory/Users are full detail and only render
-       when their header-bar anchor is the current one — see showDetail() in
-       the script below, which maps location.hash to one .hub-detail section
-       and toggles the [hidden] attribute rather than scrolling to an anchor
-       that was always on-page. */
-    .brief-hint {
-      margin:0 0 18px; padding:12px 15px; border-radius:var(--r); font-size:12.5px;
-      background:var(--sunken); border:1px dashed var(--border-strong); color:var(--muted);
-    }
+       Overview carries the status band, KPI tiles AND the transaction queue
+       (#detail-queue, inside #overviewOnly) as its permanent content — it is
+       the one page with no separate "detail" click, since the queue table is
+       just the tiles' own backing data. Timesheets/Clock/Inventory/Users stay
+       real detail sections, rendered only when their sidebar link is current
+       — see showDetail() in the script below, which maps location.hash to
+       one .hub-detail section and toggles the [hidden] attribute rather than
+       scrolling to an anchor that was always on-page. */
     .hub-detail { margin-top:4px; }
+    .queue-panel { margin-top:20px; }
+    /* [hidden] uses display:none (see the reset at the top of the file), so
+       toggling it off restarts this animation every time -- a section eases
+       in each time showDetail() reveals it, instead of just appearing. */
+    #overviewOnly, .hub-detail:not([hidden]) { animation:sectionIn .32s cubic-bezier(.16,1,.3,1) both; }
+    @keyframes sectionIn {
+      from { opacity:0; transform:translateY(8px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+
+    /* ── scroll reveal ────────────────────────────────────────────────────
+       Opt-in via class="reveal" (see the Connected workers/Recent sync runs
+       grid below). Fail-safe by construction: an element is fully visible
+       until scrollReveal() below adds .reveal-ready, so a JS error or an
+       unsupported browser just means no entrance animation, never content
+       that is stuck invisible. */
+    .reveal.reveal-ready { opacity:0; transform:translateY(16px); }
+    .reveal.reveal-ready.in-view {
+      opacity:1; transform:translateY(0);
+      transition:opacity .5s cubic-bezier(.16,1,.3,1), transform .5s cubic-bezier(.16,1,.3,1);
+    }
     .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
     .panel h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--faint);
                 font-weight:700; margin:0; padding:12px 14px; border-bottom:1px solid var(--border);
@@ -353,6 +482,9 @@
     .role-pill.developer { background:rgba(69,26,150,.08); border-color:rgba(69,26,150,.25); color:#4c1d95; }
     .role-pill.sales { background:rgba(4,108,78,.08); border-color:rgba(4,108,78,.25); color:var(--ok); }
     .role-pill.accountant { background:rgba(181,71,8,.08); border-color:rgba(181,71,8,.25); color:var(--warn); }
+    .role-pill.payroll { background:rgba(2,132,199,.10); border-color:rgba(2,132,199,.28); color:#0284c7; }
+    .role-pill.manager { background:rgba(217,119,6,.10); border-color:rgba(217,119,6,.28); color:#b45309; }
+    .role-pill.employee { background:rgba(100,116,139,.10); border-color:rgba(100,116,139,.25); color:#475569; }
     .role-pill.dataentry { background:rgba(107,33,168,.08); border-color:rgba(107,33,168,.25); color:#6b21a8; }
 
     /* Users roster: denser rows, right-aligned actions with hairline dividers. */
@@ -366,6 +498,20 @@
     #notif-rows td.change-cell { font-family:var(--mono); font-size:12px; color:var(--brand-dark); }
     #notif-rows td.reason-cell { max-width:340px; color:var(--muted); }
 
+    /* Employee identity badge in the timesheet overview -- initials in a navy
+       chip beside the name, the way the Stitch console shows shop operators. */
+    .emp-cell { display:inline-flex; align-items:center; gap:9px; min-width:0; }
+    .emp-avatar {
+      flex:none; width:28px; height:28px; border-radius:7px;
+      display:inline-flex; align-items:center; justify-content:center;
+      background:var(--brand); color:#fff; font-size:11px; font-weight:800;
+      letter-spacing:.02em; font-variant-numeric:tabular-nums;
+    }
+    .emp-cell .who { font-weight:650; color:var(--text); white-space:nowrap; }
+    /* Variance direction glyph before the number: ✓ balanced, △ minor gap,
+       ▲ large gap. Colour is set inline per row by the renderer. */
+    .var-glyph { font-size:10px; margin-right:4px; vertical-align:1px; }
+
     /* The Hub is usually driven from an office desktop, but the owner checks
        it from a phone on the shop floor, so everything has to stack cleanly. */
     @media (max-width:1000px) {
@@ -378,9 +524,11 @@
       .status { align-items:flex-start; gap:12px; }
       .status .lead { min-width:0; }
       .appbar .inner { height:52px; gap:11px; padding:0 16px; }
-      .appbar .sub, .updated { display:none; }
+      .updated { display:none; }
       .appbar .logo { height:26px; }
-      .appbar .divider { display:none; }
+      .appbar-divider, .page-sub { display:none; }
+      .page-id { min-width:0; }
+      .page-id h1 { font-size:.85rem; overflow:hidden; text-overflow:ellipsis; }
       .toolbar input[type=search] { order:5; min-width:100%; }
     }
     @media (max-width:520px) {
@@ -401,20 +549,57 @@
     <img class="logo" src="/static/logo.png" alt="Chicago BiFold" width="381" height="85"
          onerror="this.remove();document.getElementById('logo-fallback').hidden=false;">
     <span class="logo-text" id="logo-fallback" hidden>Chicago<b>BIFOLD</b></span>
-    <span class="divider"></span>
-    <div>
-      <h1>Access Hub</h1>
-      <div class="sub">Operations console</div>
+    <span class="appbar-divider"></span>
+    <!-- Where the static "Access Hub / Operations console" label used to
+         sit -- that never changed, so it just read as filler once the logo
+         alone carried the brand. This does the same job as real information:
+         it names whichever page the sidebar/bell just opened, which also
+         matters when the rail is collapsed (its own highlight is out of
+         view). Updated by showDetail() below. -->
+    <div class="page-id">
+      <h1 id="pageTitle">Overview</h1>
+      <span class="page-sub" id="pageSub">Live status across the shop</span>
     </div>
     <span class="spacer"></span>
     <span class="env" title="This console writes to the company Access database">Production</span>
     <span class="updated">Updated <span id="updated">—</span></span>
-    <a class="linkbtn" href="/dashboard/logout">Sign out</a>
+
+    <!-- Quick-access shortcut to the sidebar's own Notifications row -- kept
+         visible even when the rail is collapsed, since the badge otherwise
+         disappears along with the (then-hidden) sidebar label. -->
+    <a class="iconbtn" href="/dashboard#notifications" title="Notifications" aria-label="Notifications">
+      <svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 0112 0c0 4 1.5 5.5 1.5 5.5h-15S6 13 6 9z"/><path d="M10 18a2 2 0 004 0"/></svg>
+      <span class="nav-badge notif-badge topbar-badge" hidden>0</span>
+    </a>
+    <!-- Dark mode is not built yet -- this records the intent from the design
+         review without pretending to work. It toggles a pressed state and a
+         one-time note rather than doing nothing silently on click. -->
+    <button type="button" class="iconbtn" id="themeToggleBtn" title="Theme (coming soon)" aria-label="Theme (coming soon)" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/></svg>
+    </button>
+    <span class="theme-note" id="themeNote" hidden>Dark mode is coming soon</span>
   </div>
 </div>
+<script>
+  (function () {
+    var btn = document.getElementById("themeToggleBtn");
+    var note = document.getElementById("themeNote");
+    document.addEventListener("click", function (e) {
+      if (e.target === btn || btn.contains(e.target)) {
+        var pressed = btn.getAttribute("aria-pressed") === "true";
+        btn.setAttribute("aria-pressed", String(!pressed));
+        note.hidden = pressed; // showing note <=> button now pressed
+      } else if (!note.hidden && !note.contains(e.target)) {
+        note.hidden = true;
+        btn.setAttribute("aria-pressed", "false");
+      }
+    });
+  })();
+</script>
 
-{% include "_hubnav.html" %}
-
+<div class="hub-body">
+  {% include "_hubnav.html" %}
+  <div class="hub-content">
 <div class="wrap">
   {% if auth_warning %}
   <div class="banner">⚠ No DASHBOARD_PASSWORD is set — this console is unprotected. Set it before running the Hub as a shared service.</div>
@@ -427,6 +612,14 @@
   </div>
   {% endif %}
 
+  <div id="poll-error-anchor" hidden></div>
+
+  <!-- The Overview page's own content -- the status band and KPI tiles are
+       what "Overview" IS, so they hide together with it rather than sitting
+       above every other section too (a sidebar reads as one page per link;
+       Queue/Timesheets/etc. showing Overview's tiles above their own table
+       looked like the page had not actually navigated). -->
+  <div id="overviewOnly">
   <section class="status" id="status">
     <div class="lead">
       <span class="beacon"></span>
@@ -458,13 +651,11 @@
 
   <section class="tiles" id="tiles"></section>
 
-  <p class="brief-hint" id="brief-hint">
-    This is the brief view. Pick <strong>Queue</strong>, <strong>Timesheets</strong>,
-    <strong>Clock</strong>, <strong>Inventory</strong> or <strong>Users</strong> above for the
-    detailed data.
-  </p>
-
-  <section class="hub-detail" data-anchor="queue" id="detail-queue" hidden>
+  <!-- Queue used to be its own sidebar destination; it was the only detail
+       section with nothing to say for itself beyond "the thing Overview
+       already teases" -- a second click to see the tiles' own backing data.
+       It lives here now, permanently, as Overview's main content. -->
+  <section class="queue-panel" id="detail-queue">
   <div class="sec-head" id="queue">
     <h2>Transaction queue</h2>
     <span class="note">Everything the app has submitted that has not settled into Access.</span>
@@ -494,10 +685,13 @@
         <tbody id="rows"></tbody>
       </table>
     </div>
-    <div class="empty" id="empty" hidden>Queue is clear — nothing pending or parked.</div>
+    <div class="empty" id="empty" hidden>
+      <span id="empty-text">Queue is clear — nothing pending or parked.</span>
+      <button class="btn sm ghost" id="empty-clear-filters" hidden style="margin-left:8px">Clear filters</button>
+    </div>
   </div>
 
-  <div class="grid2">
+  <div class="grid2 reveal">
     <div class="panel">
       <h2>Recent sync runs</h2>
       <div class="body" id="history"></div>
@@ -508,6 +702,7 @@
     </div>
   </div>
   </section>
+  </div><!-- /#overviewOnly -->
 
   <!-- ── timesheets ─────────────────────────────────────────────────────
        Read-only. Editing a week stays in the timesheet app where the
@@ -543,10 +738,46 @@
         </select>
         <span class="note" id="ts-totals"></span>
         <span style="flex:1"></span>
-        <button class="btn sm" id="ts-export" title="Download this week as a CSV for payroll">
-          Export CSV
-        </button>
       </div>
+
+      <!-- The only CSV export left on this page -- there used to be a second,
+           simpler one right above (this week, whatever employee is picked
+           here), but it just duplicated this panel's own Export CSV a few
+           pixels below it. Payroll / accountant export: any date range, one
+           or several people,
+           defaulting to last week. Totals can be previewed before download so
+           the number in the file is the number on screen. -->
+      <div class="toolbar ts-range-bar" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;align-items:center;padding:10px;border:1px solid var(--border);border-radius:9px;background:var(--bg);">
+        <strong class="note" style="font-size:12.5px;">Payroll export</strong>
+        <label class="note" for="tse-from">From</label>
+        <input type="date" id="tse-from" style="padding:5px 8px;border:1px solid var(--border-strong);border-radius:7px;">
+        <label class="note" for="tse-to">To</label>
+        <input type="date" id="tse-to" style="padding:5px 8px;border:1px solid var(--border-strong);border-radius:7px;">
+        <div class="tse-emp-wrap" style="position:relative;">
+          <button type="button" class="btn ghost sm" id="tse-emp-btn" aria-haspopup="true" aria-expanded="false">All employees &#9662;</button>
+          <div id="tse-emp-menu" hidden style="position:absolute;z-index:40;top:calc(100% + 4px);left:0;min-width:220px;max-height:280px;overflow:auto;background:var(--card);border:1px solid var(--border-strong);border-radius:9px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:8px;">
+            <div style="display:flex;gap:8px;margin-bottom:6px;">
+              <button type="button" class="btn ghost sm" id="tse-emp-all" style="flex:1;">Select all</button>
+              <button type="button" class="btn ghost sm" id="tse-emp-none" style="flex:1;">Clear</button>
+            </div>
+            <div id="tse-emp-list" style="display:flex;flex-direction:column;gap:2px;"></div>
+          </div>
+        </div>
+        <button class="btn ghost sm" id="tse-lastweek" title="Reset the range to last week">Last week</button>
+        <span style="flex:1"></span>
+        <span class="note" id="tse-summary-note"></span>
+        <button class="btn ghost sm" id="tse-show" title="Preview per-employee totals for the range">Show totals</button>
+        <button class="btn sm" id="tse-export" title="Download the selected range as a CSV">Export CSV</button>
+      </div>
+      <div class="tablewrap" id="tse-summary-wrap" hidden style="margin-bottom:12px;">
+        <table>
+          <thead><tr><th>Employee</th><th>Access link</th><th style="text-align:right;">Lines</th>
+            <th style="text-align:right;">Logged</th><th style="text-align:right;">Clocked</th>
+            <th style="text-align:right;">Difference</th></tr></thead>
+          <tbody id="tse-summary-rows"></tbody>
+        </table>
+      </div>
+
       <div class="tablewrap">
         <table>
           <thead>
@@ -691,7 +922,7 @@
   <section class="hub-detail" data-anchor="notifications" id="detail-notifications" hidden>
   <div class="sec-head" id="notifications">
     <h2>Notifications</h2>
-    <span class="note">Workers can only edit the current week; older weeks come in here as review requests.</span>
+    <span class="note">Older-week edits and "forgot my PIN" requests from the app both land here.</span>
     <span class="source-tag local" title="Review requests live in the Hub's SQLite (change_requests table). Approving one writes to entries and re-queues the week for Access.">
       <span class="src-kind">Hub DB</span>change_requests</span>
   </div>
@@ -705,7 +936,7 @@
     <div class="tablewrap">
       <table>
         <thead>
-          <tr><th>Requested</th><th>By</th><th>Week</th><th>Job / service</th><th>Proposed change (was &rarr; new)</th><th>Reason</th><th>Status</th><th style="text-align:right;">Actions</th></tr>
+          <tr><th>Requested</th><th>Requester</th><th>Worker</th><th>Week</th><th>Job / service</th><th>Proposed change (was &rarr; new)</th><th>Reason</th><th>Status</th><th style="text-align:right;">Actions</th></tr>
         </thead>
         <tbody id="notif-rows"></tbody>
       </table>
@@ -737,12 +968,41 @@
       <div class="tablewrap">
         <table>
           <thead>
-            <tr><th>Name</th><th>Role</th><th>Mobile PIN</th><th>Status</th><th style="text-align:right;">Actions</th></tr>
+            <tr><th>Name</th><th>Role</th><th>Password / PIN</th><th>Status</th><th style="text-align:right;">Actions</th></tr>
           </thead>
           <tbody id="apiusers-rows"></tbody>
         </table>
       </div>
       <div class="empty" id="apiusers-empty" hidden>No app users found.</div>
+    </div>
+  </div>
+
+  <div class="panel panel--users" id="timesheetworkers" style="margin-top:14px;">
+    <h2>
+      <span style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        Timesheet workers &mdash; access levels &amp; PINs
+        <span class="source-tag sqlite" title="Stored in Timesheet/timesheet.db.">
+          <span class="src-kind">SQLite</span>timesheet.db</span>
+      </span>
+      <span style="display:flex;gap:6px;">
+        <button class="btn sm ghost" id="workers-refresh" title="Re-read workers from Timesheet DB">Refresh</button>
+        <a class="btn sm ghost" href="/api/dashboard/employees.csv" download>Export CSV</a>
+        <button class="btn sm" id="newworker-open">+ Add worker</button>
+      </span>
+    </h2>
+    <div class="body">
+      <p class="intro">
+        These are the workers registered in the Timesheet module. Set each worker's access level (Employee, Manager, Payroll, Admin) to control permissions for viewing hours, accessing reports, and exporting timesheet CSVs. Their sign-in PIN is visible below and can be updated anytime.
+      </p>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr><th>Emp ID</th><th>Name</th><th>Access Level</th><th>PIN</th><th>Status</th><th style="text-align:right;">Actions</th></tr>
+          </thead>
+          <tbody id="workers-rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="workers-empty" hidden>No timesheet workers found.</div>
     </div>
   </div>
 
@@ -765,7 +1025,7 @@
             <input id="app-url-input" type="text" value="{{ app_url }}"
                    class="qr-url" style="flex:1; min-width:220px; padding:6px 8px;
                    border:1px solid var(--border); border-radius:6px;">
-            <button id="app-url-save" type="button">Save</button>
+            <button id="app-url-save" type="button" class="btn sm">Save worker app address</button>
           </div>
           <div id="app-url-msg" style="font-size:12px; min-height:16px;"></div>
         </div>
@@ -798,11 +1058,11 @@
         throw new Error(detail || ('HTTP ' + r.status));
       }
       input.value = data.app_url;
-      msg.style.color = '#046C4E';
+      msg.style.color = 'var(--ok, #046C4E)';
       msg.textContent = 'Saved. Workers should open ' + data.app_url;
       document.getElementById('qr-img').src = '/dashboard/qr.svg?t=' + Date.now();
     } catch (e) {
-      msg.style.color = '#B42318';
+      msg.style.color = 'var(--bad, #B42318)';
       msg.textContent = 'Could not save: ' + e.message;
     }
   });
@@ -829,7 +1089,36 @@
     </div>
     <div class="m-foot">
       <button class="btn ghost" id="u-cancel">Cancel</button>
-      <button class="btn" id="u-save">Save</button>
+      <button class="btn" id="u-save">Save user</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-bg" id="worker-modal-bg">
+  <div class="modal">
+    <h3 id="w-title">Edit Timesheet Worker</h3>
+    <div class="m-body">
+      <p style="margin:0 0 8px; color:var(--muted); font-size:12.5px;" id="w-help">
+        Configure the access level and sign-in PIN for this Timesheet worker.
+      </p>
+      <label class="u-lab" id="w-id-lab">Employee ID (e.g. CL, EI)</label>
+      <input class="u-in" id="w-id" autocomplete="off" placeholder="e.g. JD" style="text-transform:uppercase;">
+      <label class="u-lab" id="w-name-lab">Worker Name</label>
+      <input class="u-in" id="w-name" autocomplete="off" placeholder="e.g. John Doe">
+      <label class="u-lab" id="w-role-lab">Access Level / Role</label>
+      <select class="u-in" id="w-role">
+        <option value="employee">Employee — Can only view and edit own week, clock in/out</option>
+        <option value="manager">Manager — Can view all workers, reports, and clock activity</option>
+        <option value="payroll">Payroll — Can view all hours, reports, and export timesheets/clock CSV</option>
+        <option value="admin">Admin — Full access (all weeks, edit past weeks, recall bank, settings)</option>
+      </select>
+      <label class="u-lab" id="w-pin-lab">Sign-in PIN (4 digits)</label>
+      <input class="u-in" id="w-pin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 digits">
+      <div class="m-err" id="w-err"></div>
+    </div>
+    <div class="m-foot">
+      <button class="btn ghost" id="w-cancel">Cancel</button>
+      <button class="btn" id="w-save">Save worker</button>
     </div>
   </div>
 </div>
@@ -863,7 +1152,7 @@
     </div>
     <div class="m-foot">
       <button class="btn ghost" id="ce-cancel">Cancel</button>
-      <button class="btn" id="ce-save">Save</button>
+      <button class="btn" id="ce-save">Save clock event</button>
     </div>
   </div>
 </div>
@@ -893,7 +1182,41 @@
     </div>
     <div class="m-foot">
       <button class="btn ghost" id="te-cancel">Cancel</button>
-      <button class="btn" id="te-save">Save</button>
+      <button class="btn" id="te-save">Save line</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── notification decide modal ──────────────────────────────────────────
+     Approve/Decline used to gate on prompt("Admin note (optional):") and
+     bail on `note === null` — so a suppressed dialog, or simply pressing
+     Escape on what reads as an optional field, swallowed the click with no
+     feedback at all. The Timesheet app diagnosed and removed this exact
+     pattern already (see its recallBank comment); this backports the fix
+     the other app never got. -->
+<div class="modal-bg" id="notif-modal-bg">
+  <div class="modal">
+    <h3 id="notif-modal-title">Decide request</h3>
+    <div class="m-body" id="notif-modal-form">
+      <label class="u-lab">Note (optional)</label>
+      <input class="u-in" id="notif-modal-note" autocomplete="off" placeholder="Reason or context for this decision">
+      <div class="m-err" id="notif-modal-err"></div>
+    </div>
+    <div class="m-body" id="notif-modal-result" hidden>
+      <p style="margin:0 0 10px;font-size:13.5px;">
+        New temporary PIN for <b id="notif-pin-who"></b>. Read it to them now —
+        it is shown once, and they will be asked to choose their own the first
+        time they sign in with it.
+      </p>
+      <div class="mono" id="notif-pin-value"
+           style="font-size:30px;font-weight:700;letter-spacing:.16em;text-align:center;
+                  padding:14px;border-radius:10px;background:var(--sunken);
+                  border:1px solid var(--border-strong);"></div>
+    </div>
+    <div class="m-foot">
+      <button class="btn ghost" id="notif-modal-cancel">Cancel</button>
+      <button class="btn" id="notif-modal-go">Confirm</button>
+      <button class="btn" id="notif-modal-done" hidden>Done</button>
     </div>
   </div>
 </div>
@@ -953,25 +1276,68 @@
 
   function nf(n) { return Number(n || 0).toLocaleString(); }
 
+  // Up to two initials for an employee's avatar badge. "Frank T." -> "FT",
+  // "Chris" -> "C". Purely presentational; the full name stays beside it.
+  function initials(name) {
+    var parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return "?";
+    var s = parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "");
+    return esc(s.toUpperCase());
+  }
+
+  // Nine loaders used to `return` on a failed fetch, or swallow the
+  // exception in an empty catch, before ever touching their section's
+  // -empty element - so a failed load and a genuinely empty table looked
+  // identical: a blank rectangle. That is exactly the "is this broken or
+  // just quiet" question this console exists to answer for the owner.
+  // Mirrors the Timesheet app's reportError()/clearReportError(), reusing
+  // the Hub's own .banner style rather than introducing a new one.
+  function reportLoadError(nearId, msg) {
+    var near = document.getElementById(nearId);
+    var host = near && near.parentElement;
+    if (!host) return;
+    var box = host.querySelector(".load-error");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "banner load-error";
+      box.style.margin = "0 0 12px";
+      host.insertBefore(box, host.firstChild);
+    }
+    box.textContent = msg;
+    box.hidden = false;
+  }
+  function clearLoadError(nearId) {
+    var near = document.getElementById(nearId);
+    var host = near && near.parentElement;
+    var box = host && host.querySelector(".load-error");
+    if (box) box.hidden = true;
+  }
+
   function renderTiles() {
     var c = state.counts || {};
     var online = (state.connected_users || []).filter(function (u) { return u.online; }).length;
     var review = c.needs_review || 0, pending = c.pending || 0;
     var tiles = [
       { cls: "review" + (review ? " hot" : " idle"), n: nf(review), l: "Needs review",
-        hint: review ? "Waiting on you" : "Nothing parked" },
+        hint: review ? "Waiting on you" : "Nothing parked",
+        chip: review ? "Action needed" : "All clear", chipCls: review ? "warn" : "ok" },
       { cls: "pending" + (pending ? " hot" : " idle"), n: nf(pending), l: "Pending",
-        hint: pending ? "Queued for Access" : "Queue is clear" },
+        hint: pending ? "Queued for Access" : "Queue is clear",
+        chip: pending ? "Queued" : "Up to date", chipCls: pending ? "info" : "ok" },
       { cls: "idle", n: nf(online), l: "Workers online",
-        hint: "Seen in the last few minutes" },
+        hint: "Seen in the last few minutes",
+        chip: online ? "On shift" : "None active", chipCls: online ? "ok" : "muted" },
       // Lifetime total, not a daily figure — labelled so it is not misread as
       // "today", which is what an unqualified big number implies on a console.
-      { cls: "idle", n: nf(c.synced), l: "Synced", hint: "All time" }
+      { cls: "idle", n: nf(c.synced), l: "Synced", hint: "All time",
+        chip: "ERP live", chipCls: "ok" }
     ];
     document.getElementById("tiles").innerHTML = tiles.map(function (t) {
       return '<div class="tile ' + t.cls + '">' +
+             '<div class="tile-top">' +
+               '<span class="tile-l">' + t.l + "</span>" +
+               '<span class="tile-chip ' + t.chipCls + '">' + t.chip + "</span></div>" +
              '<div class="n">' + t.n + "</div>" +
-             '<div class="l">' + t.l + "</div>" +
              '<div class="hint">' + t.hint + "</div></div>";
     }).join("");
   }
@@ -1046,7 +1412,19 @@
   function renderRows() {
     var items = visibleItems();
     var tb = document.getElementById("rows");
-    document.getElementById("empty").hidden = items.length > 0;
+    var emptyEl = document.getElementById("empty");
+    emptyEl.hidden = items.length > 0;
+    if (!emptyEl.hidden) {
+      // "Queue is clear" used to show on a filtered-to-zero result too, not
+      // only a genuinely empty queue - so a real full queue could read as
+      // clear the moment a chip or a search term happened to match nothing.
+      var allItems = state.items || [];
+      var isRealEmpty = allItems.length === 0;
+      document.getElementById("empty-text").textContent = isRealEmpty
+        ? "Queue is clear — nothing pending or parked."
+        : "No transactions match this filter.";
+      document.getElementById("empty-clear-filters").hidden = isRealEmpty;
+    }
     tb.innerHTML = items.map(function (it) {
       var st = it.status || "pending";
       // A parked row is re-checked against Access on every refresh, so show
@@ -1235,7 +1613,7 @@
       var r = await fetch("/api/mirror/refresh", {
         method: "POST", headers: { "Accept": "application/json" },
       });
-      if (r.status === 401) { location.href = "/dashboard/login?next=/dashboard"; return; }
+      if (r.status === 401) { location.href = "/login?next=/dashboard"; return; }
       if (!r.ok) throw new Error("HTTP " + r.status);
       mirrorBtn.textContent = "✓ Up to date";
       await poll();  // repaint the status band with the new mirror timestamp
@@ -1312,11 +1690,25 @@
   // Last rendered payload, so an unchanged poll does not rebuild the DOM.
   var lastSignature = null;
 
+  // The 4-second poll is the console's heartbeat - every tile, the queue
+  // table and the "Updated HH:MM:SS" clock all come from it. A failed poll
+  // used to just `return` or fall into an empty catch, so the only sign
+  // anything was wrong was the clock quietly no longer advancing - easy to
+  // miss, and exactly the "broken vs. quiet" question this console exists
+  // to answer for the owner. Gated on two consecutive failures (~8s) so one
+  // dropped request does not flash a banner for nothing.
+  var pollFailures = 0;
   async function poll() {
     try {
       var r = await fetch("/api/dashboard-data", { headers: { "Accept": "application/json" } });
-      if (r.status === 401) { location.href = "/dashboard/login?next=/dashboard"; return; }
-      if (!r.ok) return;
+      if (r.status === 401) { location.href = "/login?next=/dashboard"; return; }
+      if (!r.ok) {
+        pollFailures++;
+        if (pollFailures >= 2) reportLoadError("poll-error-anchor", "Could not reach the Hub (HTTP " + r.status + "). Retrying every few seconds — the data below may be out of date.");
+        return;
+      }
+      pollFailures = 0;
+      clearLoadError("poll-error-anchor");
       var d = await r.json();
       // keep full payloads available for the edit modal
       (d.items || []).forEach(function (it) {
@@ -1347,7 +1739,10 @@
       } else {
         document.getElementById("updated").textContent = new Date().toLocaleTimeString();
       }
-    } catch (e) { /* transient; try again next tick */ }
+    } catch (e) {
+      pollFailures++;
+      if (pollFailures >= 2) reportLoadError("poll-error-anchor", "Could not reach the Hub: " + e.message + " — retrying every few seconds.");
+    }
   }
 
   document.querySelectorAll(".chip[data-filter]").forEach(function (c) {
@@ -1360,6 +1755,15 @@
   });
   document.getElementById("search").addEventListener("input", function (e) {
     query = e.target.value.trim().toLowerCase();
+    renderRows();
+  });
+  document.getElementById("empty-clear-filters").addEventListener("click", function () {
+    filter = "all";
+    query = "";
+    document.getElementById("search").value = "";
+    document.querySelectorAll(".chip[data-filter]").forEach(function (x) {
+      x.classList.toggle("active", x.dataset.filter === "all");
+    });
     renderRows();
   });
 
@@ -1380,10 +1784,8 @@
     var tb = document.getElementById("apiusers-rows");
     document.getElementById("apiusers-empty").hidden = appUsers.length > 0;
     tb.innerHTML = appUsers.map(function (u) {
-      var pin = u.has_pin === null
-        ? '<span style="color:var(--muted);">unknown</span>'
-        : (u.has_pin ? '<span class="pill ok">set</span>'
-                     : '<span class="pill warn">not set</span>');
+      var pinVal = u.password ? esc(u.password) : (u.has_pin ? '••••' : '<span style="color:var(--muted)">not set</span>');
+      var pin = '<span class="mono" style="font-size:12px;font-weight:700;letter-spacing:0.5px;padding:3px 7px;background:var(--card);border:1px solid var(--border);border-radius:4px;">' + pinVal + '</span>';
       var badges = [];
       if (u.is_disabled) badges.push('<span class="schip needs_review">disabled</span>');
       if (u.must_change_pin) badges.push('<span class="schip pending">force PIN change</span>');
@@ -1398,7 +1800,8 @@
         : '<button class="btn sm warn" data-uact="disable" data-uid="' + u.user_id +
           '" data-uname="' + uname + '">Disable</button>';
       var force = u.must_change_pin
-        ? ''
+        ? '<button class="btn sm ghost" data-uact="unforce" data-uid="' + u.user_id +
+          '" data-uname="' + uname + '" title="Cancel the forced PIN change">Cancel force</button>'
         : '<button class="btn sm ghost" data-uact="force" data-uid="' + u.user_id +
           '" data-uname="' + uname + '" title="Require a new PIN on next login">Force PIN</button>';
       return '<tr' + trStyle + '>' +
@@ -1452,7 +1855,7 @@
     loadRoles();
     try {
       var r = await fetch("/api/admin/users", { headers: { "Accept": "application/json" } });
-      if (r.status === 401) { location.href = "/dashboard/login?next=/dashboard"; return; }
+      if (r.status === 401) { location.href = "/login?next=/dashboard"; return; }
       if (r.status === 404) {
         // Template is newer than the running process — Jinja reloads the HTML
         // from disk, but the routes only appear on restart. Say so, rather
@@ -1462,11 +1865,12 @@
         empty.hidden = false;
         return;
       }
-      if (!r.ok) return;
+      if (!r.ok) { reportLoadError("apiusers-empty", "Could not load app users — the Hub may be unreachable. Try again shortly."); return; }
+      clearLoadError("apiusers-empty");
       appUsers = await r.json();
       empty.textContent = "No app users found.";
       renderAppUsers();
-    } catch (e) { /* leave the last good list on screen */ }
+    } catch (e) { reportLoadError("apiusers-empty", "Could not load app users: " + e.message); }
   }
 
   // editingUser: null = create; {mode:"pin"|"edit", user_id, name, role} otherwise.
@@ -1555,10 +1959,12 @@
     if (act === "disable" && !confirm("Disable '" + uname + "'? They will not be able to sign in until re-enabled.")) return;
     if (act === "enable" && !confirm("Re-enable '" + uname + "'?")) return;
     if (act === "force" && !confirm("Require '" + uname + "' to pick a new PIN on their next login?")) return;
+    if (act === "unforce" && !confirm("Cancel the forced PIN change for '" + uname + "'? They will keep their current PIN.")) return;
 
     btn.disabled = true;
     try {
-      var suffix = { disable: "/disable", enable: "/enable", force: "/force-pin-reset" }[act];
+      var suffix = { disable: "/disable", enable: "/enable",
+                     force: "/force-pin-reset", unforce: "/clear-pin-reset" }[act];
       await postUserAction("/api/admin/users/" + uid + suffix, "POST");
       await loadAppUsers();
     } catch (err) {
@@ -1607,6 +2013,202 @@
     this.disabled = false;
   });
 
+  // ── timesheet workers (SQLite employees) ───────────────────────────
+  var timesheetWorkers = [];
+  var editingWorker = null; // null = new, or {mode: "edit"|"pin", emp_id, name, role}
+  var wbg = document.getElementById("worker-modal-bg");
+
+  function renderWorkers() {
+    var tb = document.getElementById("workers-rows");
+    var empty = document.getElementById("workers-empty");
+    if (!tb) return;
+    if (empty) empty.hidden = timesheetWorkers.length > 0;
+    tb.innerHTML = timesheetWorkers.map(function (w) {
+      var pinVal = w.pin ? esc(w.pin) : '—';
+      var pinHtml = '<span class="mono" style="font-size:12px;font-weight:700;letter-spacing:0.5px;padding:3px 7px;background:var(--card);border:1px solid var(--border);border-radius:4px;">' + pinVal + '</span>';
+      var status = w.active
+        ? '<span class="pill ok">active</span>'
+        : '<span class="schip needs_review">inactive</span>';
+      var trStyle = w.active ? '' : ' style="opacity:.55;"';
+      var wid = esc(w.emp_id);
+      var wname = esc(w.name);
+      var toggle = w.active
+        ? '<button class="btn sm warn" data-wact="disable" data-wid="' + wid + '" data-wname="' + wname + '">Deactivate</button>'
+        : '<button class="btn sm" data-wact="enable" data-wid="' + wid + '" data-wname="' + wname + '">Activate</button>';
+      return '<tr' + trStyle + '>' +
+        '<td><span class="mono" style="font-weight:700;">' + wid + '</span></td>' +
+        '<td>' + wname + '</td>' +
+        '<td>' + rolePill(w.role || 'employee') + '</td>' +
+        '<td>' + pinHtml + '</td>' +
+        '<td>' + status + '</td>' +
+        '<td style="text-align:right;">' +
+          '<div class="actions" style="justify-content:flex-end;">' +
+            '<button class="btn sm ghost" data-wact="edit" data-wid="' + wid + '" data-wname="' + wname + '" data-wrole="' + esc(w.role || 'employee') + '">Edit Access</button>' +
+            '<button class="btn sm ghost" data-wact="pin" data-wid="' + wid + '" data-wname="' + wname + '">Change PIN</button>' +
+            toggle +
+          '</div></td></tr>';
+    }).join("");
+  }
+
+  async function loadWorkers() {
+    var empty = document.getElementById("workers-empty");
+    try {
+      var r = await fetch("/api/dashboard/employees");
+      if (!r.ok) {
+        if (empty) { empty.textContent = "Could not load workers."; empty.hidden = false; }
+        return;
+      }
+      var d = await r.json();
+      timesheetWorkers = d.rows || [];
+      if (empty) empty.textContent = "No timesheet workers found.";
+      renderWorkers();
+    } catch (e) {
+      if (empty) { empty.textContent = "Could not load workers: " + e.message; empty.hidden = false; }
+    }
+  }
+
+  function openWorkerModal(mode, wid, wname, wrole) {
+    editingWorker = mode === "new"
+      ? null
+      : { mode: mode, emp_id: wid, name: wname, role: wrole || "employee" };
+
+    var isNew = mode === "new";
+    var isEdit = mode === "edit";
+    var isPin = mode === "pin";
+
+    document.getElementById("w-title").textContent =
+      isNew ? "Add Timesheet Worker"
+      : isEdit ? "Edit Access Level for " + wname
+      : "Change PIN for " + wname;
+    document.getElementById("w-help").textContent =
+      isNew ? "Register a new worker for timesheet logging and clock punch."
+      : isEdit ? "Change this worker's role and system access level."
+      : "Sets a new 4-digit PIN for clock-in and timesheet access.";
+
+    var idEl = document.getElementById("w-id");
+    var nameEl = document.getElementById("w-name");
+    var roleEl = document.getElementById("w-role");
+    var pinEl = document.getElementById("w-pin");
+
+    document.getElementById("w-id-lab").style.display = isNew ? "" : "none";
+    idEl.style.display = isNew ? "" : "none";
+    idEl.value = isNew ? "" : wid;
+
+    document.getElementById("w-name-lab").style.display = isNew ? "" : "none";
+    nameEl.style.display = isNew ? "" : "none";
+    nameEl.value = isNew ? "" : wname;
+
+    document.getElementById("w-role-lab").style.display = (isNew || isEdit) ? "" : "none";
+    roleEl.style.display = (isNew || isEdit) ? "" : "none";
+    roleEl.value = isEdit ? (wrole || "employee").toLowerCase() : "employee";
+
+    document.getElementById("w-pin-lab").style.display = (isNew || isPin) ? "" : "none";
+    pinEl.style.display = (isNew || isPin) ? "" : "none";
+    pinEl.value = "";
+
+    document.getElementById("w-err").textContent = "";
+    wbg.classList.add("open");
+    setTimeout(function () {
+      var focusEl = isNew ? idEl : (isEdit ? roleEl : pinEl);
+      focusEl.focus();
+    }, 0);
+  }
+
+  function closeWorkerModal() {
+    if (wbg) wbg.classList.remove("open");
+    editingWorker = null;
+  }
+
+  document.getElementById("newworker-open").addEventListener("click", function () {
+    openWorkerModal("new");
+  });
+  document.getElementById("workers-refresh").addEventListener("click", function () {
+    loadWorkers();
+  });
+
+  document.getElementById("workers-rows").addEventListener("click", async function (e) {
+    var btn = e.target.closest("button[data-wact]");
+    if (!btn) return;
+    var act = btn.dataset.wact, wid = btn.dataset.wid, wname = btn.dataset.wname;
+    if (act === "pin")  return openWorkerModal("pin", wid, wname);
+    if (act === "edit") return openWorkerModal("edit", wid, wname, btn.dataset.wrole || "employee");
+
+    if (act === "disable" && !confirm("Deactivate worker '" + wname + "'? They will not be able to log timesheets or punch clock.")) return;
+    if (act === "enable" && !confirm("Re-activate worker '" + wname + "'?")) return;
+
+    btn.disabled = true;
+    try {
+      var activeState = act === "enable";
+      var r = await fetch("/api/dashboard/employees/" + encodeURIComponent(wid), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({ active: activeState })
+      });
+      if (!r.ok) {
+        var err = await r.json();
+        throw new Error(err.detail || ("HTTP " + r.status));
+      }
+      employeeRoster = null; // flush cached dropdowns
+      await loadWorkers();
+      loadEmployees();
+    } catch (err) {
+      alert("Action failed: " + err.message);
+      btn.disabled = false;
+    }
+  });
+
+  document.getElementById("w-cancel").addEventListener("click", closeWorkerModal);
+  if (wbg) wbg.addEventListener("click", function (e) { if (e.target === wbg) closeWorkerModal(); });
+
+  document.getElementById("w-save").addEventListener("click", async function () {
+    var errEl = document.getElementById("w-err");
+    var pin = document.getElementById("w-pin").value.trim();
+    var id = document.getElementById("w-id").value.trim().toUpperCase();
+    var name = document.getElementById("w-name").value.trim();
+    var role = document.getElementById("w-role").value;
+    var mode = editingWorker ? editingWorker.mode : "new";
+    errEl.textContent = "";
+
+    if ((mode === "new" || mode === "pin") && !/^\d{4}$/.test(pin)) {
+      errEl.textContent = "PIN must be exactly 4 digits."; return;
+    }
+    if (mode === "new") {
+      if (!id) { errEl.textContent = "Employee ID is required (e.g. JD)."; return; }
+      if (!name) { errEl.textContent = "Worker name is required."; return; }
+    }
+
+    this.disabled = true;
+    try {
+      var url = mode === "new" ? "/api/dashboard/employees" : "/api/dashboard/employees/" + encodeURIComponent(editingWorker.emp_id);
+      var method = mode === "new" ? "POST" : "PATCH";
+      var payload = {};
+      if (mode === "new") {
+        payload = { emp_id: id, name: name, role: role, pin: pin };
+      } else if (mode === "pin") {
+        payload = { pin: pin };
+      } else if (mode === "edit") {
+        payload = { role: role };
+      }
+
+      var r = await fetch(url, {
+        method: method,
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (!r.ok) {
+        var resJson = await r.json();
+        throw new Error(resJson.detail || ("HTTP " + r.status));
+      }
+      closeWorkerModal();
+      employeeRoster = null; // flush cached dropdowns
+      await loadWorkers();
+      loadEmployees();
+    } catch (e) {
+      errEl.textContent = e.message;
+    }
+    this.disabled = false;
+  });
+
 
   // ── timesheets, clock and inventory ──────────────────────────────────
   // Deliberately NOT on the 4-second poll. The timesheet views read SQLite
@@ -1639,8 +2241,53 @@
       ck.innerHTML = opts;
       if (tsEmp) ts.value = tsEmp;
       if (clkEmp) ck.value = clkEmp;
+      buildExportEmpList();
       return employeeRoster;
     } catch (e) { return []; }
+  }
+
+  // ── payroll export range (any dates, one or many people) ─────────────
+  var tseEmp = {};   // name -> true for each checked employee (empty = everyone)
+
+  function buildExportEmpList() {
+    var box = document.getElementById("tse-emp-list");
+    if (!box || !employeeRoster) return;
+    box.innerHTML = employeeRoster.map(function (e) {
+      return '<label style="display:flex;align-items:center;gap:8px;padding:3px 4px;cursor:pointer;font-size:13px;">' +
+        '<input type="checkbox" class="tse-emp-cb" value="' + esc(e.name) + '"' +
+        (tseEmp[e.name] ? " checked" : "") + ">" +
+        '<span>' + esc(e.name) + (e.active ? "" : " (inactive)") + "</span></label>";
+    }).join("");
+    box.querySelectorAll(".tse-emp-cb").forEach(function (cb) {
+      cb.addEventListener("change", function () {
+        if (cb.checked) tseEmp[cb.value] = true; else delete tseEmp[cb.value];
+        updateExportEmpBtn();
+      });
+    });
+  }
+
+  function updateExportEmpBtn() {
+    var names = Object.keys(tseEmp);
+    var btn = document.getElementById("tse-emp-btn");
+    if (!btn) return;
+    btn.innerHTML = (names.length === 0 ? "All employees"
+      : names.length === 1 ? esc(names[0])
+      : names.length + " selected") + " &#9662;";
+  }
+
+  function exportEmpParam(params) {
+    var names = Object.keys(tseEmp);
+    if (names.length) params.set("employee", names.join(","));
+  }
+
+  function exportRangeParams() {
+    var params = new URLSearchParams();
+    var f = document.getElementById("tse-from").value;
+    var t = document.getElementById("tse-to").value;
+    if (f) params.set("from", f);
+    if (t) params.set("to", t);
+    exportEmpParam(params);
+    return params;
   }
 
   function hhmm(iso) {
@@ -1656,7 +2303,8 @@
       if (tsEmp) params.set("employee", tsEmp);
       var qs = params.toString(); qs = qs ? "?" + qs : "";
       var r = await fetch("/api/dashboard/timesheets" + qs);
-      if (!r.ok) return;
+      if (!r.ok) { reportLoadError("ts-empty", "Could not refresh timesheets — the Hub may be unreachable. Showing the last successful load."); return; }
+      clearLoadError("ts-empty");
       var d = await r.json();
       tsWeek = d.week_start;
       document.getElementById("ts-week").textContent =
@@ -1679,19 +2327,23 @@
         // fine", while a 10-minute negative one was flagged orange.
         var v = r.variance;
         var av = Math.abs(v);
-        var vc = av < 0.5 ? "var(--muted)" : (av >= 4 ? "var(--bad)" : "var(--warn)");
+        var vLevel = av < 0.5 ? "ok" : (av >= 4 ? "bad" : "warn");
+        var vc = vLevel === "ok" ? "var(--ok)" : (vLevel === "bad" ? "var(--bad)" : "var(--warn)");
+        var vGlyph = vLevel === "ok" ? "✓" : (vLevel === "bad" ? "▲" : "△");
         var link = r.mapped
           ? '<span class="mono" title="T_Contacts.ID">#' + r.contact_id + "</span>"
           : '<span class="schip needs_review">not linked</span>';
         var status = r.on_the_clock
           ? '<span class="pill ok" style="padding:2px 9px;font-size:11.5px;"><span class="dot"></span>on the clock</span>'
           : '<span style="color:var(--faint)">—</span>';
-        return "<tr data-emp=\"" + esc(r.employee) + "\"><td class=\"who\">" + esc(r.employee) + "</td><td>" + link + "</td>" +
+        return "<tr data-emp=\"" + esc(r.employee) + "\">" +
+          '<td><span class="emp-cell"><span class="emp-avatar">' + initials(r.employee) +
+            '</span><span class="who">' + esc(r.employee) + "</span></span></td><td>" + link + "</td>" +
           '<td style="text-align:right">' + r.lines + "</td>" +
           '<td style="text-align:right" class="num">' + r.logged_hours + "</td>" +
           '<td style="text-align:right" class="num">' + r.clocked_hours + "</td>" +
-          '<td style="text-align:right;color:' + vc + '" class="num">' +
-            (v > 0 ? "+" : "") + v + "</td>" +
+          '<td style="text-align:right;color:' + vc + '" class="num"><span class="var-glyph">' +
+            vGlyph + "</span>" + (v > 0 ? "+" : "") + v + "</td>" +
           "<td>" + status +
           ' <button class="btn sm ghost" data-ts-lines="' + esc(r.employee) +
           '" style="margin-left:6px;">Lines</button></td></tr>';
@@ -1701,7 +2353,12 @@
       if (!clkFrom && !clkTo && !clkEmp) clkEmp = tsEmp;
       loadClock();
       tsEntryRows = {};  // invalidate the per-employee entries cache -- week may have changed
-    } catch (e) { /* leave the last good view up */ }
+    } catch (e) {
+      // Leave the last good view up - a transient hiccup should not blank a
+      // table that was showing real data a moment ago - but say so, rather
+      // than let a genuinely stale view look identical to a fresh one.
+      reportLoadError("ts-empty", "Could not refresh timesheets: " + e.message + " — showing the last successful load.");
+    }
   }
 
   async function loadClock() {
@@ -1715,7 +2372,8 @@
       }
       if (clkEmp) params.set("employee", clkEmp);
       var r = await fetch("/api/dashboard/clock?" + params.toString());
-      if (!r.ok) return;
+      if (!r.ok) { reportLoadError("clock-empty", "Could not load clock punches — the Hub may be unreachable. Try again shortly."); return; }
+      clearLoadError("clock-empty");
       var d = await r.json();
       var rows = d.rows || [];
       document.getElementById("clock-empty").hidden = rows.length > 0;
@@ -1733,7 +2391,7 @@
           '<button class="btn sm ghost" data-clk-edit="' + r.id + '">Edit</button>' +
           "</td></tr>";
       }).join("");
-    } catch (e) { /* non-fatal */ }
+    } catch (e) { reportLoadError("clock-empty", "Could not load clock punches: " + e.message); }
   }
 
   async function loadEntriesFor(employee) {
@@ -1799,7 +2457,8 @@
   async function loadJobHours() {
     try {
       var r = await fetch("/api/dashboard/job-hours");
-      if (!r.ok) return;
+      if (!r.ok) { reportLoadError("jh-empty", "Could not load job hours — the Hub may be unreachable. Try again shortly."); return; }
+      clearLoadError("jh-empty");
       var d = await r.json();
       var rows = d.rows || [];
       document.getElementById("jh-empty").hidden = rows.length > 0;
@@ -1812,14 +2471,15 @@
           '<td style="text-align:right" class="num">' + (r.target_hours === null ? "—" : nf(r.target_hours)) + "</td>" +
           '<td style="text-align:right" class="num">' + (r.hours_per_panel === null ? "—" : nf(r.hours_per_panel)) + "</td></tr>";
       }).join("");
-    } catch (e) { /* non-fatal */ }
+    } catch (e) { reportLoadError("jh-empty", "Could not load job hours: " + e.message); }
   }
 
   async function loadEmployeeHours() {
     try {
       var weeksBack = document.getElementById("eh-weeks").value;
       var r = await fetch("/api/dashboard/employee-hours?weeks_back=" + encodeURIComponent(weeksBack));
-      if (!r.ok) return;
+      if (!r.ok) { reportLoadError("eh-empty", "Could not load employee hours — the Hub may be unreachable. Try again shortly."); return; }
+      clearLoadError("eh-empty");
       var d = await r.json();
       var rows = d.rows || [];
       document.getElementById("eh-empty").hidden = rows.length > 0;
@@ -1841,13 +2501,14 @@
           '<td style="text-align:right' + (pctColor ? ";color:" + pctColor : "") + '" class="num">' +
             pct1(r.project_pct) + "</td></tr>";
       }).join("");
-    } catch (e) { /* non-fatal */ }
+    } catch (e) { reportLoadError("eh-empty", "Could not load employee hours: " + e.message); }
   }
 
   async function loadProjectStatus() {
     try {
       var r = await fetch("/api/dashboard/project-status");
-      if (!r.ok) return;
+      if (!r.ok) { reportLoadError("ps-empty", "Could not load project status — the Hub may be unreachable. Try again shortly."); return; }
+      clearLoadError("ps-empty");
       var d = await r.json();
       var rows = d.rows || [];
       document.getElementById("ps-empty").hidden = rows.length > 0;
@@ -1857,7 +2518,7 @@
           "<td>" + esc(r.status || "") + "</td>" +
           '<td style="text-align:right" class="num">' + (r.panel_count === null ? "—" : nf(r.panel_count)) + "</td></tr>";
       }).join("");
-    } catch (e) { /* non-fatal */ }
+    } catch (e) { reportLoadError("ps-empty", "Could not load project status: " + e.message); }
   }
 
   async function loadInventory(dateStr) {
@@ -1913,15 +2574,84 @@
     tsEmp = e.target.value;
     if (tsWeek) loadTimesheets(tsWeek);
   });
-  // A plain navigation, not fetch(): the browser's own download handling deals
-  // with Content-Disposition, so there is no blob to build or revoke here.
-  document.getElementById("ts-export").addEventListener("click", function () {
-    var params = new URLSearchParams();
-    if (tsWeek) params.set("week", tsWeek);
-    if (tsEmp)  params.set("employee", tsEmp);
-    var qs = params.toString();
-    window.location.href = "/api/dashboard/timesheets.csv" + (qs ? "?" + qs : "");
-  });
+
+  // ── Payroll export range: date range + multi-employee + totals ───────
+  (function () {
+    var menu = document.getElementById("tse-emp-menu");
+    var btn = document.getElementById("tse-emp-btn");
+    if (!menu || !btn) return;
+    btn.addEventListener("click", function (e) {
+      e.stopPropagation();
+      var open = menu.hidden;
+      menu.hidden = !open;
+      btn.setAttribute("aria-expanded", String(open));
+    });
+    // Close when clicking anywhere else, but not inside the menu itself.
+    document.addEventListener("click", function (e) {
+      if (!menu.hidden && !menu.contains(e.target) && e.target !== btn) {
+        menu.hidden = true; btn.setAttribute("aria-expanded", "false");
+      }
+    });
+    document.getElementById("tse-emp-all").addEventListener("click", function () {
+      (employeeRoster || []).forEach(function (x) { tseEmp[x.name] = true; });
+      buildExportEmpList(); updateExportEmpBtn();
+    });
+    document.getElementById("tse-emp-none").addEventListener("click", function () {
+      tseEmp = {}; buildExportEmpList(); updateExportEmpBtn();
+    });
+
+    document.getElementById("tse-lastweek").addEventListener("click", function () {
+      // Last week = the Sunday..Saturday one week before the current week.
+      var now = new Date();
+      var day = now.getUTCDay();
+      var sun = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - day - 7));
+      var sat = new Date(Date.UTC(sun.getUTCFullYear(), sun.getUTCMonth(), sun.getUTCDate() + 6));
+      document.getElementById("tse-from").value = sun.toISOString().slice(0, 10);
+      document.getElementById("tse-to").value = sat.toISOString().slice(0, 10);
+    });
+
+    document.getElementById("tse-show").addEventListener("click", async function () {
+      var qs = exportRangeParams().toString();
+      try {
+        var r = await fetch("/api/dashboard/timesheets/summary" + (qs ? "?" + qs : ""));
+        if (!r.ok) {
+          document.getElementById("tse-summary-wrap").hidden = false;
+          reportLoadError("tse-summary-note", "Could not load this range — the Hub may be unreachable. Try again shortly.");
+          return;
+        }
+        clearLoadError("tse-summary-note");
+        var d = await r.json();
+        var rows = d.rows || [];
+        document.getElementById("tse-summary-wrap").hidden = false;
+        document.getElementById("tse-summary-rows").innerHTML = rows.length
+          ? rows.map(function (r) {
+              var v = r.variance, av = Math.abs(v);
+              var vc = av < 0.5 ? "var(--muted)" : (av >= 4 ? "var(--bad)" : "var(--warn)");
+              var link = r.mapped
+                ? '<span class="mono">#' + r.contact_id + "</span>"
+                : '<span class="schip needs_review">not linked</span>';
+              return "<tr><td class=\"who\">" + esc(r.employee) + "</td><td>" + link + "</td>" +
+                '<td style="text-align:right">' + r.lines + "</td>" +
+                '<td style="text-align:right" class="num">' + r.logged_hours + "</td>" +
+                '<td style="text-align:right" class="num">' + r.clocked_hours + "</td>" +
+                '<td style="text-align:right;color:' + vc + '" class="num">' + (v > 0 ? "+" : "") + v + "</td></tr>";
+            }).join("")
+          : '<tr><td colspan="6" class="note" style="padding:12px;">No hours logged in this range.</td></tr>';
+        var t = d.totals || {};
+        document.getElementById("tse-summary-note").textContent =
+          d.from + " to " + d.to + " · " + t.people + " ppl · " +
+          t.logged + " h logged · " + t.clocked + " h clocked";
+      } catch (e) {
+        document.getElementById("tse-summary-wrap").hidden = false;
+        reportLoadError("tse-summary-note", "Could not load this range: " + e.message);
+      }
+    });
+
+    document.getElementById("tse-export").addEventListener("click", function () {
+      var qs = exportRangeParams().toString();
+      window.location.href = "/api/dashboard/timesheets.csv" + (qs ? "?" + qs : "");
+    });
+  })();
 
   // ── Clock filter + export + edit ─────────────────────────────────────
   document.getElementById("clk-emp").addEventListener("change", function (e) {
@@ -2140,12 +2870,13 @@
   // tiles; picking one of those anchors reveals that section's full detail
   // and hides the others, so "brief" and "detailed" stay two distinct views
   // of the one URL instead of one long always-expanded page.
+  // "queue" is deliberately absent -- an old #queue link now just falls
+  // through to Overview, where the queue table lives permanently.
   var HASH_TO_SECTION = {
-    queue: "queue", timesheets: "timesheets", clock: "clock",
+    timesheets: "timesheets", clock: "clock",
     inventory: "inventory", appusers: "users", notifications: "notifications"
   };
   var detailSections = Array.prototype.slice.call(document.querySelectorAll(".hub-detail"));
-  var briefHint = document.getElementById("brief-hint");
   var loadedSections = {};  // section key -> true once its on-demand data has been fetched
 
   // hub_module (and so aria-current) is only known at server-render time, but
@@ -2164,13 +2895,39 @@
     });
   }
 
+  var overviewOnly = document.getElementById("overviewOnly");
+
+  // What the app bar's title block says for each section -- see the comment
+  // by .page-id above for why this exists instead of a static label.
+  var PAGE_META = {
+    null:          ["Overview", "Live status across the shop"],
+    timesheets:    ["Timesheets", "Hours logged against the clock, per employee"],
+    clock:         ["Clock", "Who's punched in today"],
+    inventory:     ["Inventory", "Parts and stock on hand"],
+    users:         ["Users", "Worker accounts and access"],
+    notifications: ["Notifications", "Pending review requests"]
+  };
+  var pageIdEl = document.querySelector(".page-id");
+  var pageTitleEl = document.getElementById("pageTitle");
+  var pageSubEl = document.getElementById("pageSub");
+  function setPageTitle(key) {
+    var meta = PAGE_META[key] || PAGE_META[null];
+    if (pageTitleEl.textContent === meta[0]) return; // no-op: nothing to crossfade
+    pageTitleEl.textContent = meta[0];
+    pageSubEl.textContent = meta[1];
+    pageIdEl.classList.remove("swap");
+    void pageIdEl.offsetWidth; // force reflow so the animation restarts
+    pageIdEl.classList.add("swap");
+  }
+
   function showDetail() {
     var key = HASH_TO_SECTION[(location.hash || "").replace("#", "")] || null;
     detailSections.forEach(function (sec) {
       sec.hidden = sec.dataset.anchor !== key;
     });
-    briefHint.hidden = !!key;
+    overviewOnly.hidden = !!key;
     syncNav(key);
+    setPageTitle(key);
 
     // Timesheets/Clock/Inventory load on demand rather than on the 4s poll
     // (see the comments by their loaders below) — fetch the first time their
@@ -2183,13 +2940,19 @@
         !loadedSections.timesheets && !loadedSections.clock) {
       loadedSections.timesheets = true;
       loadedSections.clock = true;
-      loadEmployees().then(loadTimesheets);
+      // Call with no argument so the backend picks its default week (the most
+      // recent week that has data). Passing `loadTimesheets` directly as the
+      // .then handler would hand it the employee roster array as its `week`,
+      // which serialised to a junk ?week= and pinned the view to this (empty)
+      // week -- the whole tab then read zeros despite a full history.
+      loadEmployees().then(function () { loadTimesheets(); });
     } else if (key === "inventory" && !loadedSections.inventory) {
       loadedSections.inventory = true;
       loadInventory();
     } else if (key === "users" && !loadedSections.users) {
       loadedSections.users = true;
       loadAppUsers();
+      loadWorkers();
     } else if (key === "notifications" && !loadedSections.notifications) {
       loadedSections.notifications = true;
       loadNotifications();
@@ -2201,13 +2964,34 @@
   var notifView = "pending";
   var notifRows = [];
 
-  // Render the worker's proposed edit as "before -> after" per changed field,
+  // Render the proposed edit as "before -> after" per changed field,
   // pulling the current value from the linked entry so the admin sees exactly
   // what would change rather than a bare set of hours.
   function fmtChanges(ch, entry) {
     if (!ch) return "—";
+    if (ch.action === "add") {
+      var dayBits = [];
+      ["sun","mon","tue","wed","thu","fri","sat"].forEach(function (c) {
+        if (ch[c]) {
+          var label = c[0].toUpperCase() + c.slice(1);
+          dayBits.push('<span style="color:var(--faint);">' + label + '</span>&nbsp;<b>' + esc(String(ch[c])) + 'h</b>');
+        }
+      });
+      return '<span class="schip synced" style="font-size:10.5px;padding:1px 6px;">New line</span> ' +
+             (dayBits.length ? dayBits.join(" &middot; ") : "0h") +
+             (ch.notes ? '<br><span style="color:var(--faint);">notes:</span> <i>"' + esc(ch.notes) + '"</i>' : '');
+    }
+    if (ch.action === "delete") {
+      return '<span class="schip discarded" style="font-size:10.5px;padding:1px 6px;">Delete line</span>';
+    }
     var cur = (entry && entry.current) || {};
     var parts = [];
+    if (ch.job && (!entry || ch.job !== entry.job)) {
+      parts.push('<span style="color:var(--faint);">Job</span>&nbsp;<b>' + esc(ch.job) + '</b>');
+    }
+    if (ch.service_item && (!entry || ch.service_item !== entry.service_item)) {
+      parts.push('<span style="color:var(--faint);">Item</span>&nbsp;<b>' + esc(ch.service_item) + '</b>');
+    }
     ["sun","mon","tue","wed","thu","fri","sat"].forEach(function (c) {
       if (ch[c] === undefined) return;
       var label = c[0].toUpperCase() + c.slice(1);
@@ -2230,6 +3014,40 @@
     return parts.length ? parts.join("<br>") : "(nothing)";
   }
 
+  // A pin_reset carries none of the timesheet columns. Rather than show four
+  // empty cells, its row states what is being asked for and what accepting it
+  // will do, spanning Week / Job / Change / Reason.
+  function renderPinResetRow(r) {
+    var chip = '<span class="schip ' +
+      (r.status === "pending" ? "needs_review" :
+       r.status === "approved" ? "synced" : "discarded") +
+      '">' + esc(r.status === "approved" ? "Accepted" : (r.status === "declined" ? "Declined" : r.status)) + '</span>';
+    var actions = r.status === "pending"
+      ? '<div class="actions" style="justify-content:flex-end;">' +
+        '<button class="btn sm warn" data-notif-act="approve" data-id="' + r.id + '">Reset PIN</button>' +
+        '<button class="btn sm bad" data-notif-act="decline" data-id="' + r.id + '">Decline</button>' +
+        '</div>'
+      : (r.admin_note
+           ? '<span class="note" title="Admin note">"' + esc(r.admin_note) + '"</span>'
+           : '<span style="color:var(--faint)">&mdash;</span>');
+    return '<tr class="' + esc(r.status) + '">' +
+      '<td class="mono">' + esc((r.created_at || "").slice(0, 16).replace("T", " ")) + "</td>" +
+      '<td class="who">' + esc(r.requester) + "</td>" +
+      '<td class="who"><b>' + esc(r.employee || r.requester) + "</b></td>" +
+      '<td colspan="4">' +
+        '<span class="schip needs_review" style="font-size:10.5px;padding:1px 6px;">Forgot PIN</span> ' +
+        '<b>' + esc(r.employee || r.requester) + '</b> cannot sign in to the app.' +
+        '<div style="color:var(--muted);font-size:11.5px;margin-top:3px;">' +
+          'Accepting issues a new temporary PIN and makes them choose their own on next sign-in.' +
+        '</div>' +
+        (r.reason ? '<div style="color:var(--faint);font-size:11.5px;margin-top:2px;">' +
+                    esc(r.reason) + '</div>' : '') +
+      "</td>" +
+      "<td>" + chip + "</td>" +
+      '<td style="text-align:right;">' + actions + "</td>" +
+      "</tr>";
+  }
+
   function renderNotifications() {
     var rows = notifRows.filter(function (r) {
       return notifView === "all" ? true : r.status === "pending";
@@ -2237,13 +3055,14 @@
     var tb = document.getElementById("notif-rows");
     document.getElementById("notif-empty").hidden = rows.length > 0;
     tb.innerHTML = rows.map(function (r) {
+      if (r.kind === "pin_reset") return renderPinResetRow(r);
       var chip = '<span class="schip ' +
         (r.status === "pending" ? "needs_review" :
          r.status === "approved" ? "synced" : "discarded") +
-        '">' + esc(r.status) + '</span>';
+        '">' + esc(r.status === "approved" ? "Accepted" : (r.status === "declined" ? "Declined" : r.status)) + '</span>';
       var actions = r.status === "pending"
         ? '<div class="actions" style="justify-content:flex-end;">' +
-          '<button class="btn sm warn" data-notif-act="approve" data-id="' + r.id + '">Approve</button>' +
+          '<button class="btn sm warn" data-notif-act="approve" data-id="' + r.id + '">Accept</button>' +
           '<button class="btn sm bad" data-notif-act="decline" data-id="' + r.id + '">Decline</button>' +
           '</div>'
         : (r.admin_note
@@ -2258,11 +3077,16 @@
             esc(r.entry.service_item) + '</div>' +
           '<div class="mono" style="color:var(--faint);font-size:10.5px;margin-top:2px;">' +
             esc(r.entry_id) + '</div>'
-        : '<span class="mono" style="color:var(--bad);">' + esc(r.entry_id) +
-          ' <span style="font-style:italic;">(line deleted)</span></span>';
+        : (r.changes && r.changes.action === "add"
+            ? '<div class="who">' + esc(r.changes.job || "New line") + '</div>' +
+              '<div style="color:var(--muted);font-size:11.5px;margin-top:2px;">' +
+                esc(r.changes.service_item || "—") + '</div>'
+            : '<span class="mono" style="color:var(--bad);">' + esc(r.entry_id) +
+              ' <span style="font-style:italic;">(line deleted)</span></span>');
       return '<tr class="' + esc(r.status) + '">' +
         '<td class="mono">' + esc((r.created_at || "").slice(0, 16).replace("T", " ")) + "</td>" +
         '<td class="who">' + esc(r.requester) + "</td>" +
+        '<td class="who"><b>' + esc(r.employee || r.requester) + "</b></td>" +
         '<td class="mono">' + esc(r.week_start) + "</td>" +
         '<td>' + line + "</td>" +
         '<td class="change-cell">' + fmtChanges(r.changes, r.entry) + "</td>" +
@@ -2277,13 +3101,14 @@
     try {
       var r = await fetch("/api/dashboard/change-requests",
                           { headers: { "Accept": "application/json" } });
-      if (r.status === 401) { location.href = "/dashboard/login?next=/dashboard"; return; }
-      if (!r.ok) return;
+      if (r.status === 401) { location.href = "/login?next=/dashboard"; return; }
+      if (!r.ok) { reportLoadError("notif-empty", "Could not load requests — the Hub may be unreachable. Try again shortly."); return; }
+      clearLoadError("notif-empty");
       var d = await r.json();
       notifRows = d.rows || [];
       renderNotifications();
       updateNotifBadge();
-    } catch (e) { /* leave last-good list */ }
+    } catch (e) { reportLoadError("notif-empty", "Could not load requests: " + e.message); }
   }
 
   async function pollNotifBadge() {
@@ -2296,10 +3121,12 @@
     } catch (e) { /* transient */ }
   }
   function setNotifBadge(n) {
-    var el = document.getElementById("notif-badge");
-    if (!el) return;
-    el.textContent = String(n);
-    el.hidden = !n;
+    // Two copies now: the sidebar's Notifications row, and the always-visible
+    // bell shortcut in the app bar (visible even with the sidebar collapsed).
+    document.querySelectorAll(".notif-badge").forEach(function (el) {
+      el.textContent = String(n);
+      el.hidden = !n;
+    });
   }
   function updateNotifBadge() {
     setNotifBadge(notifRows.filter(function (r) { return r.status === "pending"; }).length);
@@ -2317,19 +3144,49 @@
   });
   document.getElementById("notif-refresh").addEventListener("click", loadNotifications);
 
-  document.getElementById("notif-rows").addEventListener("click", async function (e) {
-    var btn = e.target.closest("button[data-notif-act]");
-    if (!btn) return;
-    var id = btn.dataset.id, act = btn.dataset.act || btn.dataset.notifAct;
-    var note = null;
-    if (act === "decline") {
-      note = prompt("Reason for declining (optional):", "");
-      if (note === null) return;
-    } else if (act === "approve") {
-      note = prompt("Admin note (optional):", "");
-      if (note === null) return;
-    }
-    btn.disabled = true;
+  // ── Notification decide modal ───────────────────────────────────────
+  // Replaces two prompt() calls that gated on `if (note === null) return;`
+  // — silently doing nothing whenever a dialog is suppressed, or the owner
+  // simply pressed Escape on what reads as an optional field.
+  var nbg = document.getElementById("notif-modal-bg");
+  var decidingNotif = null;   // {btn, id, act}
+
+  function openNotifDecideModal(btn, id, act) {
+    decidingNotif = { btn: btn, id: id, act: act };
+    document.getElementById("notif-modal-title").textContent =
+      act === "decline" ? "Decline request" : "Accept request";
+    document.getElementById("notif-modal-note").value = "";
+    document.getElementById("notif-modal-err").textContent = "";
+    document.getElementById("notif-modal-form").hidden = false;
+    document.getElementById("notif-modal-result").hidden = true;
+    document.getElementById("notif-modal-go").hidden = false;
+    document.getElementById("notif-modal-cancel").hidden = false;
+    document.getElementById("notif-modal-done").hidden = true;
+    document.getElementById("notif-modal-go").className = act === "decline" ? "btn bad" : "btn";
+    document.getElementById("notif-modal-go").textContent = act === "decline" ? "Decline" : "Accept";
+    nbg.classList.add("open");
+    document.getElementById("notif-modal-note").focus();
+  }
+  function closeNotifDecideModal() {
+    nbg.classList.remove("open");
+    // The row button was disabled the moment this modal opened, to stop a
+    // second click reopening it - re-enable on Cancel/backdrop-close.
+    // The Confirm success path handles it separately (the row itself is
+    // about to disappear from the list on reload, so it's not left stuck).
+    if (decidingNotif && decidingNotif.btn) decidingNotif.btn.disabled = false;
+    decidingNotif = null;
+  }
+  document.getElementById("notif-modal-cancel").addEventListener("click", closeNotifDecideModal);
+  document.getElementById("notif-modal-done").addEventListener("click", closeNotifDecideModal);
+  nbg.addEventListener("click", function (e) { if (e.target === nbg) closeNotifDecideModal(); });
+
+  document.getElementById("notif-modal-go").addEventListener("click", async function () {
+    if (!decidingNotif) return;
+    var id = decidingNotif.id, act = decidingNotif.act;
+    var note = document.getElementById("notif-modal-note").value;
+    var errEl = document.getElementById("notif-modal-err");
+    errEl.textContent = "";
+    this.disabled = true;
     try {
       var r = await fetch("/api/dashboard/change-requests/" + id + "/" + act, {
         method: "POST",
@@ -2338,15 +3195,44 @@
       });
       if (!r.ok) {
         var d = null; try { d = await r.json(); } catch (e) {}
-        alert((d && d.detail) || ("Failed: HTTP " + r.status));
-        btn.disabled = false;
+        errEl.textContent = (d && d.detail) || ("Failed: HTTP " + r.status);
+        // Row button stays disabled - the modal is still open on the same
+        // request, so there is nothing else to click into a race with.
         return;
       }
+      var res = null; try { res = await r.json(); } catch (e) {}
+      if (res && res.temp_pin) {
+        // Hold the modal open on the PIN: closing straight away would throw
+        // away the only copy the admin is ever shown.
+        document.getElementById("notif-pin-who").textContent = res.name || "";
+        document.getElementById("notif-pin-value").textContent = res.temp_pin;
+        document.getElementById("notif-modal-form").hidden = true;
+        document.getElementById("notif-modal-result").hidden = false;
+        document.getElementById("notif-modal-go").hidden = true;
+        document.getElementById("notif-modal-cancel").hidden = true;
+        document.getElementById("notif-modal-done").hidden = false;
+        await loadNotifications();
+        await loadAppUsers();
+        return;
+      }
+      closeNotifDecideModal();  // also re-enables the row button
       await loadNotifications();
       // If the approve wrote entries, the current timesheet cache is stale.
       tsEntryRows = {};
       if (tsWeek) loadTimesheets(tsWeek);
-    } catch (err) { alert("Failed: " + err.message); btn.disabled = false; }
+    } catch (err) {
+      errEl.textContent = "Failed: " + err.message;
+    } finally {
+      this.disabled = false;
+    }
+  });
+
+  document.getElementById("notif-rows").addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-notif-act]");
+    if (!btn) return;
+    var id = btn.dataset.id, act = btn.dataset.act || btn.dataset.notifAct;
+    btn.disabled = true;
+    openNotifDecideModal(btn, id, act);
   });
 
   renderAll();
@@ -2356,7 +3242,31 @@
   setInterval(poll, 4000);
   // The badge is cheap (a SELECT COUNT); poll less often than the main dashboard.
   setInterval(pollNotifBadge, 15000);
+
+  // ── scroll reveal ──────────────────────────────────────────────────────
+  // See the .reveal/.reveal-ready CSS above for the fail-safe reasoning.
+  (function scrollReveal() {
+    var els = Array.prototype.slice.call(document.querySelectorAll(".reveal"));
+    if (!els.length || !("IntersectionObserver" in window)) return;
+    els.forEach(function (el) { el.classList.add("reveal-ready"); });
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add("in-view");
+        io.unobserve(entry.target);
+      });
+    }, { threshold: 0.12 });
+    els.forEach(function (el) { io.observe(el); });
+    // Belt and braces: whatever the observer missed (an element that never
+    // scrolls into view because its section stays hidden, e.g.) is still
+    // fully visible after a couple of seconds rather than staying invisible.
+    setTimeout(function () {
+      els.forEach(function (el) { el.classList.add("in-view"); });
+    }, 2000);
+  })();
 })();
 </script>
+  </div><!-- /.hub-content -->
+</div><!-- /.hub-body -->
 </body>
 </html>

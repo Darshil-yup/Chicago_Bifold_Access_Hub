@@ -84,3 +84,17 @@ deploy/hub.local.bat
 
 # deploy vendor binaries (obtained out-of-band, see deploy/vendor/README.md)
 deploy/vendor/nssm.exe
+
+# ─────────────────────────────────────────────────────────────
+# Local build output, client data & vendor binaries (never commit)
+# ─────────────────────────────────────────────────────────────
+/build/
+/dist/
+/production/
+/.claude/
+desktop.ini
+*.mytest
+*.xlsm
+deploy/installer/vendor/
+deploy/database-changes/reports/
+access-hub/audit_rigorous_integration.py

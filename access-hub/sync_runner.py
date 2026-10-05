@@ -37,6 +37,8 @@ from sync_writer import (
     write_mto_transaction,
     write_receiving_transaction,
     write_inventory_transaction,
+    write_timesheet_transaction,
+    write_clock_transaction,
 )
 
 
@@ -47,7 +49,14 @@ def parse_payload(payload_raw: Union[str, dict]) -> dict:
     if not payload_raw:
         return {}
     try:
-        return json.loads(payload_raw)
+        # Only a JSON object is a payload. json.loads happily returns a str,
+        # list or number for valid JSON that is not an object, and every
+        # caller below indexes the result like a dict — that surfaced as
+        # "'str' object has no attribute 'get'" reported to the owner as a
+        # connection error, blaming Access for a malformed row.
+        val = json.loads(payload_raw)
+        if isinstance(val, dict):
+            return val
     except Exception:
         import ast
         try:
@@ -86,18 +95,47 @@ def mark_row_synced_in_sqlite(
         conn.close()
 
 
+# What each failure reason means to the person reading the dashboard, rather
+# than to the code that raised it.
+_REASON_TEXT = {
+    "unresolved_fields": "Could not be filed in Access",
+    "unknown_type": "Unrecognised transaction type",
+    "invalid_payload": "The submitted data was incomplete",
+    "write_error": "Access rejected the write",
+    "locked": "The Access database was in use",
+}
+
+
 def _summarize_failure(res: Dict[str, Any]) -> str:
+    """
+    A one-line explanation an owner can act on.
+
+    This lands verbatim in the dashboard's queue table, so it used to read
+    `unresolved_fields: ["entry 1: project 'Overhead' not found", "entry 1:
+    service item 'Shop Work' not found"]` — a JSON array with escaped quotes,
+    in a column a non-programmer is meant to scan. The underlying detail is
+    kept (it is the actionable part) but unwrapped into plain sentences.
+    """
     detail = res.get("detail", {}) or {}
     reason = detail.get("reason", "unknown")
+    label = _REASON_TEXT.get(reason, reason.replace("_", " ").capitalize())
+
     err = detail.get("error")
     if not err:
         d = detail.get("details")
-        err = json.dumps(d)[:300] if d is not None else ""
-    return f"{reason}: {err}" if err else reason
+        if isinstance(d, list) and d:
+            parts = [x if isinstance(x, str) else json.dumps(x) for x in d]
+            err = "; ".join(parts)
+        elif d is not None:
+            err = json.dumps(d)
+    if not err:
+        return label
+    return f"{label} — {str(err)[:400]}"
 
 
 def record_failure_in_sqlite(
-    queue_id: int, res: Dict[str, Any], sync_run_id: Optional[int] = None
+    queue_id: int, res: Dict[str, Any], sync_run_id: Optional[int] = None,
+    count_attempt: bool = True,
 ) -> str:
     """
     Update a queue row after a failed sync attempt. Returns the new status.
@@ -115,7 +153,12 @@ def record_failure_in_sqlite(
             row = conn.execute(
                 "SELECT attempts FROM pending_transactions WHERE id = ?", (queue_id,)
             ).fetchone()
-            attempts = (row["attempts"] if row else 0) + 1
+            previous = row["attempts"] if row else 0
+            # A write-through push that met a busy/unreachable Access is not a
+            # "failed attempt" in the retry budget's sense - the auto-sync will
+            # try again shortly - so it must not walk the row towards
+            # needs_review. Permanent reasons (bad data) still count in full.
+            attempts = previous + (1 if (count_attempt or reason in PERMANENT_REASONS) else 0)
 
             if reason in PERMANENT_REASONS or attempts >= config.SYNC_MAX_ATTEMPTS:
                 new_status = "needs_review"
@@ -136,8 +179,130 @@ def record_failure_in_sqlite(
         conn.close()
 
 
+import threading as _threading_early
+
+# Timesheet weeks and clock punches are written as "find the row, else insert".
+# Two threads can legitimately reach the same queued row at the same moment (the
+# write-through push and the periodic auto-sync), and with no unique key on the
+# Access side both would find nothing and both insert - which is how one clock
+# day ended up with two rows. So these writes go through one lock, and the row's
+# status is re-read inside it: the second arrival sees "already synced" and does
+# nothing. MTO / receiving / inventory are not touched by write-through at all.
+IDEMPOTENT_TYPES = ("timesheet", "clock")
+_idem_write_lock = _threading_early.RLock()
+
+
+_idem_conn = None
+_idem_conn_used = 0.0
+_IDEM_CONN_MAX_IDLE = 30.0
+
+
+def _drop_idem_connection() -> None:
+    global _idem_conn
+    if _idem_conn is not None:
+        try:
+            _idem_conn.close()
+        except Exception:  # noqa: BLE001
+            pass
+        _idem_conn = None
+
+
+_idem_idle_timer = None
+
+
+def _close_if_idle() -> None:
+    """Timer callback: let go of the database once the writes have stopped.
+
+    An Access file that someone has open cannot be opened exclusively, so
+    Compact & Repair, a design change or the upgrade script would be refused for
+    as long as the Hub sat on a connection. Closing it 30 s after the last write
+    keeps the Hub out of the way; the next write simply reopens it."""
+    import time as _t
+    if not _idem_write_lock.acquire(blocking=False):
+        _arm_idle_timer()                     # a write is in progress; look again later
+        return
+    try:
+        if _idem_conn is not None and (_t.monotonic() - _idem_conn_used) >= _IDEM_CONN_MAX_IDLE:
+            _drop_idem_connection()
+    finally:
+        _idem_write_lock.release()
+
+
+def _arm_idle_timer() -> None:
+    global _idem_idle_timer
+    if _idem_idle_timer is not None:
+        _idem_idle_timer.cancel()
+    _idem_idle_timer = _threading_early.Timer(_IDEM_CONN_MAX_IDLE + 1.0, _close_if_idle)
+    _idem_idle_timer.daemon = True
+    _idem_idle_timer.start()
+
+
+def _idem_connection():
+    """The single Access connection for timesheet/clock writes (call under the lock)."""
+    import time as _t
+    global _idem_conn, _idem_conn_used
+    if _idem_conn is not None and (_t.monotonic() - _idem_conn_used) > _IDEM_CONN_MAX_IDLE:
+        _drop_idem_connection()
+    if _idem_conn is None:
+        _idem_conn = get_access_connection()
+    _idem_conn_used = _t.monotonic()
+    _arm_idle_timer()
+    return _idem_conn
+
+
+def _already_done(queue_id) -> bool:
+    """True if this queued row must NOT be written now.
+
+    * synced / discarded: someone else already handled it.
+    * GONE from the queue: it was superseded. A worker's next save of the same
+      week or punch deletes the still-pending row and queues a complete newer
+      one. A sync that picked the old row up before that happened is holding a
+      stale snapshot; writing it after the newer row would overwrite the newer
+      data (found live: a clock-in-only snapshot written last erased the
+      clock-out, so a worker's punch-out silently vanished from Access).
+    """
+    try:
+        conn = get_db_connection()
+        try:
+            r = conn.execute("SELECT status FROM pending_transactions WHERE id = ?", (queue_id,)).fetchone()
+        finally:
+            conn.close()
+        return r is None or r["status"] in ("synced", "discarded")
+    except Exception:  # noqa: BLE001 - when in doubt, do the (idempotent) write
+        return False
+
+
 def sync_one_pending(
-    row: Union[dict, Any], shared_conn=None, sync_run_id: Optional[int] = None
+    row: Union[dict, Any], shared_conn=None, sync_run_id: Optional[int] = None,
+    count_attempt: bool = True,
+) -> Dict[str, Any]:
+    ttype = (row["transaction_type"] or "").lower().strip()
+    if ttype not in IDEMPOTENT_TYPES:
+        return _sync_one_pending(row, shared_conn, sync_run_id, count_attempt)
+    with _idem_write_lock:
+        if _already_done(row["id"]):
+            return {"queue_id": row["id"], "transaction_type": ttype, "success": True,
+                    "access_doc_id": None, "sqlite_updated": False,
+                    "detail": {"success": True, "skipped": "already handled, or superseded by a newer save"}}
+        # Always the ONE dedicated connection, never the caller's. Access's engine
+        # keeps a read cache per connection and, for about 5 seconds after a commit,
+        # a DIFFERENT connection does not see the new row (measured here: a second
+        # connection polled a committed insert for 5.1 s before it appeared). A
+        # find-then-insert on two connections therefore inserts twice. One
+        # connection always sees its own commits.
+        try:
+            res = _sync_one_pending(row, _idem_connection(), sync_run_id, count_attempt)
+        except Exception:
+            _drop_idem_connection()
+            raise
+        if not res.get("success"):
+            _drop_idem_connection()      # reopen fresh next time rather than trust a doubtful handle
+        return res
+
+
+def _sync_one_pending(
+    row: Union[dict, Any], shared_conn=None, sync_run_id: Optional[int] = None,
+    count_attempt: bool = True,
 ) -> Dict[str, Any]:
     """
     Synchronizes a single pending transaction from the SQLite queue into MS Access.
@@ -156,6 +321,8 @@ def sync_one_pending(
        - 'mto' or 'requisition': calls write_mto_transaction()
        - 'receiving'            : calls write_receiving_transaction()
        - 'inventory'            : calls write_inventory_transaction()
+       - 'timesheet'            : calls write_timesheet_transaction()
+       - 'clock'                : calls write_clock_transaction()
     3. On success: marks the row synced in SQLite.
     4. On failure: records attempts + last_error and sets status to 'needs_review'
        (permanent reason, or too many transient failures) or leaves it 'pending'
@@ -182,6 +349,14 @@ def sync_one_pending(
         writer_res = write_receiving_transaction(payload, shared_conn=shared_conn)
     elif ttype == "inventory":
         writer_res = write_inventory_transaction(payload, shared_conn=shared_conn)
+    elif ttype == "timesheet":
+        # A timesheet week is an upsert keyed by EmpID_YY_WK, so re-syncing the
+        # same queue row is harmless - it replaces the week rather than adding
+        # hours again. That makes a retry after a lock safe.
+        writer_res = write_timesheet_transaction(payload, shared_conn=shared_conn)
+    elif ttype == "clock":
+        # One row per employee per day, upserted - see write_clock_transaction.
+        writer_res = write_clock_transaction(payload, shared_conn=shared_conn)
     else:
         writer_res = {
             "success": False,
@@ -191,13 +366,24 @@ def sync_one_pending(
 
     # Access-side identity assigned by the writer on success — the key differs
     # by transaction type (mto/requisition -> mto_doc_id, receiving ->
-    # purchdoc_id, inventory -> inventory_log_id).
+    # purchdoc_id, inventory -> inventory_log_id, timesheet -> header_id).
+    #
+    # Only ever set on success, and never generated here: these are Access
+    # AUTOINCREMENT (COUNTER) values that Access itself assigns on INSERT and
+    # the writer reads back with @@IDENTITY. A failed row has no id because
+    # nothing was inserted — inventing one would point at a document that does
+    # not exist, and would collide with the number Access later hands out.
     access_doc_id = None
     if writer_res.get("success") is True:
         raw_doc_id = (
             writer_res.get("mto_doc_id")
             or writer_res.get("purchdoc_id")
             or writer_res.get("inventory_log_id")
+            # Timesheet was missing here, so a successful timesheet sync
+            # recorded no Access id at all and the console showed "no id" on a
+            # row that had in fact been filed.
+            or writer_res.get("header_id")
+            or writer_res.get("clock_id")
         )
         if raw_doc_id is not None:
             access_doc_id = str(raw_doc_id)
@@ -214,7 +400,9 @@ def sync_one_pending(
         result["sqlite_updated"] = mark_row_synced_in_sqlite(row_id, sync_run_id, access_doc_id)
     else:
         # Records status (needs_review vs pending), attempts, last_error.
-        result["new_status"] = record_failure_in_sqlite(row_id, result, sync_run_id)
+        result["new_status"] = record_failure_in_sqlite(
+            row_id, result, sync_run_id, count_attempt=count_attempt
+        )
 
     return result
 
@@ -443,3 +631,119 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# ── write-through for timesheets and clock punches ──────────────────────────
+#
+# Access is the system of record for hours and punches. Each save is queued
+# first (durable: survives a crash, a locked .accdb, an unmounted share) and
+# then pushed to Access immediately, off the request thread, so:
+#   * the worker's screen never waits on Access and never shows an Access error;
+#   * the write lands in Access within a second in the normal case;
+#   * anything Access could not take stays 'pending' and is retried by the
+#     auto-sync - without burning its retry budget (count_attempt=False).
+#
+# Only 'timesheet' and 'clock' rows are touched here. MTO / receiving /
+# inventory documents are NOT idempotent, so they stay exclusively with the
+# batch sync where one runner owns them.
+
+import logging as _logging
+import threading as _threading
+
+_wt_log = _logging.getLogger("hub.writethrough")
+WRITE_THROUGH_TYPES = ("timesheet", "clock")
+
+_wt_lock = _threading.Lock()
+_wt_dirty = _threading.Event()
+
+
+def sync_pending_types(types=WRITE_THROUGH_TYPES) -> Dict[str, int]:
+    """
+    Push every pending row of the given (idempotent) types to Access now.
+    Never raises. Returns {"synced": n, "left_pending": n}.
+    """
+    out = {"synced": 0, "left_pending": 0}
+    conn = get_db_connection()
+    try:
+        marks = ",".join("?" * len(types))
+        rows = conn.execute(
+            f"SELECT * FROM pending_transactions WHERE status = 'pending' "
+            f"AND transaction_type IN ({marks}) ORDER BY created_at ASC, id ASC",
+            tuple(types),
+        ).fetchall()
+    finally:
+        conn.close()
+    if not rows:
+        return out
+
+    try:
+        access_conn = get_access_connection()
+    except Exception as e:  # noqa: BLE001 - Access down/unmounted: leave rows queued
+        _wt_log.warning("write-through: Access unreachable (%s); %d row(s) stay queued",
+                        e, len(rows))
+        out["left_pending"] = len(rows)
+        return out
+
+    try:
+        for row in rows:
+            try:
+                res = sync_one_pending(row, shared_conn=access_conn, count_attempt=False)
+            except Exception as e:  # noqa: BLE001
+                _wt_log.warning("write-through: queue #%s raised %s", row["id"], e)
+                try:
+                    access_conn.close()
+                except Exception:
+                    pass
+                try:
+                    access_conn = get_access_connection()
+                except Exception:
+                    out["left_pending"] += 1
+                    break
+                out["left_pending"] += 1
+                continue
+            if res.get("success"):
+                out["synced"] += 1
+                _verify_after_write(row, res)
+            else:
+                out["left_pending"] += 1
+    finally:
+        try:
+            access_conn.close()
+        except Exception:
+            pass
+    return out
+
+
+def _verify_after_write(row, res) -> None:
+    """Read the just-written record back out of Access and compare it with
+    timesheet.db. Logged, never raised: the write already succeeded."""
+    try:
+        from timesheet_reconcile import verify_queue_row
+        verify_queue_row(row, res)
+    except Exception as e:  # noqa: BLE001
+        _wt_log.warning("write-through: verify skipped for queue #%s: %s", row["id"], e)
+
+
+def _flush_loop() -> None:
+    try:
+        while _wt_dirty.is_set():
+            _wt_dirty.clear()
+            try:
+                sync_pending_types()
+            except Exception:  # noqa: BLE001
+                _wt_log.exception("write-through flush failed")
+    finally:
+        _wt_lock.release()
+        # A save that arrived between the last check and the release.
+        if _wt_dirty.is_set():
+            flush_async()
+
+
+def flush_async() -> None:
+    """Kick a background push of pending timesheet/clock rows. Coalescing: any
+    number of saves during one push cost a single extra pass, not a thread each."""
+    if not (config.TS_WRITE_THROUGH and config.ACCESS_DB_PATH):
+        return
+    _wt_dirty.set()
+    if _wt_lock.acquire(blocking=False):
+        _threading.Thread(target=_flush_loop, name="ts-write-through", daemon=True).start()

@@ -127,7 +127,7 @@ export default function HomeScreen() {
                         return (
                             <TouchableOpacity
                                 key={item.id}
-                                style={[styles.card, { backgroundColor: colors.card }]}
+                                style={[styles.card, { backgroundColor: colors.card, borderLeftWidth: 4, borderLeftColor: item.color }]}
                                 onPress={() => router.push(item.route as any)}
                                 activeOpacity={0.75}
                             >
@@ -160,6 +160,12 @@ export default function HomeScreen() {
                         );
                     })}
                 </View>
+            </View>
+            {/* Console footer strip — frames the app as a shop-floor terminal,
+                matching the Hub console and timesheet app. */}
+            <View style={styles.consoleStrip}>
+                <Text style={styles.csBrand}>CHICAGO BIFOLD  //  INVENTORY TERMINAL</Text>
+                <View style={styles.csEnv}><Text style={styles.csEnvText}>SHOP FLOOR</Text></View>
             </View>
         </SafeAreaView>
     );
@@ -243,5 +249,35 @@ const styles = StyleSheet.create({
         fontSize: 11,
         fontWeight: '700',
         color: '#fff',
+    },
+    consoleStrip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        backgroundColor: '#00305E',
+        paddingHorizontal: SPACING.lg,
+        paddingVertical: 11,
+        marginHorizontal: SPACING.lg,
+        marginBottom: SPACING.md,
+        borderRadius: BORDER_RADIUS.md,
+    },
+    csBrand: {
+        color: '#fff',
+        fontSize: 10.5,
+        fontWeight: '700',
+        letterSpacing: 1,
+        fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    },
+    csEnv: {
+        backgroundColor: '#BF161B',
+        paddingHorizontal: 9,
+        paddingVertical: 2,
+        borderRadius: 5,
+    },
+    csEnvText: {
+        color: '#fff',
+        fontSize: 9.5,
+        fontWeight: '700',
+        letterSpacing: 0.8,
     },
 });

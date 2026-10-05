@@ -5,7 +5,6 @@ import {
     StyleSheet,
     SafeAreaView,
     ScrollView,
-    Alert,
     TouchableOpacity,
     ActivityIndicator,
 } from 'react-native';
@@ -25,6 +24,7 @@ import EmployeeBadge from '../../components/ui/EmployeeBadge';
 import ProjectPartsViewer from '../../components/ProjectPartsViewer';
 import { useMasterData } from '../../contexts/MasterDataContext';
 import SuccessModal from '../../components/ui/SuccessModal';
+import { showAlert } from '../../lib/alert';
 
 
 interface Part {
@@ -73,7 +73,7 @@ export default function MTOScreen() {
             setLoadingData(false);
         } catch (error) {
             console.error('Error loading data:', error);
-            Alert.alert('Error', 'Failed to load data');
+            showAlert('Error', 'Failed to load data');
             setLoadingData(false);
         }
     };
@@ -99,7 +99,7 @@ export default function MTOScreen() {
 
     const handleSubmit = async () => {
         if (!selectedProject) {
-            Alert.alert('Error', 'Please select a project');
+            showAlert('Error', 'Please select a project');
             return;
         }
 
@@ -108,14 +108,14 @@ export default function MTOScreen() {
         );
 
         if (validEntries.length === 0) {
-            Alert.alert('Error', 'Please add at least one part with quantities');
+            showAlert('Error', 'Please add at least one part with quantities');
             return;
         }
 
         // Validate pulled <= required
         const invalidEntry = validEntries.find((e) => e.pulled_quantity > e.required_quantity);
         if (invalidEntry) {
-            Alert.alert('Error', 'Pulled quantity cannot exceed required quantity');
+            showAlert('Error', 'Pulled quantity cannot exceed required quantity');
             return;
         }
 
@@ -139,7 +139,7 @@ export default function MTOScreen() {
             setSuccessModal({ visible: true, count: validEntries.length });
         } catch (error: any) {
             console.error('Error queueing MTO:', error);
-            Alert.alert('Error', 'Could not save MTO to the device queue.');
+            showAlert('Error', 'Could not save MTO to the device queue.');
         } finally {
             setLoading(false);
         }

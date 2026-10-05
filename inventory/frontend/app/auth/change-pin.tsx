@@ -4,7 +4,6 @@ import {
     Text,
     StyleSheet,
     SafeAreaView,
-    Alert,
     TouchableOpacity,
     ScrollView
 } from 'react-native';
@@ -17,6 +16,7 @@ import GradientBackground from '../../components/ui/GradientBackground';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
+import { showAlert } from '../../lib/alert';
 
 export default function ChangePINScreen() {
     const router = useRouter();
@@ -45,7 +45,7 @@ export default function ChangePINScreen() {
 
     const handleChangePIN = async () => {
         if (!currentPIN || !newPIN || !confirmPIN) {
-            Alert.alert('Error', 'Please fill in all fields');
+            showAlert('Error', 'Please fill in all fields');
             return;
         }
 
@@ -53,17 +53,17 @@ export default function ChangePINScreen() {
         // kept on the device — nothing here knows it any more.
 
         if (newPIN.length !== 4 || !/^\d+$/.test(newPIN)) {
-            Alert.alert('Error', 'New PIN must be exactly 4 digits');
+            showAlert('Error', 'New PIN must be exactly 4 digits');
             return;
         }
 
         if (newPIN !== confirmPIN) {
-            Alert.alert('Error', 'New PIN and confirmation do not match');
+            showAlert('Error', 'New PIN and confirmation do not match');
             return;
         }
 
         if (newPIN === currentPIN) {
-            Alert.alert('Error', 'New PIN must be different from current PIN');
+            showAlert('Error', 'New PIN must be different from current PIN');
             return;
         }
 
@@ -78,15 +78,15 @@ export default function ChangePINScreen() {
                 new_pin: newPIN,
             });
 
-            Alert.alert('Success', 'PIN changed successfully', [
+            showAlert('Success', 'PIN changed successfully', [
                 { text: 'OK', onPress: () => router.back() },
             ]);
         } catch (error: any) {
             console.error('Error changing PIN:', error);
             if (isOffline(error)) {
-                Alert.alert('Hub unreachable', 'Could not reach the Hub. Try again on the shop Wi-Fi.');
+                showAlert('Hub unreachable', 'Could not reach the Hub. Try again on the shop Wi-Fi.');
             } else {
-                Alert.alert('Error', error?.detail || 'Failed to change PIN');
+                showAlert('Error', error?.detail || 'Failed to change PIN');
             }
         } finally {
             setLoading(false);

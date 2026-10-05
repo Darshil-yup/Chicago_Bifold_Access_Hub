@@ -1,0 +1,94 @@
+<#
+    package-delivery.ps1 -- assemble the folder + zip you send to the client.
+
+        dist\ClientDelivery-<ver>\
+          README-START-HERE.md
+          AccessHub-Setup-<ver>.exe          (the one-file installer)
+          INSTALL-GUIDE.md
+          Database Changes\                  (standalone Upgrade-Database.exe + notes)
+          Database Backend\DBMS_be.accdb     (Hub-ready copy; from make-seed.ps1)
+          SHA256SUMS.txt
+        dist\ClientDelivery-<ver>.zip
+
+    Order of operations (each step is idempotent):
+        .\deploy\installer\make-seed.ps1 -OutBackend dist\ClientDelivery-<ver>\"Database Backend"
+        .\deploy\installer\build.ps1 -Version <ver> -RequireDriver
+        .\deploy\installer\package-delivery.ps1 -Version <ver>
+#>
+param(
+    [string]$Version = "1.2.0"
+)
+$ErrorActionPreference = "Stop"
+$here = Split-Path -Parent $PSCommandPath
+$repo = Split-Path -Parent (Split-Path -Parent $here)
+$dist = Join-Path $repo "dist"
+$py   = Join-Path $repo ".venv\Scripts\python.exe"
+$root = Join-Path $dist "ClientDelivery-$Version"
+$backend = Join-Path $root "Database Backend"
+$dbk  = Join-Path $root "Database Changes"
+function Ok($m)   { Write-Host "  [ ok ] $m" -ForegroundColor Green }
+function Fail($m) { Write-Host "  [FAIL] $m" -ForegroundColor Red; exit 1 }
+
+$setup = Join-Path $dist "installer\AccessHub-Setup-$Version.exe"
+if (-not (Test-Path $setup)) { Fail "installer not built: $setup (run build.ps1 -Version $Version -RequireDriver)" }
+if (-not (Test-Path (Join-Path $backend "DBMS_be.accdb"))) { Fail "no backend at '$backend' (run make-seed.ps1 -OutBackend ...)" }
+
+# Fresh folder, but keep the backend that make-seed produced (it is 270 MB).
+Get-ChildItem $root -Force | Where-Object { $_.Name -ne "Database Backend" } | Remove-Item -Recurse -Force
+New-Item -ItemType Directory -Force $dbk | Out-Null
+
+# ── installer + docs ──────────────────────────────────────────────────────
+Copy-Item $setup (Join-Path $root "AccessHub-Setup-$Version.exe")
+Ok "installer"
+(Get-Content (Join-Path $here "delivery\README-START-HERE.md") -Raw).Replace("{{VERSION}}", $Version) |
+    Set-Content (Join-Path $root "README-START-HERE.md") -Encoding UTF8
+Copy-Item (Join-Path $here "CLIENT-INSTALL.md") (Join-Path $root "INSTALL-GUIDE.md")
+Copy-Item (Join-Path $here "delivery\DATABASE-BACKEND-README.md") (Join-Path $backend "README.md")
+Copy-Item (Join-Path $here "delivery\DATABASE-CHANGES-README.md") (Join-Path $dbk "README.md")
+Copy-Item (Join-Path $repo "deploy\database-changes\CLIENT_DATABASE_CHANGES.md") $dbk
+Copy-Item (Join-Path $repo "deploy\database-changes\manual_changes.sql") $dbk
+Ok "documents"
+
+# ── standalone, no-Python database upgrade tool ───────────────────────────
+$tool = Join-Path $dbk "Upgrade-Database.exe"
+$tmp = Join-Path $dist "_dbtool"
+if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+# PyInstaller logs to stderr; PowerShell 5.1 treats that as a terminating error
+# under 'Stop', so relax it for this one native call and judge by exit code.
+$ErrorActionPreference = "Continue"
+& $py -m PyInstaller --noconfirm --onefile --console --uac-admin --name "Upgrade-Database" `
+    --paths (Join-Path $repo "deploy\database-changes") --hidden-import pyodbc --hidden-import upgrade_database `
+    --exclude-module tkinter `
+    --distpath (Join-Path $tmp "out") --workpath (Join-Path $tmp "build") --specpath $tmp `
+    (Join-Path $here "db_upgrade_cli.py") *> $null
+$ErrorActionPreference = "Stop"
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $tmp "out\Upgrade-Database.exe"))) { Fail "could not build Upgrade-Database.exe" }
+Copy-Item (Join-Path $tmp "out\Upgrade-Database.exe") $tool
+Remove-Item $tmp -Recurse -Force
+Ok "Upgrade-Database.exe ($([math]::Round((Get-Item $tool).Length/1MB,1)) MB)"
+
+# ── fingerprints ──────────────────────────────────────────────────────────
+$lines = Get-ChildItem $root -Recurse -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | ForEach-Object {
+    $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+    "$h  " + $_.FullName.Substring($root.Length + 1)
+}
+[IO.File]::WriteAllText((Join-Path $root "SHA256SUMS.txt"), (($lines -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding($false)))
+Ok "SHA256SUMS.txt"
+
+# ── zip (python's zipfile: forward-slash entries, no 2 GB limit surprises) ──
+$zip = Join-Path $dist "ClientDelivery-$Version.zip"
+if (Test-Path $zip) { Remove-Item $zip -Force }
+$code = @"
+import os, sys, zipfile
+root, zip_path = sys.argv[1], sys.argv[2]
+base = os.path.basename(root)
+with zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+    for d, _, files in os.walk(root):
+        for f in sorted(files):
+            full = os.path.join(d, f)
+            z.write(full, os.path.join(base, os.path.relpath(full, root)))
+"@
+& $py -c $code $root $zip
+if ($LASTEXITCODE -ne 0) { Fail "zip failed" }
+Ok "zip: $zip ($([math]::Round((Get-Item $zip).Length/1MB,1)) MB)"
+Write-Host "folder: $root" -ForegroundColor Cyan

@@ -169,7 +169,7 @@ def test_qr_redirects_to_login_without_auth(monkeypatch):
     monkeypatch.setattr(config, "DASHBOARD_IP_ALLOWLIST", [])
     r = client.get("/dashboard/qr.svg", follow_redirects=False)
     assert r.status_code == 303
-    assert "/dashboard/login" in r.headers["location"]
+    assert "/login" in r.headers["location"]
 
 
 def test_qr_svg_is_served_when_allowed(monkeypatch):

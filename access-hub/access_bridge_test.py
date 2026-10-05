@@ -179,6 +179,79 @@ def test_write(table_name: str):
     finally:
         conn.close()
 
+# -- share probe -------------------------------------------------------------
+# "The file exists" is not "this service can use it". On a network share the two
+# diverge in exactly the ways that are hard to see afterwards: the service
+# account can read the file but not write it, or can open the file but cannot
+# create the .laccdb lock file Access needs in the same FOLDER (so every write
+# fails while a Path.exists() health check stays green). This opens the database
+# the way a write would and tries the lock-file permission, then caches the
+# answer so a monitor polling /health does not open Access every few seconds.
+
+import threading as _threading
+import time as _time
+
+_PROBE_TTL_SECONDS = 30.0
+_probe_lock = _threading.Lock()
+_probe_cache: dict = {"at": 0.0, "path": None, "info": None}
+
+
+def _path_kind(path: str) -> str:
+    """'unc' (a path starting with two backslashes), 'mapped_drive' (a network
+    drive letter a service cannot see) or 'local'."""
+    if path.startswith("\\\\"):
+        return "unc"
+    if os.name == "nt" and len(path) >= 2 and path[1] == ":":
+        try:
+            import ctypes
+            if int(ctypes.windll.kernel32.GetDriveTypeW(path[:2] + "\\")) == 4:
+                return "mapped_drive"
+        except Exception:
+            pass
+    return "local"
+
+
+def probe_access_share(force: bool = False) -> dict:
+    """
+    {path_kind, exists, can_open, folder_writable, error}. Never raises.
+    Cached for 30 s unless force=True or the configured path changed.
+    """
+    path = os.getenv("ACCESS_DB_PATH") or ""
+    with _probe_lock:
+        # A healthy answer is cached 30 s; a failing one only 5 s, so /health goes
+        # green again within seconds of the share/lock clearing instead of lagging.
+        cached_ok = bool(_probe_cache["info"] and _probe_cache["info"].get("can_open"))
+        ttl = _PROBE_TTL_SECONDS if cached_ok else 5.0
+        fresh = (_time.monotonic() - _probe_cache["at"]) < ttl
+        if not force and fresh and _probe_cache["path"] == path and _probe_cache["info"]:
+            return dict(_probe_cache["info"])
+
+        info = {"path_kind": _path_kind(path) if path else None, "exists": False,
+                "can_open": False, "folder_writable": False, "error": None}
+        try:
+            db_file = Path(path) if path else None
+            info["exists"] = bool(db_file and db_file.exists())
+            if info["exists"]:
+                # Folder permission: Access creates and deletes <db>.laccdb here.
+                try:
+                    import tempfile
+                    with tempfile.NamedTemporaryFile(dir=str(db_file.parent), prefix="~hubcheck", suffix=".tmp"):
+                        pass
+                    info["folder_writable"] = True
+                except OSError as e:
+                    info["error"] = (f"cannot create files in the database folder ({e.strerror or e}); "
+                                     f"Access needs Modify rights on the FOLDER, not just the file")
+                try:
+                    get_connection().close()
+                    info["can_open"] = True
+                except Exception as e:  # noqa: BLE001
+                    info["error"] = info["error"] or str(e)[:300]
+        except Exception as e:  # noqa: BLE001
+            info["error"] = str(e)[:300]
+        _probe_cache.update(at=_time.monotonic(), path=path, info=dict(info))
+        return dict(info)
+
+
 def is_access_file_locked(db_path_override: str = None) -> dict:
     """
     Checks whether a Microsoft Access lock file (.laccdb or .ldb) exists for the database.

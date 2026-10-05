@@ -256,7 +256,8 @@ def _service_item_aliases() -> dict:
     return _alias_cache["map"]
 
 
-def resolve_service_item_id(service_item: str, conn=None) -> Optional[int]:
+def resolve_service_item_id(service_item: str, conn=None,
+                             auto_provision: bool = False) -> Optional[int]:
     """
     Looks up T_TimeSheetServiceItems.ID by ServiceItem name.
     Returns None if no match is found.
@@ -266,6 +267,11 @@ def resolve_service_item_id(service_item: str, conn=None) -> Optional[int]:
     service items. Those resolve like anything else if asked for by name; it is
     the caller's job not to offer them as choices. Matching is exact on the
     trimmed name — these come from a dropdown, not free text.
+
+    auto_provision: when True and the item is not found, it is created in
+                   T_TimeSheetServiceItems automatically. Use during sync so
+                   that new service items added in the timesheet are reflected
+                   in Access without manual intervention.
 
     conn: optional shared pyodbc connection. If provided it is used directly
           and NOT closed here (caller owns the lifecycle).
@@ -294,9 +300,97 @@ def resolve_service_item_id(service_item: str, conn=None) -> Optional[int]:
                     (alias,),
                 )
                 row = cursor.fetchone()
-        return int(row[0]) if row and row[0] is not None else None
+        if row is not None:
+            return int(row[0]) if row[0] is not None else None
+        if auto_provision:
+            return provision_service_item(name, conn=conn)
+        return None
     except Exception as e:
         print(f"[DEBUG] resolve_service_item_id error for '{service_item}': {e}", file=sys.stderr)
+        return None
+    finally:
+        if _own_conn:
+            conn.close()
+
+
+# ---------------------------------------------------------------------------
+# Service-item type inference map — used when auto-provisioning a new entry.
+# Keys are lowercase substrings; first match wins.  The 'Type' column in
+# T_TimeSheetServiceItems is purely cosmetic (drives no Access logic we rely
+# on) but keeping it consistent with existing rows avoids confusing the owner.
+# ---------------------------------------------------------------------------
+_SERVICE_ITEM_TYPE_HINTS: list = [
+    # Fabrication shop work
+    (("cnc", "cut", "drill", "mill", "fab", "assembly", "weld", "grind",
+      "layout", "mach", "glazing", "crating", "testing", "vinyl",
+      "packaging", "loading", "unloading", "material", "bend", "prep",
+      "paint", "sand", "shearing", "press"), "FAB"),
+    # Overhead / shop support
+    (("overhead", "shop work", "shop", "inventory", "clean", "yard",
+      "maint", "vehicle", "truck", "delivery", "sweep",
+      "miscellaneous", "misc"), "OHD"),
+    # Time off / absences
+    (("training", "sick", "vacation", "leave", "absence", "paid time",
+      "unpaid", "time off", "break", "pto", "holiday"), "TOF"),
+    # Administration
+    (("admin", "accounting", "cold call", "office", "hr", "payroll",
+      "draw", "design", "estimat", "billing", "filing", "meeting"), "ADM"),
+]
+
+
+def _infer_service_item_type(name: str) -> str:
+    """Return the best-guess Type code for a new service item, defaulting to 'FAB'."""
+    lower = name.lower()
+    for keywords, code in _SERVICE_ITEM_TYPE_HINTS:
+        if any(k in lower for k in keywords):
+            return code
+    return "FAB"
+
+
+def provision_service_item(name: str, conn=None) -> Optional[int]:
+    """
+    Creates a new row in T_TimeSheetServiceItems for *name* and returns its ID.
+
+    Called automatically by resolve_service_item_id(auto_provision=True) when
+    the timesheet references a service item that does not yet exist in Access.
+    After this call the item is available in Access's own timesheet form too,
+    so it propagates naturally without any manual Access editing.
+
+    Returns the new ID, or None if the insert fails.
+    """
+    if not name or not isinstance(name, str):
+        return None
+    name = name.strip()[:255]
+    if not name:
+        return None
+
+    item_type = _infer_service_item_type(name)
+
+    _own_conn = conn is None
+    if _own_conn:
+        conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO T_TimeSheetServiceItems (ServiceItem, Type) VALUES (?, ?)",
+            (name, item_type),
+        )
+        conn.commit()
+        cursor.execute(
+            "SELECT TOP 1 ID FROM T_TimeSheetServiceItems WHERE ServiceItem = ?", (name,)
+        )
+        row = cursor.fetchone()
+        new_id = int(row[0]) if row and row[0] is not None else None
+        print(
+            f"[AUTO-PROVISION] Created service item '{name}' (Type={item_type}) "
+            f"in Access T_TimeSheetServiceItems -> ID {new_id}",
+            file=sys.stderr,
+        )
+        return new_id
+    except Exception as e:
+        print(
+            f"[DEBUG] provision_service_item failed for '{name}': {e}", file=sys.stderr
+        )
         return None
     finally:
         if _own_conn:
@@ -429,7 +523,8 @@ def resolve_employee_contact_id(display_name: str, conn=None) -> Optional[int]:
             conn.close()
 
 
-def resolve_job_contact_id(job_name: str, conn=None) -> Optional[int]:
+def resolve_job_contact_id(job_name: str, conn=None,
+                            auto_provision: bool = False) -> Optional[int]:
     """
     Looks up the T_Contacts.ID a timesheet job refers to.
 
@@ -447,6 +542,11 @@ def resolve_job_contact_id(job_name: str, conn=None) -> Optional[int]:
 
     'Job-Location' is preferred over any other contact type: a customer and one
     of its job sites can share a name, and hours belong to the site.
+
+    auto_provision: when True and the job is not found in T_Contacts, a minimal
+                   Job-Location contact row is created automatically. Use during
+                   sync so that new jobs entered in the timesheet propagate to
+                   Access without requiring manual Access editing first.
     """
     if job_name is None:
         return None
@@ -478,10 +578,75 @@ def resolve_job_contact_id(job_name: str, conn=None) -> Optional[int]:
         if row is None:
             cursor.execute("SELECT TOP 1 ID FROM T_Contacts WHERE Company = ?", (name,))
             row = cursor.fetchone()
-        return int(row[0]) if row and row[0] is not None else None
+        if row is not None:
+            return int(row[0]) if row[0] is not None else None
+        if auto_provision:
+            return provision_job_contact(name, conn=conn)
+        return None
     except Exception as e:
         print(f"[DEBUG] resolve_job_contact_id error for '{job_name}': {e}", file=sys.stderr)
         return None
     finally:
         if _own_conn:
             conn.close()
+
+
+def provision_job_contact(job_name: str, conn=None) -> Optional[int]:
+    """
+    Creates a minimal Job-Location contact row in T_Contacts for *job_name*
+    and returns its new ID.
+
+    Called automatically by resolve_job_contact_id(auto_provision=True) when
+    the timesheet references a job site that does not yet exist in Access.
+    The row is purposely minimal — only Company, Contact Type, Active, and
+    DateCreated are set; the owner can enrich it in Access at any time.
+    Because Access auto-increments the ID (COUNTER/AutoNumber) and the ODBC
+    driver does not return @@IDENTITY reliably, the ID is fetched with a
+    follow-up SELECT immediately after the INSERT.
+
+    Returns the new ID, or None if the insert fails.
+    """
+    if not job_name or not isinstance(job_name, str):
+        return None
+    job_name = job_name.strip()[:50]
+    if not job_name:
+        return None
+
+    from datetime import datetime as _dt
+
+    _own_conn = conn is None
+    if _own_conn:
+        conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        now = _dt.now()
+        cursor.execute(
+            "INSERT INTO T_Contacts ([Contact Type], Company, Active, DateCreated, CreatedBy) "
+            "VALUES (?, ?, ?, ?, ?)",
+            ("Job-Location", job_name, True, now, "AccessHub-AutoProvision"),
+        )
+        conn.commit()
+        # Fetch the just-inserted row by Company + type (most specific safe query)
+        cursor.execute(
+            "SELECT TOP 1 ID FROM T_Contacts "
+            "WHERE Company = ? AND [Contact Type] = ? "
+            "ORDER BY ID DESC",
+            (job_name, "Job-Location"),
+        )
+        row = cursor.fetchone()
+        new_id = int(row[0]) if row and row[0] is not None else None
+        print(
+            f"[AUTO-PROVISION] Created job contact '{job_name}' "
+            f"in Access T_Contacts (Job-Location) -> ID {new_id}",
+            file=sys.stderr,
+        )
+        return new_id
+    except Exception as e:
+        print(
+            f"[DEBUG] provision_job_contact failed for '{job_name}': {e}", file=sys.stderr
+        )
+        return None
+    finally:
+        if _own_conn:
+            conn.close()
+

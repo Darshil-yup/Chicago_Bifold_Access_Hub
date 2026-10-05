@@ -59,8 +59,13 @@ if ($LASTEXITCODE -ne 0) {
 
 $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue
 if (-not $iscc -and -not $SkipInstaller) {
-    $guess = "C:\Program Files (x86)\Inno Setup 6\iscc.exe"
-    if (Test-Path $guess) {
+    # Inno Setup installs per-machine (Program Files) or per-user (LocalAppData).
+    $guess = @(
+        "C:\Program Files (x86)\Inno Setup 6\iscc.exe",
+        "C:\Program Files\Inno Setup 6\iscc.exe",
+        (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\iscc.exe")
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if ($guess) {
         $iscc = @{ Source = $guess }
     } else {
         Fail "Inno Setup 6 (iscc.exe) not found on PATH. Install it from " +
@@ -90,7 +95,17 @@ if (-not (Test-Path $nssmExe)) {
 # absent the installer still builds and the wizard links the customer out.
 $aceRedist = Join-Path $vendor "AccessDatabaseEngine_X64.exe"
 if (Test-Path $aceRedist) {
-    Say "bundling the Access ODBC driver (all-in-one, hands-off, install-only-if-missing)" "Green"
+    # Never bundle a damaged or tampered driver installer: a partial download or a
+    # swapped file is exactly how the Access engine got "corrupted" on a past
+    # client install. It must carry a valid Microsoft Authenticode signature.
+    $sig = Get-AuthenticodeSignature $aceRedist
+    if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "Microsoft") {
+        Fail "vendor\AccessDatabaseEngine_X64.exe is not a validly Microsoft-signed file (status: $($sig.Status)). Re-download it from Microsoft."
+    }
+    if ((Get-Item $aceRedist).Length -lt 50MB) {
+        Fail "vendor\AccessDatabaseEngine_X64.exe is suspiciously small ($([math]::Round((Get-Item $aceRedist).Length/1MB,1)) MB) - a partial download? Re-download it."
+    }
+    Say "bundling the Access ODBC driver, Microsoft signature valid (all-in-one, hands-off, install-only-if-missing)" "Green"
 } else {
     Write-Host ""
     Write-Host "  ##############################################################" -ForegroundColor Red

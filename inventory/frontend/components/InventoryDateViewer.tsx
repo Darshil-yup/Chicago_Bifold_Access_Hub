@@ -6,7 +6,6 @@ import {
     ScrollView,
     TouchableOpacity,
     ActivityIndicator,
-    Alert,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { hubClient } from '../lib/api';
@@ -19,6 +18,7 @@ import SearchablePartSelector from './SearchablePartSelector';
 import QRScanner from './QRScanner';
 import { useMasterData } from '../contexts/MasterDataContext';
 import SuccessModal from './ui/SuccessModal';
+import { showAlert } from '../lib/alert';
 
 interface Part {
     cbf_part_no: string;
@@ -81,7 +81,7 @@ export default function InventoryDateViewer({ selectedDate, parts: propParts, em
             setOriginalItems(JSON.parse(JSON.stringify(response.data)));
         } catch (error) {
             console.error('Error loading inventory:', error);
-            Alert.alert('Error', 'Failed to load inventory for selected date');
+            showAlert('Error', 'Failed to load inventory for selected date');
         } finally {
             setLoading(false);
         }
@@ -97,7 +97,7 @@ export default function InventoryDateViewer({ selectedDate, parts: propParts, em
     const removeItem = (index: number) => {
         const item = inventoryItems[index];
         const partLabel = item.cbf_part_no || `Item #${index + 1}`;
-        Alert.alert(
+        showAlert(
             'Remove Item',
             `Are you sure you want to remove "${partLabel}" from this inventory record?`,
             [
@@ -172,7 +172,7 @@ export default function InventoryDateViewer({ selectedDate, parts: propParts, em
         // Validate all visible items
         const invalidItems = inventoryItems.filter(i => !i.cbf_part_no || !i.quantity);
         if (invalidItems.length > 0) {
-            Alert.alert('Validation Error', 'All items must have a part number and quantity greater than 0.');
+            showAlert('Validation Error', 'All items must have a part number and quantity greater than 0.');
             return;
         }
 
@@ -228,7 +228,7 @@ export default function InventoryDateViewer({ selectedDate, parts: propParts, em
 
             setEditingRowIndex(null);
             if (updatedCount === 0) {
-                Alert.alert('No Changes', 'No items were modified.');
+                showAlert('No Changes', 'No items were modified.');
             } else {
                 setSuccessModal({
                     visible: true,
@@ -239,7 +239,7 @@ export default function InventoryDateViewer({ selectedDate, parts: propParts, em
             loadInventoryForDate();
         } catch (error) {
             console.error('Error saving inventory edits:', error);
-            Alert.alert('Error', 'Failed to save changes. Please try again.');
+            showAlert('Error', 'Failed to save changes. Please try again.');
         } finally {
             setSaving(false);
         }

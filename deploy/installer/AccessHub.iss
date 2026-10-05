@@ -11,12 +11,15 @@
 ;    * writes a first-run flag so the wizard runs once for the customer
 ;    * drops Start-menu and desktop shortcuts (Dashboard, Re-run setup, Uninstall)
 ;
+;    * installs the Access ODBC driver silently, ONLY when it is missing
+;      (when the redistributable is bundled in vendor\)
+;    * ships hub-db-upgrade.exe + the database-change notes, and the setup
+;      wizard offers the one-time database upgrade (auto-backup, auto-rollback)
+;
 ;  What it does NOT do:
 ;
 ;    * install Python -- the bundle carries its own
-;    * install the Access ODBC driver -- MS's own MSI is the correct path
-;      and the wizard links out to the download page when it detects the
-;      driver is missing
+;    * touch the customer's database without asking and without a backup
 ;
 ;  Build (from a Developer Command Prompt or with ISCC on PATH):
 ;
@@ -36,6 +39,7 @@
 #define HubExe "access-hub.exe"
 #define HubWizardExe "hub-first-run.exe"
 #define HubUpdateExe "hub-update.exe"
+#define HubDbUpgradeExe "hub-db-upgrade.exe"
 #define HubPort "8000"
 
 ; The Microsoft Access Database Engine 2016 redistributable. When present in
@@ -91,9 +95,15 @@ Source: "vendor\nssm.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#AceRedist}"; DestDir: "{tmp}"; DestName: "AccessDatabaseEngine_X64.exe"; Flags: deleteafterinstall
 #endif
 
-; A convenient copy of the client install README so IT can find it on the
-; installed machine without hunting through the repo.
-Source: "..\client-README-INSTALL.md"; DestDir: "{app}"; DestName: "README.md"; Flags: ignoreversion; Check: FileExists(ExpandConstant('{src}\..\client-README-INSTALL.md'))
+; The install guide, so IT can find it on the installed machine.
+Source: "CLIENT-INSTALL.md"; DestDir: "{app}"; DestName: "README.md"; Flags: ignoreversion
+
+; Database upgrade kit: the plain-language change list and the manual SQL
+; fallback. The upgrade tool itself is hub-db-upgrade.exe (bundled above with
+; the rest of the app), so the customer needs no Python and no terminal.
+Source: "DATABASE-UPGRADE.md";                      DestDir: "{app}\Database Changes"; DestName: "README.md"; Flags: ignoreversion
+Source: "..\database-changes\CLIENT_DATABASE_CHANGES.md"; DestDir: "{app}\Database Changes"; Flags: ignoreversion
+Source: "..\database-changes\manual_changes.sql";         DestDir: "{app}\Database Changes"; Flags: ignoreversion
 
 [Dirs]
 ; Writable data directory outside Program Files. The launcher writes hub.env,
@@ -127,6 +137,9 @@ Name: "{group}\Open Dashboard";      Filename: "http://localhost:{#HubPort}/dash
 Name: "{group}\Re-run setup";        Filename: "{app}\{#HubWizardExe}"; Parameters: """{commonappdata}\{#HubName}"""
 Name: "{group}\Access Hub folder";   Filename: "{app}"
 Name: "{group}\Apply update module"; Filename: "{app}\{#HubUpdateExe}"
+Name: "{group}\Upgrade Access database"; Filename: "{app}\{#HubDbUpgradeExe}"
+Name: "{group}\Database upgrade notes"; Filename: "{app}\Database Changes"
+Name: "{group}\Install guide"; Filename: "{app}\README.md"
 Name: "{group}\Uninstall Access Hub"; Filename: "{uninstallexe}"
 Name: "{commondesktop}\Access Hub Dashboard"; Filename: "http://localhost:{#HubPort}/dashboard"; Tasks: desktopicon
 
@@ -257,7 +270,7 @@ Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""Chicago 
 ; WelcomeLabel2 is the body text on the installer's first page. (Inno has no
 ; "BeforeInstall" message; using it silently dropped this explanation.)
 #if HaveAce
-WelcomeLabel2=This installer does everything for you:%n%n  1. Install the Access database driver%n  2. Copy the Hub to Program Files%n  3. Ask where DBMS_be.accdb lives and set an admin password%n  4. Register a Windows service and open TCP {#HubPort} on the LAN%n  5. Start the Hub and open the dashboard%n%nYou do not need to install anything else by hand. Just click Next.
+WelcomeLabel2=This installer does everything for you:%n%n  1. Install the Access database driver%n  2. Copy the Hub to Program Files%n  3. Ask where DBMS_be.accdb lives, set an admin password, and offer the one-time database upgrade (with automatic backup)%n  4. Register a Windows service and open TCP {#HubPort} on the LAN%n  5. Start the Hub and open the dashboard%n%nYou do not need to install anything else by hand. Just click Next.
 #else
 WelcomeLabel2=This installer will:%n%n  1. Copy the Hub to Program Files%n  2. Ask where DBMS_be.accdb lives and set an admin password%n  3. Register a Windows service and open TCP {#HubPort} on the LAN%n  4. Start the Hub and open the dashboard%n%nIt does NOT install Python. If the Access ODBC driver is missing, the setup wizard links you to Microsoft's download.
 #endif

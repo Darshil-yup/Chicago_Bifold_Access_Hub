@@ -6,7 +6,8 @@ import { ThemeProvider } from '../contexts/ThemeContext';
 import { MasterDataProvider } from '../contexts/MasterDataContext';
 import { OutboxProvider } from '../contexts/OutboxContext';
 import storage from '../utils/storage';
-import { sendHeartbeat } from '../lib/api';
+import { sendHeartbeat, restoreAuthToken } from '../lib/api';
+import AlertHost from '../components/ui/AlertHost';
 
 /**
  * Invisible background component that pulses the Access Hub presence endpoint
@@ -58,6 +59,14 @@ function HeartbeatManager() {
 }
 
 export default function RootLayout() {
+  // The worker session token outlives a page reload (it lives in storage), but
+  // the in-memory copy the API client sends does not — restore it before the
+  // first screen can fire a request, or a refreshed tab spends its whole
+  // session making unauthenticated calls.
+  useEffect(() => {
+    restoreAuthToken();
+  }, []);
+
   return (
     <ThemeProvider>
       <MasterDataProvider>
@@ -65,6 +74,10 @@ export default function RootLayout() {
           <SplashScreenProvider>
             <HeartbeatManager />
             <StatusBar style="auto" />
+            {/* One host for the whole app. Without it every showAlert() on web
+                would have nowhere to render — which is exactly what the old
+                react-native-web Alert did silently. */}
+            <AlertHost />
             <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="auth/login" options={{ headerShown: false }} />
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

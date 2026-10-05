@@ -1,11 +1,13 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image, Platform, StatusBar, Alert } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Image, Platform, StatusBar } from 'react-native';
 import { useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { getThemeColors, SPACING, BORDER_RADIUS, SHADOWS } from '../../constants/theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useOutbox } from '../../contexts/OutboxContext';
 import storage from '../../utils/storage';
+import { showAlert } from '../../lib/alert';
+import { setAuthToken } from '../../lib/api';
 
 interface AppHeaderProps {
     showBackButton?: boolean;
@@ -33,20 +35,26 @@ export default function AppHeader({ showBackButton = false, title, subtitle, ico
     const { pendingCount, flushNow } = useOutbox();
     const tint = accentColor || colors.accent;
 
+    const doLogout = async () => {
+        await storage.removeItem('user');
+        // Drop the worker session too. Clearing only 'user' left a valid
+        // bearer token in storage, which the next person to pick up the shared
+        // tablet would have carried into their own requests.
+        await setAuthToken(null);
+        router.replace('/auth/login' as any);
+    };
+
     const handleLogout = () => {
-        Alert.alert(
+        // `showAlert` handles the web case (react-native-web's Alert.alert is
+        // an empty function), so this no longer needs the window.confirm
+        // workaround that used to live here — that blocked the whole tab and
+        // looked nothing like the rest of the app.
+        showAlert(
             'Logout',
             'Are you sure you want to logout?',
             [
                 { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Logout',
-                    style: 'destructive',
-                    onPress: async () => {
-                        await storage.removeItem('user');
-                        router.replace('/auth/login' as any);
-                    },
-                },
+                { text: 'Logout', style: 'destructive', onPress: doLogout },
             ]
         );
     };
@@ -102,7 +110,7 @@ export default function AppHeader({ showBackButton = false, title, subtitle, ico
             </View>
 
             {title && (
-                <View style={[styles.titleStrip, { backgroundColor: colors.card, borderTopColor: colors.background }]}>
+                <View style={[styles.titleStrip, { backgroundColor: colors.card, borderTopColor: colors.background, borderLeftWidth: 4, borderLeftColor: tint }]}>
                     {icon && (
                         <View style={[styles.titleIcon, { backgroundColor: tint + '18' }]}>
                             <MaterialCommunityIcons name={icon as any} size={18} color={tint} />

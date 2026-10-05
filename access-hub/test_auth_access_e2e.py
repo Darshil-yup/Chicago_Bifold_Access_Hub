@@ -4,7 +4,7 @@ End-to-end auth against a REAL Access database.
 Marked `access`, so it is deselected by default. Point it at a dev copy, never
 the live file:
 
-    set ACCESS_DB_PATH=D:\HubDevDB\DBMS_be_dev.accdb
+    set ACCESS_DB_PATH=D:\HubDev\DBMS_be.dev.accdb
     pytest -m access test_auth_access_e2e.py -v
 
 It proves the things the hermetic suite has to stub: that the migrated

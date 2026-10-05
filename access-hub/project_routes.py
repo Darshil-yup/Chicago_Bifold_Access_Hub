@@ -33,14 +33,18 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 
 from access_bridge_test import get_connection
 from mirror.store import mirror_store
 from resolvers import resolve_project_id
 
 logger = logging.getLogger("hub.projects")
-router = APIRouter(prefix="/api/projects", tags=["projects"])
+import worker_auth
+
+router = APIRouter(prefix="/api/projects", tags=["projects"],
+    dependencies=[Depends(worker_auth.current_worker)],
+)
 
 
 def _fetch_mto_lines(conn, project_id: int) -> list[tuple]:

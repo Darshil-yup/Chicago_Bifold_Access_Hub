@@ -170,6 +170,27 @@ def run_cleanup(verbose: bool = True) -> Tuple[int, int]:
 # ==============================================================================
 # TEST 1: LARGE BATCH (50 Transactions: MTO, Receiving, Inventory)
 # ==============================================================================
+@pytest.fixture(autouse=True)
+def _stress_clean_slate():
+    """
+    Run the module's own cleanup before and after every test in this file.
+
+    These tests assert EXACT counts ("20 MTO headers"), but they count every
+    STRESS_TEST_ row in the Access database rather than only the rows this run
+    created. The cleanup existed but only ran from the script's --cleanup path,
+    never under pytest — so each run left its markers behind and the next run
+    counted them too. The assertion drifted 20 higher every time (20, then
+    120, then 140) and the suite had been failing on arithmetic, not on any
+    product behaviour.
+
+    Cleaning up afterwards as well keeps the shared dev database from
+    accumulating test documents between runs.
+    """
+    run_cleanup(verbose=False)
+    yield
+    run_cleanup(verbose=False)
+
+
 def test_1_large_batch() -> Dict[str, Any]:
     print("\n" + "=" * 60)
     print("TEST 1: LARGE BATCH STRESS TEST (50 Valid Transactions)")

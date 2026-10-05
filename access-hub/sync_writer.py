@@ -1,10 +1,15 @@
 import sys
 import time
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Dict, Any, List, Optional
 
+import config  # noqa: F401 - puts the repo root on sys.path for Timesheet
 from access_bridge_test import get_connection
-from resolvers import resolve_part_id, resolve_user_id, resolve_project_id, resolve_location_id
+from resolvers import (
+    resolve_part_id, resolve_user_id, resolve_project_id, resolve_location_id,
+    resolve_service_item_id, resolve_employee_id, resolve_employee_contact_id,
+    resolve_job_contact_id,
+)
 
 MAX_LOCK_RETRIES = 3
 RETRY_BACKOFF_SECONDS = 2.0
@@ -856,3 +861,585 @@ def delete_inventory_transaction(inventory_log_id: int) -> bool:
         return False
     finally:
         conn.close()
+
+
+_ts_detail_optional_cols: dict | None = None
+
+
+def _timesheet_detail_optional_cols(conn) -> dict:
+    """
+    Which of the optional T_TimeSheetDetails columns exist in the target Access
+    database. Cached per process.
+
+    Status / Paid_Hours were added to the schema for the hours-banking feature,
+    but some deployments' T_TimeSheetDetails predates that and never got the
+    ALTER. Hard-coding them in the INSERT makes Access reject the whole write
+    with "unknown field name: 'Status'", which parks every timesheet sync. So
+    the writer asks the schema what it has and only writes columns that exist --
+    the same absent-means-degrade approach app_users uses for its PIN columns.
+    """
+    global _ts_detail_optional_cols
+    if _ts_detail_optional_cols is not None:
+        return _ts_detail_optional_cols
+    try:
+        names = {r.column_name for r in conn.cursor().columns(table="T_TimeSheetDetails")}
+        _ts_detail_optional_cols = {
+            "Status": "Status" in names,
+            "Paid_Hours": "Paid_Hours" in names,
+        }
+    except Exception:
+        # If we cannot introspect, assume the columns are absent: writing fewer
+        # columns is always accepted, writing a non-existent one is fatal.
+        _ts_detail_optional_cols = {"Status": False, "Paid_Hours": False}
+    return _ts_detail_optional_cols
+
+
+def reset_timesheet_schema_cache() -> None:
+    """Tests / a post-migration restart re-probe T_TimeSheetDetails."""
+    global _ts_detail_optional_cols
+    _ts_detail_optional_cols = None
+
+
+def write_timesheet_transaction(
+    payload: Dict[str, Any],
+    shared_conn=None
+) -> Dict[str, Any]:
+    """
+    Writes one employee-week of timesheet data into T_TimeSheetList (header)
+    and T_TimeSheetDetails (one row per job/service-item line).
+
+    Upsert, not append
+    ------------------
+    Unlike an MTO doc, a timesheet week is edited repeatedly - a worker saves
+    Monday, comes back Thursday and saves again. So the week is keyed by
+    EmpID_YY_WK ('2043_23_8' = {Employee_ID}_{YY}_{WEEKNUM}) and this function
+    replaces the week wholesale: the header is updated in place if it exists,
+    and that key's detail rows are deleted and re-inserted inside the same
+    transaction. Appending would multiply a week's hours on every save.
+
+    Migration 002 put a UNIQUE INDEX on T_TimeSheetList(EmpID_YY_WK), so the
+    header lookup finds at most one row. Run it before relying on this writer.
+
+    The week number is Excel's WEEKNUM(d, 1), not the ISO week - see
+    Timesheet.weeks. Employee_ID resolves against T_Contacts, not T_AppUsers.
+
+    shared_conn: same contract as write_mto_transaction - a borrowed connection
+    is never closed here and has autocommit restored in the finally block.
+    """
+    from Timesheet.weeks import week_number, week_start as sunday_of, week_days
+
+    employee_input = (
+        payload.get("employee")
+        or payload.get("employee_name")
+        or payload.get("user")
+    )
+    week_input = payload.get("week_start") or payload.get("week")
+    raw_entries = payload.get("entries")
+
+    if not employee_input:
+        return {"success": False, "reason": "unresolved_fields",
+                "details": ["employee is required"]}
+    # An emptied week (the worker cleared every line and saved) is a real edit:
+    # the payload says so explicitly with clear_week, and the week's lines are
+    # deleted. Without that flag an empty list is still a malformed payload.
+    clear_week = bool(payload.get("clear_week"))
+    if not isinstance(raw_entries, list) or (not raw_entries and not clear_week):
+        return {"success": False, "reason": "invalid_payload",
+                "details": ["entries must be a non-empty list"]}
+
+    # Deliberately NOT parse_recording_date(): that helper falls back to today
+    # for anything it cannot read, which is fine for a recording timestamp but
+    # not here - the week is this record's primary key, so a typo'd date would
+    # silently file a worker's hours against the current week instead.
+    if isinstance(week_input, datetime):
+        week_day = week_input.date()
+    elif isinstance(week_input, date):
+        week_day = week_input
+    else:
+        try:
+            week_day = datetime.strptime(str(week_input).strip()[:10], "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            return {"success": False, "reason": "invalid_payload",
+                    "details": [f"week_start {week_input!r} is not a YYYY-MM-DD date"]}
+
+    # Normalise to the Sunday that starts the week, whatever day was supplied.
+    wk_start = sunday_of(week_day)
+    wk_end = wk_start + timedelta(days=6)
+    wk_no = week_number(wk_start)
+    day_dates = week_days(wk_start)
+
+    _own_conn = shared_conn is None
+    conn = shared_conn if shared_conn is not None else get_connection()
+
+    try:
+        # -- Resolve phase (autocommit on, nothing written) -------------------
+        _restore_autocommit(conn)
+        unresolved: List[str] = []
+
+        # Prefer the mapped T_Contacts id over guessing from the display name.
+        # The workbook stores nicknames ("Les", "Frank T.") while T_Contacts
+        # holds legal names ("Leslie T Gibbs", "Frank C Trevino"), so name
+        # resolution failed for every real employee. migrations/003 records the
+        # mapping once, owner-confirmed; the name lookup stays as a fallback
+        # for callers that genuinely pass a full name (the API, tests).
+        employee_id = payload.get("employee_contact_id")
+        if employee_id is not None:
+            try:
+                employee_id = int(employee_id)
+            except (TypeError, ValueError):
+                employee_id = None
+        if employee_id is None:
+            # Owner-confirmed mapping first, then the name lookup. A payload
+            # queued before the person was linked carries a null id, so this is
+            # what lets Retry succeed once the client links them.
+            employee_id = resolve_employee_contact_id(str(employee_input), conn=conn)
+        if employee_id is None:
+            # Owner-facing: this string is shown verbatim in the console's
+            # queue table and was quoting a developer script path at whoever
+            # read it. Say what is wrong and who can fix it, not how the repo
+            # is laid out.
+            unresolved.append(
+                f"{employee_input} is not linked to a person in the Access "
+                f"contact list, so their hours cannot be filed yet"
+            )
+
+        resolved_entries = []
+        for idx, entry in enumerate(raw_entries, start=1):
+            job = entry.get("job") or entry.get("project") or entry.get("job_name")
+            item = entry.get("service_item") or entry.get("item")
+
+            # T_TimeSheetDetails.Project_ID is a T_Contacts id, not a
+            # T_ProjectManagement id — see resolve_job_contact_id.
+            # auto_provision=True: if the job does not yet exist in Access it is
+            # created on the fly as a minimal Job-Location contact so that future
+            # timesheet data propagates to Access without manual Access editing.
+            project_id = (
+                resolve_job_contact_id(str(job), conn=conn, auto_provision=True)
+                if job else None
+            )
+            if project_id is None:
+                unresolved.append(
+                    f"line {idx}: job '{job}' could not be created in the Access job list"
+                )
+
+            # auto_provision=True: missing service items are inserted into
+            # T_TimeSheetServiceItems automatically using a best-guess Type code.
+            service_item_id = (
+                resolve_service_item_id(str(item), conn=conn, auto_provision=True)
+                if item else None
+            )
+            if service_item_id is None:
+                unresolved.append(
+                    f"line {idx}: service item '{item}' could not be created in the "
+                    f"Access timesheet list"
+                )
+
+            hours = []
+            for day in ("sun", "mon", "tue", "wed", "thu", "fri", "sat"):
+                raw = entry.get(day, 0) or 0
+                try:
+                    hours.append(float(raw))
+                except (TypeError, ValueError):
+                    unresolved.append(f"entry {idx}: {day} value {raw!r} is not a number")
+                    hours.append(0.0)
+
+            raw_status = str(entry.get("status") or "").strip()
+            if raw_status.lower() == "bank":
+                status = "Bank"
+            elif raw_status.lower() == "pay":
+                status = "Pay"
+            else:
+                # Timesheet workflow statuses ('submitted', 'draft', etc.) or blanks
+                # are standard hours in Access, not banked-hours modifiers.
+                status = ""
+
+            paid_hours = entry.get("paid_hours")
+            if paid_hours is not None:
+                try:
+                    paid_hours = float(paid_hours)
+                except (TypeError, ValueError):
+                    unresolved.append(f"entry {idx}: paid_hours {paid_hours!r} is not a number")
+                    paid_hours = None
+
+            resolved_entries.append({
+                "project_id": project_id,
+                "service_item_id": service_item_id,
+                "hours": hours,
+                # Activity_Total is recomputed rather than trusted from the
+                # payload: existing Access rows have totals that disagree with
+                # their own day columns (ID 22 sums to 6 but stores 28).
+                "total": round(sum(hours), 2),
+                "notes": entry.get("notes") or "",
+                "status": status,
+                "paid_hours": paid_hours,
+            })
+
+        if unresolved:
+            return {"success": False, "reason": "unresolved_fields", "details": unresolved}
+
+        # Which optional columns the target schema actually has (see helper).
+        opt_cols = _timesheet_detail_optional_cols(conn)
+        has_status = opt_cols["Status"]
+        has_paid = opt_cols["Paid_Hours"]
+
+        # Refuse to silently drop banked-hours data on a schema that cannot store
+        # it. A blank status (the overwhelming common case) needs no column, so
+        # this only trips when someone actually banked/paid hours.
+        if not has_status and any(e["status"] for e in resolved_entries):
+            return {
+                "success": False,
+                "reason": "unresolved_fields",
+                "details": [
+                    "This week has Bank/Pay status lines, but the Access "
+                    "T_TimeSheetDetails table has no Status column. Add a Status "
+                    "(Short Text) column in Access, or clear the Bank/Pay status "
+                    "on those lines."
+                ],
+            }
+
+        key = f"{employee_id}_{wk_start.strftime('%y')}_{wk_no}"
+        header_notes = payload.get("notes") or ""
+        created_by = str(employee_input)
+
+        # -- Write phase ------------------------------------------------------
+        for attempt in range(1, MAX_LOCK_RETRIES + 1):
+            now = datetime.now()
+            conn.autocommit = False
+            detail_ids: List[int] = []
+
+            try:
+                cursor = conn.cursor()
+
+                existing = cursor.execute(
+                    "SELECT ID FROM T_TimeSheetList WHERE EmpID_YY_WK = ?", (key,)
+                ).fetchone()
+
+                if existing:
+                    header_id = int(existing[0])
+                    cursor.execute(
+                        "UPDATE T_TimeSheetList SET Employee_ID = ?, Wk_St_Date = ?, "
+                        "Wk_End_Date = ?, Dt_Year = ?, Dt_Week = ?, Notes = ?, "
+                        "DateModified = ?, ModifiedBy = ? WHERE ID = ?",
+                        (employee_id, wk_start, wk_end, int(wk_start.strftime("%y")),
+                         wk_no, header_notes, now, created_by, header_id),
+                    )
+                else:
+                    cursor.execute(
+                        "INSERT INTO T_TimeSheetList (EmpID_YY_WK, Employee_ID, "
+                        "Wk_St_Date, Wk_End_Date, Dt_Year, Dt_Week, Notes, "
+                        "DateCreated, CreatedBy) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (key, employee_id, wk_start, wk_end,
+                         int(wk_start.strftime("%y")), wk_no, header_notes, now, created_by),
+                    )
+                    identity_row = cursor.execute("SELECT @@IDENTITY").fetchone()
+                    if not identity_row or identity_row[0] is None:
+                        raise RuntimeError(
+                            "Failed to retrieve @@IDENTITY after T_TimeSheetList insert."
+                        )
+                    header_id = int(identity_row[0])
+
+                # Replace the week's lines wholesale - see the docstring.
+                cursor.execute("DELETE FROM T_TimeSheetDetails WHERE EmpID_YY_WK = ?", (key,))
+
+                # Column list built to match the target schema: Status /
+                # Paid_Hours are included only when the table actually has them,
+                # so a pre-banking-feature T_TimeSheetDetails no longer rejects
+                # the whole write. Column order and value order are kept in
+                # lockstep as the optional columns are appended.
+                detail_cols = [
+                    "EmpID_YY_WK", "Employee_ID", "Project_ID", "ServiceItem_ID", "Notes",
+                    "Time_Sunday", "Time_Monday", "Time_Tuesday", "Time_Wednesday",
+                    "Time_Thursday", "Time_Friday", "Time_Saturday", "Activity_Total",
+                    "Wk_St_Date", "Wk_End_Date", "Dt_Year", "Dt_Week",
+                    "Date_Sunday", "Date_Monday", "Date_Tuesday", "Date_Wednesday",
+                    "Date_Thursday", "Date_Friday", "Date_Saturday",
+                ]
+                if has_status:
+                    detail_cols.append("Status")
+                if has_paid:
+                    detail_cols.append("Paid_Hours")
+                detail_cols += ["DateCreated", "CreatedBy"]
+
+                insert_detail_sql = (
+                    "INSERT INTO T_TimeSheetDetails (" + ", ".join(detail_cols) + ") "
+                    "VALUES (" + ", ".join(["?"] * len(detail_cols)) + ")"
+                )
+                for e in resolved_entries:
+                    values = [
+                        key, employee_id, e["project_id"], e["service_item_id"],
+                        e["notes"],
+                        e["hours"][0], e["hours"][1], e["hours"][2], e["hours"][3],
+                        e["hours"][4], e["hours"][5], e["hours"][6], e["total"],
+                        wk_start, wk_end, str(wk_start.strftime("%y")), wk_no,
+                        day_dates[0], day_dates[1], day_dates[2], day_dates[3],
+                        day_dates[4], day_dates[5], day_dates[6],
+                    ]
+                    if has_status:
+                        values.append(e["status"])
+                    if has_paid:
+                        values.append(e["paid_hours"])
+                    values += [now, created_by]
+                    cursor.execute(insert_detail_sql, values)
+                    det_identity = cursor.execute("SELECT @@IDENTITY").fetchone()
+                    if det_identity and det_identity[0] is not None:
+                        detail_ids.append(int(det_identity[0]))
+
+                conn.commit()
+                # ODBC refuses to change SQL_ATTR_AUTOCOMMIT while a statement
+                # handle is open (HY011), and _restore_autocommit swallows that
+                # failure - which left a borrowed connection stuck mid-
+                # transaction and made the NEXT call to this function fail.
+                # Close the cursor before the finally block touches autocommit.
+                cursor.close()
+                return {
+                    "success": True,
+                    "timesheet_key": key,
+                    "header_id": header_id,
+                    "detail_ids": detail_ids,
+                    "replaced": bool(existing),
+                }
+
+            except Exception as e:
+                try:
+                    cursor.close()
+                except Exception:
+                    pass
+                conn.rollback()
+
+                rollback_verified = True
+                try:
+                    verify_cur = conn.cursor()
+                    verify_cur.execute(
+                        "SELECT COUNT(*) FROM T_TimeSheetDetails WHERE EmpID_YY_WK = ?",
+                        (key,),
+                    )
+                    # A failed replace must leave the previous rows in place, and
+                    # a failed first write must leave none. Either way the count
+                    # must not equal the half-written set this attempt built.
+                    if detail_ids and verify_cur.fetchval() == len(detail_ids):
+                        rollback_verified = False
+                    verify_cur.close()
+                except Exception:
+                    rollback_verified = False
+
+                if is_access_lock_error(e) and attempt < MAX_LOCK_RETRIES:
+                    if _own_conn:
+                        conn.close()
+                        conn = get_connection()
+                    print(
+                        f"[LOCK RETRY] timesheet write attempt {attempt}/"
+                        f"{MAX_LOCK_RETRIES} failed for {key}: {e}. "
+                        f"Retrying in {RETRY_BACKOFF_SECONDS}s...",
+                        file=sys.stderr,
+                    )
+                    time.sleep(RETRY_BACKOFF_SECONDS)
+                    continue
+
+                return {
+                    "success": False,
+                    "reason": "write_error",
+                    "error": str(e),
+                    "rollback_verified": rollback_verified,
+                }
+
+    finally:
+        if _own_conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
+        else:
+            _restore_autocommit(conn)
+
+
+# ── clock punches ────────────────────────────────────────────────────────────
+
+# Access stores a time-of-day as a fraction on this base date; the client's own
+# T_EmployeeClocking rows (form-entered) use exactly that shape.
+_ACCESS_TIME_BASE = datetime(1899, 12, 30)
+
+
+def _time_of_day(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    return _ACCESS_TIME_BASE.replace(hour=dt.hour, minute=dt.minute, second=dt.second)
+
+
+def _parse_iso(raw: Any) -> Optional[datetime]:
+    if raw in (None, ""):
+        return None
+    if isinstance(raw, datetime):
+        return raw.replace(tzinfo=None)
+    return datetime.fromisoformat(str(raw)).replace(tzinfo=None)
+
+
+def write_clock_transaction(
+    payload: Dict[str, Any],
+    shared_conn=None,
+) -> Dict[str, Any]:
+    """
+    Files one employee-day of clock data into Access.
+
+    Two tables, on purpose (the client asked for both, and the Access forms read
+    the second):
+
+      T_TimeSheetClocking  the Hub's canonical punch row. Full datetimes,
+                           Duration in hours (lunch already deducted).
+      T_EmployeeClocking   the client's original table. Kept in ITS convention:
+                           Clock-In / Clock-Out are time-of-day on the Access
+                           zero date and Time_Worked is a fraction of a day, so
+                           the existing Access forms and reports keep working.
+
+    Upsert, not append: the Hub keeps one punch row per person per day (clock-in
+    at 7:00, clock-out at 15:30 is the SAME row), so this replaces the day rather
+    than adding another. That also makes a retry after a lock harmless.
+
+    The employee resolves exactly like a timesheet: the owner-confirmed
+    contact mapping first, then the name lookup. Never guessed.
+    """
+    from Timesheet.weeks import week_number, week_year
+
+    employee_input = payload.get("employee") or payload.get("employee_name")
+    if not employee_input:
+        return {"success": False, "reason": "unresolved_fields",
+                "details": ["employee is required"]}
+
+    try:
+        work_date = datetime.strptime(str(payload.get("work_date"))[:10], "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        return {"success": False, "reason": "invalid_payload",
+                "details": [f"work_date {payload.get('work_date')!r} is not a YYYY-MM-DD date"]}
+
+    try:
+        clock_in = _parse_iso(payload.get("clock_in"))
+        clock_out = _parse_iso(payload.get("clock_out"))
+    except ValueError as e:
+        return {"success": False, "reason": "invalid_payload", "details": [str(e)]}
+    delete = bool(payload.get("delete"))
+    if clock_in is None and clock_out is None and not delete:
+        return {"success": False, "reason": "invalid_payload",
+                "details": ["a punch needs a clock_in or a clock_out"]}
+
+    raw_duration = payload.get("duration")
+    try:
+        duration = None if raw_duration is None else float(raw_duration)
+    except (TypeError, ValueError):
+        return {"success": False, "reason": "invalid_payload",
+                "details": [f"duration {raw_duration!r} is not a number"]}
+    lunch = not bool(payload.get("no_lunch"))
+
+    _own_conn = shared_conn is None
+    conn = shared_conn if shared_conn is not None else get_connection()
+    try:
+        _restore_autocommit(conn)
+
+        employee_id = payload.get("employee_contact_id")
+        try:
+            employee_id = int(employee_id) if employee_id is not None else None
+        except (TypeError, ValueError):
+            employee_id = None
+        if employee_id is None:
+            employee_id = resolve_employee_contact_id(str(employee_input), conn=conn)
+        if employee_id is None:
+            return {"success": False, "reason": "unresolved_fields",
+                    "details": [f"{employee_input} is not linked to a person in the Access "
+                                f"contact list, so their clock cannot be filed yet"]}
+
+        day = datetime(work_date.year, work_date.month, work_date.day)
+        iso_year, wk = week_year(work_date), week_number(work_date)
+        # T_EmployeeClocking.Time_Worked is days; the Hub's duration is hours.
+        time_worked = None if duration is None else duration / 24.0
+
+        for attempt in range(1, MAX_LOCK_RETRIES + 1):
+            now = datetime.now()
+            conn.autocommit = False
+            try:
+                cur = conn.cursor()
+
+                if delete:
+                    # The day's punch was moved or removed in the Hub; take it
+                    # out of both Access tables so they do not keep a stale day.
+                    cur.execute("DELETE FROM T_TimeSheetClocking WHERE Employee_ID = ? AND Dt_Date = ?",
+                                (employee_id, day))
+                    cur.execute("DELETE FROM T_EmployeeClocking WHERE Employee_ID = ? AND Clock_Date = ?",
+                                (employee_id, day))
+                    conn.commit()
+                    cur.close()
+                    return {"success": True, "clock_id": None, "employee_id": employee_id,
+                            "deleted": True}
+
+                row = cur.execute(
+                    "SELECT ID FROM T_TimeSheetClocking WHERE Employee_ID = ? AND Dt_Date = ? "
+                    "ORDER BY ID", (employee_id, day)
+                ).fetchone()
+                replaced = bool(row)
+                if row:
+                    clocking_id = int(row[0])
+                    cur.execute(
+                        "UPDATE T_TimeSheetClocking SET Dt_Year = ?, Dt_Week = ?, Clock_In = ?, "
+                        "Clock_Out = ?, Lunch = ?, Duration = ?, DateModified = ? WHERE ID = ?",
+                        (iso_year, wk, clock_in, clock_out, lunch, duration, now, clocking_id),
+                    )
+                else:
+                    cur.execute(
+                        "INSERT INTO T_TimeSheetClocking (Employee_ID, Dt_Year, Dt_Week, Dt_Date, "
+                        "Clock_In, Clock_Out, Lunch, Duration, DateCreated, DateModified) "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                        (employee_id, iso_year, wk, day, clock_in, clock_out, lunch,
+                         duration, now, now),
+                    )
+                    clocking_id = int(cur.execute("SELECT @@IDENTITY").fetchone()[0])
+
+                row = cur.execute(
+                    "SELECT ID FROM T_EmployeeClocking WHERE Employee_ID = ? AND Clock_Date = ? "
+                    "ORDER BY ID", (employee_id, day)
+                ).fetchone()
+                if row:
+                    emp_clock_id = int(row[0])
+                    cur.execute(
+                        "UPDATE T_EmployeeClocking SET [Clock-In] = ?, [Clock-Out] = ?, "
+                        "Time_Worked = ? WHERE ID = ?",
+                        (_time_of_day(clock_in), _time_of_day(clock_out), time_worked, emp_clock_id),
+                    )
+                else:
+                    cur.execute(
+                        "INSERT INTO T_EmployeeClocking (Employee_ID, Clock_Date, [Clock-In], "
+                        "[Clock-Out], Time_Worked) VALUES (?,?,?,?,?)",
+                        (employee_id, day, _time_of_day(clock_in), _time_of_day(clock_out),
+                         time_worked),
+                    )
+                    emp_clock_id = int(cur.execute("SELECT @@IDENTITY").fetchone()[0])
+
+                conn.commit()
+                cur.close()
+                return {
+                    "success": True,
+                    "clock_id": clocking_id,
+                    "employee_clock_id": emp_clock_id,
+                    "employee_id": employee_id,
+                    "replaced": replaced,
+                }
+            except Exception as e:
+                try:
+                    cur.close()
+                except Exception:
+                    pass
+                conn.rollback()
+                if is_access_lock_error(e) and attempt < MAX_LOCK_RETRIES:
+                    if _own_conn:
+                        conn.close()
+                        conn = get_connection()
+                    print(f"[LOCK RETRY] clock write attempt {attempt}/{MAX_LOCK_RETRIES} "
+                          f"failed for {employee_input} {work_date}: {e}. "
+                          f"Retrying in {RETRY_BACKOFF_SECONDS}s...", file=sys.stderr)
+                    time.sleep(RETRY_BACKOFF_SECONDS)
+                    continue
+                return {"success": False, "reason": "write_error", "error": str(e)}
+    finally:
+        if _own_conn:
+            try:
+                conn.close()
+            except Exception:
+                pass
+        else:
+            _restore_autocommit(conn)

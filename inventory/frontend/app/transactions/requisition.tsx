@@ -5,7 +5,6 @@ import {
     StyleSheet,
     SafeAreaView,
     ScrollView,
-    Alert,
     TouchableOpacity,
     ActivityIndicator,
 } from 'react-native';
@@ -25,6 +24,7 @@ import EmployeeBadge from '../../components/ui/EmployeeBadge';
 import ProjectPartsViewer from '../../components/ProjectPartsViewer';
 import { useMasterData } from '../../contexts/MasterDataContext';
 import SuccessModal from '../../components/ui/SuccessModal';
+import { showAlert } from '../../lib/alert';
 
 interface Part {
     cbf_part_no: string;
@@ -71,7 +71,7 @@ export default function RequisitionScreen() {
             setLoadingData(false);
         } catch (error) {
             console.error('Error loading data:', error);
-            Alert.alert('Error', 'Failed to load data');
+            showAlert('Error', 'Failed to load data');
             setLoadingData(false);
         }
     };
@@ -93,13 +93,13 @@ export default function RequisitionScreen() {
 
     const handleSubmit = async () => {
         if (!selectedProject) {
-            Alert.alert('Error', 'Please select a project');
+            showAlert('Error', 'Please select a project');
             return;
         }
 
         const validEntries = entries.filter(e => e.cbf_part_number && e.quantity > 0);
         if (validEntries.length === 0) {
-            Alert.alert('Error', 'Please add at least one part with quantity');
+            showAlert('Error', 'Please add at least one part with quantity');
             return;
         }
 
@@ -123,7 +123,7 @@ export default function RequisitionScreen() {
             setSuccessModal({ visible: true, count: validEntries.length });
         } catch (error: any) {
             console.error('Error queueing requisition:', error);
-            Alert.alert('Error', 'Could not save requisition to the device queue.');
+            showAlert('Error', 'Could not save requisition to the device queue.');
         } finally {
             setLoading(false);
         }

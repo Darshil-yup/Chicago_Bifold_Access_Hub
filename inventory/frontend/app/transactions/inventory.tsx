@@ -5,7 +5,6 @@ import {
     StyleSheet,
     SafeAreaView,
     ScrollView,
-    Alert,
     TouchableOpacity,
     ActivityIndicator,
     Platform,
@@ -30,6 +29,7 @@ import InventoryDateViewer from '../../components/InventoryDateViewer';
 import QRScanner from '../../components/QRScanner';
 import { useMasterData } from '../../contexts/MasterDataContext';
 import SuccessModal from '../../components/ui/SuccessModal';
+import { showAlert } from '../../lib/alert';
 
 interface Part {
     cbf_part_no: string;
@@ -97,7 +97,7 @@ export default function InventoryScreen() {
             setLoadingData(false);
         } catch (error) {
             console.error('Error loading data:', error);
-            Alert.alert('Error', 'Failed to load data');
+            showAlert('Error', 'Failed to load data');
             setLoadingData(false);
         }
     };
@@ -107,7 +107,7 @@ export default function InventoryScreen() {
     };
 
     const removeEntry = (index: number) => {
-        Alert.alert(
+        showAlert(
             'Remove Entry',
             'Are you sure you want to remove this entry?',
             [
@@ -157,7 +157,7 @@ export default function InventoryScreen() {
         );
 
         if (validEntries.length === 0) {
-            Alert.alert('Error', 'Please add at least one complete entry (Part, Location, Qty > 0)');
+            showAlert('Error', 'Please add at least one complete entry (Part, Location, Qty > 0)');
             return;
         }
 
@@ -186,7 +186,7 @@ export default function InventoryScreen() {
             setSuccessModal({ visible: true, count: validEntries.length });
         } catch (error: any) {
             console.error('Error queueing inventory:', error);
-            Alert.alert('Error', 'Could not save inventory to the device queue.');
+            showAlert('Error', 'Could not save inventory to the device queue.');
         } finally {
             setLoading(false);
         }

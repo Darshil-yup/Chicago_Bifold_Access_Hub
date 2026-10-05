@@ -456,6 +456,102 @@ class _Wizard:
             return False, (r.stderr or r.stdout or f"nssm exit {r.returncode}").strip()
         return True, ""
 
+    def _offer_db_upgrade(self, db_path: str) -> None:
+        """
+        If the chosen database predates the Hub's schema (PIN columns, fractional
+        timesheet hours, ...), offer the one-time upgrade right here so the
+        customer never has to find and run a separate tool. The upgrade makes its
+        own backup first and restores it automatically on any failure. Never
+        fatal: any problem leaves setup finished and points at the Start-menu
+        shortcut instead.
+        """
+        exe = Path(sys.executable).parent / "hub-db-upgrade.exe"
+        if not exe.exists():
+            return  # dev run / older bundle
+        no_window = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+        # Timesheet workers must point at Employee rows in THIS database. The
+        # upgrade tool re-links any that point elsewhere (a customer's job site,
+        # say) -- but only if it can see the timesheet roster, which on a fresh
+        # install is seeded by the Hub's first start, i.e. after this wizard. So
+        # lay the bundled roster down now (never over an existing one).
+        ts_db = self.data_dir / "timesheet.db"
+        if not ts_db.exists():
+            seed = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent)) / "Timesheet" / "timesheet.db"
+            try:
+                if seed.exists():
+                    self.data_dir.mkdir(parents=True, exist_ok=True)
+                    import shutil
+                    shutil.copyfile(seed, ts_db)
+            except OSError:
+                pass
+        ts_args = ["--timesheet-db", str(ts_db)] if ts_db.exists() else []
+
+        def _run(args: list[str]) -> tuple[int, str]:
+            proc = subprocess.Popen([str(exe), *args], stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True,
+                                    creationflags=no_window)
+            out_parts: list[str] = []
+            import threading
+            t = threading.Thread(target=lambda: out_parts.append(proc.communicate()[0] or ""))
+            t.start()
+            while t.is_alive():
+                self.root.update()
+                t.join(0.1)
+            return proc.returncode, "".join(out_parts)
+
+        self.root.config(cursor="watch")
+        try:
+            code, out = _run(["--db", db_path, *ts_args])
+        except OSError:
+            return
+        finally:
+            self.root.config(cursor="")
+
+        if code == 0:
+            return  # already up to date
+        if code != 3:
+            tail = "\n".join(out.strip().splitlines()[-4:])
+            messagebox.showinfo(
+                "Access Hub",
+                "Setup could not check the database for the Hub upgrade right now "
+                "(it may be open on another PC).\n\n"
+                f"{tail}\n\n"
+                "The Hub will still install. Close Access on every PC, then run "
+                "\"Upgrade Access database\" from the Start menu.")
+            return
+
+        if not messagebox.askyesno(
+            "Access Hub",
+            "This database needs a one-time upgrade for the Hub (PIN storage, "
+            "fractional timesheet hours, a clean timesheet list).\n\n"
+            "- A backup copy is made first, next to the database.\n"
+            "- If anything fails, it is restored automatically.\n"
+            "- No existing data is removed.\n\n"
+            "Close Access on every PC, then choose Yes to upgrade now.\n"
+            "(Choose No to do it later from the Start menu.)"):
+            return
+
+        self.root.config(cursor="watch")
+        try:
+            code, out = _run(["--db", db_path, "--apply", "--yes", *ts_args])
+        except OSError as e:
+            messagebox.showerror("Access Hub", f"Could not start the upgrade: {e}")
+            return
+        finally:
+            self.root.config(cursor="")
+        if code == 0:
+            messagebox.showinfo("Access Hub", "The database was upgraded successfully.")
+        else:
+            tail = "\n".join(out.strip().splitlines()[-6:])
+            messagebox.showwarning(
+                "Access Hub",
+                "The upgrade did not complete. Your database was left unchanged "
+                "(restored from the backup).\n\n"
+                f"{tail}\n\n"
+                "The Hub will still install. Run \"Upgrade Access database\" from "
+                "the Start menu once Access is closed on every PC.")
+
     def _on_save(self) -> None:
         db_path = self.db_var.get().strip()
         pw = self.pw_var.get()
@@ -522,6 +618,8 @@ class _Wizard:
                     f"{err}\n\nCheck the account format (DOMAIN\\user or .\\user) and "
                     "password, then click Save and continue again.")
                 return
+
+        self._offer_db_upgrade(stored_db)
 
         self.exit_code = 0
         self.root.destroy()

@@ -8,10 +8,24 @@ not set). Import this module early; it calls load_dotenv() on import.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 HUB_DIR = Path(__file__).resolve().parent
 REPO_ROOT = HUB_DIR.parent
+
+# The Timesheet package lives at the repo root, but uvicorn puts access-hub/ on
+# sys.path, not its parent. main.py used to add this itself, which meant
+# anything importing Timesheet without going through main.py -- sync_writer
+# under pytest, the CLI sync tools, the migration scripts -- failed with
+# ModuleNotFoundError. config is imported by all of them, so it belongs here.
+# append, never insert(0): the repo root holds .venv, dist, .git and large
+# assets, so putting it first makes every import in the process scan it before
+# site-packages, and lets directories like inventory/ shadow real modules.
+# Appended, it is consulted only for names nothing else provides - i.e.
+# Timesheet - and costs nothing for anything else.
+if str(REPO_ROOT) not in sys.path:
+    sys.path.append(str(REPO_ROOT))
 
 try:
     from dotenv import load_dotenv
@@ -105,6 +119,13 @@ AUTO_SYNC_ENABLED: bool = _bool("AUTO_SYNC_ENABLED", False)  # opt-in until Phas
 AUTO_SYNC_SECONDS: int = _int("AUTO_SYNC_SECONDS", 15)
 SYNC_MAX_ATTEMPTS: int = _int("SYNC_MAX_ATTEMPTS", 8)  # then -> needs_review
 
+# Timesheet + clock write-through. Access is the system of record for hours and
+# punches: every save is queued (durable) AND pushed to Access immediately in a
+# background thread, so the worker never waits on, or sees, an Access problem.
+# Anything Access could not take stays queued and the auto-sync retries it.
+# Off only for tests / a deliberately Access-less dev box.
+TS_WRITE_THROUGH: bool = _bool("TS_WRITE_THROUGH", True)
+
 # ─────────────────────────────────────────────────────────────
 # Dashboard auth (Phase 4)
 # ─────────────────────────────────────────────────────────────
@@ -173,3 +194,16 @@ def summary() -> dict:
         "auto_sync_enabled": AUTO_SYNC_ENABLED,
         "dashboard_auth": bool(DASHBOARD_PASSWORD) or bool(DASHBOARD_IP_ALLOWLIST),
     }
+
+
+# ─────────────────────────────────────────────────────────────
+# Worker-app sessions (see worker_auth.py)
+# ─────────────────────────────────────────────────────────────
+# Whether the worker-facing write endpoints REQUIRE a session token.
+#
+# Default False, deliberately: the shop floor runs a built Expo bundle whose
+# source is not in this repo, and it does not send a token yet. Turning this
+# on before that bundle is rebuilt locks every worker out of requisition,
+# receiving, MTO and inventory mid-shift. Until it is on, the Hub must stay on
+# the shop LAN — those endpoints accept unauthenticated writes.
+REQUIRE_WORKER_AUTH: bool = _bool("REQUIRE_WORKER_AUTH", False)

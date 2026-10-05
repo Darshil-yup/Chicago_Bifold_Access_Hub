@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign in — Chicago BiFold</title>
+  <link rel="icon" type="image/png" href="/static/logo.png">
+  <style>
+    :root {
+      --brand:#004485; --brand-dark:#00305E; --brand-hover:#003366; --brand-red:#BF161B;
+      --text:#101828; --muted:#5A6B84;
+      --bad:#B42318; --bad-bg:#FEF3F2; --bad-bd:#FECDCA;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      display: flex; align-items: center; justify-content: center;
+      padding: 24px;
+      position: relative;
+      isolation: isolate;
+      overflow-x: hidden;
+    }
+    /* The shop-patio photo, full-bleed behind everything. A fixed scene (not
+       theme-aware) on purpose -- this screen is the one constant a worker
+       sees before anything else loads, so it does not follow system dark
+       mode the way the console does. */
+    body::before {
+      content: "";
+      position: fixed; inset: 0; z-index: -2;
+      background: url("/static/app-background.jpg") center/cover no-repeat;
+    }
+    /* Navy scrim so the card reads clearly over the photo either side. */
+    body::after {
+      content: "";
+      position: fixed; inset: 0; z-index: -1;
+      background: linear-gradient(180deg, rgba(0,29,58,.35) 0%, rgba(0,20,40,.62) 100%);
+    }
+
+    /* Landscape, not a tall phone-shaped card: this console is opened on an
+       office desktop or a shop-floor tablet in landscape, never one-handed
+       on a phone, so the card is wide and short -- a branded rail on the
+       left, the form on the right -- rather than everything stacked in one
+       narrow column. */
+    .card {
+      display: flex;
+      background: #fff;
+      border-radius: 18px;
+      overflow: hidden;
+      width: 100%; max-width: 760px;
+      box-shadow: 0 24px 60px rgba(0,20,40,.35), 0 2px 8px rgba(0,20,40,.12);
+    }
+
+    .card-brand {
+      flex: 0 0 40%;
+      background: linear-gradient(160deg, var(--brand) 0%, var(--brand-dark) 100%);
+      display: flex; align-items: center; justify-content: center;
+      padding: 40px;
+    }
+    /* Knocks the full-colour mark out to solid white -- there is no separate
+       white-on-navy version of the logo file. */
+    .card-brand img { width: 100%; max-width: 200px; height: auto; filter: brightness(0) invert(1); }
+
+    .card-form {
+      flex: 1;
+      min-width: 0;
+      padding: 44px 48px;
+      display: flex; flex-direction: column; justify-content: center;
+    }
+    h1 { font-size: 1.35rem; margin: 0 0 22px; letter-spacing: -.01em; }
+
+    .field { margin-bottom: 16px; }
+    label {
+      display: block; font-size: .78rem; font-weight: 600; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px;
+    }
+    input[type=text], input[type=password] {
+      width: 100%; padding: 12px 13px; font-size: 1rem;
+      border: 1px solid #D9E0EA; border-radius: 10px; background: #fff;
+      font-family: inherit;
+    }
+    input[type=text]:focus, input[type=password]:focus {
+      outline: 2px solid var(--brand); outline-offset: 1px; border-color: var(--brand);
+    }
+
+    .pw-field { position: relative; }
+    .pw-field input { padding-right: 42px; }
+    .pw-toggle {
+      position: absolute; top: 0; right: 0; bottom: 0; width: 42px;
+      display: flex; align-items: center; justify-content: center;
+      background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer;
+    }
+    .pw-toggle:hover { color: var(--brand); }
+    .pw-toggle svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .pw-toggle .eye-off { display: none; }
+    .pw-toggle[aria-pressed="true"] .eye-on { display: none; }
+    .pw-toggle[aria-pressed="true"] .eye-off { display: block; }
+
+    .row-between { display: flex; justify-content: flex-end; margin: -8px 0 18px; }
+    .forgot-link {
+      background: none; border: 0; padding: 0; font-size: .82rem;
+      color: var(--brand); cursor: pointer; text-decoration: underline;
+      font-family: inherit;
+    }
+    .forgot-note {
+      display: none; margin: -10px 0 18px; padding: 10px 12px; border-radius: 9px;
+      font-size: .83rem; background: #F0F5FB; border: 1px solid #D9E6F5; color: var(--muted);
+    }
+    .forgot-note.shown { display: block; }
+
+    button.submit {
+      width: 100%; padding: 12px; font-size: 1rem; font-weight: 600;
+      color: #fff; background: var(--brand); border: 0; border-radius: 10px; cursor: pointer;
+      transition: background .15s ease;
+    }
+    button.submit:hover { background: var(--brand-hover); }
+    button.submit:active { background: var(--brand-dark); }
+
+    .err {
+      margin: 0 0 18px; padding: 10px 12px; border-radius: 9px; font-size: .86rem;
+      background: var(--bad-bg); border: 1px solid var(--bad-bd); color: var(--bad);
+    }
+
+    /* Landscape needs real width, so it is the one thing this page does not
+       try to preserve on a narrow phone -- stack instead of squeezing a
+       760px layout into 360px. */
+    @media (max-width: 680px) {
+      .card { flex-direction: column; max-width: 380px; }
+      .card-brand { padding: 26px; }
+      .card-brand img { max-width: 130px; }
+      .card-form { padding: 30px 26px; }
+    }
+
+    /* A punch in/out needs no sign-in at all -- the clock kiosk flow is its
+       own name+PIN screen with no session created (see Timesheet's
+       /timesheet/clock). This is a shortcut past the form for that one
+       common case, not a third credential type to add to it. */
+    .clock-shortcut {
+      position: fixed; top: 22px; right: 22px; z-index: 2;
+      display: flex; align-items: center; justify-content: center;
+      width: 44px; height: 44px; border-radius: 50%;
+      background: rgba(255,255,255,.14); backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,.3); color: #fff;
+      text-decoration: none; transition: background .15s ease, transform .15s ease;
+    }
+    .clock-shortcut:hover { background: rgba(255,255,255,.26); transform: translateY(-1px); }
+    .clock-shortcut svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+</head>
+<body>
+  <a class="clock-shortcut" href="/timesheet/clock" title="Clock in / out" aria-label="Clock in / out">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4"/></svg>
+  </a>
+
+  <form class="card" method="POST" action="/login" autocomplete="off">
+    <div class="card-brand">
+      <img src="/static/logo.png" alt="Chicago BiFold">
+    </div>
+    <div class="card-form">
+      <h1>Sign in</h1>
+
+      {% if error %}<p class="err">{{ error }}</p>{% endif %}
+
+      <input type="hidden" name="next" value="{{ next }}">
+
+      <div class="field">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" placeholder="Your name" autocomplete="username" autofocus required>
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <div class="pw-field">
+          <input id="password" name="password" type="password" placeholder="PIN or password" autocomplete="current-password" required>
+          <button type="button" class="pw-toggle" id="pwToggle" aria-pressed="false" aria-label="Show password">
+            <svg class="eye-on" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="eye-off" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7c2.1 0 3.9.6 5.4 1.5M22 12s-3.5 7-10 7c-2.1 0-3.9-.6-5.4-1.5"/><path d="M3 3l18 18"/><path d="M9.9 9.9a3 3 0 004.2 4.2"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="row-between">
+        <button type="button" class="forgot-link" id="forgotLink">Forgot password?</button>
+      </div>
+      <p class="forgot-note" id="forgotNote">Ask Sunil to reset it.</p>
+
+      <button type="submit" class="submit">Sign in</button>
+    </div>
+  </form>
+
+  <script>
+    document.getElementById("forgotLink").addEventListener("click", function () {
+      document.getElementById("forgotNote").classList.toggle("shown");
+    });
+
+    document.getElementById("pwToggle").addEventListener("click", function () {
+      var input = document.getElementById("password");
+      var shown = input.type === "text";
+      input.type = shown ? "password" : "text";
+      this.setAttribute("aria-pressed", String(!shown));
+      this.setAttribute("aria-label", shown ? "Show password" : "Hide password");
+    });
+  </script>
+</body>
+</html>

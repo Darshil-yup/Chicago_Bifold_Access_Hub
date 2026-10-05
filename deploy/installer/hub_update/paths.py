@@ -3,7 +3,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-_APP_NAME = "Chicago BiFold Hub"
+_APP_NAME = "Chicago BiFold Access Hub"
 
 
 @dataclass(frozen=True)
@@ -13,9 +13,38 @@ class InstallLayout:
 
     @classmethod
     def default(cls) -> "InstallLayout":
-        pf = Path(os.environ.get("PROGRAMFILES", r"C:\Program Files"))
+        import sys
+        # 1. If running from an installed hub-update.exe, self-locate
+        try:
+            exe_dir = Path(sys.executable).parent
+            if (exe_dir / "access-hub.exe").exists() or (exe_dir / "VERSION").exists():
+                pf_root = exe_dir
+            else:
+                pf_root = None
+        except Exception:
+            pf_root = None
+
+        if pf_root is None:
+            pf = Path(os.environ.get("PROGRAMFILES", r"C:\Program Files"))
+            for name in (_APP_NAME, "Chicago BiFold Hub"):
+                candidate = pf / name
+                if candidate.exists():
+                    pf_root = candidate
+                    break
+            if pf_root is None:
+                pf_root = pf / _APP_NAME
+
         pd = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData"))
-        return cls(pf / _APP_NAME, pd / _APP_NAME)
+        pd_root = None
+        for name in (_APP_NAME, "Chicago BiFold Hub"):
+            candidate = pd / name
+            if candidate.exists():
+                pd_root = candidate
+                break
+        if pd_root is None:
+            pd_root = pd / _APP_NAME
+
+        return cls(pf_root, pd_root)
 
     @property
     def exe_path(self) -> Path: return self.install_root / "access-hub.exe"

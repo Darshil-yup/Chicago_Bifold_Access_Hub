@@ -7,41 +7,56 @@
 
 // Light Theme Colors
 export const LIGHT_COLORS = {
-    // Brand (deep navy + antique brass — an executive/ledger pairing rather
-    // than navy + highlighter-yellow)
-    primary: '#0B1730', // Ink Navy
-    primaryLight: '#1E2A44', // Navy 700
-    accent: '#B8892B', // Antique Brass
-    accentLight: '#CBA452', // Brass, lighter
+    // Brand — the exact values from access-hub/static/hub.css, which is the
+    // Hub's single source of truth for these tokens. Where this file drifted
+    // (bg, sunken, border, muted, faint, ok) the Hub's value wins, so the
+    // worker app and the owner console are the same product on screen.
+    primary: '#004485',        // --brand
+    primaryLight: '#00305E',   // --brand-dark
+    primaryHover: '#003366',   // --brand-hover
+    brandRed: '#BF161B',       // --brand-red (the Hub's rule + destructive accent)
+    accent: '#004485',
+    accentLight: '#3D6DA6',
 
     // Backgrounds
-    background: '#F9FAFB', // Gray 50
-    card: '#FFFFFF',
-    cardSecondary: '#F2F4F7', // Gray 100
+    background: '#F5F7FA',     // --bg
+    card: '#FFFFFF',           // --card
+    cardSecondary: '#F7F9FC',  // --sunken
 
     // Text
-    textPrimary: '#101828', // Gray 900
-    textSecondary: '#475467', // Gray 600
-    textLight: '#98A2B3', // Gray 400
+    textPrimary: '#101828',    // --text
+    textSecondary: '#5A6B84',  // --muted
+    textLight: '#8B9AAF',      // --faint
     textInverse: '#FFFFFF',
 
-    // Status — deep, desaturated jewel tones (not flat Tailwind-500 candy)
-    success: '#067647', // Forest Green 700
-    danger: '#B42318', // Garnet 700
-    warning: '#B54708', // Burnt Amber 700
-    info: '#175CD3', // Indigo 700
+    // Status
+    success: '#046C4E',        // --ok
+    danger: '#B42318',         // --bad
+    warning: '#B54708',        // --warn
+    info: '#175CD3',
+
+    // Status tints — the Hub pairs every status colour with a background and a
+    // border for its banners (--ok-bg/--ok-bd etc). The app had only the text
+    // colour, so a warning strip here could never match the console's.
+    successBg: '#ECFDF3', successBorder: '#A9E5C3',
+    dangerBg: '#FEF3F2', dangerBorder: '#FECDCA',
+    warningBg: '#FFFAEB', warningBorder: '#FDDCAB',
+    infoBg: '#F0F5FB', infoBorder: '#D9E6F5',
 
     // UI Elements
-    border: '#E4E7EC', // Gray 200
-    inputBackground: '#F2F4F7', // Gray 100
+    border: '#E4E9F0',         // --border
+    borderStrong: '#CFD8E3',   // --border-strong
+    inputBackground: '#FFFFFF',
 };
 
 // Dark Theme Colors
 export const DARK_COLORS = {
-    primary: '#1E2A44', // Navy 700 (lighter so it still reads as a surface)
-    primaryLight: '#2A3A5C', // Navy 600
-    accent: '#D8AE4A', // Brass, brightened for dark backgrounds
-    accentLight: '#E6C371',
+    primary: '#1E3A5F', // navy surface (lighter so it still reads as a surface), Hub-family
+    primaryLight: '#2A4A73', // navy 600
+    primaryHover: '#27456B',
+    brandRed: '#D6474C',
+    accent: '#5B93EE', // brightened Hub navy/blue for dark backgrounds (matches Hub dark info)
+    accentLight: '#7FB0F0',
 
     // Backgrounds
     background: '#0C0E12', // near-black, cool
@@ -60,8 +75,15 @@ export const DARK_COLORS = {
     warning: '#D08A3E',
     info: '#5B93EE',
 
+    // Status tints, dark equivalents of the Hub's banner pairs.
+    successBg: '#10241C', successBorder: '#1F4436',
+    dangerBg: '#2A1614', dangerBorder: '#5A2722',
+    warningBg: '#2A1F10', warningBorder: '#55401E',
+    infoBg: '#141E2E', infoBorder: '#25384F',
+
     // UI Elements
     border: '#262B33',
+    borderStrong: '#343B45',
     inputBackground: '#1B1F26',
 };
 
@@ -79,7 +101,11 @@ export const getThemeColors = (isDark: boolean) => {
 // these are used as literal per-card accents, not theme-swapped surfaces.
 export const TRANSACTION_COLORS = {
     requisition: '#B42318', // matches `danger` — parts going out
-    receiving: '#067647', // matches `success` — stock coming in
+    // Was #067647, which stopped matching `success` when that was aligned to
+    // the Hub's --ok. The comment claimed they were the same colour while the
+    // Receiving card rendered a visibly different green from every other
+    // success state in the app.
+    receiving: '#046C4E', // matches `success` — stock coming in
     mto: '#B54708', // matches `warning` — material transfer
     inventory: '#175CD3', // matches `info` — physical count
 };

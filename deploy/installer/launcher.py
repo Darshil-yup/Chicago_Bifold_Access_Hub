@@ -120,11 +120,20 @@ def _seed_timesheet_db(data_dir: Path) -> None:
 
     Only seeds when the target is absent OR has zero employees, so it never
     overwrites a Hub that workers have already been using.
+
+    History back-fill: an install seeded by an EARLIER build got only the
+    roster (employees/jobs), because the bundled DB then carried no history. If
+    such a DB has a roster but zero timesheet lines, the historical entries and
+    clock punches from the (now history-bearing) bundled seed are copied in
+    without touching the live roster, PIN changes, or anything workers have
+    logged since. That heals a blank Timesheet tab on an existing install the
+    same way a fresh install already comes with history.
     """
     dst = data_dir / "timesheet.db"
     seed = _bundle_root() / "Timesheet" / "timesheet.db"
     if not seed.exists():
         return
+    log = logging.getLogger("hub")
     needs_seed = not dst.exists()
     if dst.exists():
         try:
@@ -141,9 +150,49 @@ def _seed_timesheet_db(data_dir: Path) -> None:
         import shutil
         try:
             shutil.copyfile(seed, dst)
-            logging.getLogger("hub").info("seeded timesheet.db from bundled roster")
+            log.info("seeded timesheet.db from bundled roster")
+            return
         except OSError as exc:  # pragma: no cover - environment dependent
-            logging.getLogger("hub").warning("could not seed timesheet.db: %s", exc)
+            log.warning("could not seed timesheet.db: %s", exc)
+            return
+
+    _backfill_timesheet_history(dst, seed, log)
+
+
+def _backfill_timesheet_history(dst: Path, seed: Path, log) -> None:
+    """
+    Copy historical entries + clock punches from the bundled seed into an
+    existing install. Uses INSERT OR IGNORE keyed by primary keys so it
+    safely merges missing history without overwriting or duplicating live data.
+    """
+    import sqlite3
+    try:
+        conn = sqlite3.connect(str(dst))
+    except Exception as exc:  # pragma: no cover - environment dependent
+        log.warning("history back-fill: cannot open timesheet.db: %s", exc)
+        return
+    try:
+        conn.execute("ATTACH DATABASE ? AS seed", (str(seed),))
+        seed_entries = conn.execute("SELECT COUNT(*) FROM seed.entries").fetchone()[0]
+        if seed_entries == 0:
+            return  # nothing to back-fill from
+        with conn:
+            # Reference rows first (INSERT OR IGNORE keeps any the roster seed
+            # already wrote), then the history keyed by its own primary keys so
+            # a partial prior copy cannot duplicate.
+            for tbl in ("jobs", "service_items", "projects", "entries", "clock_events"):
+                conn.execute(f"INSERT OR IGNORE INTO {tbl} SELECT * FROM seed.{tbl}")
+            n_e = conn.execute("SELECT COUNT(*) FROM entries").fetchone()[0]
+            n_c = conn.execute("SELECT COUNT(*) FROM clock_events").fetchone()[0]
+        log.info("back-filled timesheet history: %d entries, %d clock punches", n_e, n_c)
+    except Exception as exc:  # pragma: no cover - environment dependent
+        log.warning("history back-fill skipped: %s", exc)
+    finally:
+        try:
+            conn.execute("DETACH DATABASE seed")
+        except Exception:
+            pass
+        conn.close()
 
 
 def _prepare_config(data_dir: Path) -> None:
@@ -172,6 +221,11 @@ def _prepare_config(data_dir: Path) -> None:
         "MIRROR_DB_URL": f"sqlite:///{(data_dir / 'mirror.db').as_posix()}",
         "TIMESHEET_DB_PATH": str(data_dir / "timesheet.db"),
     }
+    install_dir = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
+    if (install_dir / "resources").exists():
+        defaults["HUB_RESOURCES_DIR"] = str(install_dir / "resources")
+    if (install_dir / "webroot").exists():
+        defaults["WEBROOT_DIR"] = str(install_dir / "webroot")
     for k, v in defaults.items():
         os.environ.setdefault(k, v)
 

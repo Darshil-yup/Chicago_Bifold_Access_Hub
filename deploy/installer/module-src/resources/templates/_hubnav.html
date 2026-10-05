@@ -1,0 +1,53 @@
+{#
+  Shared module navigation, included by every full-page Hub screen.
+
+  Rendered from BOTH template environments: access-hub/templates is on the
+  Timesheet loader's search path too (see Timesheet/routes.py), so this one
+  file serves the dashboard and the timesheet without either importing the
+  other's package.
+
+  This bar belongs to the OWNER CONSOLE only.
+
+  Context:
+    hub_module   which entry is current: overview | queue | timesheet | clock
+                 | inventory | users. Anything else highlights nothing.
+    hub_user     optional display name for the right-hand corner.
+
+  Not on the worker pages, for two reasons. A first version put all six links
+  everywhere, so a worker on a shop-floor tablet saw Overview, Queue,
+  Inventory and Users — all four of which bounce them into an owner password
+  prompt they do not have. Trimming it to the two worker destinations then
+  duplicated the sign-in card's own Timesheet / Clock tabs directly above
+  them. The worker app navigates itself; it does not need this.
+#}
+{% set _m = hub_module | default('', true) %}
+
+{# Every target below is a section that exists on the console. An earlier
+   version linked to #queue, #inventory and #users, of which only #users
+   resolved -- and it landed on the Connected workers panel rather than the
+   app-user list. Timesheets and Clock pointed at the WORKER pages, which is
+   not what an owner wants from the console. #}
+{% set _items = [
+     ('overview',      '/dashboard',                 'Overview'),
+     ('queue',         '/dashboard#queue',           'Queue'),
+     ('timesheet',     '/dashboard#timesheets',      'Timesheets'),
+     ('clock',         '/dashboard#clock',           'Clock'),
+     ('inventory',     '/dashboard#inventory',       'Inventory'),
+     ('users',         '/dashboard#appusers',        'Users'),
+     ('notifications', '/dashboard#notifications',   'Notifications')
+   ] %}
+
+<nav class="hubnav" aria-label="Hub navigation">
+  <div class="inner">
+    {% for key, href, label in _items %}
+      <a href="{{ href }}"{% if key == _m %} aria-current="page"{% endif %}>{{ label }}{% if key == 'notifications' %}<span class="nav-badge" id="notif-badge" hidden>0</span>{% endif %}</a>
+    {% endfor %}
+    <span class="spacer"></span>
+    {% if hub_user %}
+      <span class="who">
+        <span class="avatar">{{ hub_user.split() | map('first') | join | upper | truncate(2, true, '') }}</span>
+        <span>{{ hub_user }}</span>
+      </span>
+    {% endif %}
+  </div>
+</nav>

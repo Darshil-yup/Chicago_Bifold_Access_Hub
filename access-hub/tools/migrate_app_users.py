@@ -43,6 +43,11 @@ from database import get_db_connection  # noqa: E402
 NEW_COLUMNS = {
     "PinHash": "TEXT(255)",
     "PinSetAt": "DATETIME",
+    # Admin-panel additions. Both are absent-means-off: a Hub built after this
+    # migration but running against a pre-migration .accdb treats everyone as
+    # enabled and never-forced, which is the safe default (see app_users.py).
+    "IsDisabled": "BIT",
+    "MustChangePin": "BIT",
 }
 
 

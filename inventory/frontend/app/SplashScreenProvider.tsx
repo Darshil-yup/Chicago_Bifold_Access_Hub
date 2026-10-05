@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Image, Animated, StyleSheet, Dimensions, Easing } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 
@@ -291,6 +291,17 @@ export default function SplashScreenProvider({ children }: SplashScreenProviderP
         prepare();
     }, []);
 
+    // Reveals the app. Guarded by a ref rather than by reading state, so that
+    // whichever of the animation callback and the backstop timer arrives
+    // first, the second one is a no-op.
+    const splashDone = useRef(false);
+    const finishSplash = useCallback(() => {
+        if (splashDone.current) return;
+        splashDone.current = true;
+        setIsSplashComplete(true);
+        SplashScreen.hideAsync().catch(() => { /* already hidden; nothing to do */ });
+    }, []);
+
     useEffect(() => {
         if (isAppReady) {
             // Exit animation: scale up logo and fade everything out
@@ -313,12 +324,24 @@ export default function SplashScreenProvider({ children }: SplashScreenProviderP
                     easing: Easing.in(Easing.cubic),
                     useNativeDriver: true,
                 }),
-            ]).start(() => {
-                setIsSplashComplete(true);
-                SplashScreen.hideAsync();
-            });
+            ]).start(() => finishSplash());
+
+            // Backstop. The whole app renders behind `isSplashComplete`, so if
+            // that animation never calls back, nothing ever renders — the
+            // screen just stays navy until the worker force-reloads.
+            //
+            // Not hypothetical: these are JS-driven animations on web
+            // (react-native-web ignores useNativeDriver), and a browser stops
+            // firing requestAnimationFrame while the tab is hidden. Switch away
+            // from the PWA during the ~4s splash and the exit animation freezes
+            // mid-flight, so its completion callback never arrives at all.
+            //
+            // 1200ms against an 800ms animation: long enough that the normal
+            // path wins the race, so the fade is never cut short.
+            const backstop = setTimeout(finishSplash, 1200);
+            return () => clearTimeout(backstop);
         }
-    }, [isAppReady]);
+    }, [isAppReady, finishSplash]);
 
     if (!isSplashComplete) {
         return (

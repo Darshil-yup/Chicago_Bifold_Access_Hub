@@ -52,8 +52,11 @@ def stub_user(monkeypatch, *, pin="1234", stored=_UNSET, modern=True, missing=Fa
     monkeypatch.setattr(app_users, "list_usernames",
                         lambda: [{"name": "Darshil", "role": "Admin"}])
 
-    def _set(uid, h):
+    def _set(uid, h, pin=None, clear_must_change=False):
         written["user_id"], written["hash"] = uid, h
+        written["clear_must_change"] = clear_must_change
+        if pin is not None:
+            written["pin"] = pin
         return modern
     monkeypatch.setattr(app_users, "set_pin_hash", _set)
     return written
@@ -116,7 +119,7 @@ def test_legacy_plaintext_user_logs_in_and_is_upgraded(monkeypatch):
 def test_login_still_succeeds_when_the_upgrade_write_fails(monkeypatch):
     """Access locked mid-login must not cost the user their session."""
     stub_user(monkeypatch, stored=_legacy("1234"))
-    monkeypatch.setattr(app_users, "set_pin_hash", lambda *a: False)
+    monkeypatch.setattr(app_users, "set_pin_hash", lambda *a, **k: False)
     assert client.post("/api/auth/login", json={"name": "Darshil", "pin": "1234"}).status_code == 200
 
 
@@ -216,7 +219,7 @@ def test_change_pin_refuses_before_the_schema_migration(monkeypatch):
 
 def test_change_pin_reports_a_locked_database(monkeypatch):
     stub_user(monkeypatch, pin="1234")
-    monkeypatch.setattr(app_users, "set_pin_hash", lambda *a: False)
+    monkeypatch.setattr(app_users, "set_pin_hash", lambda *a, **k: False)
     r = client.put("/api/auth/change-pin",
                    json={"name": "Darshil", "current_pin": "1234", "new_pin": "5678"})
     assert r.status_code == 503

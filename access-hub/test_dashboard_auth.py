@@ -43,7 +43,7 @@ def test_dashboard_data_401_without_session(with_password):
 def test_dashboard_html_redirects_to_login(with_password):
     r = client.get("/dashboard", follow_redirects=False)
     assert r.status_code == 303
-    assert r.headers["location"].startswith("/dashboard/login")
+    assert r.headers["location"].startswith("/login")
 
 
 def test_admin_endpoints_require_auth(with_password):
@@ -62,15 +62,18 @@ def test_admin_endpoints_require_auth(with_password):
 
 
 # ── login flow ───────────────────────────────────────────────────────────
+# The Hub owner (Sunil) and Timesheet workers now share one login screen at
+# /login: typing "sunil" as the username checks DASHBOARD_PASSWORD, anything
+# else is looked up as a Timesheet employee name + PIN.
 def test_login_wrong_password(with_password):
-    r = client.post("/dashboard/login", data={"password": "nope", "next": "/dashboard"},
+    r = client.post("/login", data={"username": "sunil", "password": "nope", "next": "/dashboard"},
                     follow_redirects=False)
     assert r.status_code == 303
-    assert "error=1" in r.headers["location"]
+    assert "error=" in r.headers["location"]
 
 
 def test_login_then_access(with_password):
-    r = client.post("/dashboard/login", data={"password": "s3cret", "next": "/dashboard"},
+    r = client.post("/login", data={"username": "sunil", "password": "s3cret", "next": "/dashboard"},
                     follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/dashboard"
     cookie = r.cookies.get(dashboard_auth.COOKIE_NAME)
@@ -82,10 +85,18 @@ def test_login_then_access(with_password):
     assert c2.get("/dashboard").status_code == 200
 
 
+def test_login_owner_username_is_case_insensitive(with_password):
+    r = client.post("/login", data={"username": "Sunil", "password": "s3cret", "next": "/dashboard"},
+                    follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/dashboard"
+    cookie = r.cookies.get(dashboard_auth.COOKIE_NAME)
+    assert cookie and dashboard_auth.cookie_valid(cookie)
+
+
 def test_logout_clears_cookie(with_password):
     r = client.get("/dashboard/logout", follow_redirects=False)
     assert r.status_code == 303
-    assert r.headers["location"] == "/dashboard/login"
+    assert r.headers["location"] == "/login"
 
 
 # ── IP allowlist bypasses the cookie ─────────────────────────────────────

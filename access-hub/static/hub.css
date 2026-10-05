@@ -1,0 +1,207 @@
+/*
+ * Shared Hub shell — the module navigation that ties the Access Hub's pages
+ * together.
+ *
+ * Before this, the dashboard and the timesheet were two standalone pages that
+ * each rebuilt their own header, with no way to get from one to the other.
+ * Both already defined the SAME design tokens independently; they are repeated
+ * here (identical values) so a page that links this file alone still renders
+ * correctly, and so the tokens have one place to change in future.
+ *
+ * This file deliberately styles ONLY the shell. Page-level components (tiles,
+ * panels, tables, chips) stay in each template so restyling the nav can never
+ * disturb a working screen.
+ */
+:root {
+  --brand:#004485; --brand-dark:#00305E; --brand-hover:#003366; --brand-red:#BF161B;
+  --bg:#F5F7FA; --card:#FFFFFF; --sunken:#F7F9FC;
+  --border:#E4E9F0; --border-strong:#CFD8E3;
+  --text:#101828; --muted:#5A6B84; --faint:#8B9AAF;
+  --ok:#046C4E; --ok-bg:#ECFDF3; --ok-bd:#A9E5C3;
+  --warn:#B54708; --warn-bg:#FFFAEB; --warn-bd:#FDDCAB;
+  --bad:#B42318; --bad-bg:#FEF3F2; --bad-bd:#FECDCA;
+  --shadow:0 1px 2px rgba(16,24,40,.04);
+  --nav-on:#FFFFFF; --nav-off:#C7D7E8;
+  --r:10px;
+}
+
+/* ── module rail ──────────────────────────────────────────────────────────
+   A collapsible left sidebar rather than a top bar: 56px of icons at rest,
+   280px with a label beside each icon on hover or keyboard focus — no
+   click-to-pin toggle, so there is no arrow button to manage. The rail
+   overlays the page on expand rather than resizing its flex column, via the
+   fixed-width .hubnav-shell / absolutely-positioned .hubnav split below:
+   .hubnav-shell always reserves exactly 56px in the layout, so hovering the
+   rail never reflows the content beside it, only floats a wider panel over
+   it with a soft shadow. Gradient rather than flat navy for some depth —
+   the wordmark is dark red on dark blue with a transparent ground and has
+   no knockout version, so the brand bar above stays light and this rail
+   supplies the colour. */
+.hubnav-shell {
+  position:sticky; top:60px; align-self:flex-start;
+  width:56px; flex:none; height:calc(100vh - 60px);
+  z-index:19;
+}
+.hubnav {
+  position:absolute; inset:0;
+  background:linear-gradient(165deg, var(--brand) 0%, var(--brand-dark) 100%);
+  border-right:3px solid var(--brand-red);
+  width:56px;
+  display:flex; flex-direction:column;
+  overflow-x:hidden; overflow-y:auto;
+  /* cubic-bezier(.16,1,.3,1) is an "expo-out" curve -- fast off the start,
+     long smooth settle, no bounce-back jitter on a layout property like
+     width the way a spring overshoot would cause. */
+  transition:width .28s cubic-bezier(.16,1,.3,1), box-shadow .28s ease;
+}
+.hubnav:hover, .hubnav:focus-within {
+  width:280px;
+  box-shadow:10px 0 32px rgba(0,20,40,.22);
+}
+
+.hubnav-items, .hubnav-footer { display:flex; flex-direction:column; flex:none; }
+.hubnav-spacer { flex:1; }
+
+.hubnav-item {
+  display:flex; align-items:center; gap:14px; flex:none;
+  height:48px; padding:0 18px;
+  color:var(--nav-off); text-decoration:none; white-space:nowrap;
+  font-size:13px; font-weight:600; letter-spacing:-.005em;
+  /* Transparent by default rather than absent, so the active bar does not
+     shift the row by 3px when it appears. On the LEFT edge now, not the
+     underline a top bar would use. */
+  box-shadow:inset 3px 0 0 transparent;
+  transition:background .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.hubnav-item:hover { color:var(--nav-on); background:rgba(255,255,255,.08); }
+.hubnav-item:hover .hubnav-icon svg { transform:scale(1.08); }
+.hubnav-item[aria-current="page"] {
+  color:var(--nav-on); font-weight:650;
+  background:linear-gradient(90deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,.07) 100%);
+  box-shadow:inset 3px 0 0 var(--nav-on);
+}
+/* Keyboard focus has to survive on a saturated ground. */
+.hubnav-item:focus-visible { outline:2px solid #fff; outline-offset:-3px; }
+
+.hubnav-icon {
+  flex:none; width:20px; height:20px;
+  display:flex; align-items:center; justify-content:center;
+}
+.hubnav-icon svg {
+  width:20px; height:20px; fill:none; stroke:currentColor;
+  stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round;
+  transition:transform .15s ease;
+}
+.hubnav-icon.avatar {
+  width:26px; height:26px; border-radius:50%;
+  background:rgba(255,255,255,.16); color:#fff;
+  font-size:10.5px; font-weight:700;
+}
+
+/* Collapsed: only the icon shows, the label fades in with the panel rather
+   than snapping in, so the flyout reads as one smooth motion. A title=""
+   attribute on the anchor carries the name for a hover tooltip either way. */
+.hubnav-label {
+  display:flex; align-items:center; gap:7px;
+  overflow:hidden; white-space:nowrap;
+  opacity:0; max-width:0;
+  transition:opacity .2s ease, max-width .28s cubic-bezier(.16,1,.3,1);
+}
+.hubnav:hover .hubnav-label, .hubnav:focus-within .hubnav-label {
+  opacity:1; max-width:180px; transition-delay:.05s;
+}
+
+.hubnav-user { cursor:default; }
+.hubnav-user:hover { background:transparent; color:var(--nav-off); }
+.hubnav-user:hover .hubnav-icon svg { transform:none; }
+.hubnav-footer { border-top:1px solid rgba(255,255,255,.14); padding:6px 0; }
+
+/* Pending-notifications count. Amber rather than red because a pending
+   request is a nudge, not an incident. Lives only on the app bar's bell
+   shortcut now (see setNotifBadge() in dashboard.html) — it used to also
+   sit on a sidebar Notifications row, which just duplicated it. */
+.nav-badge {
+  display:inline-flex; align-items:center; justify-content:center;
+  min-width:18px; height:18px; padding:0 5px;
+  border-radius:9px; font-size:11px; font-weight:700; line-height:1;
+  background:#f79009; color:#1a1204;
+  font-variant-numeric:tabular-nums;
+  animation:badgePop .25s cubic-bezier(.34,1.56,.64,1);
+}
+@keyframes badgePop { from { transform:scale(.4); opacity:0; } to { transform:scale(1); opacity:1; } }
+
+/* The appbar above owns the red rule on pages that do NOT show the module
+   rail (the login screen). Where the rail is present the rule belongs to it,
+   so the appbar drops it and the two do not stack into a 6px band. */
+.has-hubnav .appbar {
+  border-bottom:0;
+  /* Sticky here rather than per page. The timesheet's appbar set this itself
+     but the dashboard's never did, so the rail pinned at top:60px while the
+     brand bar scrolled out from under it — leaving it floating over a 60px
+     gap. Declaring it alongside the rail keeps the pair travelling together
+     wherever the rail is included. */
+  position:sticky; top:0; z-index:20;
+}
+
+/* The rail sits beside the page content rather than above it now — see the
+   .hub-body wrapper each page that includes this partial adds around both. */
+.hub-body { display:flex; align-items:flex-start; }
+.hub-content { flex:1; min-width:0; }
+
+@media (max-width:720px) {
+  .hubnav-item { padding:0 14px; font-size:12.5px; }
+}
+
+@media print {
+  .hubnav { display:none; }
+}
+
+/* ── themed scrollbars ─────────────────────────────────────────────────────
+   The default Windows scrollbar is a chunky grey slab that reads as unfinished
+   next to the rest of the console — most visible on the timesheet grid's
+   horizontal bar and the long tables. Replace it with a thin, brand-tinted
+   track everywhere the shell is loaded. The .hubnav rule above hides its own
+   bar and is more specific, so the nav is untouched. */
+* {
+  scrollbar-width: thin;                              /* Firefox */
+  scrollbar-color: #B9C6D6 transparent;
+}
+*::-webkit-scrollbar { width: 11px; height: 11px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: #C2CEDC;
+  border-radius: 8px;
+  /* Transparent border + padding-box clip makes the thumb read as a slim pill
+     floating in the track rather than filling the full gutter. */
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover { background: #9FB2C7; }
+*::-webkit-scrollbar-corner { background: transparent; }
+
+/* ── shared focus ring ─────────────────────────────────────────────────────
+   One consistent keyboard-focus treatment for interactive controls, so tab
+   order is legible without each page inventing its own. Pointer clicks stay
+   quiet (:focus-visible only). Scoped away from the nav, which has its own
+   white ring for its saturated ground. */
+.has-hubnav a:not(.hubnav a):focus-visible,
+.has-hubnav button:focus-visible,
+.has-hubnav select:focus-visible,
+.has-hubnav input:focus-visible,
+.has-hubnav textarea:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+  border-radius: 6px;
+}
+
+/* Smooth in-page anchoring when a module section is opened from the nav. */
+html { scroll-behavior: smooth; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

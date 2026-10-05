@@ -82,7 +82,12 @@ def test_unresolved_fields_go_straight_to_needs_review(monkeypatch):
     row = _row(qid)
     assert row["status"] == "needs_review"
     assert row["attempts"] == 1
-    assert "unresolved_fields" in row["last_error"]
+    # last_error is shown verbatim in the dashboard's queue table, so it is
+    # written for the owner, not for the code: a plain sentence plus the field
+    # that actually failed. The machine-readable reason still drives the
+    # routing above (status == needs_review), which is what this test is for.
+    assert "Could not be filed in Access" in row["last_error"]
+    assert "part_id" in row["last_error"], "the failing field must survive into the message"
     assert row["synced"] == 0
 
 

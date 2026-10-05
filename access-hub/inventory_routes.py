@@ -15,14 +15,25 @@ components/InventoryDateViewer.tsx).
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
 from pydantic import BaseModel, Field
 
 from access_bridge_test import get_connection
 from mirror.store import mirror_store
 from sync_writer import parse_recording_date, write_inventory_transaction, update_inventory_transaction
 
-router = APIRouter(prefix="/api/inventory", tags=["inventory"])
+import worker_auth
+
+# Every route here reads or writes T_InventoryLog in the company Access file.
+# `update_row` was reachable with NO credentials at all — an anonymous POST
+# rewrote a real physical count (verified: quantity 3 -> 4242). The dependency
+# is enforced once REQUIRE_WORKER_AUTH is on; until then it logs each
+# unauthenticated call. See worker_auth.py for why it is staged.
+router = APIRouter(
+    prefix="/api/inventory",
+    tags=["inventory"],
+    dependencies=[Depends(worker_auth.current_worker)],
+)
 
 
 def _parse_ddmmyyyy(date_str: str) -> datetime:

@@ -151,3 +151,66 @@ def set_setting(key: str, value) -> None:
             )
     finally:
         conn.close()
+
+
+def enqueue_transaction(
+    transaction_type: str,
+    payload: dict,
+    employee_name: str,
+    supersede_week: str | None = None,
+    supersede_field: str = "week_start",
+) -> int:
+    """
+    Put one transaction on the pending queue and return its row id.
+
+    supersede_week: for timesheet saves. A worker edits a week several times a
+    day, and each save would otherwise leave its own queue row. The Access
+    write is an upsert keyed by EmpID_YY_WK, so those rows are redundant rather
+    than harmful - but they bury the dashboard. Passing the week's Sunday drops
+    any *pending* row for the same employee and week first, leaving exactly one
+    queued save per employee-week.
+
+    supersede_field: the payload key `supersede_week` is matched against.
+    'week_start' for timesheet weeks; 'work_date' for a clock punch, so the
+    day's several in/out saves collapse to one queued row per person per day.
+
+    Only 'pending' rows are superseded. A row already sitting in needs_review
+    is left alone: an owner is looking at it, and silently deleting it would
+    make the problem vanish without anyone deciding anything.
+    """
+    import json as _json
+    from datetime import datetime as _dt, timezone as _tz
+
+    if supersede_field not in ("week_start", "work_date"):
+        raise ValueError(f"unsupported supersede_field {supersede_field!r}")
+
+    conn = get_db_connection()
+    try:
+        with conn:
+            if supersede_week:
+                conn.execute(
+                    f"""
+                    DELETE FROM pending_transactions
+                     WHERE transaction_type = ?
+                       AND status = 'pending'
+                       AND employee_name = ?
+                       AND json_extract(payload, '$.{supersede_field}') = ?
+                    """,
+                    (transaction_type, employee_name, supersede_week),
+                )
+            cursor = conn.execute(
+                """
+                INSERT INTO pending_transactions (
+                    transaction_type, payload, employee_name, created_at, synced
+                ) VALUES (?, ?, ?, ?, 0)
+                """,
+                (
+                    transaction_type,
+                    _json.dumps(payload),
+                    employee_name,
+                    _dt.now(_tz.utc).isoformat(),
+                ),
+            )
+            return cursor.lastrowid
+    finally:
+        conn.close()

@@ -5,7 +5,6 @@ import {
     StyleSheet,
     TouchableOpacity,
     Modal,
-    Alert,
     ActivityIndicator,
 } from 'react-native';
 import { CameraView, Camera } from 'expo-camera';

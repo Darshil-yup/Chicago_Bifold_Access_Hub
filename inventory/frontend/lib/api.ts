@@ -1,4 +1,5 @@
 // API client — pure fetch, no axios (avoids Node http adapter on web)
+import storage from '../utils/storage';
 
 // The Access Hub is the only backend. The Google-Sheets server that used to
 // live at EXPO_PUBLIC_BACKEND_URL is gone: its sheets stopped being written
@@ -13,6 +14,37 @@ const API_HEADERS: Record<string, string> = {
     'Content-Type': 'application/json',
     'ngrok-skip-browser-warning': 'true',
 };
+
+// ── worker session ────────────────────────────────────────────────────────
+// POST /api/auth/login returns a signed `token`; the Hub's worker endpoints
+// (queue, inventory, parts, projects, stats) read it as `Authorization:
+// Bearer ...`. The app used to throw it away, so every write arrived
+// unauthenticated — the Hub logged each one as a warning and kept
+// REQUIRE_WORKER_AUTH off precisely because turning it on would have locked
+// out the whole shop floor. Sending it is what lets that flag go on.
+const TOKEN_KEY = 'worker_token';
+let authToken: string | null = null;
+
+/** Called after a successful login; persists so a reload stays signed in. */
+export async function setAuthToken(token: string | null): Promise<void> {
+    authToken = token || null;
+    if (token) await storage.setItem(TOKEN_KEY, token);
+    else await storage.removeItem(TOKEN_KEY);
+}
+
+/** Re-reads the stored token into memory. Called once at app start. */
+export async function restoreAuthToken(): Promise<string | null> {
+    try {
+        authToken = await storage.getItem(TOKEN_KEY);
+    } catch {
+        authToken = null;
+    }
+    return authToken;
+}
+
+export function getAuthToken(): string | null {
+    return authToken;
+}
 
 // Never let a request hang forever — an unreachable Hub (firewall, wrong IP,
 // Wi-Fi drop) should fail in seconds so the caller can fall back to cache.
@@ -56,7 +88,10 @@ async function hubRequest(method: string, path: string, body?: any) {
     try {
         response = await fetchWithTimeout(`${HUB_BASE_URL}${path}`, {
             method,
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+                ...API_HEADERS,
+                ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+            },
             ...(body === undefined ? {} : { body: JSON.stringify(body) }),
         }, HUB_TIMEOUT_MS);
     } catch {

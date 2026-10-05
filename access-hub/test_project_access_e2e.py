@@ -7,7 +7,7 @@ COUNT(DISTINCT ...)), that the column names are right, and that a transaction
 written through the Hub shows up in the picker afterwards — which is the exact
 thing the legacy Sheets version stopped doing.
 
-    set ACCESS_DB_PATH=D:\HubDevDB\DBMS_be_dev.accdb
+    set ACCESS_DB_PATH=D:\HubDev\DBMS_be.dev.accdb
     pytest -m access test_project_access_e2e.py -v
 
 Read-only except for one test that writes an MTO document and deletes it again.
@@ -73,9 +73,40 @@ def test_known_project_is_not_empty():
     """
     The whole reason this endpoint moved: the Sheets version returned 0 parts
     for projects that plainly have Access activity.
+
+    The project is chosen from the data rather than hard-coded. The old fixed
+    constant (2024-0820-03) resolves fine but has no MTO documents in the
+    current database, so the test failed while the endpoint was perfectly
+    healthy — it was asserting against an assumption that had rotted, not
+    against behaviour.
     """
-    body = client.get(f"/api/projects/{PROJECT}/parts").json()
-    assert len(body) >= 1, "a project with MTO history must not come back empty"
+    import pyodbc as _pyodbc
+    import config as _config
+
+    conn = _pyodbc.connect(
+        f"DRIVER={{{_config.ACCESS_ODBC_DRIVER}}};DBQ={_config.ACCESS_DB_PATH};",
+        autocommit=True,
+    )
+    try:
+        cur = conn.cursor()
+        # A project that genuinely has MTO history AND an inquiry number the
+        # endpoint can be addressed by. Project_ID 1 holds thousands of docs
+        # but has no inquiry number, so it is not reachable through this route.
+        row = cur.execute(
+            "SELECT TOP 1 i.Inquiry_Number "
+            "FROM T_Inquiry AS i INNER JOIN T_MTODocs AS m ON m.Project_ID = i.Project_ID "
+            "WHERE i.Inquiry_Number IS NOT NULL "
+            "GROUP BY i.Inquiry_Number ORDER BY COUNT(*) DESC"
+        ).fetchone()
+    finally:
+        conn.close()
+
+    if row is None:
+        pytest.skip("no project in this database has both MTO history and an inquiry number")
+
+    number = row[0]
+    body = client.get(f"/api/projects/{number}/parts").json()
+    assert len(body) >= 1, f"{number} has MTO documents but the endpoint returned none"
 
 
 @pytest.fixture()

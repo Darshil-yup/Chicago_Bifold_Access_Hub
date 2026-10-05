@@ -2,7 +2,15 @@ import json
 from typing import Literal, Any, Dict, Union, Optional
 from pydantic import BaseModel, Field, field_validator
 
-TransactionType = Literal["requisition", "receiving", "mto", "inventory", "timesheet"]
+# Every type the queue actually carries. "clock" was missing: ts_queue.py
+# enqueues clock punches for write-back and sync_runner has handled them since,
+# but because TransactionResponse validates on the way OUT, a single queued
+# punch made GET /api/queue raise a 500 — so the console's queue page broke
+# entirely the moment anyone clocked in. Keep this in step with the branches in
+# sync_runner._write_one.
+TransactionType = Literal[
+    "requisition", "receiving", "mto", "inventory", "timesheet", "clock",
+]
 
 class TransactionCreate(BaseModel):
     transaction_type: TransactionType

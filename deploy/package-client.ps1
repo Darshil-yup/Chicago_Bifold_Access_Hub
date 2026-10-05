@@ -70,6 +70,8 @@ function Copy-Tree {
 Write-Host "Staging $Name"
 Copy-Tree (Join-Path $repo "access-hub") (Join-Path $stage "access-hub")
 Ok "access-hub/"
+Copy-Tree (Join-Path $repo "Timesheet") (Join-Path $stage "Timesheet")
+Ok "Timesheet/"
 Copy-Tree (Join-Path $repo "deploy") (Join-Path $stage "deploy")
 # Build-side tools and internal dev notes: not client files. access-hub\README.md
 # is the developer README (dev `uvicorn --reload` instructions) and would
@@ -86,6 +88,15 @@ Ok "docs/RUNBOOK.md"
 Copy-Item (Join-Path $here "client-README-INSTALL.md") (Join-Path $stage "README-INSTALL.md") -Force
 Ok "README-INSTALL.md"
 
+# Database upgrade kit: the client's DBMS_be.accdb needs the Hub schema changes
+# (backup + verify + auto-rollback script, plain-language change list, SQL fallback).
+$dbk = Join-Path $stage "Database Changes"
+New-Item -ItemType Directory -Force -Path $dbk | Out-Null
+foreach ($f in "README.md","upgrade_database.py","upgrade_database.bat","manual_changes.sql","CLIENT_DATABASE_CHANGES.md") {
+    Copy-Item (Join-Path $repo "deploy\database-changes\$f") (Join-Path $dbk $f) -Force
+}
+Ok "Database Changes/"
+
 # -- 2. verify the package before zipping ---------------------------------
 Write-Host ""
 Write-Host "Verifying"
@@ -96,6 +107,7 @@ $required = @(
     "access-hub\main.py", "access-hub\config.py", "access-hub\requirements.txt",
     "access-hub\access_schema.json", "access-hub\static\logo.png",
     "access-hub\templates\dashboard.html", "access-hub\templates\login.html",
+    "Timesheet\routes.py", "Timesheet\db.py",
     "deploy\install.ps1", "deploy\run-hub.bat", "deploy\backup.ps1",
     "deploy\hub.local.bat.example", "deploy\vendor\nssm.exe",
     "deploy\webroot\index.html", "docs\RUNBOOK.md", "README-INSTALL.md"

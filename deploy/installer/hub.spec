@@ -41,7 +41,11 @@ datas = [
     # workbook import, whose result is this DB. Bundling it lets the launcher
     # seed a fresh install so the timesheet is populated out of the box (the
     # launcher only seeds when the customer's timesheet.db is missing/empty).
-    (str(TIMESHEET / "timesheet.db"),        "Timesheet"),
+    # The seed is the latest roster (roles, PINs, history) with every worker's
+    # contact_id already re-pointed at a real T_Contacts *Employee* row (the dev
+    # IDs collide with customers' job sites in the client's file). Regenerate it
+    # with deploy/installer/make-seed.ps1 whenever Timesheet/timesheet.db changes.
+    (str(ROOT / "deploy" / "installer" / "seed" / "timesheet.db"), "Timesheet"),
 ]
 
 # uvicorn and starlette have several optional sub-modules resolved via string
@@ -121,10 +125,31 @@ updater_a = Analysis(
     noarchive=False,
 )
 
+# Database upgrade tool: the customer-facing wrapper plus the bundled, unchanged
+# upgrade_database.py (backup -> apply -> verify -> auto-rollback). No Python is
+# needed on the customer's PC -- this is what the "Upgrade database" Start-menu
+# shortcut runs.
+dbupgrade_a = Analysis(
+    [str(ROOT / "deploy" / "installer" / "db_upgrade_cli.py")],
+    pathex=[str(ROOT / "deploy" / "database-changes")],
+    binaries=[],
+    datas=[],
+    hiddenimports=["pyodbc", "upgrade_database"],
+    hookspath=[],
+    hooksconfig={},
+    runtime_hooks=[],
+    excludes=["tkinter"],
+    win_no_prefer_redirects=False,
+    win_private_assemblies=False,
+    cipher=block_cipher,
+    noarchive=False,
+)
+
 MERGE(
     (launcher_a, "launcher", "access-hub"),
     (wizard_a,   "first_run", "hub-first-run"),
     (updater_a,  "hub_update", "hub-update"),
+    (dbupgrade_a, "db_upgrade_cli", "hub-db-upgrade"),
 )
 
 # ── launcher exe (the service target) ─────────────────────────────────────
@@ -175,7 +200,16 @@ updater_exe = EXE(
     name="hub-update", debug=False, bootloader_ignore_signals=False,
     strip=False, upx=False, console=True, disable_windowed_traceback=False,
     argv_emulation=False, target_arch=None, codesign_identity=None,
-    entitlements_file=None, icon=None,
+    entitlements_file=None, icon=None, uac_admin=True,
+)
+
+dbupgrade_pyz = PYZ(dbupgrade_a.pure, dbupgrade_a.zipped_data, cipher=block_cipher)
+dbupgrade_exe = EXE(
+    dbupgrade_pyz, dbupgrade_a.scripts, [], exclude_binaries=True,
+    name="hub-db-upgrade", debug=False, bootloader_ignore_signals=False,
+    strip=False, upx=False, console=True, disable_windowed_traceback=False,
+    argv_emulation=False, target_arch=None, codesign_identity=None,
+    entitlements_file=None, icon=None, uac_admin=True,
 )
 
 coll = COLLECT(
@@ -191,6 +225,10 @@ coll = COLLECT(
     updater_a.binaries,
     updater_a.zipfiles,
     updater_a.datas,
+    dbupgrade_exe,
+    dbupgrade_a.binaries,
+    dbupgrade_a.zipfiles,
+    dbupgrade_a.datas,
     strip=False,
     upx=False,
     upx_exclude=[],

@@ -8,13 +8,13 @@ import {
     Modal,
     SafeAreaView,
     TextInput,
-    Alert,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { getThemeColors, SPACING, BORDER_RADIUS, TYPOGRAPHY, SHADOWS } from '../constants/theme';
 import { useTheme } from '../contexts/ThemeContext';
 import QRScanner from './QRScanner';
 import PartThumb from './ui/PartThumb';
+import { showAlert } from '../lib/alert';
 
 interface Part {
     cbf_part_no: string;
@@ -88,9 +88,9 @@ export default function SearchablePartSelector({
             onSelectPart(part.cbf_part_no);
             setModalVisible(false);
             setScannerVisible(false);
-            Alert.alert('Success', `Part found: ${part.cbf_part_no}`);
+            showAlert('Success', `Part found: ${part.cbf_part_no}`);
         } else {
-            Alert.alert(
+            showAlert(
                 'Part Not Found',
                 `Scanned: "${cleanedData}"\nNo matching part found.`,
                 [{ text: 'Search Manually', onPress: () => setScannerVisible(false) }, { text: 'Scan Again', style: 'cancel' }]

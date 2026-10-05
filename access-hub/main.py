@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from io import BytesIO
 from typing import List, Optional
 from pathlib import Path
+from urllib.parse import quote
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -30,7 +31,12 @@ from schemas import (
 )
 from sync_preview import preview_transaction
 from sync_runner import sync_all_pending, get_auto_sync_settings, set_auto_sync_settings
-from access_bridge_test import is_access_file_locked, get_connection as get_access_connection
+from access_bridge_test import is_access_file_locked, probe_access_share, get_connection as get_access_connection
+# The timesheet module lives in the repo root's Timesheet/ package (it replaces
+# the CBF Timesheet workbook and owns its own SQLite file), so the repo root
+# has to be importable — access-hub/ is what is on sys.path when uvicorn starts.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
 from mirror.routes import router as mirror_router
 from mirror.refresh import refresh_all
 from mirror.store import mirror_store
@@ -40,13 +46,9 @@ from stats_routes import router as stats_router
 from admin_user_routes import router as admin_user_router
 from project_routes import router as project_router
 from console_routes import router as console_router
-
-# The timesheet module lives in the repo root's Timesheet/ package (it replaces
-# the CBF Timesheet workbook and owns its own SQLite file), so the repo root
-# has to be importable — access-hub/ is what is on sys.path when uvicorn starts.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from Timesheet.routes import router as timesheet_router  # noqa: E402
 from Timesheet.db import init_db as init_timesheet_db  # noqa: E402
+from Timesheet.routes import login as timesheet_login, LoginRequest as TimesheetLoginRequest  # noqa: E402
 
 
 def _resource_path(name: str) -> Path:
@@ -180,12 +182,50 @@ app.include_router(project_router)
 app.include_router(console_router)
 app.include_router(timesheet_router)
 
+class LayeredStaticFiles(StaticFiles):
+    """
+    Serves static assets preferring loose files under HUB_RESOURCES_DIR/static
+    while falling back to the bundled static directory so assets like logo.png
+    are never lost if an overlay only provides specific files (like hub.css).
+    """
+    def __init__(self, directories: list[Path], **kwargs):
+        self.dirs = [str(d) for d in directories if Path(d).exists()]
+        super().__init__(directory=self.dirs[0] if self.dirs else None, check_dir=False, **kwargs)
+        self.all_directories = self.dirs
+
+
+def _template_dirs() -> list[str]:
+    dirs = []
+    overlay = os.environ.get("HUB_RESOURCES_DIR", "").strip()
+    if overlay:
+        cand = Path(overlay) / "templates"
+        if cand.exists():
+            dirs.append(str(cand))
+    bundle_dir = Path(__file__).resolve().parent / "templates"
+    if bundle_dir.exists():
+        dirs.append(str(bundle_dir))
+    return dirs or [str(bundle_dir)]
+
+
+def _static_dirs() -> list[Path]:
+    dirs = []
+    overlay = os.environ.get("HUB_RESOURCES_DIR", "").strip()
+    if overlay:
+        cand = Path(overlay) / "static"
+        if cand.exists():
+            dirs.append(cand)
+    bundle_dir = Path(__file__).resolve().parent / "static"
+    if bundle_dir.exists():
+        dirs.append(bundle_dir)
+    return dirs
+
+
 STATIC_DIR = _resource_path("static")
 # Brand assets (the Chicago BiFold wordmark, favicon). Long cache: these
 # change roughly never, and the console re-polls every 4 seconds.
-app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+app.mount("/static", LayeredStaticFiles(_static_dirs()), name="static")
 
-templates = Jinja2Templates(directory=str(_resource_path("templates")))
+templates = Jinja2Templates(directory=_template_dirs())
 
 # Cache-bust the shared stylesheet by its own modification time. /static is
 # served with a long cache because the brand assets never change, which meant
@@ -311,6 +351,9 @@ def health():
         locked = bool(is_access_file_locked().get("locked"))
     except Exception:
         locked = None
+    # Beyond "the file is there": can THIS service account actually open it and
+    # create the lock file? On a network share that is the usual failure.
+    share = probe_access_share() if access_reachable else {}
     try:
         mfresh = mirror_store().freshness()
         mirror = {
@@ -337,7 +380,7 @@ def health():
     sync_worker_down = auto_enabled and not workers_alive["auto_sync"]
 
     status_str = "ok"
-    if not access_reachable or sync_worker_down:
+    if not access_reachable or sync_worker_down or (access_reachable and not share.get("can_open", True)):
         status_str = "degraded"
     elif needs_review:
         status_str = "attention"
@@ -352,7 +395,13 @@ def health():
             "synced": counts.get("synced", 0),
             "discarded": counts.get("discarded", 0),
         },
-        "access": {"reachable": access_reachable, "locked": locked},
+        "access": {
+            "reachable": access_reachable, "locked": locked,
+            "path_kind": share.get("path_kind"),
+            "can_open": share.get("can_open"),
+            "folder_writable": share.get("folder_writable"),
+            "error": share.get("error"),
+        },
         "mirror": mirror,
         "auto_sync": {
             "enabled": auto_enabled,
@@ -929,50 +978,109 @@ def _expire_legacy_cookie(resp):
     return resp
 
 
-@app.get("/dashboard/login", response_class=HTMLResponse)
-def dashboard_login_form(request: Request, next: str = "/dashboard", error: int = 0):
-    if not config.DASHBOARD_PASSWORD:
-        return _expire_legacy_cookie(RedirectResponse(url=next or "/dashboard", status_code=303))
-    if dashboard_auth.auth_state(request)["allowed"]:
-        return _expire_legacy_cookie(RedirectResponse(url=next or "/dashboard", status_code=303))
+# The Hub owner (Sunil) has no separate account record anywhere -- just the one
+# shared DASHBOARD_PASSWORD. Typing this name on the unified login is what
+# tells /login to check that password instead of looking the name up as a
+# timesheet employee. Case-insensitive so "Sunil", "sunil", "SUNIL" all work.
+OWNER_USERNAME = "sunil"
+
+
+def _safe_next(value: str | None, default: str) -> str:
+    """An internal path only -- never let `next` redirect off this host."""
+    if value and value.startswith("/") and not value.startswith("//"):
+        return value
+    return default
+
+
+@app.get("/login", response_class=HTMLResponse)
+def unified_login_form(request: Request, next: str = "/dashboard", error: str = ""):
+    target = _safe_next(next, "/dashboard")
+    # No "already signed in, skip straight to /dashboard" shortcut here.
+    # This is a shared shop PC: a worker signing out of the Timesheet app only
+    # ever clears their own sessionStorage token, never Sunil's separate
+    # dashboard cookie, so that cookie can still be sitting in the browser
+    # from an earlier visit. Auto-redirecting whoever is standing at the
+    # keyboard straight past the login form and into the owner console on
+    # that stale cookie defeated the whole point of asking for a password --
+    # the form always renders, every time, and only a correct submit (see
+    # unified_login_submit below) ever reaches /dashboard.
     return _expire_legacy_cookie(templates.TemplateResponse(
-        request=request, name="login.html",
-        context={"next": next or "/dashboard", "error": bool(error)},
+        request=request, name="unified_login.html",
+        context={"next": target, "error": error},
     ))
 
 
-@app.post("/dashboard/login")
-def dashboard_login_submit(
-    request: Request, password: str = Form(""), next: str = Form("/dashboard")
+@app.post("/login")
+def unified_login_submit(
+    request: Request, username: str = Form(""), password: str = Form(""),
+    next: str = Form("/dashboard"),
 ):
-    target = next or "/dashboard"
-    if not dashboard_auth.password_ok(password):
-        return RedirectResponse(
-            url=f"/dashboard/login?error=1&next={target}", status_code=303
+    target = _safe_next(next, "/dashboard")
+    name = username.strip()
+
+    if name.lower() == OWNER_USERNAME:
+        if not dashboard_auth.password_ok(password):
+            return RedirectResponse(
+                url=f"/login?error=Incorrect+username+or+password.&next={quote(target)}",
+                status_code=303,
+            )
+        value, max_age = dashboard_auth.make_cookie_value()
+        resp = RedirectResponse(
+            url=target if target.startswith("/dashboard") else "/dashboard", status_code=303
         )
-    value, max_age = dashboard_auth.make_cookie_value()
-    resp = RedirectResponse(url=target, status_code=303)
-    _expire_legacy_cookie(resp)
-    resp.set_cookie(
-        dashboard_auth.COOKIE_NAME, value,
-        max_age=max_age, httponly=True, samesite="lax",
-        # Path stays "/" on purpose. Scoping it to /dashboard looks tidier —
-        # the cookie then never rides along on worker requests — but the
-        # console's own data endpoints live under /api/ (dashboard-data,
-        # queue, admin/users, sync-history), so the browser stopped sending
-        # it to them and the console rendered with every panel 401ing.
-        #
-        # The shared-tablet worry that motivated the scoping is handled by the
-        # no-store header on /dashboard plus an explicit sign-out; the cookie
-        # is httponly and same-site either way, and it only exists in a
-        # browser where the owner actually signed in.
-    )
-    return resp
+        _expire_legacy_cookie(resp)
+        resp.set_cookie(
+            dashboard_auth.COOKIE_NAME, value,
+            max_age=max_age, httponly=True, samesite="lax",
+            # Path stays "/" on purpose. Scoping it to /dashboard looks tidier —
+            # the cookie then never rides along on worker requests — but the
+            # console's own data endpoints live under /api/ (dashboard-data,
+            # queue, admin/users, sync-history), so the browser stopped sending
+            # it to them and the console rendered with every panel 401ing.
+            #
+            # The shared-tablet worry that motivated the scoping is handled by the
+            # no-store header on /dashboard plus an explicit sign-out; the cookie
+            # is httponly and same-site either way, and it only exists in a
+            # browser where the owner actually signed in.
+        )
+        return resp
+
+    # Not the owner -- try it as a Timesheet employee's name + PIN. Calling the
+    # route function directly (not over HTTP) reuses its lockout/hash checks
+    # exactly rather than duplicating security-sensitive logic here.
+    try:
+        result = timesheet_login(TimesheetLoginRequest(name=name, pin=password))
+    except HTTPException as exc:
+        if exc.status_code == 429:
+            msg = exc.detail if isinstance(exc.detail, str) else "Too many attempts. Try again shortly."
+        else:
+            msg = "Incorrect username or password."
+        return RedirectResponse(
+            url=f"/login?error={quote(msg)}&next={quote(target)}", status_code=303
+        )
+    # The token rides one time on the redirect URL, not a cookie: the Timesheet
+    # app deliberately keeps its session in sessionStorage only (a shared shop
+    # PC must not stay signed in past the tab closing). timesheet.html's boot()
+    # picks this up, moves it into sessionStorage, then strips it from the URL.
+    return RedirectResponse(url=f"/timesheet?login_token={quote(result['token'])}", status_code=303)
+
+
+@app.get("/dashboard/login", response_class=HTMLResponse, include_in_schema=False)
+def dashboard_login_form(next: str = "/dashboard", error: int = 0):
+    """Old bookmark/shortcut compat -- the real form now lives at /login."""
+    qs = f"?next={quote(next or '/dashboard')}" + ("&error=1" if error else "")
+    return _expire_legacy_cookie(RedirectResponse(url=f"/login{qs}", status_code=303))
+
+
+@app.post("/dashboard/login", include_in_schema=False)
+def dashboard_login_submit(next: str = Form("/dashboard")):
+    """Old bookmark/shortcut compat -- back to the unified form, sign in again."""
+    return RedirectResponse(url=f"/login?next={quote(next or '/dashboard')}", status_code=303)
 
 
 @app.get("/dashboard/logout")
 def dashboard_logout():
-    resp = RedirectResponse(url="/dashboard/login", status_code=303)
+    resp = RedirectResponse(url="/login", status_code=303)
     resp.delete_cookie(dashboard_auth.COOKIE_NAME)
     _expire_legacy_cookie(resp)
     return resp
@@ -987,7 +1095,7 @@ def get_dashboard(request: Request):
     global LAST_SYNC_RESULTS
     state = dashboard_auth.auth_state(request)
     if not state["allowed"]:
-        return RedirectResponse(url="/dashboard/login?next=/dashboard", status_code=303)
+        return RedirectResponse(url="/login?next=/dashboard", status_code=303)
 
     data = fetch_dashboard_data_dict()
     data["sync_results"] = LAST_SYNC_RESULTS
@@ -995,6 +1103,7 @@ def get_dashboard(request: Request):
     data["auth_warning"] = state["unprotected"]
     data["app_url"] = _resolve_app_url(request)
     data["hub_module"] = "overview"
+    data["hub_user"] = OWNER_USERNAME.capitalize()
 
     resp = templates.TemplateResponse(
         request=request, name="dashboard.html", context=data
@@ -1013,7 +1122,7 @@ def get_dashboard(request: Request):
 def dashboard_qr(request: Request):
     """QR for the worker-app URL, shown on the dashboard onboarding panel."""
     if not dashboard_auth.auth_state(request)["allowed"]:
-        return RedirectResponse(url="/dashboard/login?next=/dashboard", status_code=303)
+        return RedirectResponse(url="/login?next=/dashboard", status_code=303)
     qr = segno.make(_resolve_app_url(request), error="m")
     buf = BytesIO()
     qr.save(buf, kind="svg", scale=6, border=2)
@@ -1114,11 +1223,20 @@ def write_auto_sync_settings(
     return AutoSyncSettings(enabled=enabled, interval_seconds=interval)
 
 
-@app.get("/api/settings/app-url", response_model=AppUrlSetting)
+@app.get("/api/settings/app-url", response_model=None)
 def read_app_url_setting(_auth: dict = Depends(dashboard_auth.require_dashboard)):
-    """The worker app URL currently in effect (stored setting, else hub.env)."""
-    return AppUrlSetting(app_url=(_stored_app_url() or config.PUBLIC_APP_URL
-                                  or "http://localhost:8000").rstrip("/"))
+    """The worker app URL currently in effect (stored setting, else hub.env).
+
+    Returned as a plain dict, not through AppUrlSetting: that model REJECTS a
+    localhost address (right for a value being saved, since phones cannot reach
+    it), but a fresh install has no URL yet and falls back to localhost, so
+    validating the *read* turned "not configured yet" into a 500 on the
+    dashboard. `configured` lets the page say so instead.
+    """
+    stored = _stored_app_url() or config.PUBLIC_APP_URL
+    url = (stored or "http://localhost:8000").rstrip("/")
+    return {"app_url": url, "configured": bool(stored) and "localhost" not in url.lower()
+            and "127.0.0.1" not in url}
 
 
 @app.put("/api/settings/app-url", response_model=AppUrlSetting)

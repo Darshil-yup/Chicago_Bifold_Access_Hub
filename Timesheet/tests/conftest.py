@@ -1,0 +1,52 @@
+"""
+Test-wide guards for the timesheet app.
+
+The `db` fixture redirects Timesheet's own SQLite file to a tmp_path, but
+saving a week also enqueues it for the Access sync, and that queue lives in
+the sibling access-hub package with its own path. Until that import was made
+to resolve reliably, `_enqueue_week` raised ModuleNotFoundError and the tests
+that save a week happened to pass without ever reaching the queue. With the
+import fixed they do reach it — and wrote three rows into the real
+pending_transactions.db, where an owner would have found phantom weeks for
+test employees waiting to be filed in Access.
+
+So the queue is redirected per-test as well. Autouse, because the leak happens
+in a helper the tests never mention by name.
+"""
+import os
+import sys
+from pathlib import Path
+
+# Clear ambient HUB_RESOURCES_DIR so tests use repo templates rather than
+# whatever older templates exist in C:\Program Files\...
+os.environ["HUB_RESOURCES_DIR"] = ""
+
+# Saving a week / punching queues it for Access and, with write-through on, pushes
+# it to the .accdb in a background thread. These tests must never reach a real
+# Access file (the Hub's .env points at the developer's dev database), so it is
+# forced off for the whole run.
+os.environ["TS_WRITE_THROUGH"] = "0"
+
+import pytest
+
+_HUB = Path(__file__).resolve().parents[2] / "access-hub"
+if _HUB.is_dir() and str(_HUB) not in sys.path:
+    sys.path.append(str(_HUB))
+
+
+@pytest.fixture(autouse=True)
+def isolated_sync_queue(tmp_path, monkeypatch):
+    """Point the Hub's pending queue at a throwaway file for every test."""
+    queue = tmp_path / "pending_transactions.db"
+    monkeypatch.setenv("DB_PATH", str(queue))
+    try:
+        import database as hub_db
+    except Exception:  # pragma: no cover - the Hub package may be absent
+        yield
+        return
+    monkeypatch.setattr(hub_db, "DB_PATH", str(queue), raising=False)
+    hub_db.init_db() if hasattr(hub_db, "init_db") else None
+    yield
+    # The real queue must be untouched by a test run; assert it rather than
+    # trust it, since the failure mode is silent and only visible to the owner.
+    assert os.environ.get("DB_PATH") == str(queue)

@@ -20,11 +20,15 @@ from __future__ import annotations
 
 from datetime import datetime, time, timedelta, timezone
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 
 from database import get_db_connection
 
-router = APIRouter(prefix="/api", tags=["stats"])
+import worker_auth
+
+router = APIRouter(prefix="/api", tags=["stats"],
+    dependencies=[Depends(worker_auth.current_worker)],
+)
 
 # The transaction_type values the queue stores, and the URL segment each is
 # reached by. Kept explicit so an unknown type 404s instead of returning 0,

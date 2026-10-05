@@ -9,6 +9,10 @@ from database import get_db_connection
 from resolvers import (
     resolve_part_id,
     resolve_user_id,
+    resolve_employee_id,
+    resolve_employee_contact_id,
+    resolve_job_contact_id,
+    resolve_service_item_id,
     resolve_project_id,
     resolve_location_id,
 )
@@ -20,6 +24,7 @@ TARGET_TABLE_MAP = {
     # lands in the MTO tables — not the purchasing tables.
     "requisition": "T_MTODocDetails",
     "inventory": "T_InventoryLog",
+    "timesheet": "T_TimeSheetDetails",
 }
 
 def parse_payload_string(payload: str) -> dict:
@@ -27,9 +32,15 @@ def parse_payload_string(payload: str) -> dict:
     if not isinstance(payload, str):
         return payload or {}
     
-    # 1. Try standard JSON parsing
+    # 1. Try standard JSON parsing. JSON's top level may legitimately be a
+    #    string, list or number, and every caller here indexes the result like
+    #    a dict — one such row used to raise AttributeError out of the whole
+    #    dashboard handler, blanking the entire queue view over a single
+    #    malformed payload. Only a JSON object is accepted as a payload.
     try:
-        return json.loads(payload)
+        val = json.loads(payload)
+        if isinstance(val, dict):
+            return val
     except Exception:
         pass
 
@@ -104,6 +115,9 @@ def preview_transaction(
 
     resolved_fields: Dict[str, Dict[str, Any]] = {}
     unresolved_fields: List[str] = []
+    # Plain-sentence version of unresolved_fields, for the console. Populated
+    # by the timesheet branch; other types fall back to the stored last_error.
+    blockers: List[str] = []
 
     # Resolution logic based on transaction_type
     if ttype_lower in ("mto", "requisition"):
@@ -237,6 +251,57 @@ def preview_transaction(
         elif loc is not None:
             resolved_fields["location_id"] = {"input": loc, "resolved": None}
             unresolved_fields.append("location_id")
+    elif ttype_lower == "timesheet":
+        # Mirrors write_timesheet_transaction. Without this branch a timesheet
+        # fell through to the generic fallback below, which resolves the
+        # employee with resolve_user_id (T_AppUsers) — the wrong directory
+        # entirely. The console then told the owner the problem was "user_id"
+        # while the real sync was failing on the contact link, the job or the
+        # service item. A preview that disagrees with the writer is worse than
+        # no preview: it sends someone to fix the wrong thing.
+        entries = payload_dict.get("entries")
+        entries = entries if isinstance(entries, list) else []
+
+        contact_id = payload_dict.get("employee_contact_id")
+        if contact_id is None and employee_input:
+            # Same lookup the writer uses, mapping included — a preview
+            # that resolves the employee differently is worse than none.
+            contact_id = resolve_employee_contact_id(str(employee_input), conn=shared_conn)
+        resolved_fields["employee_contact_id"] = {
+            "input": employee_input, "resolved": contact_id,
+        }
+        if contact_id is None:
+            unresolved_fields.append("employee_contact_id")
+            # Field names are what the console matches on; this is what it
+            # shows the owner. Worded like the sync's own failure summary so a
+            # re-checked row does not appear to describe a different problem
+            # from the one the last attempt reported.
+            blockers.append(
+                f"{employee_input or 'This employee'} is not linked to a person "
+                "in the Access contact list, so their hours cannot be filed yet"
+            )
+
+        for idx, entry in enumerate(entries, start=1):
+            if not isinstance(entry, dict):
+                continue
+            job = entry.get("job") or entry.get("project") or entry.get("job_name")
+            item = entry.get("service_item") or entry.get("item")
+
+            job_id = resolve_job_contact_id(job, conn=shared_conn) if job else None
+            resolved_fields[f"line {idx} job"] = {"input": job, "resolved": job_id}
+            if job_id is None:
+                unresolved_fields.append(f"line {idx} job")
+                blockers.append(f"line {idx}: job '{job}' is not in the Access job list")
+
+            item_id = resolve_service_item_id(str(item), conn=shared_conn) if item else None
+            resolved_fields[f"line {idx} service item"] = {"input": item, "resolved": item_id}
+            if item_id is None:
+                unresolved_fields.append(f"line {idx} service item")
+                blockers.append(
+                    f"line {idx}: service item '{item}' does not exist in the "
+                    "Access timesheet list"
+                )
+
     else:
         # Generic fallback resolution
         if part_input is not None:
@@ -257,6 +322,7 @@ def preview_transaction(
         "target_table": target_table,
         "resolved_fields": resolved_fields,
         "unresolved_fields": unresolved_fields,
+        "blockers": blockers,
         "would_succeed": would_succeed,
         "raw_payload": payload_dict
     }

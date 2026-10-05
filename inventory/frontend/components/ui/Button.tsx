@@ -40,7 +40,10 @@ export default function Button({
 
     const getTextColor = () => {
         if (variant === 'outline') return isDark ? colors.textPrimary : colors.primary;
-        if (variant === 'primary') return colors.primary; // Dark text on gold button
+        // Primary is now a navy button (Hub-matched), so its label + icon must be
+        // white for contrast — the old code used the (dark) brand color here,
+        // which became invisible once the button background turned navy too.
+        if (variant === 'primary') return colors.textInverse;
         return colors.textInverse;
     };
 
@@ -68,7 +71,12 @@ export default function Button({
                 <ActivityIndicator color={getTextColor()} />
             ) : (
                 <>
-                    {icon}
+                    {/* Force the icon to the same colour as the label so a
+                        passed-in icon (screens hand us one tinted with the old
+                        brand colour) always contrasts against the button. */}
+                    {React.isValidElement(icon)
+                        ? React.cloneElement(icon as React.ReactElement<any>, { color: getTextColor() })
+                        : icon}
                     <Text
                         style={[
                             styles.text,

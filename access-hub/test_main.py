@@ -123,10 +123,10 @@ def test_dashboard_renders_html():
     res = client.get("/dashboard")
     assert res.status_code == 200, f"Expected 200, got {res.status_code}"
     # New ops console shell (rows render client-side from the embedded bootstrap JSON).
-    # Identity is the Chicago BiFold wordmark + "Access Hub"; the page was
-    # titled "Sync Console" before the console was rebranded.
+    # Identity is the Chicago BiFold wordmark + "Access Hub" in the <title> --
+    # the app bar itself dropped the "Access Hub / Operations console" text
+    # label in favour of just the logo, per a later design pass.
     assert "Access Hub" in res.text and "Chicago BiFold" in res.text
-    assert "Operations console" in res.text
     assert "Needs review" in res.text and "Pending" in res.text
     assert 'id="bootstrap"' in res.text
     # the embedded state still carries the resolution preview
@@ -264,3 +264,55 @@ if __name__ == "__main__":
         teardown_module(None)
         print(f"\nTEST FAILURE: {e}")
         sys.exit(1)
+
+
+def _drop_queue_rows(ids):
+    """Remove rows a test created so it cannot colour a later test's queue."""
+    import database
+    conn = database.get_db_connection()
+    try:
+        with conn:
+            for i in ids:
+                conn.execute("DELETE FROM pending_transactions WHERE id = ?", (i,))
+    finally:
+        conn.close()
+
+
+def test_queue_listing_survives_a_clock_transaction():
+    """
+    Regression: ts_queue enqueues transaction_type='clock' for punch
+    write-back and sync_runner writes it, but TransactionResponse's Literal
+    omitted 'clock'. Since that model validates on the way out, one queued
+    punch made GET /api/queue raise a 500 and took the console's queue page
+    down with it.
+    """
+    init_db()
+    import database
+
+    new_id = database.enqueue_transaction(
+        "clock",
+        {"employee": "Frank", "work_date": "2026-10-01"},
+        employee_name="Frank",
+    )
+    try:
+        r = client.get("/api/queue")
+        assert r.status_code == 200, r.text
+        assert any(row["transaction_type"] == "clock" for row in r.json())
+    finally:
+        _drop_queue_rows([new_id] if isinstance(new_id, int) else [])
+
+
+def test_clock_can_be_enqueued_over_http_too():
+    """The Literal gates POST as well; a 422 here would block the same flow."""
+    init_db()
+    r = client.post("/api/queue", json={
+        "transaction_type": "clock",
+        "employee_name": "Frank",
+        "payload": {"employee": "Frank", "work_date": "2026-10-01"},
+    })
+    try:
+        assert r.status_code == 201, r.text
+        assert r.json()["transaction_type"] == "clock"
+    finally:
+        if r.status_code == 201:
+            _drop_queue_rows([r.json()["id"]])
