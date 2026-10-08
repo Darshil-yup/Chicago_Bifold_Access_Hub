@@ -25,10 +25,16 @@ class FakeAccess:
             INSERT INTO MetalFinishes VALUES (2,'C2','C2 - CLASS II CLEAR'),
                                              (4,'DB','DB - CLASS I DARK BRONZE');
 
-            CREATE TABLE "T_Contacts" (ID INT, Company TEXT, "Contact Type" TEXT);
-            INSERT INTO "T_Contacts" VALUES (93,'ART CNC Machining LLC','Vendor'),
-                                            (153,'Tubelite, Inc','Vendor'),
-                                            (500,'Acme Corp','Customer');
+            CREATE TABLE "T_Contacts" (
+                ID INT, Company TEXT, "Contact Type" TEXT, "First Name" TEXT, "Last Name" TEXT,
+                "E-mail Address" TEXT, "Business Phone" TEXT, "Mobile Phone-1" TEXT,
+                "Address-1" TEXT, "Address-2" TEXT, City TEXT, State TEXT, ZIP TEXT
+            );
+            INSERT INTO "T_Contacts" VALUES
+              (93,'ART CNC Machining LLC','Vendor',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL),
+              (153,'Tubelite, Inc','Vendor',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL),
+              (500,'Acme Corp','Customer','John','Doe','john@acme.com','555-0100',NULL,'123 Main St',NULL,'Chicago','IL','60601'),
+              (600,'Job Site Alpha','Job-Location',NULL,NULL,NULL,NULL,NULL,'456 Site Ave',NULL,'Chicago','IL','60602');
 
             CREATE TABLE T_Parts (
                 CBFPartNumber TEXT, PartType_ID INT, Finish_ID INT, Vendor_ID INT,
@@ -42,11 +48,28 @@ class FakeAccess:
             CREATE TABLE T_ProjectStatus (ID INT, Status TEXT);
             INSERT INTO T_ProjectStatus VALUES (7,'Relased for Fabrication'),(20,'Shipped');
 
-            CREATE TABLE T_Inquiry (Inquiry_ID INT, Inquiry_Number TEXT, Project_Info TEXT,
-                                    Customer_ID INT, Inquiry_Date TEXT);
-            INSERT INTO T_Inquiry VALUES (1,'2024-0820-03','Acme Tower',500,'2024-08-20'),
-                                         (2,'2024-0718-01',NULL,500,'2024-07-18'),
-                                         (3,'2019-0219-4','Old Job',NULL,'2019-02-19');
+            CREATE TABLE T_InquiryStatus (ID INT, Inquiry_Status TEXT);
+            INSERT INTO T_InquiryStatus VALUES (4,'Quote Progressing'),(5,'Quote Submitted');
+
+            CREATE TABLE T_InquirySource (ID INT, Source TEXT);
+            INSERT INTO T_InquirySource VALUES (1,'Chicago BiFold Web'),(4,'Email to Brian');
+
+            CREATE TABLE T_CustomerRole (ID INT, Role TEXT);
+            INSERT INTO T_CustomerRole VALUES (3,'General Contractor'),(4,'Glazing Contractor');
+
+            CREATE TABLE T_ProjectType (ID INT, Project_Type TEXT);
+            INSERT INTO T_ProjectType VALUES (1,'Restaurant/Bar'),(3,'Commercial (Other)');
+
+            CREATE TABLE T_Inquiry (
+                Inquiry_ID INT, Inquiry_Number TEXT, Customer_ID INT, Project_ID INT,
+                Shipping_Address_Same INT, Shipping_ID INT, Source TEXT, Inquiry_Date TEXT,
+                Contact_Persons_Role TEXT, Project_Type TEXT, Project_Info TEXT, Project_Details TEXT,
+                Inquiry_Status INT, Recorded_By TEXT, DateCreated TEXT, DateModified TEXT
+            );
+            INSERT INTO T_Inquiry VALUES
+              (1,'2024-0820-03',500,600,0,NULL,'4','2024-08-20','4','3','Acme Tower','Clear anodized',5,'Brian',NULL,NULL),
+              (2,'2024-0718-01',500,NULL,0,NULL,'1','2024-07-18','3','1',NULL,NULL,4,'Ryan',NULL,NULL),
+              (3,'2019-0219-4',999,NULL,0,NULL,NULL,'2019-02-19',NULL,NULL,'Old Job',NULL,5,'Sunil',NULL,NULL);
 
             CREATE TABLE T_ProjectManagement (ID INT, Inquiry_ID INT, Project_Status INT);
             INSERT INTO T_ProjectManagement VALUES (10,1,7),(11,2,20),(12,3,NULL);
@@ -143,8 +166,9 @@ def test_refresh_all_isolates_and_records(store):
     finally:
         mr._default_conn_factory = orig
 
-    assert result["parts"] is None and result["projects"] is None
-    assert {e["stage"] for e in result["errors"]} == {"parts", "projects"}
+    assert result["parts"] is None and result["projects"] is None and result["inquiries"] is None
+    assert result["jobs"] is None
+    assert {e["stage"] for e in result["errors"]} == {"parts", "projects", "inquiries", "jobs"}
     assert store.get_meta("last_refresh_result") is not None
 
 
@@ -191,3 +215,48 @@ def test_coerce_fk_handles_le_bytes_str():
     assert refresh._coerce_fk(7) == 7
     assert refresh._coerce_fk("") is None
     assert refresh._coerce_fk(None) is None
+
+
+def test_refresh_inquiries_resolves_lookups_and_contacts(store):
+    holder = {}
+
+    def factory():
+        holder["c"] = FakeAccess()
+        return holder["c"]
+
+    n = refresh.refresh_inquiries(store, conn_factory=factory)
+    assert n == 3
+    assert holder["c"].closed is True
+
+    # 1st inquiry: 2024-0820-03
+    inq1 = store.get_inquiry("2024-0820-03")
+    assert inq1 is not None
+    assert inq1["customer_name"] == "Acme Corp"
+    assert inq1["customer_email"] == "john@acme.com"
+    assert inq1["customer_phone"] == "555-0100"
+    assert inq1["has_customer_email"] == 1
+    assert inq1["is_broken_link"] == 0
+    assert inq1["job_site_name"] == "Job Site Alpha"
+    assert "456 Site Ave" in inq1["job_site_address"]
+    assert inq1["status_name"] == "Quote Submitted"
+    assert inq1["source_name"] == "Email to Brian"
+    assert inq1["role_name"] == "Glazing Contractor"
+    assert inq1["project_type_name"] == "Commercial (Other)"
+
+    # 3rd inquiry: broken link (customer_id 999)
+    inq3 = store.get_inquiry("2019-0219-4")
+    assert inq3 is not None
+    assert inq3["is_broken_link"] == 1
+    assert inq3["customer_email"] == ""
+    assert inq3["has_customer_email"] == 0
+
+
+def test_refresh_all_includes_inquiries(store):
+    res = refresh.refresh_all(store)
+    assert res["parts"] is not None
+    assert res["projects"] is not None
+    assert res["inquiries"] is not None
+    assert res["errors"] == []
+    meta = store.get_meta("last_refresh_result")
+    assert meta["inquiries"] == res["inquiries"]
+

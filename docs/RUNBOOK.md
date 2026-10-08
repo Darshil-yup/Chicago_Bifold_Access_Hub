@@ -27,7 +27,7 @@ flowchart LR
 | Piece | Where | Notes |
 |---|---|---|
 | Hub API + dashboard | one always-on office PC, port **8000** | `deploy/run-hub.bat` |
-| Pending queue | `access-hub/pending_transactions.db` (SQLite) | durable; survives restarts |
+| Pending queue & Email outbox | `access-hub/pending_transactions.db` (SQLite) | durable; survives restarts; stores sync queue, email outbox, rules & secrets |
 | Read mirror | `access-hub/mirror.db` (SQLite/WAL) | disposable; rebuilt from Access |
 | Image cache | `access-hub/image_cache/` | disposable |
 | Logs | `access-hub/logs/hub.log` (rotating, 5 MB × 10) | |
@@ -105,10 +105,12 @@ the onboarding QR matches.
 ## 3. Daily / at-a-glance
 
 - **Dashboard** `http://<hub-ip>:8000/dashboard` — queue, per-row Retry/Discard/Edit,
-  sync history, health pills.
+  sync history, health pills, Email alerts & settings.
 - **`GET /health`** (no auth) — JSON for monitoring:
   - `status`: `ok` | `attention` (rows in needs_review) | `degraded` (Access unreachable)
   - `queue`: counts by status · `access.reachable` / `access.locked` · `mirror.stale` · `last_sync`
+- **`GET /api/email/status`** (dashboard auth) — JSON for email alerting health:
+  - `enabled`, `provider`, `queued`, `failed`, `last_success_at`, `last_error`
 
 ---
 
@@ -165,6 +167,36 @@ Stop the service. Copy `pending_transactions.db` from a `D:\HubBackups\<stamp>\`
 back into `access-hub/`. `mirror.db` can just be deleted — it rebuilds from Access.
 Start the service.
 
+### Email alerts failing or stuck in outbox
+1. **Check Email tab in Dashboard** (`http://<hub-ip>:8000/dashboard#email`):
+   - Look at the KPI tiles: is **Failed** > 0 or **Queued** growing?
+   - Check the **Outbox & Delivery Log** table at the bottom of the Email tab.
+   - Use **Send test email** to test the connection in real time with verbose error output.
+2. **Common SMTP error codes**:
+   - `535 Authentication failed`: Invalid `EMAIL_SMTP_USER` or `EMAIL_SMTP_PASS`. For Office 365 or Gmail, an App Password is required if 2FA/MFA is enabled.
+   - `Connection refused` / `Timeout`: Port 587 or 465 is blocked on the firewall or outbound router. Verify outbound traffic to your SMTP server host.
+   - `STARTTLS required` or `SSL: WRONG_VERSION_NUMBER`: Check your port and TLS toggle. Port 587 uses STARTTLS (`TLS=true`). Port 465 uses direct SSL/TLS (`TLS=true`). Port 25 is typically unencrypted or blocked by ISPs.
+3. **Re-trying failed emails**:
+   - From the delivery log table, click **Retry** on any `failed` message. The retry count will reset and the background drain worker will attempt delivery immediately.
+   - If an email has bad recipients or is obsolete, click **Discard** to permanently mark it discarded.
+4. **Dev redirect safety mode**:
+   - On the **Email** tab, fill in **Send everything to** under *Test mode* (or set `EMAIL_DEV_REDIRECT=dev@chicagobifold.com` in `.env`). While it is set, every alert goes only to that one address and a banner shows at the top of the Email tab. The page setting wins over `.env`; clearing it and saving turns test mode off. Clear it before going live.
+5. **Fail-soft principle**:
+   - The mailer runs asynchronously in the background. If the mail server goes down, punches, sync, and logins continue without interruption. Outbox messages are queued with exponential backoff (1m, 5m, 30m, 2h).
+
+### Worker notification alerts & One-click Email Decisions
+When a worker submits a timesheet change request or requests a PIN reset:
+1. The admin receives an immediate email with:
+   - Worker name, week starting date, job / service item, and worker's reason.
+   - Complete proposed diff (e.g. Wednesday: 8.0h -> 10.0h (+2.0h), Total: 40.0h -> 42.0h).
+2. The email includes direct action links:
+   - **[ ✓ Accept Request ]** and **[ ✕ Decline Request ]**.
+   - Review in Operations Console link (`/dashboard#notifications?req=ID`).
+3. Clicking **Accept** or **Decline** in the email securely opens the review card (`/notifications/decide?id=...&token=...`) on the Hub:
+   - Signed with an HMAC-SHA256 action token valid for 7 days (or verified by active console session).
+   - Protects against automated anti-virus link scanners by displaying a clear 1-click confirmation screen with an optional Admin Note.
+   - For PIN resets, approving immediately generates and displays a temporary 4-digit PIN for the admin to hand to the worker.
+
 ---
 
 ## 5. Maintenance
@@ -210,3 +242,14 @@ Start the service.
 | `OFFLINE_LOGIN_DAYS` | `14` | offline-verifier lifetime (client side not wired up yet) |
 | `LOG_DIR` / `LOG_LEVEL` | `access-hub/logs` / `INFO` | |
 | `CORS_ALLOW_ORIGINS` | `*` | comma list to narrow |
+| `EMAIL_ENABLED` | `0` | Outbound email alerting (UI setting in console overrides env) |
+| `EMAIL_PROVIDER` | `smtp` | Mail provider: `smtp` \| `console` \| `fake` |
+| `EMAIL_FROM` | `hub@chicagobifold.com` | Envelope and From header sender address |
+| `EMAIL_REPLY_TO` | — | Optional Reply-To header |
+| `EMAIL_SMTP_HOST` | `localhost` | Outbound mail server hostname / IP |
+| `EMAIL_SMTP_PORT` | `587` | `587` (STARTTLS) or `465` (SSL) |
+| `EMAIL_SMTP_TLS` | `1` | Enable TLS/SSL encryption |
+| `EMAIL_SMTP_USER` | — | SMTP username / mailbox account |
+| `EMAIL_SMTP_PASS` | — | SMTP password / app password (never logged or exposed in API) |
+| `EMAIL_DEV_REDIRECT` | — | Reroute all outbound alert emails to this address for safe testing |
+| `EMAIL_CHECK_INTERVAL_SECONDS` | `5` | Polling frequency for background outbox drain worker |

@@ -511,16 +511,51 @@ def create_change_request(body: ChangeRequestBody, user: dict = Depends(current_
             conn.commit()
             req_id = cur.lastrowid
             log.info("Change request (add) #%s from %s for %s on week %s", req_id, user["name"], target_emp, target_week)
+            try:
+                from mailer import notify
+                notify(
+                    "change_request_submitted",
+                    {
+                        "req_id": req_id,
+                        "worker": target_emp,
+                        "requester": user["name"],
+                        "week_start": target_week,
+                        "reason": body.reason,
+                        "entry_id": body.entry_id,
+                        "action": "add",
+                        "changes": fields,
+                        "current": None,
+                    },
+                    dedupe_key=f"change_req_sub:{req_id}",
+                    dedupe_window_seconds=900,
+                )
+            except Exception:
+                pass
             return {"id": req_id, "status": "pending", "requester": user["name"],
                     "employee": target_emp, "entry_id": body.entry_id,
                     "week_start": target_week, "changes": fields}
 
         row = conn.execute(
-            "SELECT id, employee, week_start FROM entries WHERE id = ?",
+            "SELECT id, employee, week_start, job, service_item, sun, mon, tue, wed, thu, fri, sat, total, notes "
+            "FROM entries WHERE id = ?",
             (body.entry_id,),
         ).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="That line no longer exists.")
+
+        current_entry = {
+            "job": row["job"],
+            "service_item": row["service_item"],
+            "sun": row["sun"],
+            "mon": row["mon"],
+            "tue": row["tue"],
+            "wed": row["wed"],
+            "thu": row["thu"],
+            "fri": row["fri"],
+            "sat": row["sat"],
+            "total": row["total"],
+            "notes": row["notes"] or "",
+        }
 
         # Workers can only request changes to their own lines.
         # Elevated roles (admin, manager, payroll, accountant) can request changes for any employee.
@@ -557,9 +592,31 @@ def create_change_request(body: ChangeRequestBody, user: dict = Depends(current_
     finally:
         conn.close()
 
+    try:
+        from mailer import notify
+        notify(
+            "change_request_submitted",
+            {
+                "req_id": req_id,
+                "worker": row["employee"],
+                "requester": user["name"],
+                "week_start": row["week_start"],
+                "reason": body.reason,
+                "entry_id": body.entry_id,
+                "action": body.action or "edit",
+                "changes": fields,
+                "current": current_entry,
+            },
+            dedupe_key=f"change_req_sub:{req_id}",
+            dedupe_window_seconds=900,
+        )
+    except Exception:
+        pass
+
     return {"id": req_id, "status": "pending", "requester": user["name"],
             "employee": row["employee"], "entry_id": body.entry_id,
             "week_start": row["week_start"], "changes": fields}
+
 
 
 @api.get("/change-requests")

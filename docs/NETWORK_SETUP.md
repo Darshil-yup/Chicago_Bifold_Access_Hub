@@ -74,6 +74,16 @@ It reports reachability, the Hub's `/health` (including whether the **service ac
 
 `GET /health` now reports `access.path_kind` (`local` / `unc` / `mapped_drive`), `access.can_open`, `access.folder_writable` and `access.error`; status is `degraded` when the file exists but the service cannot open it.
 
+## 6. Outbound email network requirements
+
+When outbound email alerting is enabled:
+- **Outbound TCP 587 (STARTTLS)** or **TCP 465 (SSL/TLS)** must be permitted by the Hub PC's Windows Firewall and gateway router to your mail provider (e.g., `smtp.office365.com`, `smtp.gmail.com`, or your corporate relay).
+- **Avoid port 25:** Most commercial and residential ISPs block outbound port 25 to prevent spam. Use port 587 or 465.
+- **SPF and DKIM Alignment:**
+  - If sending as `hub@chicagobifold.com`, ensure the IP or provider's SPF include is listed in the organization's DNS SPF record (`v=spf1 include:... ~all`).
+  - Configure DKIM signing on your email tenant so alert and notification emails do not land in spam or junk folders.
+  - Use a dedicated service account or application-specific password rather than a personal user login.
+
 ## Troubleshooting
 
 | Symptom | Cause |
@@ -83,3 +93,5 @@ It reports reachability, the Hub's `/health` (including whether the **service ac
 | `folder_writable: false` | The account has rights on the file but not Modify on the **folder**: fix with `share-database.ps1` or the folder's Security tab |
 | Transactions pile up as `pending` | Access unreachable or locked for a long time (the dashboard shows which); they sync on their own once it clears |
 | Works for you, not as a service | A mapped drive letter in `ACCESS_DB_PATH`: use the UNC path |
+| Email test fails with timeout | Outbound port 587 / 465 blocked on Hub PC firewall or router; or incorrect SMTP hostname |
+| Email test fails with auth error | Incorrect SMTP username/password, or provider requires an App Password / 2FA exception |

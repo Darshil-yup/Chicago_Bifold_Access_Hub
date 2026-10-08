@@ -457,8 +457,17 @@ def timesheet_overview(
         start = _strict_week_start(week)
         if start is None:
             latest = conn.execute("SELECT MAX(week_start) AS w FROM entries").fetchone()
-            start = _strict_week_start(latest["w"] if latest else None) \
-                or weeks.week_start(date.today())
+            # Punches count too: someone clocking in today creates a clock event
+            # but no timesheet entry yet, and landing on an older week made the
+            # Clock tab look as if the punch had not been recorded.
+            latest_punch = conn.execute("SELECT MAX(work_date) AS d FROM clock_events").fetchone()
+            candidates = [
+                w for w in (
+                    _strict_week_start(latest["w"] if latest else None),
+                    _strict_week_start(latest_punch["d"] if latest_punch else None),
+                ) if w is not None
+            ]
+            start = max(candidates) if candidates else weeks.week_start(date.today())
         end = start + timedelta(days=6)
         emp_filter = (employee or "").strip()
         if emp_filter:
@@ -1413,6 +1422,24 @@ def approve_change_request(req_id: int, body: ChangeRequestDecision | None = Non
         queued = _resync_week_to_access(conn, row["employee"], row["week_start"])
         logger.info("Approved change request #%s -> entry %s for %s (queued=%s)",
                     req_id, req["entry_id"], row["employee"], queued)
+
+        try:
+            from mailer import notify
+            notify(
+                "change_request_decided",
+                {
+                    "worker": row["employee"],
+                    "requester": req["requester"],
+                    "week_start": row["week_start"],
+                    "decision": "approved",
+                    "reviewer": "Admin",
+                    "notes": (body.admin_note if body else "") or "",
+                },
+                dedupe_key=f"change_req_decided:{req_id}",
+            )
+        except Exception:
+            pass
+
         return {"id": req_id, "status": "approved", "entry_id": req["entry_id"],
                 "total": total, "applied": changes, "queued": queued}
     finally:
@@ -1424,7 +1451,7 @@ def decline_change_request(req_id: int, body: ChangeRequestDecision | None = Non
     """Mark the request declined. No write to entries."""
     conn = _conn()
     try:
-        _load_change_request(conn, req_id)
+        req = _load_change_request(conn, req_id)
         now = datetime.now().isoformat(timespec="seconds")
         with conn:
             conn.execute(
@@ -1433,9 +1460,28 @@ def decline_change_request(req_id: int, body: ChangeRequestDecision | None = Non
                 ((body.admin_note if body else None) or None, now, req_id),
             )
         logger.info("Declined change request #%s", req_id)
+
+        try:
+            from mailer import notify
+            notify(
+                "change_request_decided",
+                {
+                    "worker": req["employee"],
+                    "requester": req["requester"],
+                    "week_start": req["week_start"] if "week_start" in req.keys() else "",
+                    "decision": "declined",
+                    "reviewer": "Admin",
+                    "notes": (body.admin_note if body else "") or "",
+                },
+                dedupe_key=f"change_req_decided:{req_id}",
+            )
+        except Exception:
+            pass
+
         return {"id": req_id, "status": "declined"}
     finally:
         conn.close()
+
 
 
 @router.get("/clock.csv")

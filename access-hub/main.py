@@ -49,6 +49,15 @@ from console_routes import router as console_router
 from Timesheet.routes import router as timesheet_router  # noqa: E402
 from Timesheet.db import init_db as init_timesheet_db  # noqa: E402
 from Timesheet.routes import login as timesheet_login, LoginRequest as TimesheetLoginRequest  # noqa: E402
+from mailer.email_store import init_email_db
+from mailer.sender import email_sender_loop, stop_sender_loop
+from mailer.reminder_store import init_reminder_db
+from mailer.reminder_scheduler import reminder_scheduler_loop, stop_reminder_scheduler
+from email_routes import router as email_router
+from job_routes import router as job_router
+from notification_decision_routes import router as notification_decision_router
+from inquiry_routes import router as inquiry_router
+
 
 
 def _resource_path(name: str) -> Path:
@@ -70,6 +79,9 @@ log = logging.getLogger("hub")
 
 _mirror_thread: Optional[threading.Thread] = None
 _autosync_thread: Optional[threading.Thread] = None
+_email_thread: Optional[threading.Thread] = None
+_reminder_thread: Optional[threading.Thread] = None
+
 
 
 def _mirror_refresh_loop():
@@ -137,7 +149,9 @@ async def lifespan(app: FastAPI):
     init_db()
     # The timesheet module owns a separate SQLite file; same deal.
     init_timesheet_db()
-    global _mirror_thread, _autosync_thread
+    init_email_db()
+    init_reminder_db()
+    global _mirror_thread, _autosync_thread, _email_thread, _reminder_thread
     if config.MIRROR_REFRESH_SECONDS > 0 and _mirror_thread is None:
         _mirror_thread = threading.Thread(
             target=_mirror_refresh_loop, name="mirror-refresh", daemon=True
@@ -150,7 +164,20 @@ async def lifespan(app: FastAPI):
             target=_auto_sync_loop, name="auto-sync", daemon=True
         )
         _autosync_thread.start()
+    if _email_thread is None:
+        _email_thread = threading.Thread(
+            target=email_sender_loop, name="email-sender", daemon=True
+        )
+        _email_thread.start()
+    if _reminder_thread is None:
+        _reminder_thread = threading.Thread(
+            target=reminder_scheduler_loop, name="reminder-scheduler", daemon=True
+        )
+        _reminder_thread.start()
     yield
+    stop_reminder_scheduler()
+    stop_sender_loop()
+
 
 app = FastAPI(
     title="Access Hub - Pending Transaction Queue",
@@ -181,6 +208,11 @@ app.include_router(admin_user_router)
 app.include_router(project_router)
 app.include_router(console_router)
 app.include_router(timesheet_router)
+app.include_router(email_router)
+app.include_router(notification_decision_router)
+app.include_router(inquiry_router)
+app.include_router(job_router)
+
 
 class LayeredStaticFiles(StaticFiles):
     """
@@ -240,6 +272,7 @@ except OSError:
 
 LAST_SYNC_RESULTS = None
 _STARTED_AT = datetime.now(timezone.utc)
+_last_health_status: Optional[str] = None
 
 
 # ── Serving the built worker app (deploy/webroot) ──────────────────────────
@@ -253,7 +286,7 @@ _WEBROOT_INDEX = WEBROOT / "index.html"
 
 # GET paths that belong to the API / console. These never fall back to the
 # SPA shell — they 404 as themselves so callers see a real error.
-_RESERVED_PREFIXES = ("api/", "static/", "dashboard", "timesheet")
+_RESERVED_PREFIXES = ("api/", "static/", "dashboard", "timesheet", "notifications")
 _RESERVED_EXACT = {"health", "favicon.ico", "openapi.json", "docs", "redoc"}
 _IMMUTABLE_PREFIXES = ("_expo/",)
 
@@ -385,8 +418,36 @@ def health():
     elif needs_review:
         status_str = "attention"
 
+    global _last_health_status
+    if "_last_health_status" not in globals():
+        _last_health_status = None
+
+    if _last_health_status is not None:
+        if status_str == "degraded" and _last_health_status != "degraded":
+            try:
+                from mailer import notify
+                notify(
+                    "hub_degraded",
+                    {
+                        "reason": f"Access reachable={access_reachable}, can_open={share.get('can_open')}, sync_worker_down={sync_worker_down}"
+                    },
+                    dedupe_key="health:degraded",
+                    dedupe_window_seconds=1800,
+                )
+            except Exception:
+                pass
+        elif status_str == "ok" and _last_health_status == "degraded":
+            try:
+                from mailer import notify
+                notify("hub_recovered", {}, dedupe_key="health:recovered", dedupe_window_seconds=1800)
+            except Exception:
+                pass
+
+    _last_health_status = status_str
+
     return {
         "status": status_str,
+
         "time": datetime.now(timezone.utc).isoformat(),
         "uptime_seconds": int((datetime.now(timezone.utc) - _STARTED_AT).total_seconds()),
         "queue": {
@@ -1249,6 +1310,31 @@ def write_app_url_setting(
     set_setting("public_app_url", body.app_url)
     log.info("worker app URL changed to %s", body.app_url)
     return AppUrlSetting(app_url=body.app_url)
+
+
+@app.get("/api/settings/admin-url", response_model=None)
+def read_admin_url_setting(_auth: dict = Depends(dashboard_auth.require_dashboard)):
+    """The address used by links in admin emails ('' = fall back to the worker app address)."""
+    return {"admin_url": (get_setting("admin_link_url") or "").strip()}
+
+
+@app.put("/api/settings/admin-url", response_model=None)
+def write_admin_url_setting(
+    body: dict, _auth: dict = Depends(dashboard_auth.require_dashboard)
+):
+    """Dashboard-editable base address for admin email links (e.g. http://100.x.y.z:8000).
+    Blank clears it. Takes effect on the next email, no restart."""
+    raw = str((body or {}).get("admin_url", "")).strip().rstrip("/")
+    if raw:
+        try:
+            AppUrlSetting(app_url=raw)  # same validation: http(s)://, never localhost
+        except ValueError as e:
+            msgs = "; ".join(str(x.get("msg", x)).replace("Value error, ", "") for x in e.errors()) \
+                if hasattr(e, "errors") else str(e)
+            raise HTTPException(status_code=422, detail=msgs)
+    set_setting("admin_link_url", raw)
+    log.info("admin email link address changed to %s", raw or "(cleared)")
+    return {"admin_url": raw}
 
 
 @app.post("/api/sync-all")

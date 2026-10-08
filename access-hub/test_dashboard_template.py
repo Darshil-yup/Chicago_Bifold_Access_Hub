@@ -64,6 +64,38 @@ def test_filter_chips_present(page):
         assert f'data-filter="{f}"' in page
 
 
+def test_email_nav_and_section_present(page):
+    assert '/dashboard#email' in page
+    assert 'data-anchor="email"' in page
+    assert 'id="detail-email"' in page
+    for el_id in (
+        "email-save-btn", "email-test-btn", "email-rules-rows", "email-outbox-rows",
+        "profile-add-btn", "profile-rows", "template-add-btn", "template-rows",
+        "dnc-add-btn", "dnc-rows", "profile-modal-bg", "template-modal-bg",
+        "template-preview-modal-bg", "dnc-modal-bg"
+    ):
+        assert f'id="{el_id}"' in page, f"Email element #{el_id} missing from page"
+
+
+def test_inquiries_nav_and_section_present(page):
+    assert '/dashboard#inquiries' in page
+    assert 'data-anchor="inquiries"' in page
+    assert 'id="detail-inquiries"' in page
+    for el_id in (
+        "inq-kpi-total", "inq-kpi-submitted", "inq-kpi-email", "inq-kpi-attention",
+        "inq-search", "inq-status-filter", "inq-source-filter", "inq-email-filter",
+        "inq-export-btn", "inq-refresh-btn", "inq-rows", "inq-empty", "inq-page-info",
+        "inq-prev-btn", "inq-next-btn", "inq-modal-bg", "inq-m-num",
+        "inq-master-chip", "inq-master-toggle-btn", "inq-rem-kpi-active", "inq-rem-kpi-due",
+        "inq-rem-kpi-today", "inq-rem-kpi-stopped", "inq-bulk-modal-open-btn", "inq-bulk-modal-bg",
+        "inq-rem-email", "inq-rem-freq", "inq-rem-save-btn", "inq-rem-sendnow-btn",
+        "inq-rem-status-badge", "inq-rem-logs-rows"
+    ):
+        assert f'id="{el_id}"' in page, f"Inquiries element #{el_id} missing from page"
+
+
+
+
 def test_bootstrap_json_is_valid(page):
     """The server injects state as JSON; malformed output would break the page."""
     m = re.search(r'<script id="bootstrap" type="application/json">(.*?)</script>', page, re.S)

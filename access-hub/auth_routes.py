@@ -262,18 +262,31 @@ def request_pin_reset(body: PinResetRequest):
                     "UPDATE change_requests SET created_at = ?, reason = ? WHERE id = ?",
                     (now, reason, existing["id"]),
                 )
-                logger.info("PIN reset request refreshed for %s (id=%s)", username, existing["id"])
-                return accepted
-
-            cur = conn.execute(
-                "INSERT INTO change_requests "
-                "(kind, requester, employee, entry_id, week_start, reason, changes, "
-                " status, created_at) "
-                "VALUES ('pin_reset', ?, ?, '', '', ?, '{}', 'pending', ?)",
-                (username, username, reason, now),
-            )
-            logger.info("PIN reset requested by %s (id=%s)", username, cur.lastrowid)
+                req_id = existing["id"]
+                logger.info("PIN reset request refreshed for %s (id=%s)", username, req_id)
+            else:
+                cur = conn.execute(
+                    "INSERT INTO change_requests "
+                    "(kind, requester, employee, entry_id, week_start, reason, changes, "
+                    " status, created_at) "
+                    "VALUES ('pin_reset', ?, ?, '', '', ?, '{}', 'pending', ?)",
+                    (username, username, reason, now),
+                )
+                req_id = cur.lastrowid
+                logger.info("PIN reset requested by %s (id=%s)", username, req_id)
     finally:
         conn.close()
 
+    try:
+        from mailer import notify
+        notify(
+            "pin_reset_requested",
+            {"req_id": req_id, "name": username, "note": reason},
+            dedupe_key=f"pin_reset:{username}",
+            dedupe_window_seconds=900,
+        )
+    except Exception:
+        pass
+
     return accepted
+

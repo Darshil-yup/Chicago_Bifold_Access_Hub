@@ -29,9 +29,11 @@ Projects
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from typing import Any, Callable, Optional
 
 import config
+import job_sync
 from mirror.store import MirrorStore, mirror_store
 
 log = logging.getLogger("hub.mirror.refresh")
@@ -60,6 +62,24 @@ CUSTOMER_SQL = (
     "WHERE [Contact Type] LIKE 'Customer%' OR [Contact Type] = 'Job-Location'"
 )
 
+INQUIRIES_SQL = (
+    "SELECT Inquiry_ID, Inquiry_Number, Customer_ID, Project_ID, "
+    "Shipping_Address_Same, Shipping_ID, Source, Inquiry_Date, "
+    "Contact_Persons_Role, Project_Type, Project_Info, Project_Details, "
+    "Inquiry_Status, Recorded_By, DateCreated, DateModified "
+    "FROM T_Inquiry"
+)
+INQUIRY_STATUS_SQL = "SELECT ID, Inquiry_Status FROM T_InquiryStatus"
+INQUIRY_SOURCE_SQL = "SELECT ID, Source FROM T_InquirySource"
+CUSTOMER_ROLE_SQL = "SELECT ID, Role FROM T_CustomerRole"
+PROJECT_TYPE_SQL = "SELECT ID, Project_Type FROM T_ProjectType"
+ALL_CONTACTS_SQL = (
+    "SELECT ID, [Contact Type], Company, [First Name], [Last Name], "
+    "[E-mail Address], [Business Phone], [Mobile Phone-1], "
+    "[Address-1], [Address-2], City, State, ZIP "
+    "FROM T_Contacts"
+)
+
 
 def _coerce_fk(value: Any) -> Optional[int]:
     """ACE ODBC hands some Number columns back as raw LE bytes in a str."""
@@ -80,6 +100,19 @@ def _coerce_fk(value: Any) -> Optional[int]:
         return None
     n = int.from_bytes(raw, "little")
     return n or None
+
+
+def _coerce_id(value: Any) -> Optional[int]:
+    """Coerce int, byte string, or numeric string to int ID."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str):
+        v = value.strip()
+        if v.isdigit():
+            return int(v)
+    return _coerce_fk(value)
 
 
 def _rows_as_dicts(cursor) -> list[dict]:
@@ -265,11 +298,164 @@ def refresh_projects(
             pass
 
 
-def refresh_all(store: Optional[MirrorStore] = None) -> dict:
-    """Refresh both. Each half is independent; one failing does not block the other."""
+def refresh_inquiries(
+    store: Optional[MirrorStore] = None,
+    conn_factory: Optional[ConnFactory] = None,
+) -> int:
     store = store or mirror_store()
-    result: dict[str, Any] = {"parts": None, "projects": None, "errors": []}
-    for stage, fn in (("parts", refresh_parts), ("projects", refresh_projects)):
+    conn = (conn_factory or _default_conn_factory)()
+    try:
+        cur = conn.cursor()
+
+        # 1. Lookups
+        cur.execute(INQUIRY_STATUS_SQL)
+        status_map = {_coerce_id(r[0]): (r[1] or "").strip() for r in cur.fetchall()}
+
+        cur.execute(INQUIRY_SOURCE_SQL)
+        source_map = {_coerce_id(r[0]): (r[1] or "").strip() for r in cur.fetchall()}
+
+        cur.execute(CUSTOMER_ROLE_SQL)
+        role_map = {_coerce_id(r[0]): (r[1] or "").strip() for r in cur.fetchall()}
+
+        cur.execute(PROJECT_TYPE_SQL)
+        proj_type_map = {_coerce_id(r[0]): (r[1] or "").strip() for r in cur.fetchall()}
+
+        # 2. Contacts map
+        cur.execute(ALL_CONTACTS_SQL)
+        contact_src = _rows_as_dicts(cur)
+        contacts_by_id: dict[int, dict] = {}
+        for c in contact_src:
+            cid = _coerce_id(c.get("ID"))
+            if cid is not None:
+                first = (c.get("First Name") or "").strip()
+                last = (c.get("Last Name") or "").strip()
+                contact_name = f"{first} {last}".strip()
+                company = (c.get("Company") or "").strip()
+                email = (c.get("E-mail Address") or "").strip()
+                phone = (c.get("Business Phone") or c.get("Mobile Phone-1") or "").strip()
+
+                addr_parts = [
+                    (c.get("Address-1") or "").strip(),
+                    (c.get("Address-2") or "").strip(),
+                    (c.get("City") or "").strip(),
+                    (c.get("State") or "").strip(),
+                    (c.get("ZIP") or "").strip(),
+                ]
+                address = ", ".join(p for p in addr_parts if p)
+
+                contacts_by_id[cid] = {
+                    "company": company,
+                    "contact_name": contact_name,
+                    "display_name": company or contact_name or f"Contact #{cid}",
+                    "email": email,
+                    "phone": phone,
+                    "address": address,
+                }
+
+        # 3. Inquiries
+        cur.execute(INQUIRIES_SQL)
+        inq_src = _rows_as_dicts(cur)
+
+        rows = []
+        for r in inq_src:
+            inq_id = _coerce_id(r.get("Inquiry_ID"))
+            if inq_id is None:
+                continue
+
+            cust_id = _coerce_id(r.get("Customer_ID"))
+            proj_site_id = _coerce_id(r.get("Project_ID"))
+
+            cust = contacts_by_id.get(cust_id) if cust_id else None
+            site = contacts_by_id.get(proj_site_id) if proj_site_id else None
+
+            is_broken = False
+            if cust_id is not None and cust_id not in contacts_by_id:
+                is_broken = True
+
+            status_id = _coerce_id(r.get("Inquiry_Status"))
+            source_id = _coerce_id(r.get("Source"))
+            role_id = _coerce_id(r.get("Contact_Persons_Role"))
+            pt_id = _coerce_id(r.get("Project_Type"))
+
+            inq_date = r.get("Inquiry_Date")
+            date_str = ""
+            if inq_date is not None:
+                if hasattr(inq_date, "strftime"):
+                    date_str = inq_date.strftime("%Y-%m-%d")
+                else:
+                    date_str = str(inq_date)[:10]
+
+            rows.append({
+                "inquiry_id": inq_id,
+                "inquiry_number": (r.get("Inquiry_Number") or "").strip(),
+                "inquiry_date": date_str,
+                "customer_id": cust_id,
+                "customer_name": cust["display_name"] if cust else "",
+                "customer_company": cust["company"] if cust else "",
+                "customer_email": cust["email"] if cust else "",
+                "customer_phone": cust["phone"] if cust else "",
+                "project_id": proj_site_id,
+                "job_site_name": site["display_name"] if site else "",
+                "job_site_address": site["address"] if site else "",
+                "status_id": status_id,
+                "status_name": status_map.get(status_id, ""),
+                "source_id": source_id,
+                "source_name": source_map.get(source_id, ""),
+                "role_id": role_id,
+                "role_name": role_map.get(role_id, ""),
+                "project_type_id": pt_id,
+                "project_type_name": proj_type_map.get(pt_id, ""),
+                "project_info": (r.get("Project_Info") or "").strip(),
+                "project_details": (r.get("Project_Details") or "").strip(),
+                "recorded_by": str(r.get("Recorded_By") or "").strip(),
+                "has_customer_email": bool(cust and cust.get("email")),
+                "is_broken_link": is_broken,
+            })
+
+        count = store.replace_inquiries(rows)
+        log.info("mirror: inquiries refreshed (%d total)", count)
+        return count
+    finally:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
+def refresh_jobs(
+    store: Optional[MirrorStore] = None,
+    conn_factory: Optional[ConnFactory] = None,
+) -> Optional[dict]:
+    """
+    Make the timesheet job list follow Access's Q_JobList (see job_sync). Returns what changed, or
+    None when this database has no such query, in which case the existing list is left alone.
+    """
+    store = store or mirror_store()
+    conn = (conn_factory or _default_conn_factory)()
+    try:
+        cur = conn.cursor()
+        try:
+            cur.execute(job_sync.JOBS_SQL)
+        except Exception as e:  # noqa: BLE001 - driver error types vary
+            if "Q_JobList" in str(e) or "no such table" in str(e).lower():
+                log.info("mirror: Access has no Q_JobList query; timesheet job list left as it is")
+                return None
+            raise
+        rows = cur.fetchall()
+    finally:
+        conn.close()
+    result = job_sync.apply_access_jobs(rows)
+    store.set_meta("jobs_synced_at", datetime.now(timezone.utc).isoformat())
+    return result
+
+
+def refresh_all(store: Optional[MirrorStore] = None) -> dict:
+    """Refresh parts, projects, inquiries and the timesheet job list. Each stage is independent; one failing does not block the others."""
+    store = store or mirror_store()
+    result: dict[str, Any] = {"parts": None, "projects": None, "inquiries": None, "jobs": None, "errors": []}
+    stages = (("parts", refresh_parts), ("projects", refresh_projects),
+              ("inquiries", refresh_inquiries), ("jobs", refresh_jobs))
+    for stage, fn in stages:
         try:
             result[stage] = fn(store)
         except Exception as e:  # noqa: BLE001 - batch must continue

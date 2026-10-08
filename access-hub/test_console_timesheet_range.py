@@ -189,3 +189,27 @@ def test_csv_and_summary_agree_on_logged_total():
     rows = _rows(_authed().get(f"/api/dashboard/timesheets.csv?{span}").text)[1:]
     line_total = sum(float(row[16]) for row in rows)  # "Line total" column
     assert round(line_total, 2) == summary["totals"]["logged"]
+
+
+def test_a_fresh_punch_in_a_newer_week_than_any_entry_is_not_hidden():
+    """
+    Clocking in creates a clock event but no timesheet entry. The dashboard used to
+    open on the latest week with ENTRIES, so today's punch sat in a week the Clock
+    tab never showed and looked unrecorded.
+    """
+    newer = _week_iso(2)  # a week after every seeded entry
+    punch_day = (date.fromisoformat(newer) + timedelta(days=2)).isoformat()
+    conn = tdb.get_connection()
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO clock_events (employee, work_date, clock_in, clock_out, no_lunch, duration, updated_at) "
+                "VALUES ('Alpha', ?, ?, NULL, 0, NULL, ?)",
+                (punch_day, punch_day + "T08:00:00", punch_day + "T08:00:00"),
+            )
+    finally:
+        conn.close()
+    c = _authed()
+    assert c.get("/api/dashboard/timesheets").json()["week_start"] == newer
+    rows = c.get(f"/api/dashboard/clock?week={newer}").json()["rows"]
+    assert any(r["employee"] == "Alpha" and r["open"] for r in rows)

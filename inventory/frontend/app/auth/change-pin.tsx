@@ -10,7 +10,7 @@ import {
 import { useRouter } from 'expo-router';
 import storage from '../../utils/storage';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { hubClient, isOffline } from '../../lib/api';
+import { hubClient, isOffline, setAuthToken } from '../../lib/api';
 import { COLORS, SPACING, TYPOGRAPHY, BORDER_RADIUS } from '../../constants/theme';
 import GradientBackground from '../../components/ui/GradientBackground';
 import Card from '../../components/ui/Card';
@@ -78,9 +78,17 @@ export default function ChangePINScreen() {
                 new_pin: newPIN,
             });
 
-            showAlert('Success', 'PIN changed successfully', [
-                { text: 'OK', onPress: () => router.back() },
+            // The PIN just changed, so end this session and make the worker
+            // sign in with the new one -- same result whether they came here
+            // from a forced reset, an admin-approved reset, or Change PIN.
+            await storage.removeItem('user');
+            await setAuthToken(null);
+            showAlert('PIN changed', 'Please sign in with your new PIN.', [
+                { text: 'OK', onPress: () => router.replace('/auth/login' as any) },
             ]);
+            // showAlert may not render a button on every platform; redirect
+            // regardless so the worker is never left on a stale screen.
+            router.replace('/auth/login' as any);
         } catch (error: any) {
             console.error('Error changing PIN:', error);
             if (isOffline(error)) {

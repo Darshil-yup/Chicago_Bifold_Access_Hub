@@ -7,3 +7,9 @@ set DASHBOARD_PASSWORD=change-me
 REM  Optional overrides:
 REM  set ACCESS_DB_PATH=D:\HubDevDB\DBMS_be_dev.accdb
 REM  set DASHBOARD_IP_ALLOWLIST=192.168.31.10,192.168.31.11
+REM  set EMAIL_ENABLED=1
+REM  set EMAIL_SMTP_HOST=smtp.office365.com
+REM  set EMAIL_SMTP_PORT=587
+REM  set EMAIL_SMTP_USER=hub@chicagobifold.com
+REM  set EMAIL_SMTP_PASS=secret-app-password
+REM  set EMAIL_FROM=hub@chicagobifold.com

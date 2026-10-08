@@ -130,6 +130,13 @@ def init_db():
     finally:
         conn.close()
 
+    try:
+        from mailer.email_store import init_email_db
+        init_email_db(DB_PATH)
+    except Exception:
+        pass
+
+
 
 def get_setting(key: str, default: str | None = None) -> str | None:
     conn = get_db_connection()

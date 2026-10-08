@@ -43,6 +43,32 @@ _PROJECT_COLUMNS = (
     "project_name",
     "status",
 )
+_INQUIRY_COLUMNS = (
+    "inquiry_id",
+    "inquiry_number",
+    "inquiry_date",
+    "customer_id",
+    "customer_name",
+    "customer_company",
+    "customer_email",
+    "customer_phone",
+    "project_id",
+    "job_site_name",
+    "job_site_address",
+    "status_id",
+    "status_name",
+    "source_id",
+    "source_name",
+    "role_id",
+    "role_name",
+    "project_type_id",
+    "project_type_name",
+    "project_info",
+    "project_details",
+    "recorded_by",
+    "has_customer_email",
+    "is_broken_link",
+)
 
 
 def _now_iso() -> str:
@@ -107,6 +133,47 @@ class MirrorStore:
                     updated_at     TEXT NOT NULL
                 )
                 """
+            )
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS inquiries (
+                    inquiry_id         INTEGER PRIMARY KEY,
+                    inquiry_number     TEXT NOT NULL,
+                    inquiry_date       TEXT,
+                    customer_id        INTEGER,
+                    customer_name      TEXT DEFAULT '',
+                    customer_company   TEXT DEFAULT '',
+                    customer_email     TEXT DEFAULT '',
+                    customer_phone     TEXT DEFAULT '',
+                    project_id         INTEGER,
+                    job_site_name      TEXT DEFAULT '',
+                    job_site_address   TEXT DEFAULT '',
+                    status_id          INTEGER,
+                    status_name        TEXT DEFAULT '',
+                    source_id          INTEGER,
+                    source_name        TEXT DEFAULT '',
+                    role_id            INTEGER,
+                    role_name          TEXT DEFAULT '',
+                    project_type_id    INTEGER,
+                    project_type_name  TEXT DEFAULT '',
+                    project_info       TEXT DEFAULT '',
+                    project_details    TEXT DEFAULT '',
+                    recorded_by        TEXT DEFAULT '',
+                    has_customer_email INTEGER DEFAULT 0,
+                    is_broken_link     INTEGER DEFAULT 0,
+                    extra_json         TEXT,
+                    updated_at         TEXT NOT NULL
+                )
+                """
+            )
+            self._conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_inquiries_num ON inquiries(inquiry_number)"
+            )
+            self._conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_inquiries_date ON inquiries(inquiry_date)"
+            )
+            self._conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_inquiries_status ON inquiries(status_id)"
             )
             self._conn.execute(
                 """
@@ -229,6 +296,79 @@ class MirrorStore:
         self.set_meta("projects_count", len(prepared))
         return len(prepared)
 
+    def replace_inquiries(self, rows: Iterable[dict]) -> int:
+        prepared = []
+        for r in rows:
+            inquiry_id = r.get("inquiry_id") or r.get("Inquiry_ID")
+            if inquiry_id is None:
+                continue
+            num = (r.get("inquiry_number") or r.get("Inquiry_Number") or "").strip()
+            date_val = str(r.get("inquiry_date") or r.get("Inquiry_Date") or "").strip()
+            if "T" in date_val:
+                date_val = date_val.split("T")[0]
+            elif " " in date_val:
+                date_val = date_val.split(" ")[0]
+
+            known = {
+                "inquiry_id": int(inquiry_id),
+                "inquiry_number": num,
+                "inquiry_date": date_val,
+                "customer_id": r.get("customer_id") or r.get("Customer_ID"),
+                "customer_name": (r.get("customer_name") or "").strip(),
+                "customer_company": (r.get("customer_company") or "").strip(),
+                "customer_email": (r.get("customer_email") or "").strip(),
+                "customer_phone": (r.get("customer_phone") or "").strip(),
+                "project_id": r.get("project_id") or r.get("Project_ID"),
+                "job_site_name": (r.get("job_site_name") or "").strip(),
+                "job_site_address": (r.get("job_site_address") or "").strip(),
+                "status_id": r.get("status_id") or r.get("Inquiry_Status") or r.get("inquiry_status"),
+                "status_name": (r.get("status_name") or "").strip(),
+                "source_id": r.get("source_id") or r.get("Source"),
+                "source_name": (r.get("source_name") or "").strip(),
+                "role_id": r.get("role_id") or r.get("Contact_Persons_Role"),
+                "role_name": (r.get("role_name") or "").strip(),
+                "project_type_id": r.get("project_type_id") or r.get("Project_Type"),
+                "project_type_name": (r.get("project_type_name") or "").strip(),
+                "project_info": (r.get("project_info") or r.get("Project_Info") or "").strip(),
+                "project_details": (r.get("project_details") or r.get("Project_Details") or "").strip(),
+                "recorded_by": (r.get("recorded_by") or r.get("Recorded_By") or "").strip(),
+                "has_customer_email": 1 if (r.get("customer_email") or "").strip() else 0,
+                "is_broken_link": 1 if r.get("is_broken_link") else 0,
+            }
+            extra = {
+                k: v for k, v in r.items()
+                if k not in known and k not in ("Inquiry_ID", "Inquiry_Number", "Customer_ID", "Project_ID")
+            }
+            known["extra_json"] = json.dumps(extra, default=str) if extra else None
+            prepared.append(known)
+
+        ts = _now_iso()
+        with self._lock, self._conn:
+            self._conn.execute("DELETE FROM inquiries")
+            self._conn.executemany(
+                """
+                INSERT INTO inquiries (
+                    inquiry_id, inquiry_number, inquiry_date, customer_id, customer_name,
+                    customer_company, customer_email, customer_phone, project_id,
+                    job_site_name, job_site_address, status_id, status_name,
+                    source_id, source_name, role_id, role_name, project_type_id,
+                    project_type_name, project_info, project_details, recorded_by,
+                    has_customer_email, is_broken_link, extra_json, updated_at
+                ) VALUES (
+                    :inquiry_id, :inquiry_number, :inquiry_date, :customer_id, :customer_name,
+                    :customer_company, :customer_email, :customer_phone, :project_id,
+                    :job_site_name, :job_site_address, :status_id, :status_name,
+                    :source_id, :source_name, :role_id, :role_name, :project_type_id,
+                    :project_type_name, :project_info, :project_details, :recorded_by,
+                    :has_customer_email, :is_broken_link, :extra_json, :updated_at
+                )
+                """,
+                [{**p, "updated_at": ts} for p in prepared],
+            )
+        self.set_meta("inquiries_last_refresh", ts)
+        self.set_meta("inquiries_count", len(prepared))
+        return len(prepared)
+
     # ── reads ───────────────────────────────────────────────────────────────
     def get_parts(self) -> list[dict]:
         cur = self._conn.execute(
@@ -255,6 +395,137 @@ class MirrorStore:
         cur = self._conn.execute(sql, params)
         return [dict(row) for row in cur.fetchall()]
 
+    def get_inquiries(
+        self,
+        q: str = "",
+        status: str = "",
+        source: str = "",
+        has_email: str = "",
+        limit: int = 50,
+        offset: int = 0,
+    ) -> dict:
+        where_clauses = []
+        params = []
+
+        q_clean = (q or "").strip()
+        if q_clean:
+            like_pat = f"%{q_clean}%"
+            where_clauses.append(
+                "("
+                "inquiry_number LIKE ? OR "
+                "customer_name LIKE ? OR "
+                "customer_company LIKE ? OR "
+                "customer_email LIKE ? OR "
+                "job_site_name LIKE ? OR "
+                "project_info LIKE ?"
+                ")"
+            )
+            params.extend([like_pat] * 6)
+
+        st_clean = (status or "").strip()
+        if st_clean:
+            if st_clean.isdigit():
+                where_clauses.append("status_id = ?")
+                params.append(int(st_clean))
+            else:
+                where_clauses.append("LOWER(status_name) = ?")
+                params.append(st_clean.lower())
+
+        src_clean = (source or "").strip()
+        if src_clean:
+            if src_clean.isdigit():
+                where_clauses.append("source_id = ?")
+                params.append(int(src_clean))
+            else:
+                where_clauses.append("LOWER(source_name) = ?")
+                params.append(src_clean.lower())
+
+        he_clean = (has_email or "").strip().lower()
+        if he_clean in ("1", "true", "yes", "with_email"):
+            where_clauses.append("has_customer_email = 1")
+        elif he_clean in ("0", "false", "no", "missing_email"):
+            where_clauses.append("has_customer_email = 0")
+
+        where_sql = f" WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+
+        count_sql = f"SELECT COUNT(*) AS total FROM inquiries{where_sql}"
+        cur = self._conn.execute(count_sql, tuple(params))
+        total = cur.fetchone()["total"]
+
+        cols = ", ".join(_INQUIRY_COLUMNS)
+        data_sql = (
+            f"SELECT {cols} FROM inquiries{where_sql} "
+            f"ORDER BY CASE WHEN inquiry_date IS NULL OR inquiry_date = '' THEN 0 ELSE 1 END DESC, "
+            f"inquiry_date DESC, inquiry_id DESC "
+            f"LIMIT ? OFFSET ?"
+        )
+        cur = self._conn.execute(data_sql, tuple(params + [max(1, limit), max(0, offset)]))
+        items = [dict(row) for row in cur.fetchall()]
+
+        return {
+            "items": items,
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+        }
+
+    def get_inquiry(self, inquiry_ref: str | int) -> Optional[dict]:
+        ref_str = str(inquiry_ref).strip()
+        cols = ", ".join(_INQUIRY_COLUMNS) + ", extra_json, updated_at"
+        if ref_str.isdigit():
+            cur = self._conn.execute(
+                f"SELECT {cols} FROM inquiries WHERE inquiry_id = ? OR inquiry_number = ?",
+                (int(ref_str), ref_str),
+            )
+        else:
+            cur = self._conn.execute(
+                f"SELECT {cols} FROM inquiries WHERE inquiry_number = ? ORDER BY inquiry_id DESC LIMIT 1",
+                (ref_str,),
+            )
+        row = cur.fetchone()
+        return dict(row) if row else None
+
+    def get_inquiry_filters(self) -> dict:
+        cur = self._conn.execute(
+            """
+            SELECT status_id, status_name, COUNT(*) as count
+            FROM inquiries
+            WHERE status_name != ''
+            GROUP BY status_id, status_name
+            ORDER BY count DESC
+            """
+        )
+        statuses = [dict(r) for r in cur.fetchall()]
+
+        cur = self._conn.execute(
+            """
+            SELECT source_id, source_name, COUNT(*) as count
+            FROM inquiries
+            WHERE source_name != ''
+            GROUP BY source_id, source_name
+            ORDER BY count DESC
+            """
+        )
+        sources = [dict(r) for r in cur.fetchall()]
+
+        cur = self._conn.execute(
+            """
+            SELECT
+                COUNT(*) AS total,
+                SUM(CASE WHEN status_id = 5 OR LOWER(status_name) = 'quote submitted' THEN 1 ELSE 0 END) AS quote_submitted,
+                SUM(has_customer_email) AS with_email,
+                SUM(CASE WHEN has_customer_email = 0 THEN 1 ELSE 0 END) AS missing_email,
+                SUM(is_broken_link) AS broken_links
+            FROM inquiries
+            """
+        )
+        summary = dict(cur.fetchone() or {})
+        return {
+            "statuses": statuses,
+            "sources": sources,
+            "summary": summary,
+        }
+
     # ── health ──────────────────────────────────────────────────────────────
     def _age_seconds(self, meta_key: str) -> Optional[float]:
         ts = self.get_meta(meta_key)
@@ -271,16 +542,21 @@ class MirrorStore:
     def freshness(self) -> dict:
         parts_age = self._age_seconds("parts_last_refresh")
         proj_age = self._age_seconds("projects_last_refresh")
+        inq_age = self._age_seconds("inquiries_last_refresh")
         stale_after = config.MIRROR_STALE_SECONDS
         return {
             "parts_count": self.get_meta("parts_count", 0),
             "projects_count": self.get_meta("projects_count", 0),
+            "inquiries_count": self.get_meta("inquiries_count", 0),
             "parts_last_refresh": self.get_meta("parts_last_refresh"),
             "projects_last_refresh": self.get_meta("projects_last_refresh"),
+            "inquiries_last_refresh": self.get_meta("inquiries_last_refresh"),
             "parts_age_seconds": parts_age,
             "projects_age_seconds": proj_age,
+            "inquiries_age_seconds": inq_age,
             "parts_stale": (parts_age is None) or (parts_age > stale_after),
             "projects_stale": (proj_age is None) or (proj_age > stale_after),
+            "inquiries_stale": (inq_age is None) or (inq_age > stale_after),
             "empty": self.get_meta("parts_count", 0) == 0,
         }
 

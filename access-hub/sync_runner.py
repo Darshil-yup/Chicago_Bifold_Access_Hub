@@ -174,9 +174,37 @@ def record_failure_in_sqlite(
                 """,
                 (new_status, attempts, summary[:1000], ts, sync_run_id, queue_id),
             )
-        return new_status
+
+            qrow = None
+            if new_status == "needs_review":
+                r = conn.execute(
+                    "SELECT id, transaction_type, employee_name FROM pending_transactions WHERE id = ?",
+                    (queue_id,),
+                ).fetchone()
+                if r:
+                    qrow = dict(r)
     finally:
         conn.close()
+
+    if new_status == "needs_review" and qrow:
+        try:
+            from mailer import notify
+            notify(
+                "queue_needs_review",
+                {
+                    "row_id": qrow["id"],
+                    "transaction_type": qrow["transaction_type"],
+                    "employee_name": qrow["employee_name"],
+                    "error": summary,
+                },
+                dedupe_key=f"queue_parked:{queue_id}",
+                dedupe_window_seconds=1800,
+            )
+        except Exception:
+            pass
+
+    return new_status
+
 
 
 import threading as _threading_early

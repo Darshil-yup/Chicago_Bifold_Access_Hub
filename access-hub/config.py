@@ -180,6 +180,21 @@ LOG_TO_FILE: bool = _bool("LOG_TO_FILE", True)
 LOG_MAX_BYTES: int = _int("LOG_MAX_BYTES", 5_000_000)
 LOG_BACKUP_COUNT: int = _int("LOG_BACKUP_COUNT", 10)
 
+# ─────────────────────────────────────────────────────────────
+# Email alerts & outbox (Phase 1)
+# ─────────────────────────────────────────────────────────────
+EMAIL_ENABLED: bool = _bool("EMAIL_ENABLED", False)
+EMAIL_PROVIDER: str = os.getenv("EMAIL_PROVIDER", "smtp").strip().lower()
+EMAIL_DEV_REDIRECT: str = os.getenv("EMAIL_DEV_REDIRECT", "").strip()
+EMAIL_FROM: str = os.getenv("EMAIL_FROM", "hub@chicagobifold.com").strip()
+EMAIL_REPLY_TO: str = os.getenv("EMAIL_REPLY_TO", "").strip()
+EMAIL_SMTP_HOST: str = os.getenv("EMAIL_SMTP_HOST", "localhost").strip()
+EMAIL_SMTP_PORT: int = _int("EMAIL_SMTP_PORT", 587)
+EMAIL_SMTP_TLS: bool = _bool("EMAIL_SMTP_TLS", True)
+EMAIL_SMTP_USER: str = os.getenv("EMAIL_SMTP_USER", "").strip()
+EMAIL_SMTP_PASS: str = os.getenv("EMAIL_SMTP_PASS", "").strip()
+EMAIL_CHECK_INTERVAL_SECONDS: int = _int("EMAIL_CHECK_INTERVAL_SECONDS", 5)
+
 
 def summary() -> dict:
     """Non-secret snapshot for /health and startup logging."""
@@ -193,6 +208,8 @@ def summary() -> dict:
         "project_open_mode": PROJECT_OPEN_MODE,
         "auto_sync_enabled": AUTO_SYNC_ENABLED,
         "dashboard_auth": bool(DASHBOARD_PASSWORD) or bool(DASHBOARD_IP_ALLOWLIST),
+        "email_enabled": EMAIL_ENABLED,
+        "email_provider": EMAIL_PROVIDER,
     }
 
 
@@ -207,3 +224,4 @@ def summary() -> dict:
 # receiving, MTO and inventory mid-shift. Until it is on, the Hub must stay on
 # the shop LAN — those endpoints accept unauthenticated writes.
 REQUIRE_WORKER_AUTH: bool = _bool("REQUIRE_WORKER_AUTH", False)
+

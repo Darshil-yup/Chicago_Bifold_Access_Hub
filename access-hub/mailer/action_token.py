@@ -1,0 +1,61 @@
+"""
+Signed action tokens for email notification Accept/Decline links.
+Uses HMAC-SHA256 with server secrets to create tamper-proof, time-limited
+tokens that allow admins to approve or decline worker requests directly from email.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import time
+from typing import Optional
+import config
+
+
+def _secret() -> bytes:
+    raw = (
+        getattr(config, "DASHBOARD_SECRET", None)
+        or getattr(config, "HUB_SECRET", None)
+        or getattr(config, "SECRET_KEY", None)
+        or getattr(config, "DASHBOARD_PASSWORD", None)
+        or "chicago-bifold-hub-actions"
+    )
+    return str(raw).encode("utf-8")
+
+
+def generate_action_token(req_id: int, hours: float = 168.0) -> str:
+    """
+    Generate an HMAC-SHA256 signed action token valid for `hours` (default 7 days).
+    Payload format: {req_id}.{expiry}.{mac}
+    """
+    expiry = int(time.time() + hours * 3600)
+    payload = f"{req_id}.{expiry}"
+    mac = hmac.new(_secret(), payload.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+    return f"{payload}.{mac}"
+
+
+def verify_action_token(token: str) -> Optional[int]:
+    """
+    Verifies the action token. Returns req_id if valid and unexpired, else None.
+    """
+    if not token or not isinstance(token, str):
+        return None
+    parts = token.strip().split(".")
+    if len(parts) != 3:
+        return None
+    req_id_str, expiry_str, mac = parts
+    try:
+        req_id = int(req_id_str)
+        expiry = int(expiry_str)
+    except ValueError:
+        return None
+
+    if expiry < int(time.time()):
+        return None
+
+    payload = f"{req_id}.{expiry}"
+    expected_mac = hmac.new(_secret(), payload.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+    if not hmac.compare_digest(mac, expected_mac):
+        return None
+
+    return req_id
