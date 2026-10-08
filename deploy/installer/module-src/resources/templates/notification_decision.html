@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ title or "Review Notification — Chicago BiFold Access Hub" }}</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card-bg: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --faint: #64748b;
+      --brand: #ef4444;
+      --brand-dark: #b91c1c;
+      --ok: #22c55e;
+      --ok-bg: rgba(34, 197, 94, 0.12);
+      --bad: #ef4444;
+      --bad-bg: rgba(239, 68, 68, 0.12);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.12);
+      --info: #38bdf8;
+      --info-bg: rgba(56, 189, 248, 0.12);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.5;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
+      background-color: #0f172a;
+      border-bottom: 2px solid var(--brand);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand {
+      font-weight: 800;
+      font-size: 17px;
+      color: var(--brand);
+      letter-spacing: -0.02em;
+      text-decoration: none;
+    }
+    .brand span { color: #ffffff; }
+    .topbar-sub {
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .main-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 32px 16px;
+    }
+    .card {
+      width: 100%;
+      max-width: 620px;
+      background-color: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+    }
+    .card-head {
+      padding: 20px 24px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.6);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .card-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .chip.pending { background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn); }
+    .chip.approved { background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok); }
+    .chip.declined { background: var(--bad-bg); color: var(--bad); border: 1px solid var(--bad); }
+    .card-body { padding: 24px; }
+    .meta-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 18px;
+      font-size: 13.5px;
+    }
+    .meta-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.6);
+    }
+    .meta-label {
+      width: 32%;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .meta-val {
+      color: #fff;
+      font-weight: 500;
+    }
+    .callout {
+      background: rgba(15, 23, 42, 0.8);
+      border-left: 3px solid var(--info);
+      padding: 12px 16px;
+      border-radius: 0 6px 6px 0;
+      margin-bottom: 20px;
+      font-size: 13.5px;
+    }
+    .callout-title {
+      color: var(--info);
+      font-weight: 700;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+    .callout-content { color: #cbd5e1; font-style: italic; }
+    .diff-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      margin: 16px 0 20px;
+      background: rgba(15, 23, 42, 0.5);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .diff-table th {
+      background: rgba(30, 41, 59, 0.9);
+      color: var(--muted);
+      text-align: left;
+      padding: 8px 12px;
+      font-size: 11.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      border-bottom: 1px solid var(--border);
+    }
+    .diff-table td {
+      padding: 8px 12px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.4);
+    }
+    .form-group {
+      margin-top: 18px;
+    }
+    .form-group label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    .form-group textarea {
+      width: 100%;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: #fff;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 13.5px;
+      resize: vertical;
+      min-height: 65px;
+    }
+    .form-group textarea:focus {
+      outline: none;
+      border-color: var(--info);
+    }
+    .action-row {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 24px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 12px 20px;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      border: none;
+      transition: all 0.15s ease;
+      text-decoration: none;
+    }
+    .btn.approve {
+      background-color: #16a34a;
+      color: #ffffff;
+    }
+    .btn.approve:hover { background-color: #15803d; }
+    .btn.decline {
+      background-color: #dc2626;
+      color: #ffffff;
+    }
+    .btn.decline:hover { background-color: #b91c1c; }
+    .btn.ghost {
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 12px;
+    }
+    .btn.ghost:hover { color: #fff; text-decoration: underline; }
+    .btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .alt-toggle {
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .alt-toggle a {
+      color: var(--info);
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .alt-toggle a:hover { text-decoration: underline; }
+    .pin-box {
+      background: rgba(34, 197, 94, 0.1);
+      border: 2px dashed #22c55e;
+      border-radius: 8px;
+      padding: 20px;
+      text-align: center;
+      margin: 18px 0;
+    }
+    .pin-code {
+      font-family: monospace;
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: 0.25em;
+      color: #4ade80;
+      display: inline-block;
+      margin: 8px 0;
+    }
+    .err-box {
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid #ef4444;
+      color: #fca5a5;
+      padding: 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      margin-bottom: 16px;
+    }
+    .foot-link {
+      text-align: center;
+      margin-top: 18px;
+      font-size: 12.5px;
+    }
+    .foot-link a {
+      color: var(--muted);
+      text-decoration: none;
+    }
+    .foot-link a:hover { color: #fff; text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="/dashboard" class="brand">CHICAGO <span>BIFOLD</span></a>
+    <span class="topbar-sub">Operations Review &bull; Access Hub</span>
+  </header>
+
+  <main class="main-wrap">
+    <div class="card">
+      <div class="card-head">
+        <h1 class="card-title">{{ kind_title or "Change Request" }} #{{ req_id }}</h1>
+        <span class="chip {{ req_status or 'pending' }}" id="status-chip">{{ (req_status or 'pending')|capitalize }}</span>
+      </div>
+
+      <div class="card-body">
+        {% if err_msg %}
+          <div class="err-box">{{ err_msg }}</div>
+          <div class="foot-link">
+            <a href="/dashboard#notifications">&larr; Return to Hub Operations Console</a>
+          </div>
+        {% elif already_decided %}
+          <div class="callout" style="border-left-color: {% if req_status == 'approved' %}#22c55e{% else %}#ef4444{% endif %};">
+            <div class="callout-title" style="color: {% if req_status == 'approved' %}#4ade80{% else %}#f87171{% endif %};">
+              Request {{ req_status|capitalize }}
+            </div>
+            <div class="callout-content" style="font-style:normal;">
+              This request was already <strong>{{ req_status }}</strong> by {{ decided_by or 'Admin' }}
+              {% if decided_at %}on {{ decided_at[:19]|replace("T", " ") }}{% endif %}.
+              {% if admin_note %}
+                <div style="margin-top:6px; color:#94a3b8;">Admin Note: <em>"{{ admin_note }}"</em></div>
+              {% endif %}
+            </div>
+          </div>
+
+          <table class="meta-table">
+            <tr><td class="meta-label">Worker</td><td class="meta-val">{{ worker }}</td></tr>
+            {% if requester and requester != worker %}
+              <tr><td class="meta-label">Submitted By</td><td class="meta-val">{{ requester }}</td></tr>
+            {% endif %}
+            {% if week_start %}
+              <tr><td class="meta-label">Week Starting</td><td class="meta-val">{{ week_start }}</td></tr>
+            {% endif %}
+            {% if reason %}
+              <tr><td class="meta-label">Worker's Reason</td><td class="meta-val">"{{ reason }}"</td></tr>
+            {% endif %}
+          </table>
+
+          <div class="foot-link">
+            <a href="/dashboard#notifications" class="btn ghost">&larr; Return to Hub Operations Console</a>
+          </div>
+
+        {% else %}
+          <!-- Pending review state -->
+          <div id="decide-form-section">
+            <table class="meta-table">
+              <tr><td class="meta-label">Worker</td><td class="meta-val"><strong>{{ worker }}</strong></td></tr>
+              {% if requester and requester != worker %}
+                <tr><td class="meta-label">Submitted By</td><td class="meta-val">{{ requester }}</td></tr>
+              {% endif %}
+              {% if week_start %}
+                <tr><td class="meta-label">Week Starting</td><td class="meta-val">{{ week_start }}</td></tr>
+              {% endif %}
+              {% if job or service_item %}
+                <tr><td class="meta-label">Job / Service Item</td><td class="meta-val">{{ job or '—' }} {% if service_item %}— {{ service_item }}{% endif %}</td></tr>
+              {% endif %}
+              <tr><td class="meta-label">Requested At</td><td class="meta-val">{{ created_at or 'Recently' }}</td></tr>
+            </table>
+
+            {% if reason %}
+              <div class="callout">
+                <div class="callout-title">Note / Reason from Worker</div>
+                <div class="callout-content">"{{ reason }}"</div>
+              </div>
+            {% endif %}
+
+            {% if kind == 'pin_reset' %}
+              <div class="callout" style="border-left-color: #f59e0b;">
+                <div class="callout-title" style="color: #fbbf24;">Action Notice</div>
+                <div class="callout-content" style="font-style:normal;">
+                  Accepting issues a new temporary 4-digit PIN for <strong>{{ worker }}</strong> and unlocks any account guessing locks. The temporary PIN will be displayed on this screen immediately so you can relay it to the worker.
+                </div>
+              </div>
+            {% elif diff_html %}
+              <h3 style="font-size:13px; text-transform:uppercase; letter-spacing:0.04em; color:var(--muted); margin-bottom:8px;">Proposed Changes:</h3>
+              {{ diff_html|safe }}
+            {% endif %}
+
+            <div id="api-err-box" class="err-box" hidden></div>
+
+            <div class="form-group">
+              <label for="admin-note">Admin Note (optional):</label>
+              <textarea id="admin-note" placeholder="Optional comment or reason for this decision..."></textarea>
+            </div>
+
+            <div class="action-row">
+              <button type="button" id="btn-primary" class="btn {% if initial_action == 'decline' %}decline{% else %}approve{% endif %}">
+                {% if initial_action == 'decline' %}
+                  &times; Confirm &amp; Decline Request
+                {% else %}
+                  &#10003; Confirm &amp; Accept Request
+                {% endif %}
+              </button>
+
+              <div class="alt-toggle">
+                <span id="alt-prompt">
+                  {% if initial_action == 'decline' %}
+                    Want to approve instead? <a id="toggle-action">Switch to Accept</a>
+                  {% else %}
+                    Want to decline instead? <a id="toggle-action">Switch to Decline</a>
+                  {% endif %}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Success result section (shown dynamically upon submission) -->
+          <div id="decide-result-section" hidden>
+            <div id="pin-result-box" class="pin-box" hidden>
+              <div style="font-size:13px; font-weight:700; color:#86efac; text-transform:uppercase; letter-spacing:0.05em;">New Temporary PIN Generated</div>
+              <div class="pin-code" id="result-pin">----</div>
+              <div style="font-size:13px; color:#cbd5e1; max-width:440px; margin:0 auto;">
+                Provide this PIN to <strong>{{ worker }}</strong>. They will use it to sign in and will be prompted to choose their own permanent PIN.
+              </div>
+            </div>
+
+            <div id="generic-result-box" class="callout" style="border-left-color: #22c55e;" hidden>
+              <div class="callout-title" id="result-title" style="color: #4ade80;">Decision Applied</div>
+              <div class="callout-content" id="result-desc" style="font-style:normal;"></div>
+            </div>
+
+            <div style="text-align:center; margin-top:24px;">
+              <a href="/dashboard#notifications" class="btn ghost">&larr; Return to Hub Operations Console</a>
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var currentAction = "{{ initial_action or 'approve' }}";
+      var reqId = {{ req_id or 0 }};
+      var token = "{{ token or '' }}";
+      var kind = "{{ kind or 'timesheet_edit' }}";
+
+      var btnPrimary = document.getElementById("btn-primary");
+      var toggleAction = document.getElementById("toggle-action");
+      var altPrompt = document.getElementById("alt-prompt");
+      var apiErrBox = document.getElementById("api-err-box");
+      var formSec = document.getElementById("decide-form-section");
+      var resSec = document.getElementById("decide-result-section");
+      var statusChip = document.getElementById("status-chip");
+
+      if (toggleAction) {
+        toggleAction.addEventListener("click", function () {
+          if (currentAction === "approve") {
+            currentAction = "decline";
+            btnPrimary.className = "btn decline";
+            btnPrimary.innerHTML = "&times; Confirm &amp; Decline Request";
+            altPrompt.innerHTML = 'Want to accept instead? <a id="toggle-action">Switch to Accept</a>';
+          } else {
+            currentAction = "approve";
+            btnPrimary.className = "btn approve";
+            btnPrimary.innerHTML = "&#10003; Confirm &amp; Accept Request";
+            altPrompt.innerHTML = 'Want to decline instead? <a id="toggle-action">Switch to Decline</a>';
+          }
+          document.getElementById("toggle-action").addEventListener("click", arguments.callee);
+        });
+      }
+
+      if (btnPrimary) {
+        btnPrimary.addEventListener("click", async function () {
+          btnPrimary.disabled = true;
+          if (apiErrBox) apiErrBox.hidden = true;
+
+          var note = (document.getElementById("admin-note").value || "").trim();
+
+          try {
+            var resp = await fetch("/api/notifications/decide", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "Accept": "application/json" },
+              body: JSON.stringify({
+                id: reqId,
+                action: currentAction,
+                token: token,
+                admin_note: note || null
+              })
+            });
+
+            var data = await resp.json().catch(function () { return {}; });
+
+            if (!resp.ok) {
+              if (apiErrBox) {
+                apiErrBox.textContent = data.detail || ("Error: HTTP " + resp.status);
+                apiErrBox.hidden = false;
+              }
+              btnPrimary.disabled = false;
+              return;
+            }
+
+            // Success
+            formSec.hidden = true;
+            resSec.hidden = false;
+            if (statusChip) {
+              statusChip.className = "chip " + (currentAction === "approve" ? "approved" : "declined");
+              statusChip.textContent = currentAction === "approve" ? "Approved" : "Declined";
+            }
+
+            if (currentAction === "approve" && data.temp_pin) {
+              document.getElementById("result-pin").textContent = data.temp_pin;
+              document.getElementById("pin-result-box").hidden = false;
+            } else {
+              var genBox = document.getElementById("generic-result-box");
+              var titleEl = document.getElementById("result-title");
+              var descEl = document.getElementById("result-desc");
+              genBox.hidden = false;
+              if (currentAction === "approve") {
+                genBox.style.borderLeftColor = "#22c55e";
+                titleEl.style.color = "#4ade80";
+                titleEl.textContent = "Request Approved";
+                descEl.textContent = "The changes have been applied to timesheets and queued for sync to MS Access.";
+              } else {
+                genBox.style.borderLeftColor = "#ef4444";
+                titleEl.style.color = "#f87171";
+                titleEl.textContent = "Request Declined";
+                descEl.textContent = "The request has been marked declined and the worker has been notified.";
+              }
+            }
+
+          } catch (e) {
+            if (apiErrBox) {
+              apiErrBox.textContent = "Network error: " + e.message;
+              apiErrBox.hidden = false;
+            }
+            btnPrimary.disabled = false;
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

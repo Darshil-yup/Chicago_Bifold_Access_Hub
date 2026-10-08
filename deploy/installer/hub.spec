@@ -66,6 +66,9 @@ hiddenimports = [
 hiddenimports += collect_submodules("access-hub")  # gathers every top-level
                                                     # module inside access-hub/
 hiddenimports += collect_submodules("Timesheet")
+# The mailer is imported lazily in places (notify() sits inside try/except in the
+# request handlers), so a missed submodule would silently disable alerts. List it.
+hiddenimports += collect_submodules("mailer")
 
 # Anthropic segno bundles its font glyphs; collect_all picks up their datas
 # alongside code.
@@ -170,7 +173,7 @@ launcher_exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=None,
+    icon=str(ROOT / 'deploy' / 'installer' / 'assets' / 'hub.ico'),
 )
 
 # ── wizard exe (a windowed app, no console) ──────────────────────────────
@@ -191,7 +194,7 @@ wizard_exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=None,
+    icon=str(ROOT / 'deploy' / 'installer' / 'assets' / 'hub.ico'),
 )
 
 updater_pyz = PYZ(updater_a.pure, updater_a.zipped_data, cipher=block_cipher)
@@ -200,7 +203,7 @@ updater_exe = EXE(
     name="hub-update", debug=False, bootloader_ignore_signals=False,
     strip=False, upx=False, console=True, disable_windowed_traceback=False,
     argv_emulation=False, target_arch=None, codesign_identity=None,
-    entitlements_file=None, icon=None, uac_admin=True,
+    entitlements_file=None, icon=str(ROOT / 'deploy' / 'installer' / 'assets' / 'hub.ico'), uac_admin=True,
 )
 
 dbupgrade_pyz = PYZ(dbupgrade_a.pure, dbupgrade_a.zipped_data, cipher=block_cipher)
@@ -209,7 +212,7 @@ dbupgrade_exe = EXE(
     name="hub-db-upgrade", debug=False, bootloader_ignore_signals=False,
     strip=False, upx=False, console=True, disable_windowed_traceback=False,
     argv_emulation=False, target_arch=None, codesign_identity=None,
-    entitlements_file=None, icon=None, uac_admin=True,
+    entitlements_file=None, icon=str(ROOT / 'deploy' / 'installer' / 'assets' / 'hub.ico'), uac_admin=True,
 )
 
 coll = COLLECT(

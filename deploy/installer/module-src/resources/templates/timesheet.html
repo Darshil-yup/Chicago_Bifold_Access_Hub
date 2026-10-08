@@ -4,7 +4,12 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Chicago BiFold — Timesheet</title>
-  <link rel="icon" type="image/png" href="/static/logo.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/static/manifest-timesheet.json">
+  <meta name="theme-color" content="#004485">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="CBF Timesheet">
   <!-- Shared Hub shell: module bar + tokens. Page styles below still
        define their own copies, so this page renders standalone. -->
   <link rel="stylesheet" href="/static/hub.css?v={{ hub_css_v }}">
@@ -301,6 +306,53 @@
       .appbar .inner { padding:0 12px; }
       .facts { width:100%; margin-left:0; gap:18px; }
     }
+
+    /* ── Industrial shop-floor polish ──────────────────────────────────────
+       Matches the Hub console restyle and the Google Stitch design: the week
+       total becomes a hero stat, the facts become bordered stat chips, the
+       grid header reads as an engineered navy spreadsheet, the clock buttons
+       are big and colour-coded (green in / red out), and a console footer
+       strip frames the page as a shop-floor terminal. Presentation only. */
+    .facts { gap:12px; align-items:stretch; }
+    .facts > div {
+      background:var(--sunken); border:1px solid var(--border); border-radius:9px;
+      padding:7px 13px 8px 15px; min-width:92px; position:relative;
+    }
+    .facts > div::before {
+      content:""; position:absolute; left:0; top:8px; bottom:8px; width:3px;
+      border-radius:2px; background:var(--brand);
+    }
+    /* Hero: the week's logged hours, big and navy — the Stitch "42.0 HRS" tile. */
+    #factLogged { font-size:1.75rem; line-height:1.05; color:var(--brand); letter-spacing:-.02em; }
+
+    .weekbar .range { font-size:1.1rem; }
+    /* Section marker before each card heading, the console's uppercase voice. */
+    .card > header h2 {
+      position:relative; padding-left:12px; text-transform:uppercase;
+      font-size:.85rem; font-weight:800; letter-spacing:.03em;
+    }
+    .card > header h2::before {
+      content:""; position:absolute; left:0; top:50%; transform:translateY(-50%);
+      width:4px; height:15px; border-radius:2px; background:var(--brand);
+    }
+
+    /* Engineered grid: navy header, crisp day columns. */
+    #grid thead th { background:var(--brand-dark); color:#EAF1FA; border-bottom:0;
+                     letter-spacing:.06em; }
+    #grid thead th.n { color:#CFE0F2; }
+    #grid thead th:last-child { background:var(--brand-dark); }
+
+    /* Immersive sign-in / clock card: centred header, big colour-coded punch. */
+    .signin { max-width:420px; }
+    .signin .card > header { justify-content:center; }
+    .signin .card { border-top:3px solid var(--brand); }
+    .clock-btns { display:flex; gap:12px; margin-top:4px; }
+    .clock-btns .btn { flex:1; padding:16px 12px; font-size:15px; font-weight:800;
+                       letter-spacing:.02em; border-radius:10px; }
+    #btnClockIn.primary { background:var(--ok); border-color:var(--ok); }
+    #btnClockIn.primary:hover:not(:disabled) { background:#035c42; }
+    #btnClockOut.primary { background:var(--brand-red); border-color:var(--brand-red); }
+    #btnClockOut.primary:hover:not(:disabled) { background:#a01318; }
   </style>
 </head>
 <body>
@@ -349,7 +401,6 @@
         <input id="signinPin" type="password" inputmode="numeric" autocomplete="off"
                maxlength="12" placeholder="••••">
       </div>
-      <button class="btn primary" id="btnSignIn" style="width:100%">Sign in</button>
 
       <div id="clockActions" hidden>
         <label class="check">
@@ -897,34 +948,12 @@
   }
 
 
-  async function signIn() {
-    const name = $("#signinName").value;
-    const pin = $("#signinPin").value;
-    const err = $("#signinError");
-    err.hidden = true;
-    if (!name) { err.textContent = "Select your name first."; err.hidden = false; return; }
-    if (!pin) { err.textContent = "Enter your PIN."; err.hidden = false; return; }
-    try {
-      const res = await call("/auth/login", { method: "POST", body: JSON.stringify({ name, pin }) });
-      store.token = res.token;
-      state.user = { name: res.name, role: (res.role || "employee").toLowerCase() };
-      $("#signinPin").value = "";
-      await enterApp();
-    } catch (e) {
-      err.textContent = e.message;
-      err.hidden = false;
-      $("#signinPin").value = "";
-    }
-  }
-
   function signOut() {
+    // Full sign-in only ever happens through /login now (see boot() below), so
+    // there is no inline sign-in card left to fall back into here -- send the
+    // browser back to the one shared front door instead.
     store.token = null;
-    state.user = null;
-    state.week = null;
-    state.viewing = null;
-    $("#appView").hidden = true;
-    $("#signinView").hidden = false;
-    for (const id of ["#who", "#adminPill", "#btnAdmin", "#btnChangePin", "#btnSignOut"]) $(id).hidden = true;
+    location.href = "/login";
   }
 
   async function enterApp() {
@@ -962,6 +991,12 @@
       pill.textContent = role === "admin" ? "Admin" : (role === "payroll" ? "Payroll" : (role === "manager" ? "Manager" : role.toUpperCase()));
     }
     $("#btnAdmin").hidden = elevated;
+
+    // CSV export is for the roles that actually handle payroll/reporting
+    // data outside the app -- admin, payroll, accountant. Plain employees and
+    // managers don't get it here.
+    const exportWrap = $("#exportWrap");
+    if (exportWrap) exportWrap.hidden = !(role === "admin" || role === "payroll" || role === "accountant");
 
     // Change requests: both workers and timesheet admins can view their submitted requests
     const myReq = $("#btnMyRequests");
@@ -1831,7 +1866,6 @@
     state.mode = mode;
     document.querySelectorAll("[data-mode]").forEach((b) =>
       b.setAttribute("aria-selected", String(b.dataset.mode === mode)));
-    $("#btnSignIn").hidden = mode === "clock";
     $("#clockActions").hidden = mode !== "clock";
     $("#signinError").hidden = true;
     $("#signinOk").hidden = true;
@@ -2075,10 +2109,12 @@
   $("#signinName").addEventListener("change", () => {
     if ($("#signinName").value) $("#signinPin").focus();
   });
-  $("#btnSignIn").addEventListener("click", signIn);
+  // The sign-in card is clock-only now (a full sign-in redirects to /login
+  // before this ever renders -- see boot() below), so Enter here always means
+  // "punch in", same as clicking the Clock in button.
   $("#signinPin").addEventListener("keydown", (e) => {
     if (e.key !== "Enter") return;
-    if (state.mode === "clock") doPunch("in"); else signIn();
+    doPunch("in");
   });
   $("#btnSignOut").addEventListener("click", signOut);
   $("#btnClockWidget").addEventListener("click", openClockWidget);
@@ -2232,7 +2268,13 @@
   $("#btnClockIn").addEventListener("click", () => doPunch("in"));
   $("#btnClockOut").addEventListener("click", () => doPunch("out"));
   document.querySelectorAll("[data-mode]").forEach((b) =>
-    b.addEventListener("click", () => setMode(b.dataset.mode)));
+    b.addEventListener("click", () => {
+      // "Timesheet" opens a full session, which now only ever starts at
+      // /login (see boot() below) -- "Clock in / out" stays inline since it
+      // never creates a session at all.
+      if (b.dataset.mode === "timesheet") location.href = "/login?next=/timesheet";
+      else setMode(b.dataset.mode);
+    }));
   $("#jobDrill").addEventListener("change",
     (e) => loadJobEmployees(e.target.value).catch((x) => reportError("jobs", x)));
   $("#weeksBack").addEventListener("change",
@@ -2442,17 +2484,35 @@
   // ── boot ──────────────────────────────────────────────────────────────
   (async function boot() {
     setMode(INITIAL_MODE);
+
+    // A fresh sign-in from the unified /login screen hands the token off in
+    // the URL, one time. Move it into this tab's sessionStorage (the only
+    // place a Timesheet session ever lives — see `store` above) and drop it
+    // from the address bar so it never sits there in history.
+    const handoff = new URLSearchParams(location.search).get("login_token");
+    if (handoff) {
+      store.token = handoff;
+      history.replaceState(null, "", location.pathname);
+    }
+
+    // A terminal parked on the clock holds no session, ever — including one
+    // left in this tab by whoever last used it for a timesheet.
+    if (INITIAL_MODE === "clock") store.token = null;
+
+    // The "Timesheet" tab no longer signs in inline (see the tab click
+    // handler above) — the only way into a full session is /login. No token
+    // here means send the browser there instead of showing a dead form.
+    if (INITIAL_MODE !== "clock" && !store.token) {
+      location.href = "/login?next=/timesheet";
+      return;
+    }
+
     try { await loadReference(); }
     catch (e) {
       $("#signinError").textContent = "Could not reach the Hub: " + e.message;
       $("#signinError").hidden = false;
       return;
     }
-    // A token still in this tab's sessionStorage means a reload, not a new
-    // sign-in. Verify it server-side rather than trusting the stored copy.
-    // A terminal parked on the clock holds no session, ever — including one
-    // left in this tab by whoever last used it for a timesheet.
-    if (INITIAL_MODE === "clock") store.token = null;
 
     if (store.token) {
       try {
@@ -2461,7 +2521,10 @@
         state.user = { name: me.name, role: (me.role || "employee").toLowerCase() };
         await enterApp();
         return;
-      } catch (e) { store.token = null; }
+      } catch (e) {
+        store.token = null;
+        if (INITIAL_MODE !== "clock") { location.href = "/login?next=/timesheet"; return; }
+      }
     }
     $("#signinName").focus();
   })();

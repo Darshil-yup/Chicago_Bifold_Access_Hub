@@ -69,7 +69,8 @@ SolidCompression=yes
 PrivilegesRequired=admin
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayName={#HubName}
-UninstallDisplayIcon={app}\{#HubExe}
+UninstallDisplayIcon={app}\hub.ico
+SetupIconFile=assets\hub.ico
 ; A minimum supported Windows: the Hub runs a lot of Windows service and
 ; NTLM plumbing that pre-Windows 10 does not necessarily have.
 MinVersion=10.0
@@ -88,6 +89,10 @@ Source: "..\..\dist\access-hub\*"; DestDir: "{app}"; Flags: ignoreversion recurs
 ; nssm — bundled so the customer never has to download it. Vendored under
 ; deploy\installer\vendor\; the build script downloads it once and caches it.
 Source: "vendor\nssm.exe"; DestDir: "{app}"; Flags: ignoreversion
+
+; Company logo icon. The dashboard shortcuts are URL shortcuts, which take their
+; icon from a file on disk, so it must be installed (not just used for Setup itself).
+Source: "assets\hub.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 #if HaveAce
 ; The Access ODBC redistributable, dropped into {tmp} so it installs during
@@ -143,7 +148,7 @@ Root: HKCR; Subkey: "ChicagoBiFold.HubUpdate"; ValueType: string; ValueName: "";
 Root: HKCR; Subkey: "ChicagoBiFold.HubUpdate\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#HubUpdateExe}"" ""%1"""; Flags: uninsdeletekey
 
 [Icons]
-Name: "{group}\Open Dashboard";      Filename: "http://localhost:{#HubPort}/dashboard"
+Name: "{group}\Open Dashboard";      Filename: "http://localhost:{#HubPort}/dashboard"; IconFilename: "{app}\hub.ico"
 Name: "{group}\Re-run setup";        Filename: "{app}\{#HubWizardExe}"; Parameters: """{commonappdata}\{#HubName}"""
 Name: "{group}\Access Hub folder";   Filename: "{app}"
 Name: "{group}\Apply update module"; Filename: "{app}\{#HubUpdateExe}"
@@ -151,10 +156,10 @@ Name: "{group}\Upgrade Access database"; Filename: "{app}\{#HubDbUpgradeExe}"
 Name: "{group}\Database upgrade notes"; Filename: "{app}\Database Changes"
 Name: "{group}\Install guide"; Filename: "{app}\README.md"
 Name: "{group}\Uninstall Access Hub"; Filename: "{uninstallexe}"
-Name: "{commondesktop}\Access Hub Dashboard"; Filename: "http://localhost:{#HubPort}/dashboard"; Tasks: desktopicon
+Name: "{commondesktop}\Access Hub Dashboard"; Filename: "http://localhost:{#HubPort}/dashboard"; IconFilename: "{app}\hub.ico"; Tasks: desktopicon
 
 [Tasks]
-Name: "desktopicon"; Description: "Put a shortcut to the dashboard on the desktop"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
+Name: "desktopicon"; Description: "Put a shortcut to the dashboard on the desktop"; GroupDescription: "Additional shortcuts:"
 
 [Run]
 #if HaveAce

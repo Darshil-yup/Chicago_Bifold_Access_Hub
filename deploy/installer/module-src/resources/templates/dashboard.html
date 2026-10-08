@@ -1,10 +1,16 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>try{var t=localStorage.getItem('hubTheme');if(t==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Chicago BiFold — Access Hub</title>
-  <link rel="icon" type="image/png" href="/static/logo.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/static/manifest-hub.json">
+  <meta name="theme-color" content="#004485">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="CBF Hub">
   <!-- Shared Hub shell: module bar + tokens. Page styles below still
        define their own copies, so this page renders standalone. -->
   <link rel="stylesheet" href="/static/hub.css?v={{ hub_css_v }}">
@@ -22,11 +28,39 @@
       --mono:"SFMono-Regular",ui-monospace,Menlo,Consolas,monospace;
       --r:10px;
     }
+    /* Dark theme: same tokens, new values. Toggled by data-theme on <html>. */
+    :root[data-theme="dark"] {
+      color-scheme:dark;
+      --brand:#3B82D6; --brand-dark:#0B2447; --brand-hover:#2F6FBF; --brand-red:#E0383D;
+      --bg:#0E1420; --card:#161E2D; --sunken:#121A27;
+      --border:#273348; --border-strong:#34445E;
+      --text:#E6ECF5; --muted:#9AA9BF; --faint:#6F8099;
+      --ok:#4ADE9A; --ok-bg:#0F2A20; --ok-bd:#1D5A41;
+      --warn:#F5A04B; --warn-bg:#2B2012; --warn-bd:#5C4118;
+      --bad:#FF7A70; --bad-bg:#2D1715; --bad-bd:#6B2A25;
+      --shadow:0 1px 2px rgba(0,0,0,.4);
+      --shadow-lg:0 1px 3px rgba(0,0,0,.5), 0 12px 32px rgba(0,0,0,.5);
+      --nav-on:#FFFFFF; --nav-off:#B6C6DB;
+    }
+    :root[data-theme="dark"] .appbar { background:linear-gradient(180deg, #172033 0%, var(--sunken) 100%); }
+    :root[data-theme="dark"] .tile .tile-chip.info { color:#7DB4F5; background:#13233B; border-color:#244468; }
+    :root[data-theme="dark"] .role-pill.developer { color:#C4A8FF; }
+    :root[data-theme="dark"] .role-pill.payroll { color:#5CC0F2; }
+    :root[data-theme="dark"] .role-pill.manager { color:#F5B35E; }
+    :root[data-theme="dark"] .role-pill.employee { color:#B4C0D2; }
+    :root[data-theme="dark"] .role-pill.dataentry { color:#D2A8F5; }
+    :root[data-theme="dark"] .qr-img { background:#fff; }
+    /* The official logo is dark red/blue on a transparent ground: show it, unaltered, on a white plate. */
+    :root[data-theme="dark"] .appbar .logo { background:#FFFFFF; border-radius:8px; padding:5px 10px; height:38px; }
+    :root[data-theme="dark"] .hubnav { background:linear-gradient(165deg, #14305A 0%, #0A1B33 100%); }
     * { box-sizing:border-box; }
     /* [hidden] is only display:none in the UA stylesheet, so ANY author rule
        that sets display (e.g. .logo{display:block}) silently beats it and the
        element stays visible. Several things here toggle .hidden from JS. */
     [hidden] { display:none !important; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration:0.01ms !important; animation-iteration-count:1 !important; transition-duration:0.01ms !important; scroll-behavior:auto !important; }
+    }
     body {
       margin:0; background:var(--bg); color:var(--text);
       font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
@@ -43,23 +77,38 @@
        and there is no knockout version of it. The red rule underneath carries
        the brand instead. */
     .appbar {
-      background:var(--card); border-bottom:3px solid var(--brand-red);
+      background:linear-gradient(180deg, #FFFFFF 0%, var(--sunken) 100%);
+      border-bottom:3px solid var(--brand-red);
       box-shadow:0 1px 3px rgba(16,24,40,.05);
     }
     .appbar .inner {
-      max-width:1240px; margin:0 auto; padding:0 24px; height:60px;
+      /* Full width, not the content column's max-width/centering: the
+         sidebar below now spans flush against the true left edge, and a
+         centered appbar above it would drift out of alignment with it on
+         any screen wider than 1240+48px. Only .wrap (the content column)
+         keeps a max-width, for line length -- the shell around it goes
+         edge to edge, same reasoning as .hub-body/.hubnav below. */
+      padding:0 24px; height:60px;
       display:flex; align-items:center; gap:14px;
+      position:relative; /* anchors .theme-note */
     }
     .appbar .logo { height:30px; width:auto; display:block; flex:none; }
     .appbar .logo-text {
       font-size:1.05rem; font-weight:800; color:var(--brand-red); letter-spacing:-.01em; flex:none;
     }
     .appbar .logo-text b { color:var(--brand); font-weight:800; }
-    .appbar .divider { width:1px; height:26px; background:var(--border-strong); flex:none; }
-    .appbar h1 {
-      font-size:.9rem; margin:0; font-weight:650; color:var(--text); letter-spacing:-.005em;
+    .appbar-divider { width:1px; height:24px; background:var(--border-strong); flex:none; }
+    .page-id { display:flex; flex-direction:column; justify-content:center; min-width:0; }
+    .page-id h1 { margin:0; font-size:.92rem; font-weight:700; color:var(--text); letter-spacing:-.01em; line-height:1.2; }
+    .page-sub { font-size:11px; color:var(--muted); line-height:1.2; margin-top:1px; }
+    /* setPageTitle() below toggles this class (with a reflow in between) each
+       time the section changes, so the name crossfades in rather than
+       snapping straight to the new text. */
+    .page-id.swap h1, .page-id.swap .page-sub { animation:titleSwap .3s ease both; }
+    @keyframes titleSwap {
+      from { opacity:0; transform:translateY(3px); }
+      to   { opacity:1; transform:translateY(0); }
     }
-    .appbar .sub { font-size:11.5px; color:var(--muted); margin-top:1px; }
     .appbar .spacer { flex:1; }
     .appbar .env {
       font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
@@ -67,11 +116,43 @@
       padding:4px 9px; border-radius:6px;
     }
     .updated { color:var(--faint); font-size:11.5px; }
+
     .linkbtn {
       color:var(--muted); font-size:12.5px; text-decoration:none; font-weight:600;
       padding:6px 10px; border-radius:6px;
     }
     .linkbtn:hover { color:var(--brand-red); background:var(--sunken); }
+
+    /* Notifications + theme icon buttons in the app bar. */
+    .iconbtn {
+      position:relative; flex:none;
+      display:flex; align-items:center; justify-content:center;
+      width:34px; height:34px; border-radius:9px;
+      border:0; background:transparent; color:var(--muted); cursor:pointer; text-decoration:none;
+      transition:background .15s ease, color .15s ease, transform .2s cubic-bezier(.34,1.56,.64,1);
+    }
+    .iconbtn:hover { background:var(--sunken); color:var(--brand); transform:translateY(-1px) scale(1.04); }
+    .iconbtn:active { transform:translateY(0) scale(.97); }
+    .iconbtn:focus-visible { outline:2px solid var(--brand); outline-offset:1px; }
+    .iconbtn svg {
+      width:19px; height:19px; fill:none; stroke:currentColor;
+      stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round;
+    }
+    .iconbtn[aria-pressed="true"] { color:var(--brand); background:var(--sunken); }
+    /* Sits on the icon itself rather than inline with a label, unlike the
+       sidebar's copy of this same badge — see .nav-badge in hub.css. */
+    .iconbtn .topbar-badge { position:absolute; top:1px; right:1px; margin:0; min-width:16px; height:16px; padding:0 4px; font-size:10px; }
+
+    .theme-note {
+      position:absolute; top:50px; right:24px; z-index:30;
+      background:var(--text); color:#fff; font-size:12px; font-weight:600;
+      padding:7px 12px; border-radius:8px; box-shadow:var(--shadow-lg);
+      white-space:nowrap;
+    }
+    .theme-note::after {
+      content:""; position:absolute; top:-4px; right:22px;
+      width:8px; height:8px; background:var(--text); transform:rotate(45deg);
+    }
 
     .banner {
       margin:18px 0 0; padding:12px 15px; border-radius:var(--r); font-size:.9rem;
@@ -97,8 +178,18 @@
     .status .beacon { width:10px; height:10px; border-radius:50%; background:var(--faint);
                       flex:none; margin-top:6px; }
     .status.ok   .beacon { background:var(--ok);   box-shadow:0 0 0 4px var(--ok-bg); }
-    .status.warn .beacon { background:var(--warn); box-shadow:0 0 0 4px var(--warn-bg); }
-    .status.bad  .beacon { background:var(--bad);  box-shadow:0 0 0 4px var(--bad-bg); }
+    /* A quiet breathing ring, only on the two states that actually want your
+       eye -- "ok" stays still, since there is nothing there to look at. */
+    .status.warn .beacon { background:var(--warn); box-shadow:0 0 0 4px var(--warn-bg); animation:beaconPulseWarn 2.4s ease-in-out infinite; }
+    .status.bad  .beacon { background:var(--bad);  box-shadow:0 0 0 4px var(--bad-bg); animation:beaconPulseBad 2.4s ease-in-out infinite; }
+    @keyframes beaconPulseWarn {
+      0%, 100% { box-shadow:0 0 0 4px var(--warn-bg); }
+      50% { box-shadow:0 0 0 7px var(--warn-bg); }
+    }
+    @keyframes beaconPulseBad {
+      0%, 100% { box-shadow:0 0 0 4px var(--bad-bg); }
+      50% { box-shadow:0 0 0 7px var(--bad-bg); }
+    }
     .status .word { font-size:1.02rem; font-weight:700; letter-spacing:-.01em; }
     .status .why { font-size:12.5px; color:var(--muted); margin-top:1px; }
     .status .facts { display:flex; gap:26px; flex-wrap:wrap; margin-left:auto; }
@@ -110,11 +201,48 @@
     .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:0 0 16px; }
     .tile {
       background:var(--card); border:1px solid var(--border); border-radius:var(--r);
-      padding:15px 17px; box-shadow:var(--shadow); position:relative; overflow:hidden;
+      padding:15px 17px 16px; box-shadow:var(--shadow); position:relative; overflow:hidden;
+      transition:transform .25s cubic-bezier(.34,1.56,.64,1), box-shadow .2s ease, border-color .2s ease;
+      animation:tileIn .32s cubic-bezier(.16,1,.3,1) both;
     }
-    .tile .n { font-size:1.85rem; font-weight:700; letter-spacing:-.02em; line-height:1.15; }
-    .tile .l { color:var(--muted); font-size:12px; font-weight:600; margin-top:2px; }
-    .tile .hint { color:var(--faint); font-size:11px; margin-top:3px; }
+    /* Industrial left accent rail on every tile -- the shop-floor console look.
+       Navy by default; warm when a tile is "hot" (needs a human). */
+    .tile::before {
+      content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--brand);
+    }
+    .tile.review.hot::before { background:var(--warn); }
+    .tile.pending.hot::before { background:var(--brand); }
+    .tile:hover { transform:translateY(-3px); box-shadow:var(--shadow-lg); border-color:var(--border-strong); }
+    .tile .tile-top { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:9px; }
+    .tile .tile-l {
+      color:var(--muted); font-size:10.5px; font-weight:700; letter-spacing:.07em;
+      text-transform:uppercase; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    }
+    .tile .tile-chip {
+      flex:none; display:inline-flex; align-items:center; gap:4px; padding:2px 8px;
+      border-radius:999px; font-size:10px; font-weight:700; letter-spacing:.02em;
+      border:1px solid var(--border-strong); color:var(--muted); background:var(--sunken);
+    }
+    .tile .tile-chip::before { content:""; width:5px; height:5px; border-radius:50%; background:currentColor; }
+    .tile .tile-chip.ok   { color:var(--ok);   background:var(--ok-bg);   border-color:var(--ok-bd); }
+    .tile .tile-chip.warn { color:var(--warn); background:var(--warn-bg); border-color:var(--warn-bd); }
+    .tile .tile-chip.info { color:#175CD3; background:#F0F5FB; border-color:#D9E6F5; }
+    .tile .tile-chip.muted { color:var(--faint); }
+    /* Each tile a beat behind the last -- reads as one settling motion on
+       load rather than four things happening at once. */
+    .tile:nth-child(1) { animation-delay:0ms; }
+    .tile:nth-child(2) { animation-delay:40ms; }
+    .tile:nth-child(3) { animation-delay:80ms; }
+    .tile:nth-child(4) { animation-delay:120ms; }
+    @keyframes tileIn {
+      from { opacity:0; transform:translateY(6px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+    .tile .n {
+      font-size:2.4rem; font-weight:800; letter-spacing:-.03em; line-height:1.05;
+      font-variant-numeric:tabular-nums; color:var(--text);
+    }
+    .tile .hint { color:var(--faint); font-size:11px; margin-top:5px; }
     /* Colour is reserved for the number that needs a human. */
     .tile.review.hot { border-color:var(--warn-bd); background:linear-gradient(var(--warn-bg),var(--card) 70%); }
     .tile.review.hot .n { color:var(--warn); }
@@ -164,12 +292,16 @@
          underline that used to make those links read as raw hyperlinks. */
       display:inline-flex; align-items:center; justify-content:center; gap:6px;
       border:1px solid var(--brand); border-radius:7px; padding:8px 15px; font-size:13px;
-      font-weight:600; cursor:pointer; color:#fff; background:var(--brand);
+      font-weight:600; cursor:pointer; color:#fff;
+      background:linear-gradient(155deg, var(--brand) 0%, var(--brand-dark) 100%);
       text-decoration:none; white-space:nowrap; line-height:1.2;
-      transition:background .12s ease, border-color .12s ease, color .12s ease, box-shadow .12s ease;
+      transition:background .15s ease, border-color .12s ease, color .12s ease, box-shadow .15s ease, transform .2s cubic-bezier(.34,1.56,.64,1);
     }
-    .btn:hover { background:var(--brand-hover); border-color:var(--brand-hover); }
-    .btn:active { transform:translateY(0.5px); }
+    .btn:hover {
+      background:linear-gradient(155deg, var(--brand-hover) 0%, var(--brand-dark) 100%);
+      border-color:var(--brand-hover); box-shadow:0 3px 10px rgba(0,68,133,.28); transform:translateY(-1px);
+    }
+    .btn:active { transform:translateY(0.5px) scale(.98); box-shadow:none; }
     .btn:disabled { opacity:.5; cursor:default; }
     .btn.ghost { background:var(--card); color:var(--muted); border-color:var(--border-strong); }
     .btn.ghost:hover { color:var(--text); background:var(--sunken); border-color:var(--faint); }
@@ -184,8 +316,17 @@
     .panel { background:var(--card); border:1px solid var(--border); border-radius:var(--r);
              box-shadow:var(--shadow); overflow:hidden; }
     .sec-head { display:flex; align-items:baseline; gap:10px; margin:22px 0 10px; flex-wrap:wrap; }
-    .sec-head h2 { font-size:.95rem; font-weight:650; margin:0; letter-spacing:-.01em;
-                   text-transform:none; color:var(--text); padding:0; border:0; }
+    /* Industrial section marker: a short navy rule before each heading, and the
+       heading itself in the console's uppercase label voice. */
+    .sec-head h2 {
+      font-size:.82rem; font-weight:800; margin:0; letter-spacing:.04em;
+      text-transform:uppercase; color:var(--text); padding:0 0 0 12px; border:0;
+      position:relative;
+    }
+    .sec-head h2::before {
+      content:""; position:absolute; left:0; top:50%; transform:translateY(-50%);
+      width:4px; height:15px; border-radius:2px; background:var(--brand);
+    }
     .sec-head .note { font-size:12.5px; color:var(--muted); }
 
     /* Source-of-truth tag: shows which Access / Hub table a view reads or
@@ -237,17 +378,36 @@
     .empty { padding:40px; text-align:center; color:var(--faint); }
 
     /* ── overview vs. detail ─────────────────────────────────────────────
-       The landing view is deliberately brief: status band + KPI tiles only.
-       Queue/Timesheets/Clock/Inventory/Users are full detail and only render
-       when their header-bar anchor is the current one — see showDetail() in
-       the script below, which maps location.hash to one .hub-detail section
-       and toggles the [hidden] attribute rather than scrolling to an anchor
-       that was always on-page. */
-    .brief-hint {
-      margin:0 0 18px; padding:12px 15px; border-radius:var(--r); font-size:12.5px;
-      background:var(--sunken); border:1px dashed var(--border-strong); color:var(--muted);
-    }
+       Overview carries the status band, KPI tiles AND the transaction queue
+       (#detail-queue, inside #overviewOnly) as its permanent content — it is
+       the one page with no separate "detail" click, since the queue table is
+       just the tiles' own backing data. Timesheets/Clock/Inventory/Users stay
+       real detail sections, rendered only when their sidebar link is current
+       — see showDetail() in the script below, which maps location.hash to
+       one .hub-detail section and toggles the [hidden] attribute rather than
+       scrolling to an anchor that was always on-page. */
     .hub-detail { margin-top:4px; }
+    .queue-panel { margin-top:20px; }
+    /* [hidden] uses display:none (see the reset at the top of the file), so
+       toggling it off restarts this animation every time -- a section eases
+       in each time showDetail() reveals it, instead of just appearing. */
+    #overviewOnly, .hub-detail:not([hidden]) { animation:sectionIn .32s cubic-bezier(.16,1,.3,1) both; }
+    @keyframes sectionIn {
+      from { opacity:0; transform:translateY(8px); }
+      to   { opacity:1; transform:translateY(0); }
+    }
+
+    /* ── scroll reveal ────────────────────────────────────────────────────
+       Opt-in via class="reveal" (see the Connected workers/Recent sync runs
+       grid below). Fail-safe by construction: an element is fully visible
+       until scrollReveal() below adds .reveal-ready, so a JS error or an
+       unsupported browser just means no entrance animation, never content
+       that is stuck invisible. */
+    .reveal.reveal-ready { opacity:0; transform:translateY(16px); }
+    .reveal.reveal-ready.in-view {
+      opacity:1; transform:translateY(0);
+      transition:opacity .5s cubic-bezier(.16,1,.3,1), transform .5s cubic-bezier(.16,1,.3,1);
+    }
     .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
     .panel h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--faint);
                 font-weight:700; margin:0; padding:12px 14px; border-bottom:1px solid var(--border);
@@ -271,6 +431,78 @@
     .panel.panel--users thead th:last-child,
     .panel.panel--users tbody td:last-child { padding-right:14px; }
     .panel.panel--users .empty { margin:0 -14px -14px; border-top:1px solid var(--border); padding:28px; }
+    /* ── Email tab ──────────────────────────────────────────────────── */
+    .em-banner {
+      margin:0 0 14px; padding:10px 14px; border-radius:var(--r); font-size:12.5px; line-height:1.5;
+      border:1px solid var(--warn-bd); background:var(--warn-bg); color:var(--warn);
+    }
+    .em-banner.bad { border-color:var(--bad-bd); background:var(--bad-bg); color:var(--bad); }
+    .em-switch {
+      display:flex; align-items:center; gap:12px; cursor:pointer;
+      padding:0 0 14px; margin:0 0 16px; border-bottom:1px solid var(--border);
+    }
+    .em-switch input { width:18px; height:18px; flex:none; accent-color:var(--brand); cursor:pointer; }
+    .em-switch .t { font-size:13px; font-weight:700; color:var(--text); }
+    .em-switch .d { font-size:12px; color:var(--muted); }
+    .em-sub {
+      font-size:10.5px; font-weight:700; letter-spacing:.07em; text-transform:uppercase;
+      color:var(--muted); margin:22px 0 10px;
+    }
+    .em-grid { display:grid; grid-template-columns:repeat(12, minmax(0,1fr)); gap:14px 16px; align-items:start; }
+    .em-f { display:flex; flex-direction:column; gap:5px; min-width:0; grid-column:span 6; }
+    .em-f.w2 { grid-column:span 2; } .em-f.w3 { grid-column:span 3; }
+    .em-f.w4 { grid-column:span 4; } .em-f.w6 { grid-column:span 6; }
+    .em-f > label { font-size:12px; font-weight:600; color:var(--text); display:flex; align-items:baseline; gap:8px; }
+    .em-tag { font-size:11px; font-weight:500; color:var(--faint); }
+    .em-f input[type=text], .em-f input[type=email], .em-f input[type=number], .em-f input[type=password],
+    .em-f select, .em-in {
+      width:100%; box-sizing:border-box; height:36px; padding:0 11px; font:inherit; font-size:13px;
+      color:var(--text); background:var(--card); border:1px solid var(--border-strong); border-radius:7px;
+    }
+    .em-f input:focus, .em-f select:focus, .em-in:focus {
+      outline:2px solid var(--brand); outline-offset:-1px; border-color:var(--brand);
+    }
+    .em-f input::placeholder { color:var(--faint); }
+    .em-hint { font-size:11.5px; color:var(--faint); line-height:1.45; }
+    .em-test {
+      display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+      margin-top:22px; padding-top:16px; border-top:1px solid var(--border);
+    }
+    .em-test .em-in { width:280px; max-width:100%; }
+    .em-testlab { font-size:12px; font-weight:600; color:var(--text); text-transform:none; letter-spacing:0; }
+    .em-in--sm { width:auto !important; height:30px; font-size:12px; text-transform:none; letter-spacing:0; font-weight:500; }
+    .em-msg { font-size:12.5px; font-weight:600; text-transform:none; letter-spacing:0; }
+    .em-msg.ok { color:var(--ok); } .em-msg.bad { color:var(--bad); } .em-msg.dim { color:var(--muted); }
+    .em-subject { font-size:13px; margin-bottom:10px; color:var(--text); font-weight:600; }
+    .em-preview {
+      background:var(--sunken); padding:16px; border-radius:8px; border:1px solid var(--border);
+      overflow:auto; max-height:460px;
+    }
+    .em-ev { font-weight:700; color:var(--text); }
+    .em-ev-d { font-size:11.5px; font-weight:400; color:var(--muted); margin-top:2px; line-height:1.4; }
+    .em-cellin {
+      width:100%; box-sizing:border-box; height:32px; padding:0 9px; font:inherit; font-size:12.5px;
+      color:var(--text); background:var(--card); border:1px solid var(--border-strong); border-radius:7px;
+    }
+    .em-cellin:focus { outline:2px solid var(--brand); outline-offset:-1px; border-color:var(--brand); }
+    .em-cellchk { width:16px; height:16px; accent-color:var(--brand); cursor:pointer; }
+    .em-st {
+      display:inline-flex; align-items:center; padding:2px 9px; border-radius:999px; font-size:11px; font-weight:700;
+      border:1px solid var(--border-strong); color:var(--muted); background:var(--sunken); text-transform:capitalize;
+    }
+    .em-st.ok   { color:var(--ok);   background:var(--ok-bg);   border-color:var(--ok-bd); }
+    .em-st.warn { color:var(--warn); background:var(--warn-bg); border-color:var(--warn-bd); }
+    .em-st.bad  { color:var(--bad);  background:var(--bad-bg);  border-color:var(--bad-bd); }
+    .btn.xs { padding:4px 10px; font-size:11.5px; }
+    #email-tile-failed.hot { border-color:var(--bad-bd); background:linear-gradient(var(--bad-bg),var(--card) 70%); }
+    #email-tile-failed.hot .n { color:var(--bad); }
+    @media (max-width:1100px) {
+      .em-f.w2 { grid-column:span 3; } .em-f.w4 { grid-column:span 6; }
+    }
+    @media (max-width:760px) {
+      .em-f, .em-f.w2, .em-f.w3, .em-f.w4, .em-f.w6 { grid-column:span 12; }
+    }
+
     .qr-row { display:flex; gap:18px; align-items:center; flex-wrap:wrap; }
     .qr-img { border:1px solid var(--border); border-radius:8px; background:#fff; flex:none; }
     .qr-url { font-family:var(--mono); font-size:13px; user-select:all; word-break:break-all; color:var(--text); }
@@ -369,6 +601,20 @@
     #notif-rows td.change-cell { font-family:var(--mono); font-size:12px; color:var(--brand-dark); }
     #notif-rows td.reason-cell { max-width:340px; color:var(--muted); }
 
+    /* Employee identity badge in the timesheet overview -- initials in a navy
+       chip beside the name, the way the Stitch console shows shop operators. */
+    .emp-cell { display:inline-flex; align-items:center; gap:9px; min-width:0; }
+    .emp-avatar {
+      flex:none; width:28px; height:28px; border-radius:7px;
+      display:inline-flex; align-items:center; justify-content:center;
+      background:var(--brand); color:#fff; font-size:11px; font-weight:800;
+      letter-spacing:.02em; font-variant-numeric:tabular-nums;
+    }
+    .emp-cell .who { font-weight:650; color:var(--text); white-space:nowrap; }
+    /* Variance direction glyph before the number: ✓ balanced, △ minor gap,
+       ▲ large gap. Colour is set inline per row by the renderer. */
+    .var-glyph { font-size:10px; margin-right:4px; vertical-align:1px; }
+
     /* The Hub is usually driven from an office desktop, but the owner checks
        it from a phone on the shop floor, so everything has to stack cleanly. */
     @media (max-width:1000px) {
@@ -381,9 +627,11 @@
       .status { align-items:flex-start; gap:12px; }
       .status .lead { min-width:0; }
       .appbar .inner { height:52px; gap:11px; padding:0 16px; }
-      .appbar .sub, .updated { display:none; }
+      .updated { display:none; }
       .appbar .logo { height:26px; }
-      .appbar .divider { display:none; }
+      .appbar-divider, .page-sub { display:none; }
+      .page-id { min-width:0; }
+      .page-id h1 { font-size:.85rem; overflow:hidden; text-overflow:ellipsis; }
       .toolbar input[type=search] { order:5; min-width:100%; }
     }
     @media (max-width:520px) {
@@ -404,20 +652,59 @@
     <img class="logo" src="/static/logo.png" alt="Chicago BiFold" width="381" height="85"
          onerror="this.remove();document.getElementById('logo-fallback').hidden=false;">
     <span class="logo-text" id="logo-fallback" hidden>Chicago<b>BIFOLD</b></span>
-    <span class="divider"></span>
-    <div>
-      <h1>Access Hub</h1>
-      <div class="sub">Operations console</div>
+    <span class="appbar-divider"></span>
+    <!-- Where the static "Access Hub / Operations console" label used to
+         sit -- that never changed, so it just read as filler once the logo
+         alone carried the brand. This does the same job as real information:
+         it names whichever page the sidebar/bell just opened, which also
+         matters when the rail is collapsed (its own highlight is out of
+         view). Updated by showDetail() below. -->
+    <div class="page-id">
+      <h1 id="pageTitle">Overview</h1>
+      <span class="page-sub" id="pageSub">Live status across the shop</span>
     </div>
     <span class="spacer"></span>
     <span class="env" title="This console writes to the company Access database">Production</span>
     <span class="updated">Updated <span id="updated">—</span></span>
-    <a class="linkbtn" href="/dashboard/logout">Sign out</a>
+
+    <!-- Quick-access shortcut to the sidebar's own Notifications row -- kept
+         visible even when the rail is collapsed, since the badge otherwise
+         disappears along with the (then-hidden) sidebar label. -->
+    <a class="iconbtn" href="/dashboard#notifications" title="Notifications" aria-label="Notifications">
+      <svg viewBox="0 0 24 24"><path d="M6 9a6 6 0 0112 0c0 4 1.5 5.5 1.5 5.5h-15S6 13 6 9z"/><path d="M10 18a2 2 0 004 0"/></svg>
+      <span class="nav-badge notif-badge topbar-badge" hidden>0</span>
+    </a>
+    <button type="button" class="iconbtn" id="themeToggleBtn" title="Switch to dark mode" aria-label="Switch to dark mode" aria-pressed="false">
+      <svg class="ic-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/></svg>
+      <svg class="ic-moon" viewBox="0 0 24 24" style="display:none"><path d="M20 14.5A8.5 8.5 0 019.5 4 8.5 8.5 0 1020 14.5z"/></svg>
+    </button>
   </div>
 </div>
+<script>
+  (function () {
+    var root = document.documentElement;
+    var btn = document.getElementById("themeToggleBtn");
+    function paint() {
+      var dark = root.getAttribute("data-theme") === "dark";
+      btn.setAttribute("aria-pressed", String(dark));
+      var label = dark ? "Switch to light mode" : "Switch to dark mode";
+      btn.title = label; btn.setAttribute("aria-label", label);
+      btn.querySelector(".ic-sun").style.display = dark ? "none" : "";
+      btn.querySelector(".ic-moon").style.display = dark ? "" : "none";
+    }
+    btn.addEventListener("click", function () {
+      var dark = root.getAttribute("data-theme") !== "dark";
+      if (dark) root.setAttribute("data-theme", "dark"); else root.removeAttribute("data-theme");
+      try { localStorage.setItem("hubTheme", dark ? "dark" : "light"); } catch (e) {}
+      paint();
+    });
+    paint();
+  })();
+</script>
 
-{% include "_hubnav.html" %}
-
+<div class="hub-body">
+  {% include "_hubnav.html" %}
+  <div class="hub-content">
 <div class="wrap">
   {% if auth_warning %}
   <div class="banner">⚠ No DASHBOARD_PASSWORD is set — this console is unprotected. Set it before running the Hub as a shared service.</div>
@@ -430,6 +717,14 @@
   </div>
   {% endif %}
 
+  <div id="poll-error-anchor" hidden></div>
+
+  <!-- The Overview page's own content -- the status band and KPI tiles are
+       what "Overview" IS, so they hide together with it rather than sitting
+       above every other section too (a sidebar reads as one page per link;
+       Queue/Timesheets/etc. showing Overview's tiles above their own table
+       looked like the page had not actually navigated). -->
+  <div id="overviewOnly">
   <section class="status" id="status">
     <div class="lead">
       <span class="beacon"></span>
@@ -459,16 +754,13 @@
     </span>
   </section>
 
-  <div id="poll-error-anchor" hidden></div>
   <section class="tiles" id="tiles"></section>
 
-  <p class="brief-hint" id="brief-hint">
-    This is the brief view. Pick <strong>Queue</strong>, <strong>Timesheets</strong>,
-    <strong>Clock</strong>, <strong>Inventory</strong>, <strong>Users</strong> or
-    <strong>Notifications</strong> above for the detailed data.
-  </p>
-
-  <section class="hub-detail" data-anchor="queue" id="detail-queue" hidden>
+  <!-- Queue used to be its own sidebar destination; it was the only detail
+       section with nothing to say for itself beyond "the thing Overview
+       already teases" -- a second click to see the tiles' own backing data.
+       It lives here now, permanently, as Overview's main content. -->
+  <section class="queue-panel" id="detail-queue">
   <div class="sec-head" id="queue">
     <h2>Transaction queue</h2>
     <span class="note">Everything the app has submitted that has not settled into Access.</span>
@@ -504,7 +796,7 @@
     </div>
   </div>
 
-  <div class="grid2">
+  <div class="grid2 reveal">
     <div class="panel">
       <h2>Recent sync runs</h2>
       <div class="body" id="history"></div>
@@ -515,6 +807,7 @@
     </div>
   </div>
   </section>
+  </div><!-- /#overviewOnly -->
 
   <!-- ── timesheets ─────────────────────────────────────────────────────
        Read-only. Editing a week stays in the timesheet app where the
@@ -550,12 +843,13 @@
         </select>
         <span class="note" id="ts-totals"></span>
         <span style="flex:1"></span>
-        <button class="btn sm" id="ts-export" title="Download this week as a CSV for payroll">
-          Export CSV
-        </button>
       </div>
 
-      <!-- Payroll / accountant export: any date range, one or several people,
+      <!-- The only CSV export left on this page -- there used to be a second,
+           simpler one right above (this week, whatever employee is picked
+           here), but it just duplicated this panel's own Export CSV a few
+           pixels below it. Payroll / accountant export: any date range, one
+           or several people,
            defaulting to last week. Totals can be previewed before download so
            the number in the file is the number on screen. -->
       <div class="toolbar ts-range-bar" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;align-items:center;padding:10px;border:1px solid var(--border);border-radius:9px;background:var(--bg);">
@@ -733,7 +1027,7 @@
   <section class="hub-detail" data-anchor="notifications" id="detail-notifications" hidden>
   <div class="sec-head" id="notifications">
     <h2>Notifications</h2>
-    <span class="note">Workers can only edit the current week; older weeks come in here as review requests.</span>
+    <span class="note">Older-week edits and "forgot my PIN" requests from the app both land here.</span>
     <span class="source-tag local" title="Review requests live in the Hub's SQLite (change_requests table). Approving one writes to entries and re-queues the week for Access.">
       <span class="src-kind">Hub DB</span>change_requests</span>
   </div>
@@ -839,12 +1133,430 @@
             <button id="app-url-save" type="button" class="btn sm">Save worker app address</button>
           </div>
           <div id="app-url-msg" style="font-size:12px; min-height:16px;"></div>
+          <label style="font-size:12px; color:var(--muted, #5a6b84); margin-top:8px;">
+            Admin email link address (used by Approve/Decline links in emails &mdash; e.g. your Tailscale address)
+          </label>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input id="admin-url-input" type="text" placeholder="http://100.x.y.z:8000 (blank = same as above)"
+                   class="qr-url" style="flex:1; min-width:220px; padding:6px 8px;
+                   border:1px solid var(--border); border-radius:6px;">
+            <button id="admin-url-save" type="button" class="btn sm">Save email link address</button>
+          </div>
+          <div id="admin-url-msg" style="font-size:12px; min-height:16px;"></div>
         </div>
       </div>
     </div>
+  </section>
+
+  <!-- ── email: alerts, smtp settings, rules, log ──────────────────────── -->
+  <section class="hub-detail" data-anchor="email" id="detail-email" hidden>
+  <div class="sec-head" id="email">
+    <h2>Email Alerts</h2>
+    <span class="note">Who gets told, and when, without anyone having to open the console.</span>
+    <span class="source-tag local" title="Email outbox and configuration are managed in the Hub SQLite database.">
+      <span class="src-kind">Hub DB</span>email_outbox</span>
+  </div>
+
+  <div class="em-banner" id="email-redirect-banner" role="status" hidden>
+    <strong>Test mode is on.</strong> Every alert is being sent to
+    <strong id="email-redirect-addr"></strong> instead of the real recipients.
+    Clear the test-mode address below and save to send normally.
+  </div>
+  <div class="em-banner bad" id="email-pw-banner" role="alert" hidden>
+    <strong>The saved mail password can no longer be read.</strong>
+    This happens when the Windows account running the Hub changes. Re-enter the password below and save.
+  </div>
+
+  <section class="tiles">
+    <div class="tile">
+      <div class="tile-top"><span class="tile-l">Service</span><span class="tile-chip muted" id="email-stat-chip">Off</span></div>
+      <div class="n" id="email-stat-enabled" style="font-size:1.6rem;">Disabled</div>
+      <div class="hint" id="email-stat-provider">Provider: SMTP</div>
+    </div>
+    <div class="tile">
+      <div class="tile-top"><span class="tile-l">Waiting to send</span></div>
+      <div class="n" id="email-stat-queued">0</div>
+      <div class="hint">Queued or sending now</div>
+    </div>
+    <div class="tile">
+      <div class="tile-top"><span class="tile-l">Delivered</span></div>
+      <div class="n" id="email-stat-sent">0</div>
+      <div class="hint" id="email-stat-lastsent">No sends yet</div>
+    </div>
+    <div class="tile" id="email-tile-failed">
+      <div class="tile-top"><span class="tile-l">Failed</span></div>
+      <div class="n" id="email-stat-failed">0</div>
+      <div class="hint" id="email-stat-lasterr">No delivery errors</div>
+    </div>
+  </section>
+
+  <!-- Mail server -->
+  <div class="panel panel--users" style="margin-bottom:16px;">
+    <h2>
+      <span>Mail server</span>
+      <span style="display:flex; align-items:center; gap:12px;">
+        <span class="em-msg" id="email-save-msg" role="status" aria-live="polite"></span>
+        <button class="btn sm" id="email-save-btn" type="button">Save settings</button>
+      </span>
+    </h2>
+    <div class="body">
+      <label class="em-switch">
+        <input type="checkbox" id="email-cfg-enabled">
+        <span>
+          <span class="t">Send email alerts</span><br>
+          <span class="d">When off, nothing is sent and no alert is queued.</span>
+        </span>
+      </label>
+
+      <div class="em-sub" style="margin-top:0;">Connection</div>
+      <div class="em-grid">
+        <div class="em-f w4">
+          <label for="email-cfg-provider">Provider</label>
+          <select id="email-cfg-provider">
+            <option value="smtp">SMTP mail server</option>
+            <option value="console">Log only (no email leaves the PC)</option>
+          </select>
+        </div>
+        <div class="em-f w4">
+          <label for="email-cfg-host">Mail server</label>
+          <input type="text" id="email-cfg-host" name="hub-smtp-host" placeholder="mail.yourdomain.com" autocomplete="off" spellcheck="false">
+        </div>
+        <div class="em-f w2">
+          <label for="email-cfg-port">Port</label>
+          <input type="number" id="email-cfg-port" name="hub-smtp-port" placeholder="587" min="1" max="65535">
+        </div>
+        <div class="em-f w2">
+          <label for="email-cfg-tls">Security</label>
+          <select id="email-cfg-tls">
+            <option value="1">STARTTLS</option>
+            <option value="0">None</option>
+          </select>
+        </div>
+        <div class="em-f w6">
+          <label for="email-cfg-user">Username</label>
+          <input type="text" id="email-cfg-user" name="hub-smtp-username" placeholder="notifications@yourdomain.com" autocomplete="off" spellcheck="false">
+          <span class="em-hint">Usually the full mailbox address. Leave blank for a relay that needs no login.</span>
+        </div>
+        <div class="em-f w6">
+          <label for="email-cfg-password">Password <span class="em-tag" id="email-pw-status"></span></label>
+          <input type="password" id="email-cfg-password" name="hub-smtp-password" placeholder="Leave blank to keep the saved password" autocomplete="new-password">
+          <span class="em-hint">Stored encrypted on this PC and never shown again. Gmail needs an App Password.</span>
+        </div>
+      </div>
+      <div class="em-hint" style="margin-top:8px;">Port 465 always uses SSL regardless of the Security setting. Use port 587 with STARTTLS for most providers.</div>
+
+      <div class="em-sub">Sender</div>
+      <div class="em-grid">
+        <div class="em-f w6">
+          <label for="email-cfg-from">From address</label>
+          <input type="email" id="email-cfg-from" name="hub-smtp-from" placeholder="notifications@yourdomain.com" autocomplete="off">
+          <span class="em-hint">Most providers require this to match the mailbox you log in with.</span>
+        </div>
+        <div class="em-f w6">
+          <label for="email-cfg-replyto">Reply-to <span class="em-tag">optional</span></label>
+          <input type="email" id="email-cfg-replyto" name="hub-smtp-replyto" placeholder="office@yourdomain.com" autocomplete="off">
+        </div>
+      </div>
+
+      <div class="em-sub">Test mode</div>
+      <div class="em-grid">
+        <div class="em-f w6">
+          <label for="email-cfg-redirect">Send everything to <span class="em-tag">optional</span></label>
+          <input type="email" id="email-cfg-redirect" name="hub-smtp-redirect" placeholder="your.address@example.com" autocomplete="off">
+          <span class="em-hint">While this is filled in, every alert goes to this one address. Clear it before going live.</span>
+        </div>
+      </div>
+
+      <div class="em-test">
+        <label for="email-test-addr" class="em-testlab">Send a test email to</label>
+        <input type="email" id="email-test-addr" class="em-in" placeholder="you@example.com" autocomplete="off">
+        <button class="btn sm ghost" id="email-test-btn" type="button">Send test email</button>
+        <span class="em-msg" id="email-msg" role="status" aria-live="polite"></span>
+      </div>
+      <div class="em-hint" style="margin-top:6px;">Save your settings first. The test uses what is saved, not what is typed.</div>
+    </div>
+  </div>
+
+  <!-- ── Sender Mailboxes (Multi-Mailbox) ────────────────────────────── -->
+  <div class="panel panel--users" style="margin-bottom:16px;">
+    <h2>
+      <span>Sender Mailboxes</span>
+      <span style="display:flex; align-items:center; gap:8px;">
+        <span class="em-msg" id="profile-msg" role="status" aria-live="polite"></span>
+        <button class="btn sm" id="profile-add-btn" type="button">+ Add sender mailbox</button>
+      </span>
+    </h2>
+    <div class="body">
+      <p class="intro">
+        Configure sending mailboxes for quotes and notifications (e.g. quotes@, sales@, office@).
+        Passwords are encrypted with Windows DPAPI and write-only.
+      </p>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:180px;">Mailbox / Label</th>
+              <th style="width:220px;">From / Reply-To</th>
+              <th>Server &amp; Security</th>
+              <th style="width:110px;">Daily Cap</th>
+              <th style="width:90px; text-align:center;">Default</th>
+              <th style="width:220px; text-align:right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="profile-rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="profile-empty" hidden>No sender profiles configured.</div>
+    </div>
+  </div>
+
+  <!-- ── Quote Follow-up Templates ───────────────────────────────────── -->
+  <div class="panel panel--users" style="margin-bottom:16px;">
+    <h2>
+      <span>Quote Follow-up Templates</span>
+      <span style="display:flex; align-items:center; gap:8px;">
+        <span class="em-msg" id="template-msg" role="status" aria-live="polite"></span>
+        <button class="btn sm" id="template-add-btn" type="button">+ Add template</button>
+      </span>
+    </h2>
+    <div class="body">
+      <p class="intro">
+        Admin-editable follow-up templates. Dynamic placeholders supported: <code>{customer_name}</code>, <code>{inquiry_number}</code>, <code>{project_name}</code>, <code>{quote_date}</code>, <code>{sender_name}</code>.
+      </p>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:180px;">Template Name</th>
+              <th>Subject Line Template</th>
+              <th style="width:100px;">Kind</th>
+              <th style="width:90px; text-align:center;">Default</th>
+              <th style="width:180px; text-align:right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="template-rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="template-empty" hidden>No message templates found.</div>
+    </div>
+  </div>
+
+  <!-- ── Do Not Contact (DNC) List ───────────────────────────────────── -->
+  <div class="panel panel--users" style="margin-bottom:16px;">
+    <h2>
+      <span>Do Not Contact (DNC) List</span>
+      <span style="display:flex; align-items:center; gap:8px;">
+        <span class="em-msg" id="dnc-msg" role="status" aria-live="polite"></span>
+        <button class="btn sm" id="dnc-add-btn" type="button">+ Add excluded email</button>
+      </span>
+    </h2>
+    <div class="body">
+      <p class="intro">
+        Contacts on this list are permanently excluded from automated quote follow-up reminders.
+      </p>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:260px;">Excluded Email</th>
+              <th>Reason / Note</th>
+              <th style="width:140px;">Date Added</th>
+              <th style="width:100px; text-align:right;">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="dnc-rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="dnc-empty" hidden>No excluded contacts on the Do Not Contact list.</div>
+    </div>
+  </div>
+
+  <!-- Event rules -->
+  <div class="panel panel--users" style="margin-bottom:16px;">
+    <h2><span>Who gets which alert</span></h2>
+    <div class="body">
+      <p class="intro">
+        Enter one or more addresses for each alert, separated by commas. An alert with no address is skipped.
+        &ldquo;Instant&rdquo; sends within a few seconds.
+      </p>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:280px;">Alert</th>
+              <th style="width:70px; text-align:center;">On</th>
+              <th>Recipients</th>
+              <th style="width:120px;">Timing</th>
+              <th style="width:90px; text-align:right;">&nbsp;</th>
+            </tr>
+          </thead>
+          <tbody id="email-rules-rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="email-rules-empty" hidden>No alert rules found.</div>
+    </div>
+  </div>
+
+  <!-- Template preview -->
+  <div class="panel panel--users" style="margin-bottom:16px;">
+    <h2>
+      <span>Email preview</span>
+      <span style="display:flex; align-items:center; gap:8px;">
+        <label for="email-tpl-select" class="em-testlab">Alert</label>
+        <select id="email-tpl-select" class="em-in em-in--sm"></select>
+      </span>
+    </h2>
+    <div class="body">
+      <div class="em-subject"><span class="em-tag">Subject</span> <span id="email-tpl-subject"></span></div>
+      <div class="em-preview">
+        <div id="email-tpl-preview-box" style="display:flex; justify-content:center;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delivery log -->
+  <div class="panel panel--users">
+    <h2>
+      <span>Delivery log</span>
+      <span style="display:flex; gap:8px;">
+        <button class="btn sm ghost" id="email-outbox-refresh" type="button">Refresh</button>
+      </span>
+    </h2>
+    <div class="body">
+      <div class="toolbar">
+        <button class="chip active" data-outbox-filter="" type="button">All</button>
+        <button class="chip" data-outbox-filter="queued" type="button">Queued</button>
+        <button class="chip" data-outbox-filter="sent" type="button">Sent</button>
+        <button class="chip" data-outbox-filter="failed" type="button">Failed</button>
+      </div>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:150px;">Queued</th>
+              <th style="width:200px;">Alert</th>
+              <th>To</th>
+              <th>Subject</th>
+              <th style="width:90px;">Status</th>
+              <th style="width:80px; text-align:center;">Tries</th>
+              <th style="text-align:right; width:130px;">&nbsp;</th>
+            </tr>
+          </thead>
+          <tbody id="email-outbox-rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="email-outbox-empty" hidden>Nothing here yet. Alerts appear in this log as they are queued and sent.</div>
+    </div>
   </div>
   </section>
+
+  <!-- ── inquiries pipeline (Phase 1) ────────────────────────────────── -->
+  <section class="hub-detail" data-anchor="inquiries" id="detail-inquiries" hidden>
+    <!-- KPI Summary Tiles -->
+    <div class="tiles" style="margin-bottom:16px;">
+      <div class="tile">
+        <span class="n" id="inq-kpi-total">—</span>
+        <span class="l">Total inquiries</span>
+        <span class="tile-chip info">Mirrored</span>
+      </div>
+      <div class="tile">
+        <span class="n" id="inq-kpi-submitted">—</span>
+        <span class="l">Quote submitted</span>
+        <span class="tile-chip info">Awaiting follow-up</span>
+      </div>
+      <div class="tile">
+        <span class="n" id="inq-kpi-email">—</span>
+        <span class="l">With customer email</span>
+        <span class="tile-chip ok" id="inq-kpi-email-pct">—%</span>
+      </div>
+      <div class="tile">
+        <span class="n" id="inq-kpi-attention">—</span>
+        <span class="l">Needs attention</span>
+        <span class="tile-chip warn">Missing email or link</span>
+      </div>
+    </div>
+
+    <!-- ── Automated Quote Follow-up Engine Banner (Phase 2) ──────────── -->
+    <div class="panel" style="margin-bottom:16px; background:linear-gradient(180deg, var(--card) 0%, var(--sunken) 100%);">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:12px 16px;">
+        <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+          <div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span style="font-weight:700; font-size:13px; color:var(--text); text-transform:uppercase; letter-spacing:.05em;">Quote Follow-up Engine</span>
+              <span id="inq-master-chip" class="tile-chip ok" style="font-size:11px; padding:2px 8px;">Scheduler Running</span>
+            </div>
+            <div style="font-size:12px; color:var(--muted); margin-top:2px;">Automated reminders for submitted quotes respecting Chicago business hours.</div>
+          </div>
+          <button class="btn sm ghost" id="inq-master-toggle-btn" type="button" style="font-size:11.5px; padding:4px 10px;">Pause All Reminders</button>
+        </div>
+        <div style="display:flex; gap:16px; align-items:center; flex-wrap:wrap; font-size:12.5px;">
+          <div>Active: <b id="inq-rem-kpi-active" style="color:var(--brand);">0</b></div>
+          <div>Due Soon: <b id="inq-rem-kpi-due" style="color:var(--warn);">0</b></div>
+          <div>Sent Today: <b id="inq-rem-kpi-today" style="color:var(--ok);">0</b></div>
+          <div>Stopped: <b id="inq-rem-kpi-stopped" style="color:var(--muted);">0</b></div>
+          <button class="btn sm" id="inq-bulk-modal-open-btn" type="button" style="font-size:12px;">Bulk Enable Quotes</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Inquiry List & Controls -->
+    <div class="panel">
+      <div class="sec-head" style="margin-bottom:14px;">
+        <h2>Sales inquiries pipeline</h2>
+        <span class="note">Inquiries mirrored from Access. Click any inquiry to inspect details.</span>
+        <span class="source-tag local" title="Refreshed from Access T_Inquiry on schedule">
+          <span class="src-kind">Mirror</span>T_Inquiry
+        </span>
+      </div>
+
+      <div class="toolbar" style="flex-wrap:wrap; gap:10px;">
+        <input type="search" id="inq-search" placeholder="Search inquiry #, customer, email, project…" style="min-width:240px; flex:1;">
+        <select id="inq-status-filter" style="padding:6px 10px; border-radius:6px; border:1px solid var(--border-strong); background:var(--card); color:var(--text); font-size:13px;">
+          <option value="">All statuses</option>
+        </select>
+        <select id="inq-source-filter" style="padding:6px 10px; border-radius:6px; border:1px solid var(--border-strong); background:var(--card); color:var(--text); font-size:13px;">
+          <option value="">All sources</option>
+        </select>
+        <select id="inq-email-filter" style="padding:6px 10px; border-radius:6px; border:1px solid var(--border-strong); background:var(--card); color:var(--text); font-size:13px;">
+          <option value="">All email states</option>
+          <option value="1">With email</option>
+          <option value="0">Missing email</option>
+        </select>
+        <button class="btn sm ghost" id="inq-export-btn" type="button" title="Download current filtered list as CSV">Export CSV</button>
+        <button class="btn sm ghost" id="inq-refresh-btn" type="button" title="Refresh mirror from Access database">Refresh</button>
+      </div>
+
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:125px;">Inquiry #</th>
+              <th style="width:100px;">Date</th>
+              <th>Customer</th>
+              <th style="width:200px;">Email</th>
+              <th>Project / Scope</th>
+              <th style="width:140px;">Status</th>
+              <th style="width:130px;">Source</th>
+              <th style="width:80px; text-align:right;">&nbsp;</th>
+            </tr>
+          </thead>
+          <tbody id="inq-rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="inq-empty" hidden>No inquiries found matching your filters.</div>
+
+      <!-- Pagination bar -->
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-top:1px solid var(--border); font-size:12.5px; color:var(--muted);">
+        <span id="inq-page-info">Showing 0 of 0</span>
+        <div style="display:flex; gap:8px;">
+          <button class="btn sm ghost" id="inq-prev-btn" type="button" disabled>Previous</button>
+          <button class="btn sm ghost" id="inq-next-btn" type="button" disabled>Next</button>
+        </div>
+      </div>
+    </div>
+  </section>
 </div>
+
 
 <script>
 (function () {
@@ -875,6 +1587,37 @@
     } catch (e) {
       msg.style.color = 'var(--bad, #B42318)';
       msg.textContent = 'Could not save: ' + e.message;
+    }
+  });
+})();
+</script>
+
+<script>
+(function () {
+  var btn = document.getElementById('admin-url-save');
+  if (!btn) return;
+  var input = document.getElementById('admin-url-input');
+  var msg = document.getElementById('admin-url-msg');
+  fetch('/api/settings/admin-url').then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) { if (d) input.value = d.admin_url || ''; }).catch(function () {});
+  btn.addEventListener('click', async function () {
+    msg.style.color = 'var(--muted, #5a6b84)'; msg.textContent = 'Saving…';
+    try {
+      var r = await fetch('/api/settings/admin-url', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ admin_url: (input.value || '').trim() })
+      });
+      var data = await r.json();
+      if (!r.ok) {
+        var detail = data && data.detail;
+        if (Array.isArray(detail)) detail = detail.map(function (d) { return d.msg; }).join('; ');
+        throw new Error(detail || ('HTTP ' + r.status));
+      }
+      input.value = data.admin_url;
+      msg.style.color = 'var(--ok, #046C4E)';
+      msg.textContent = data.admin_url ? 'Saved. Email links will open ' + data.admin_url : 'Cleared. Email links use the worker app address.';
+    } catch (e) {
+      msg.style.color = 'var(--bad, #B42318)'; msg.textContent = 'Could not save: ' + e.message;
     }
   });
 })();
@@ -1008,14 +1751,420 @@
 <div class="modal-bg" id="notif-modal-bg">
   <div class="modal">
     <h3 id="notif-modal-title">Decide request</h3>
-    <div class="m-body">
+    <div class="m-body" id="notif-modal-form">
       <label class="u-lab">Note (optional)</label>
       <input class="u-in" id="notif-modal-note" autocomplete="off" placeholder="Reason or context for this decision">
       <div class="m-err" id="notif-modal-err"></div>
     </div>
+    <div class="m-body" id="notif-modal-result" hidden>
+      <p style="margin:0 0 10px;font-size:13.5px;">
+        New temporary PIN for <b id="notif-pin-who"></b>. Read it to them now —
+        it is shown once, and they will be asked to choose their own the first
+        time they sign in with it.
+      </p>
+      <div class="mono" id="notif-pin-value"
+           style="font-size:30px;font-weight:700;letter-spacing:.16em;text-align:center;
+                  padding:14px;border-radius:10px;background:var(--sunken);
+                  border:1px solid var(--border-strong);"></div>
+    </div>
     <div class="m-foot">
       <button class="btn ghost" id="notif-modal-cancel">Cancel</button>
       <button class="btn" id="notif-modal-go">Confirm</button>
+      <button class="btn" id="notif-modal-done" hidden>Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── inquiry detail modal ─────────────────────────────────────────── -->
+<div class="modal-bg" id="inq-modal-bg">
+  <div class="modal" style="max-width:680px; width:92vw;">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:14px;">
+      <div>
+        <h3 style="margin:0; display:flex; align-items:center; gap:10px;">
+          <span id="inq-m-num" class="mono">Inquiry Details</span>
+          <span id="inq-m-status-badge" class="schip"></span>
+        </h3>
+        <span id="inq-m-sub" style="font-size:12px; color:var(--muted); margin-top:2px; display:block;"></span>
+      </div>
+      <button class="btn sm ghost" id="inq-m-close" type="button" style="padding:4px 8px;">✕</button>
+    </div>
+
+    <div class="m-body" style="max-height:70vh; overflow-y:auto; padding-right:4px;">
+      <!-- Customer Box -->
+      <div style="background:var(--sunken); border:1px solid var(--border); border-radius:8px; padding:12px 14px; margin-bottom:12px;">
+        <div style="font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin-bottom:8px;">Customer Information</div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px; font-size:13px;">
+          <div><span style="color:var(--faint);">Company:</span> <b id="inq-m-company">—</b></div>
+          <div><span style="color:var(--faint);">Contact:</span> <b id="inq-m-contact">—</b></div>
+          <div><span style="color:var(--faint);">Email:</span> <span id="inq-m-email" class="mono">—</span></div>
+          <div><span style="color:var(--faint);">Phone:</span> <span id="inq-m-phone" class="mono">—</span></div>
+          <div><span style="color:var(--faint);">Role:</span> <span id="inq-m-role">—</span></div>
+          <div><span style="color:var(--faint);">Customer ID:</span> <span id="inq-m-custid" class="mono">—</span></div>
+        </div>
+      </div>
+
+      <!-- Job Site Box -->
+      <div style="background:var(--sunken); border:1px solid var(--border); border-radius:8px; padding:12px 14px; margin-bottom:12px;">
+        <div style="font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin-bottom:8px;">Job Site / Project Location</div>
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px; font-size:13px;">
+          <div><span style="color:var(--faint);">Job Site:</span> <b id="inq-m-site">—</b></div>
+          <div><span style="color:var(--faint);">Project Type:</span> <span id="inq-m-ptype">—</span></div>
+          <div style="grid-column:1 / -1;"><span style="color:var(--faint);">Address:</span> <span id="inq-m-site-addr">—</span></div>
+        </div>
+      </div>
+
+      <!-- Project Specification & Notes -->
+      <div style="background:var(--sunken); border:1px solid var(--border); border-radius:8px; padding:12px 14px; margin-bottom:12px;">
+        <div style="font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin-bottom:8px;">Project Specifications</div>
+        <div style="font-size:13px; margin-bottom:8px;">
+          <div style="color:var(--faint); margin-bottom:2px;">Scope &amp; Info:</div>
+          <div id="inq-m-info" style="font-weight:500; white-space:pre-wrap; word-break:break-word;">—</div>
+        </div>
+        <div style="font-size:13px;">
+          <div style="color:var(--faint); margin-bottom:2px;">Details / Notes:</div>
+          <div id="inq-m-details" style="font-size:12.5px; color:var(--text); white-space:pre-wrap; word-break:break-word;">—</div>
+        </div>
+      </div>
+
+      <!-- Metadata Box -->
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; font-size:12px; color:var(--muted); padding:4px 2px; margin-bottom:12px;">
+        <div>Source: <b id="inq-m-source" style="color:var(--text);">—</b></div>
+        <div>Recorded By: <b id="inq-m-recby" style="color:var(--text);">—</b></div>
+        <div>Inquiry ID: <span id="inq-m-id" class="mono" style="color:var(--text);">—</span></div>
+        <div>Data Link: <span id="inq-m-link-status">Valid</span></div>
+      </div>
+
+      <!-- Quote Follow-up Reminders Card -->
+      <div style="background:var(--card); border:1px solid var(--border-strong); border-radius:8px; padding:14px; margin-bottom:12px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; border-bottom:1px solid var(--border); padding-bottom:8px;">
+          <div>
+            <span style="font-weight:700; font-size:12.5px; text-transform:uppercase; letter-spacing:.04em; color:var(--brand);">Quote Follow-up Reminders</span>
+          </div>
+          <span id="inq-rem-status-badge" class="schip" style="background:var(--sunken); color:var(--muted);">Not Configured</span>
+        </div>
+
+        <!-- Warning banners when applicable -->
+        <div id="inq-rem-warn-email" class="em-banner" style="margin-bottom:10px; display:none;">
+          <strong>No customer email address on record.</strong> Enter an email below to enable automated reminders.
+        </div>
+        <div id="inq-rem-warn-dnc" class="em-banner bad" style="margin-bottom:10px; display:none;">
+          <strong>Customer is on the Do Not Contact list.</strong> Reminders are excluded for this contact.
+        </div>
+        <div id="inq-rem-warn-status" class="em-banner" style="margin-bottom:10px; display:none;">
+          <strong>Inquiry is not &ldquo;Quote Submitted&rdquo;.</strong> Reminders automatically stop when inquiry status leaves Quote Submitted.
+        </div>
+
+        <!-- Reminder Configuration Form -->
+        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px; margin-bottom:12px;">
+          <div>
+            <label style="display:block; font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; margin-bottom:4px;">Recipient Email</label>
+            <input type="email" id="inq-rem-email" class="u-in" placeholder="customer@example.com" style="font-size:12.5px; padding:6px 10px;">
+          </div>
+          <div>
+            <label style="display:block; font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; margin-bottom:4px;">Frequency</label>
+            <select id="inq-rem-freq" class="u-in" style="font-size:12.5px; padding:6px 10px;">
+              <option value="weekly">Weekly (Every 7 days)</option>
+              <option value="bi-weekly">Bi-weekly (Every 14 days)</option>
+              <option value="monthly">Monthly (Every 30 days)</option>
+              <option value="quarterly">Quarterly (Every 90 days)</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block; font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; margin-bottom:4px;">Sender Mailbox</label>
+            <select id="inq-rem-profile" class="u-in" style="font-size:12.5px; padding:6px 10px;">
+              <option value="">Default Mailbox</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block; font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; margin-bottom:4px;">Message Template</label>
+            <select id="inq-rem-template" class="u-in" style="font-size:12.5px; padding:6px 10px;">
+              <option value="">Default Quote Follow-up</option>
+            </select>
+          </div>
+          <div>
+            <label style="display:block; font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; margin-bottom:4px;">Max Reminders</label>
+            <input type="number" id="inq-rem-max" class="u-in" min="0" max="50" value="5" style="font-size:12.5px; padding:6px 10px;">
+          </div>
+          <div>
+            <label style="display:block; font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; margin-bottom:4px;">Next Due Date</label>
+            <input type="date" id="inq-rem-due" class="u-in" style="font-size:12.5px; padding:6px 10px;">
+          </div>
+        </div>
+
+        <!-- Series Summary Info (Next due, Sent count, Stop reason) -->
+        <div id="inq-rem-summary" style="font-size:12px; color:var(--muted); background:var(--sunken); border-radius:6px; padding:8px 10px; margin-bottom:12px; display:flex; flex-wrap:wrap; gap:14px; justify-content:space-between;">
+          <div>Next Due: <b id="inq-rem-next-due" style="color:var(--text);">—</b></div>
+          <div>Sent: <b id="inq-rem-sent-count" style="color:var(--text);">0</b> / <span id="inq-rem-max-display">5</span></div>
+          <div>Last Sent: <span id="inq-rem-last-sent" style="color:var(--text);">Never</span></div>
+          <div id="inq-rem-stop-reason-box" style="display:none; color:var(--bad);">Stop: <span id="inq-rem-stop-reason"></span></div>
+        </div>
+
+        <!-- Action Controls -->
+        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <button class="btn sm" id="inq-rem-save-btn" type="button">Enable / Save</button>
+          <button class="btn sm ghost" id="inq-rem-pause-btn" type="button" style="display:none;">Pause</button>
+          <button class="btn sm ghost" id="inq-rem-resume-btn" type="button" style="display:none;">Resume</button>
+          <button class="btn sm ghost" id="inq-rem-stop-btn" type="button" style="display:none; color:var(--bad);">Stop Series</button>
+          <button class="btn sm ghost" id="inq-rem-sendnow-btn" type="button" title="Send a reminder right now">Send Now</button>
+          <button class="btn sm ghost" id="inq-rem-dnc-btn" type="button" title="Add or remove from Do Not Contact">Add to DNC</button>
+          <span id="inq-rem-msg" class="em-msg" style="margin-left:auto; font-size:12px;"></span>
+        </div>
+
+        <!-- Delivery Log Table for this inquiry -->
+        <div style="margin-top:14px; border-top:1px solid var(--border); padding-top:10px;">
+          <div style="font-weight:700; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin-bottom:6px;">Delivery History for this Inquiry</div>
+          <div style="max-height:150px; overflow-y:auto; border:1px solid var(--border); border-radius:6px;">
+            <table style="width:100%; font-size:12px; border-collapse:collapse;">
+              <thead>
+                <tr style="background:var(--sunken); color:var(--muted); text-align:left; font-size:11px;">
+                  <th style="padding:6px 8px; width:120px;">Date/Time</th>
+                  <th style="padding:6px 8px; width:120px;">Sender</th>
+                  <th style="padding:6px 8px;">Recipient</th>
+                  <th style="padding:6px 8px; width:80px;">Status</th>
+                  <th style="padding:6px 8px;">Result</th>
+                </tr>
+              </thead>
+              <tbody id="inq-rem-logs-rows">
+                <tr><td colspan="5" style="text-align:center; padding:10px; color:var(--muted);">No reminders sent yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="m-foot">
+      <button class="btn ghost" id="inq-m-done" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Sender Mailbox Modal (Multi-Mailbox) ───────────────────────────── -->
+<div class="modal-bg" id="profile-modal-bg">
+  <div class="modal" style="max-width:580px; width:92vw;">
+    <h3 id="profile-modal-title">Add Sender Mailbox</h3>
+    <div class="m-body">
+      <input type="hidden" id="profile-id">
+      <div class="form-grid">
+        <div>
+          <label class="u-lab">Label / Alias</label>
+          <input type="text" id="profile-label" class="u-in" placeholder="Quotes Mailbox" required>
+        </div>
+        <div>
+          <label class="u-lab">Display Name</label>
+          <input type="text" id="profile-display-name" class="u-in" placeholder="Chicago BiFold Quotes">
+        </div>
+        <div>
+          <label class="u-lab">From Email Address</label>
+          <input type="email" id="profile-from" class="u-in" placeholder="quotes@chicagobifold.com" required>
+        </div>
+        <div>
+          <label class="u-lab">Reply-To Address</label>
+          <input type="email" id="profile-reply-to" class="u-in" placeholder="office@chicagobifold.com">
+        </div>
+        <div>
+          <label class="u-lab">SMTP Host</label>
+          <input type="text" id="profile-host" class="u-in" placeholder="smtp.office365.com" required>
+        </div>
+        <div>
+          <label class="u-lab">Port &amp; Security</label>
+          <div style="display:flex; gap:6px;">
+            <input type="number" id="profile-port" class="u-in" value="587" style="width:90px;" min="1" max="65535">
+            <select id="profile-security" class="u-in" style="flex:1;">
+              <option value="starttls">STARTTLS</option>
+              <option value="ssl">SSL / TLS</option>
+              <option value="none">None</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="u-lab">Username</label>
+          <input type="text" id="profile-user" class="u-in" placeholder="quotes@chicagobifold.com" autocomplete="off">
+        </div>
+        <div>
+          <label class="u-lab">Password <span id="profile-pass-status" style="font-weight:normal; text-transform:none; color:var(--muted);"></span></label>
+          <input type="password" id="profile-pass" class="u-in" placeholder="Enter password (write-only)" autocomplete="new-password">
+        </div>
+        <div>
+          <label class="u-lab">Daily Sending Cap</label>
+          <input type="number" id="profile-cap" class="u-in" value="0" min="0" placeholder="0 = unlimited">
+          <span style="font-size:11px; color:var(--muted);">0 for unlimited</span>
+        </div>
+        <div style="display:flex; flex-direction:column; justify-content:center; gap:8px; padding-top:16px;">
+          <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+            <input type="checkbox" id="profile-is-default">
+            <b>Default profile for reminders</b>
+          </label>
+          <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+            <input type="checkbox" id="profile-enabled" checked>
+            <span>Enabled</span>
+          </label>
+        </div>
+      </div>
+      <div class="m-err" id="profile-modal-err"></div>
+    </div>
+    <div class="m-foot">
+      <button class="btn ghost" id="profile-modal-cancel" type="button">Cancel</button>
+      <button class="btn" id="profile-modal-save" type="button">Save Profile</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Test Sender Mailbox Modal ──────────────────────────────────────── -->
+<div class="modal-bg" id="profile-test-modal-bg">
+  <div class="modal" style="max-width:440px; width:92vw;">
+    <h3>Send Test Email</h3>
+    <div class="m-body">
+      <input type="hidden" id="profile-test-id">
+      <p style="margin:0 0 10px; font-size:12.5px; color:var(--muted);">
+        Send an immediate live test email using sender mailbox <b id="profile-test-label"></b> to verify SMTP connection and credentials.
+      </p>
+      <label class="u-lab">Test Recipient Address</label>
+      <input type="email" id="profile-test-to" class="u-in" placeholder="you@chicagobifold.com" required>
+      <div class="m-err" id="profile-test-err"></div>
+      <div id="profile-test-msg" style="display:none; color:var(--ok); font-size:12.5px; margin-top:8px;"></div>
+    </div>
+    <div class="m-foot">
+      <button class="btn ghost" id="profile-test-cancel" type="button">Close</button>
+      <button class="btn" id="profile-test-send-btn" type="button">Send Test</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Message Template Editor Modal ──────────────────────────────────── -->
+<div class="modal-bg" id="template-modal-bg">
+  <div class="modal" style="max-width:680px; width:92vw;">
+    <h3 id="template-modal-title">Edit Message Template</h3>
+    <div class="m-body">
+      <input type="hidden" id="template-id">
+      <div class="form-grid" style="margin-bottom:10px;">
+        <div>
+          <label class="u-lab">Template Name</label>
+          <input type="text" id="template-name" class="u-in" placeholder="Standard Quote Follow-up" required>
+        </div>
+        <div>
+          <label class="u-lab">Template Kind</label>
+          <select id="template-kind" class="u-in">
+            <option value="quote_followup">Quote Follow-up</option>
+            <option value="invoice_reminder">Invoice Reminder (Phase 3)</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="margin-bottom:10px;">
+        <label class="u-lab">Subject Line</label>
+        <input type="text" id="template-subject" class="u-in" placeholder="Quote Follow-up: Inquiry #{inquiry_number} — {project_name}" required>
+      </div>
+
+      <!-- Token Insertion Shortcuts -->
+      <div style="margin-bottom:10px; background:var(--sunken); border-radius:6px; padding:8px 10px;">
+        <span style="font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase;">Insert Placeholder:</span>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;">
+          <button type="button" class="btn sm ghost tmpl-token-btn" data-token="{customer_name}" style="padding:2px 6px; font-size:11.5px;">{customer_name}</button>
+          <button type="button" class="btn sm ghost tmpl-token-btn" data-token="{inquiry_number}" style="padding:2px 6px; font-size:11.5px;">{inquiry_number}</button>
+          <button type="button" class="btn sm ghost tmpl-token-btn" data-token="{project_name}" style="padding:2px 6px; font-size:11.5px;">{project_name}</button>
+          <button type="button" class="btn sm ghost tmpl-token-btn" data-token="{quote_date}" style="padding:2px 6px; font-size:11.5px;">{quote_date}</button>
+          <button type="button" class="btn sm ghost tmpl-token-btn" data-token="{sender_name}" style="padding:2px 6px; font-size:11.5px;">{sender_name}</button>
+        </div>
+      </div>
+
+      <div style="margin-bottom:10px;">
+        <label class="u-lab">Plain Text Body</label>
+        <textarea id="template-body-text" class="u-in" style="min-height:160px; font-family:inherit; font-size:12.5px; resize:vertical;" placeholder="Dear {customer_name},&#10;&#10;Following up on our quote..."></textarea>
+      </div>
+
+      <div class="m-err" id="template-modal-err"></div>
+    </div>
+    <div class="m-foot">
+      <button class="btn ghost" id="template-modal-cancel" type="button">Cancel</button>
+      <button class="btn sm ghost" id="template-modal-preview-btn" type="button">Live Preview</button>
+      <button class="btn" id="template-modal-save" type="button">Save Template</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Template Live Preview Modal ────────────────────────────────────── -->
+<div class="modal-bg" id="template-preview-modal-bg">
+  <div class="modal" style="max-width:620px; width:92vw;">
+    <h3 id="template-preview-title">Template Preview</h3>
+    <div class="m-body">
+      <div style="background:var(--sunken); border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:12px;">
+        <div style="font-size:12px; color:var(--muted); margin-bottom:4px;"><span style="font-weight:700;">Subject:</span> <span id="template-preview-subject" style="color:var(--text); font-weight:600;"></span></div>
+      </div>
+      <div style="font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; margin-bottom:6px;">Rendered Message Body</div>
+      <div id="template-preview-body" style="background:#fff; color:#222; border:1px solid var(--border); border-radius:8px; padding:14px; font-size:13px; line-height:1.6; white-space:pre-wrap; min-height:140px; max-height:300px; overflow-y:auto;"></div>
+    </div>
+    <div class="m-foot">
+      <button class="btn" id="template-preview-close" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Do Not Contact (DNC) Modal ─────────────────────────────────────── -->
+<div class="modal-bg" id="dnc-modal-bg">
+  <div class="modal" style="max-width:440px; width:92vw;">
+    <h3>Exclude Contact from Reminders</h3>
+    <div class="m-body">
+      <p style="margin:0 0 10px; font-size:12.5px; color:var(--muted);">
+        Add an email address to the Do Not Contact list. Automated reminders will never be sent to this email address.
+      </p>
+      <label class="u-lab">Email Address</label>
+      <input type="email" id="dnc-in-email" class="u-in" placeholder="client@example.com" required>
+      <label class="u-lab">Reason (Optional)</label>
+      <input type="text" id="dnc-in-reason" class="u-in" placeholder="Customer requested no automated emails">
+      <div class="m-err" id="dnc-modal-err"></div>
+    </div>
+    <div class="m-foot">
+      <button class="btn ghost" id="dnc-modal-cancel" type="button">Cancel</button>
+      <button class="btn" id="dnc-modal-save" type="button">Add to Exclusion List</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Bulk Enable Reminders Modal ────────────────────────────────────── -->
+<div class="modal-bg" id="inq-bulk-modal-bg">
+  <div class="modal" style="max-width:540px; width:92vw;">
+    <h3>Bulk Enable Follow-up Reminders</h3>
+    <div class="m-body">
+      <p style="margin:0 0 12px; color:var(--muted); font-size:12.5px;">
+        Enable automated quote reminders for unclosed quotes in bulk. Inquiries without an email address, already stopped, or on the Do Not Contact list will be safely skipped.
+      </p>
+
+      <div class="form-grid" style="margin-bottom:12px;">
+        <div>
+          <label class="u-lab">Target Selection</label>
+          <select id="inq-bulk-target" class="u-in">
+            <option value="last90">Quote Submitted (Last 90 days)</option>
+            <option value="all_submitted">All Quote Submitted in Mirror</option>
+          </select>
+        </div>
+        <div>
+          <label class="u-lab">Frequency</label>
+          <select id="inq-bulk-freq" class="u-in">
+            <option value="weekly">Weekly (Every 7 days)</option>
+            <option value="bi-weekly">Bi-weekly (Every 14 days)</option>
+            <option value="monthly">Monthly (Every 30 days)</option>
+            <option value="quarterly">Quarterly (Every 90 days)</option>
+          </select>
+        </div>
+        <div>
+          <label class="u-lab">Sender Mailbox</label>
+          <select id="inq-bulk-profile" class="u-in">
+            <option value="">Default Mailbox</option>
+          </select>
+        </div>
+        <div>
+          <label class="u-lab">Max Reminders</label>
+          <input type="number" id="inq-bulk-max" class="u-in" min="0" max="50" value="5">
+        </div>
+      </div>
+
+      <div id="inq-bulk-result" style="display:none; font-size:12.5px; padding:10px 12px; border-radius:6px; background:var(--sunken); margin-bottom:10px;"></div>
+      <div class="m-err" id="inq-bulk-err"></div>
+    </div>
+    <div class="m-foot">
+      <button class="btn ghost" id="inq-bulk-cancel" type="button">Cancel</button>
+      <button class="btn" id="inq-bulk-submit" type="button">Enable Reminders</button>
     </div>
   </div>
 </div>
@@ -1075,6 +2224,15 @@
 
   function nf(n) { return Number(n || 0).toLocaleString(); }
 
+  // Up to two initials for an employee's avatar badge. "Frank T." -> "FT",
+  // "Chris" -> "C". Purely presentational; the full name stays beside it.
+  function initials(name) {
+    var parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return "?";
+    var s = parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "");
+    return esc(s.toUpperCase());
+  }
+
   // Nine loaders used to `return` on a failed fetch, or swallow the
   // exception in an empty catch, before ever touching their section's
   // -empty element - so a failed load and a genuinely empty table looked
@@ -1109,19 +2267,25 @@
     var review = c.needs_review || 0, pending = c.pending || 0;
     var tiles = [
       { cls: "review" + (review ? " hot" : " idle"), n: nf(review), l: "Needs review",
-        hint: review ? "Waiting on you" : "Nothing parked" },
+        hint: review ? "Waiting on you" : "Nothing parked",
+        chip: review ? "Action needed" : "All clear", chipCls: review ? "warn" : "ok" },
       { cls: "pending" + (pending ? " hot" : " idle"), n: nf(pending), l: "Pending",
-        hint: pending ? "Queued for Access" : "Queue is clear" },
+        hint: pending ? "Queued for Access" : "Queue is clear",
+        chip: pending ? "Queued" : "Up to date", chipCls: pending ? "info" : "ok" },
       { cls: "idle", n: nf(online), l: "Workers online",
-        hint: "Seen in the last few minutes" },
+        hint: "Seen in the last few minutes",
+        chip: online ? "On shift" : "None active", chipCls: online ? "ok" : "muted" },
       // Lifetime total, not a daily figure — labelled so it is not misread as
       // "today", which is what an unqualified big number implies on a console.
-      { cls: "idle", n: nf(c.synced), l: "Synced", hint: "All time" }
+      { cls: "idle", n: nf(c.synced), l: "Synced", hint: "All time",
+        chip: "ERP live", chipCls: "ok" }
     ];
     document.getElementById("tiles").innerHTML = tiles.map(function (t) {
       return '<div class="tile ' + t.cls + '">' +
+             '<div class="tile-top">' +
+               '<span class="tile-l">' + t.l + "</span>" +
+               '<span class="tile-chip ' + t.chipCls + '">' + t.chip + "</span></div>" +
              '<div class="n">' + t.n + "</div>" +
-             '<div class="l">' + t.l + "</div>" +
              '<div class="hint">' + t.hint + "</div></div>";
     }).join("");
   }
@@ -1397,7 +2561,7 @@
       var r = await fetch("/api/mirror/refresh", {
         method: "POST", headers: { "Accept": "application/json" },
       });
-      if (r.status === 401) { location.href = "/dashboard/login?next=/dashboard"; return; }
+      if (r.status === 401) { location.href = "/login?next=/dashboard"; return; }
       if (!r.ok) throw new Error("HTTP " + r.status);
       mirrorBtn.textContent = "✓ Up to date";
       await poll();  // repaint the status band with the new mirror timestamp
@@ -1485,7 +2649,7 @@
   async function poll() {
     try {
       var r = await fetch("/api/dashboard-data", { headers: { "Accept": "application/json" } });
-      if (r.status === 401) { location.href = "/dashboard/login?next=/dashboard"; return; }
+      if (r.status === 401) { location.href = "/login?next=/dashboard"; return; }
       if (!r.ok) {
         pollFailures++;
         if (pollFailures >= 2) reportLoadError("poll-error-anchor", "Could not reach the Hub (HTTP " + r.status + "). Retrying every few seconds — the data below may be out of date.");
@@ -1584,7 +2748,8 @@
         : '<button class="btn sm warn" data-uact="disable" data-uid="' + u.user_id +
           '" data-uname="' + uname + '">Disable</button>';
       var force = u.must_change_pin
-        ? ''
+        ? '<button class="btn sm ghost" data-uact="unforce" data-uid="' + u.user_id +
+          '" data-uname="' + uname + '" title="Cancel the forced PIN change">Cancel force</button>'
         : '<button class="btn sm ghost" data-uact="force" data-uid="' + u.user_id +
           '" data-uname="' + uname + '" title="Require a new PIN on next login">Force PIN</button>';
       return '<tr' + trStyle + '>' +
@@ -1638,7 +2803,7 @@
     loadRoles();
     try {
       var r = await fetch("/api/admin/users", { headers: { "Accept": "application/json" } });
-      if (r.status === 401) { location.href = "/dashboard/login?next=/dashboard"; return; }
+      if (r.status === 401) { location.href = "/login?next=/dashboard"; return; }
       if (r.status === 404) {
         // Template is newer than the running process — Jinja reloads the HTML
         // from disk, but the routes only appear on restart. Say so, rather
@@ -1742,10 +2907,12 @@
     if (act === "disable" && !confirm("Disable '" + uname + "'? They will not be able to sign in until re-enabled.")) return;
     if (act === "enable" && !confirm("Re-enable '" + uname + "'?")) return;
     if (act === "force" && !confirm("Require '" + uname + "' to pick a new PIN on their next login?")) return;
+    if (act === "unforce" && !confirm("Cancel the forced PIN change for '" + uname + "'? They will keep their current PIN.")) return;
 
     btn.disabled = true;
     try {
-      var suffix = { disable: "/disable", enable: "/enable", force: "/force-pin-reset" }[act];
+      var suffix = { disable: "/disable", enable: "/enable",
+                     force: "/force-pin-reset", unforce: "/clear-pin-reset" }[act];
       await postUserAction("/api/admin/users/" + uid + suffix, "POST");
       await loadAppUsers();
     } catch (err) {
@@ -2108,19 +3275,23 @@
         // fine", while a 10-minute negative one was flagged orange.
         var v = r.variance;
         var av = Math.abs(v);
-        var vc = av < 0.5 ? "var(--muted)" : (av >= 4 ? "var(--bad)" : "var(--warn)");
+        var vLevel = av < 0.5 ? "ok" : (av >= 4 ? "bad" : "warn");
+        var vc = vLevel === "ok" ? "var(--ok)" : (vLevel === "bad" ? "var(--bad)" : "var(--warn)");
+        var vGlyph = vLevel === "ok" ? "✓" : (vLevel === "bad" ? "▲" : "△");
         var link = r.mapped
           ? '<span class="mono" title="T_Contacts.ID">#' + r.contact_id + "</span>"
           : '<span class="schip needs_review">not linked</span>';
         var status = r.on_the_clock
           ? '<span class="pill ok" style="padding:2px 9px;font-size:11.5px;"><span class="dot"></span>on the clock</span>'
           : '<span style="color:var(--faint)">—</span>';
-        return "<tr data-emp=\"" + esc(r.employee) + "\"><td class=\"who\">" + esc(r.employee) + "</td><td>" + link + "</td>" +
+        return "<tr data-emp=\"" + esc(r.employee) + "\">" +
+          '<td><span class="emp-cell"><span class="emp-avatar">' + initials(r.employee) +
+            '</span><span class="who">' + esc(r.employee) + "</span></span></td><td>" + link + "</td>" +
           '<td style="text-align:right">' + r.lines + "</td>" +
           '<td style="text-align:right" class="num">' + r.logged_hours + "</td>" +
           '<td style="text-align:right" class="num">' + r.clocked_hours + "</td>" +
-          '<td style="text-align:right;color:' + vc + '" class="num">' +
-            (v > 0 ? "+" : "") + v + "</td>" +
+          '<td style="text-align:right;color:' + vc + '" class="num"><span class="var-glyph">' +
+            vGlyph + "</span>" + (v > 0 ? "+" : "") + v + "</td>" +
           "<td>" + status +
           ' <button class="btn sm ghost" data-ts-lines="' + esc(r.employee) +
           '" style="margin-left:6px;">Lines</button></td></tr>';
@@ -2350,15 +3521,6 @@
   document.getElementById("ts-emp").addEventListener("change", function (e) {
     tsEmp = e.target.value;
     if (tsWeek) loadTimesheets(tsWeek);
-  });
-  // A plain navigation, not fetch(): the browser's own download handling deals
-  // with Content-Disposition, so there is no blob to build or revoke here.
-  document.getElementById("ts-export").addEventListener("click", function () {
-    var params = new URLSearchParams();
-    if (tsWeek) params.set("week", tsWeek);
-    if (tsEmp)  params.set("employee", tsEmp);
-    var qs = params.toString();
-    window.location.href = "/api/dashboard/timesheets.csv" + (qs ? "?" + qs : "");
   });
 
   // ── Payroll export range: date range + multi-employee + totals ───────
@@ -2656,12 +3818,14 @@
   // tiles; picking one of those anchors reveals that section's full detail
   // and hides the others, so "brief" and "detailed" stay two distinct views
   // of the one URL instead of one long always-expanded page.
+  // "queue" is deliberately absent -- an old #queue link now just falls
+  // through to Overview, where the queue table lives permanently.
   var HASH_TO_SECTION = {
-    queue: "queue", timesheets: "timesheets", clock: "clock",
-    inventory: "inventory", appusers: "users", notifications: "notifications"
+    timesheets: "timesheets", clock: "clock",
+    inventory: "inventory", appusers: "users", notifications: "notifications",
+    email: "email", inquiries: "inquiries"
   };
   var detailSections = Array.prototype.slice.call(document.querySelectorAll(".hub-detail"));
-  var briefHint = document.getElementById("brief-hint");
   var loadedSections = {};  // section key -> true once its on-demand data has been fetched
 
   // hub_module (and so aria-current) is only known at server-render time, but
@@ -2680,13 +3844,41 @@
     });
   }
 
+  var overviewOnly = document.getElementById("overviewOnly");
+
+  // What the app bar's title block says for each section -- see the comment
+  // by .page-id above for why this exists instead of a static label.
+  var PAGE_META = {
+    null:          ["Overview", "Live status across the shop"],
+    inquiries:     ["Inquiries", "Sales enquiries pipeline, quotes & follow-up tracking"],
+    timesheets:    ["Timesheets", "Hours logged against the clock, per employee"],
+    clock:         ["Clock", "Who's punched in today"],
+    inventory:     ["Inventory", "Parts and stock on hand"],
+    users:         ["Users", "Worker accounts and access"],
+    notifications: ["Notifications", "Pending review requests"],
+    email:         ["Email", "Outbound alerts, SMTP settings, rules & delivery log"]
+  };
+  var pageIdEl = document.querySelector(".page-id");
+  var pageTitleEl = document.getElementById("pageTitle");
+  var pageSubEl = document.getElementById("pageSub");
+  function setPageTitle(key) {
+    var meta = PAGE_META[key] || PAGE_META[null];
+    if (pageTitleEl.textContent === meta[0]) return; // no-op: nothing to crossfade
+    pageTitleEl.textContent = meta[0];
+    pageSubEl.textContent = meta[1];
+    pageIdEl.classList.remove("swap");
+    void pageIdEl.offsetWidth; // force reflow so the animation restarts
+    pageIdEl.classList.add("swap");
+  }
+
   function showDetail() {
     var key = HASH_TO_SECTION[(location.hash || "").replace("#", "")] || null;
     detailSections.forEach(function (sec) {
       sec.hidden = sec.dataset.anchor !== key;
     });
-    briefHint.hidden = !!key;
+    overviewOnly.hidden = !!key;
     syncNav(key);
+    setPageTitle(key);
 
     // Timesheets/Clock/Inventory load on demand rather than on the 4s poll
     // (see the comments by their loaders below) — fetch the first time their
@@ -2715,8 +3907,15 @@
     } else if (key === "notifications" && !loadedSections.notifications) {
       loadedSections.notifications = true;
       loadNotifications();
+    } else if (key === "email" && !loadedSections.email) {
+      loadedSections.email = true;
+      loadEmailData();
+    } else if (key === "inquiries" && !loadedSections.inquiries) {
+      loadedSections.inquiries = true;
+      loadInquiries();
     }
   }
+
   window.addEventListener("hashchange", showDetail);
 
   // ── notifications (change requests) ──────────────────────────────────
@@ -2773,6 +3972,40 @@
     return parts.length ? parts.join("<br>") : "(nothing)";
   }
 
+  // A pin_reset carries none of the timesheet columns. Rather than show four
+  // empty cells, its row states what is being asked for and what accepting it
+  // will do, spanning Week / Job / Change / Reason.
+  function renderPinResetRow(r) {
+    var chip = '<span class="schip ' +
+      (r.status === "pending" ? "needs_review" :
+       r.status === "approved" ? "synced" : "discarded") +
+      '">' + esc(r.status === "approved" ? "Accepted" : (r.status === "declined" ? "Declined" : r.status)) + '</span>';
+    var actions = r.status === "pending"
+      ? '<div class="actions" style="justify-content:flex-end;">' +
+        '<button class="btn sm warn" data-notif-act="approve" data-id="' + r.id + '">Reset PIN</button>' +
+        '<button class="btn sm bad" data-notif-act="decline" data-id="' + r.id + '">Decline</button>' +
+        '</div>'
+      : (r.admin_note
+           ? '<span class="note" title="Admin note">"' + esc(r.admin_note) + '"</span>'
+           : '<span style="color:var(--faint)">&mdash;</span>');
+    return '<tr class="' + esc(r.status) + '">' +
+      '<td class="mono">' + esc((r.created_at || "").slice(0, 16).replace("T", " ")) + "</td>" +
+      '<td class="who">' + esc(r.requester) + "</td>" +
+      '<td class="who"><b>' + esc(r.employee || r.requester) + "</b></td>" +
+      '<td colspan="4">' +
+        '<span class="schip needs_review" style="font-size:10.5px;padding:1px 6px;">Forgot PIN</span> ' +
+        '<b>' + esc(r.employee || r.requester) + '</b> cannot sign in to the app.' +
+        '<div style="color:var(--muted);font-size:11.5px;margin-top:3px;">' +
+          'Accepting issues a new temporary PIN and makes them choose their own on next sign-in.' +
+        '</div>' +
+        (r.reason ? '<div style="color:var(--faint);font-size:11.5px;margin-top:2px;">' +
+                    esc(r.reason) + '</div>' : '') +
+      "</td>" +
+      "<td>" + chip + "</td>" +
+      '<td style="text-align:right;">' + actions + "</td>" +
+      "</tr>";
+  }
+
   function renderNotifications() {
     var rows = notifRows.filter(function (r) {
       return notifView === "all" ? true : r.status === "pending";
@@ -2780,6 +4013,7 @@
     var tb = document.getElementById("notif-rows");
     document.getElementById("notif-empty").hidden = rows.length > 0;
     tb.innerHTML = rows.map(function (r) {
+      if (r.kind === "pin_reset") return renderPinResetRow(r);
       var chip = '<span class="schip ' +
         (r.status === "pending" ? "needs_review" :
          r.status === "approved" ? "synced" : "discarded") +
@@ -2825,13 +4059,26 @@
     try {
       var r = await fetch("/api/dashboard/change-requests",
                           { headers: { "Accept": "application/json" } });
-      if (r.status === 401) { location.href = "/dashboard/login?next=/dashboard"; return; }
+      if (r.status === 401) { location.href = "/login?next=/dashboard"; return; }
       if (!r.ok) { reportLoadError("notif-empty", "Could not load requests — the Hub may be unreachable. Try again shortly."); return; }
       clearLoadError("notif-empty");
       var d = await r.json();
       notifRows = d.rows || [];
       renderNotifications();
       updateNotifBadge();
+      var hashMatch = location.hash.match(/[?&]req=(\d+)/);
+      var queryMatch = location.search.match(/[?&]req=(\d+)/);
+      var targetReqId = (hashMatch && hashMatch[1]) || (queryMatch && queryMatch[1]);
+      if (targetReqId) {
+        var targetRowBtn = document.querySelector('button[data-id="' + targetReqId + '"]');
+        if (targetRowBtn) {
+          var tr = targetRowBtn.closest("tr");
+          if (tr) {
+            tr.scrollIntoView({ behavior: "smooth", block: "center" });
+            tr.style.outline = "2px solid var(--brand)";
+          }
+        }
+      }
     } catch (e) { reportLoadError("notif-empty", "Could not load requests: " + e.message); }
   }
 
@@ -2845,10 +4092,12 @@
     } catch (e) { /* transient */ }
   }
   function setNotifBadge(n) {
-    var el = document.getElementById("notif-badge");
-    if (!el) return;
-    el.textContent = String(n);
-    el.hidden = !n;
+    // Two copies now: the sidebar's Notifications row, and the always-visible
+    // bell shortcut in the app bar (visible even with the sidebar collapsed).
+    document.querySelectorAll(".notif-badge").forEach(function (el) {
+      el.textContent = String(n);
+      el.hidden = !n;
+    });
   }
   function updateNotifBadge() {
     setNotifBadge(notifRows.filter(function (r) { return r.status === "pending"; }).length);
@@ -2879,6 +4128,11 @@
       act === "decline" ? "Decline request" : "Accept request";
     document.getElementById("notif-modal-note").value = "";
     document.getElementById("notif-modal-err").textContent = "";
+    document.getElementById("notif-modal-form").hidden = false;
+    document.getElementById("notif-modal-result").hidden = true;
+    document.getElementById("notif-modal-go").hidden = false;
+    document.getElementById("notif-modal-cancel").hidden = false;
+    document.getElementById("notif-modal-done").hidden = true;
     document.getElementById("notif-modal-go").className = act === "decline" ? "btn bad" : "btn";
     document.getElementById("notif-modal-go").textContent = act === "decline" ? "Decline" : "Accept";
     nbg.classList.add("open");
@@ -2894,6 +4148,7 @@
     decidingNotif = null;
   }
   document.getElementById("notif-modal-cancel").addEventListener("click", closeNotifDecideModal);
+  document.getElementById("notif-modal-done").addEventListener("click", closeNotifDecideModal);
   nbg.addEventListener("click", function (e) { if (e.target === nbg) closeNotifDecideModal(); });
 
   document.getElementById("notif-modal-go").addEventListener("click", async function () {
@@ -2916,6 +4171,21 @@
         // request, so there is nothing else to click into a race with.
         return;
       }
+      var res = null; try { res = await r.json(); } catch (e) {}
+      if (res && res.temp_pin) {
+        // Hold the modal open on the PIN: closing straight away would throw
+        // away the only copy the admin is ever shown.
+        document.getElementById("notif-pin-who").textContent = res.name || "";
+        document.getElementById("notif-pin-value").textContent = res.temp_pin;
+        document.getElementById("notif-modal-form").hidden = true;
+        document.getElementById("notif-modal-result").hidden = false;
+        document.getElementById("notif-modal-go").hidden = true;
+        document.getElementById("notif-modal-cancel").hidden = true;
+        document.getElementById("notif-modal-done").hidden = false;
+        await loadNotifications();
+        await loadAppUsers();
+        return;
+      }
       closeNotifDecideModal();  // also re-enables the row button
       await loadNotifications();
       // If the approve wrote entries, the current timesheet cache is stale.
@@ -2936,6 +4206,1701 @@
     openNotifDecideModal(btn, id, act);
   });
 
+  // ── email management controller ──────────────────────────────────────
+  var emailOutboxFilter = "";
+  var EMAIL_EVENTS = {
+    pin_reset_requested:      "PIN reset requested",
+    change_request_submitted: "Timesheet change request submitted",
+    change_request_decided:   "Timesheet change approved or declined",
+    queue_needs_review:       "Transaction needs review",
+    hub_degraded:             "Hub degraded",
+    hub_recovered:            "Hub recovered",
+    test_message:             "Test message"
+  };
+  function emailEventLabel(key) { return EMAIL_EVENTS[key] || key; }
+
+  function emailSetMsg(el, kind, text) {
+    if (!el) return;
+    el.className = "em-msg" + (kind ? " " + kind : "");
+    el.textContent = text || "";
+  }
+
+  // FastAPI sends either {detail: "text"} or {detail: [{msg: ...}]}; the test route sends {error}.
+  function emailErrText(res, fallback) {
+    var d = res && res.detail;
+    if (Array.isArray(d)) d = d.length && d[0] && d[0].msg ? d[0].msg : "";
+    return (typeof d === "string" && d) || (res && res.error) || fallback;
+  }
+
+  function emailJson(r) {
+    return r.json().catch(function () { return {}; }).then(function (body) { return { ok: r.ok, body: body }; });
+  }
+
+  function loadEmailStatus() {
+    return fetch("/api/email/status")
+      .then(function (r) { return r.json(); })
+      .then(function (st) {
+        var statEl = document.getElementById("email-stat-enabled");
+        if (statEl) statEl.textContent = st.enabled ? "Active" : "Disabled";
+        var chip = document.getElementById("email-stat-chip");
+        if (chip) {
+          chip.className = "tile-chip " + (st.enabled ? "ok" : "muted");
+          chip.textContent = st.enabled ? "On" : "Off";
+        }
+        var provEl = document.getElementById("email-stat-provider");
+        if (provEl) provEl.textContent = "Provider: " + (st.provider || "smtp").toUpperCase();
+        var qEl = document.getElementById("email-stat-queued");
+        if (qEl) qEl.textContent = (st.queued || 0) + (st.sending || 0);
+        var sEl = document.getElementById("email-stat-sent");
+        if (sEl) sEl.textContent = st.sent || 0;
+        var lsEl = document.getElementById("email-stat-lastsent");
+        if (lsEl) lsEl.textContent = st.last_sent_at ? "Last: " + st.last_sent_at.slice(0, 19).replace("T", " ") : "No sends yet";
+        var failed = st.failed || 0;
+        var fEl = document.getElementById("email-stat-failed");
+        if (fEl) fEl.textContent = failed;
+        var fTile = document.getElementById("email-tile-failed");
+        if (fTile) fTile.classList.toggle("hot", failed > 0);
+        var leEl = document.getElementById("email-stat-lasterr");
+        if (leEl) {
+          var le = st.last_error || "";
+          leEl.textContent = le ? (le.length > 48 ? le.slice(0, 48) + "…" : le) : "No delivery errors";
+          leEl.title = le;
+        }
+        var rb = document.getElementById("email-redirect-banner");
+        if (rb) {
+          rb.hidden = !st.dev_redirect;
+          var ra = document.getElementById("email-redirect-addr");
+          if (ra) ra.textContent = st.dev_redirect || "";
+        }
+        var pb = document.getElementById("email-pw-banner");
+        if (pb) pb.hidden = !st.password_unreadable;
+      })
+      .catch(function (err) { console.error("Error loading email status:", err); });
+  }
+
+  function loadEmailSettings() {
+    return fetch("/api/email/settings")
+      .then(function (r) { return r.json(); })
+      .then(function (s) {
+        function setVal(id, v) { var el = document.getElementById(id); if (el) el.value = v; }
+        var enEl = document.getElementById("email-cfg-enabled");
+        if (enEl) enEl.checked = !!s.enabled;
+        setVal("email-cfg-provider", s.provider || "smtp");
+        setVal("email-cfg-host", s.host === "localhost" && !s.password_set && !s.user ? "" : (s.host || ""));
+        setVal("email-cfg-port", s.port || 587);
+        setVal("email-cfg-tls", s.tls ? "1" : "0");
+        setVal("email-cfg-user", s.user || "");
+        setVal("email-cfg-from", s.from_address || "");
+        setVal("email-cfg-replyto", s.reply_to || "");
+        setVal("email-cfg-redirect", s.dev_redirect || "");
+        var pwStEl = document.getElementById("email-pw-status");
+        if (pwStEl) pwStEl.textContent = s.password_unreadable ? "(re-enter it)" : (s.password_set ? "(saved)" : "(not set)");
+      })
+      .catch(function (err) { console.error("Error loading email settings:", err); });
+  }
+
+  function loadEmailRules() {
+    return fetch("/api/email/rules")
+      .then(function (r) { return r.json(); })
+      .then(function (rules) {
+        var tbody = document.getElementById("email-rules-rows");
+        var empty = document.getElementById("email-rules-empty");
+        if (!tbody) return;
+        tbody.innerHTML = "";
+        if (!rules || !rules.length) {
+          if (empty) empty.hidden = false;
+          return;
+        }
+        if (empty) empty.hidden = true;
+
+        var order = Object.keys(EMAIL_EVENTS);
+        rules.sort(function (x, y) {
+          var ix = order.indexOf(x.event), iy = order.indexOf(y.event);
+          return (ix < 0 ? 99 : ix) - (iy < 0 ? 99 : iy);
+        });
+        rules.forEach(function (rule) {
+          var tr = document.createElement("tr");
+          tr.dataset.event = rule.event;
+          tr.innerHTML =
+            '<td><div class="em-ev">' + esc(emailEventLabel(rule.event)) + '</div>' +
+              '<div class="em-ev-d">' + esc(rule.description || "") + '</div></td>' +
+            '<td style="text-align:center;"><input type="checkbox" class="em-cellchk rule-enable-check" aria-label="Alert on"' + (rule.enabled ? ' checked' : '') + '></td>' +
+            '<td><input type="text" class="em-cellin rule-recipients-input" value="' + esc(rule.recipients || "") + '" placeholder="name@yourdomain.com, other@yourdomain.com" autocomplete="off" aria-label="Recipients">' +
+              '<div class="em-ev-d rule-err" style="color:var(--bad);" hidden></div></td>' +
+            '<td><select class="em-cellin rule-mode-select" aria-label="Timing"><option value="instant"' + (rule.mode === 'instant' ? ' selected' : '') + '>Instant</option><option value="digest"' + (rule.mode === 'digest' ? ' selected' : '') + '>Digest</option></select></td>' +
+            '<td style="text-align:right;"><button class="btn xs rule-save-btn" type="button" data-event="' + esc(rule.event) + '">Save</button></td>';
+          tbody.appendChild(tr);
+        });
+      })
+      .catch(function (err) { console.error("Error loading email rules:", err); });
+  }
+
+  function loadEmailTemplates() {
+    var sel = document.getElementById("email-tpl-select");
+    if (!sel || sel.children.length > 0) return;
+    Object.keys(EMAIL_EVENTS).forEach(function (ev) {
+      var opt = document.createElement("option");
+      opt.value = ev;
+      opt.textContent = EMAIL_EVENTS[ev];
+      sel.appendChild(opt);
+    });
+    fetchTemplatePreview(sel.value);
+  }
+
+  function fetchTemplatePreview(eventKey) {
+    return fetch("/api/email/templates/" + encodeURIComponent(eventKey))
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        var subjEl = document.getElementById("email-tpl-subject");
+        if (subjEl) subjEl.textContent = (data.preview && data.preview.subject) || "";
+        var box = document.getElementById("email-tpl-preview-box");
+        if (box && data.preview && data.preview.body_html) {
+          box.innerHTML = data.preview.body_html;
+        }
+      })
+      .catch(function (err) { console.error("Error previewing template:", err); });
+  }
+
+  function loadEmailOutbox(filterStatus) {
+    var url = "/api/email/outbox?limit=50";
+    if (filterStatus) url += "&status=" + encodeURIComponent(filterStatus);
+    return fetch(url)
+      .then(function (r) { return r.json(); })
+      .then(function (rows) {
+        var tbody = document.getElementById("email-outbox-rows");
+        var empty = document.getElementById("email-outbox-empty");
+        if (!tbody) return;
+        tbody.innerHTML = "";
+        if (!rows || !rows.length) {
+          if (empty) empty.hidden = false;
+          return;
+        }
+        if (empty) empty.hidden = true;
+
+        rows.forEach(function (row) {
+          var tr = document.createElement("tr");
+          var stClass = "em-st";
+          if (row.status === "sent") stClass += " ok";
+          else if (row.status === "failed") stClass += " bad";
+          else if (row.status === "queued" || row.status === "sending") stClass += " warn";
+
+          var actions = '';
+          if (row.status === "failed" || row.status === "queued") {
+            actions += '<button class="btn xs outbox-retry-btn" type="button" data-id="' + row.id + '" style="margin-right:6px;">Retry</button>';
+          }
+          actions += '<button class="btn xs ghost outbox-discard-btn" type="button" data-id="' + row.id + '">Discard</button>';
+
+          var createdStr = (row.created_at || "").slice(0, 19).replace("T", " ");
+          tr.innerHTML =
+            '<td style="font-size:12px;color:var(--muted);white-space:nowrap;">' + esc(createdStr) + '</td>' +
+            '<td style="font-size:12.5px;">' + esc(emailEventLabel(row.event)) + '</td>' +
+            '<td style="font-size:12.5px;" title="' + esc(row.to_recipients) + '">' + esc(row.to_recipients) + '</td>' +
+            '<td style="font-size:12.5px;font-weight:600;">' + esc(row.subject) + '</td>' +
+            '<td><span class="' + stClass + '"' + (row.last_error ? ' title="' + esc(row.last_error) + '"' : '') + '>' + esc(row.status) + '</span></td>' +
+            '<td style="text-align:center;font-size:12.5px;">' + (row.attempts || 0) + '</td>' +
+            '<td style="text-align:right;white-space:nowrap;">' + actions + '</td>';
+          tbody.appendChild(tr);
+        });
+      })
+      .catch(function (err) { console.error("Error loading email outbox:", err); });
+  }
+
+  function loadEmailData() {
+    loadEmailStatus();
+    loadEmailSettings();
+    loadEmailRules();
+    loadEmailTemplates();
+    loadEmailOutbox(emailOutboxFilter);
+    loadSenderProfiles();
+    loadMessageTemplates();
+    loadDncList();
+  }
+
+  // Bind settings save
+  var emailSaveBtn = document.getElementById("email-save-btn");
+  if (emailSaveBtn) {
+    emailSaveBtn.addEventListener("click", function () {
+      var btn = this;
+      var msg = document.getElementById("email-save-msg");
+      var payload = {
+        enabled: document.getElementById("email-cfg-enabled").checked,
+        provider: document.getElementById("email-cfg-provider").value,
+        host: document.getElementById("email-cfg-host").value.trim(),
+        port: parseInt(document.getElementById("email-cfg-port").value, 10) || 587,
+        tls: document.getElementById("email-cfg-tls").value === "1",
+        user: document.getElementById("email-cfg-user").value.trim(),
+        from_address: document.getElementById("email-cfg-from").value.trim(),
+        reply_to: document.getElementById("email-cfg-replyto").value.trim(),
+        dev_redirect: document.getElementById("email-cfg-redirect").value.trim()
+      };
+      var pw = document.getElementById("email-cfg-password").value.trim();
+      if (pw) payload.password = pw;
+
+      btn.disabled = true;
+      emailSetMsg(msg, "dim", "Saving…");
+      fetch("/api/email/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      })
+      .then(emailJson)
+      .then(function (res) {
+        if (!res.ok) throw new Error(emailErrText(res.body, "Save failed"));
+        document.getElementById("email-cfg-password").value = "";
+        emailSetMsg(msg, "ok", "Saved");
+        setTimeout(function () { if (msg.textContent === "Saved") emailSetMsg(msg, "", ""); }, 3000);
+        loadEmailStatus();
+        loadEmailSettings();
+      })
+      .catch(function (err) { emailSetMsg(msg, "bad", err.message); })
+      .finally(function () { btn.disabled = false; });
+    });
+  }
+
+  // Bind send test email
+  var emailTestBtn = document.getElementById("email-test-btn");
+  if (emailTestBtn) {
+    emailTestBtn.addEventListener("click", function () {
+      var btn = this;
+      var addr = (document.getElementById("email-test-addr").value || "").trim();
+      var msgEl = document.getElementById("email-msg");
+      if (!addr) {
+        emailSetMsg(msgEl, "bad", "Enter the address to send the test to.");
+        return;
+      }
+      btn.disabled = true;
+      emailSetMsg(msgEl, "dim", "Sending test email…");
+
+      fetch("/api/email/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to: addr })
+      })
+      .then(emailJson)
+      .then(function (res) {
+        if (res.ok && res.body.success) {
+          emailSetMsg(msgEl, "ok", "Sent. Check the inbox for " + addr + ".");
+        } else {
+          emailSetMsg(msgEl, "bad", emailErrText(res.body, "The test email could not be sent."));
+        }
+        loadEmailStatus();
+        loadEmailOutbox(emailOutboxFilter);
+      })
+      .catch(function (err) { emailSetMsg(msgEl, "bad", "Test failed: " + err.message); })
+      .finally(function () { btn.disabled = false; });
+    });
+  }
+
+  // Template select change
+  var emailTplSel = document.getElementById("email-tpl-select");
+  if (emailTplSel) {
+    emailTplSel.addEventListener("change", function () {
+      fetchTemplatePreview(this.value);
+    });
+  }
+
+  // Outbox refresh
+  var emailOutboxRefresh = document.getElementById("email-outbox-refresh");
+  if (emailOutboxRefresh) {
+    emailOutboxRefresh.addEventListener("click", function () {
+      loadEmailOutbox(emailOutboxFilter);
+      loadEmailStatus();
+    });
+  }
+
+  // Outbox filter chips
+  document.querySelectorAll("button[data-outbox-filter]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.querySelectorAll("button[data-outbox-filter]").forEach(function (b) { b.classList.remove("active"); });
+      this.classList.add("active");
+      emailOutboxFilter = this.dataset.outboxFilter || "";
+      loadEmailOutbox(emailOutboxFilter);
+    });
+  });
+
+  // Rule save click delegation
+  var emailRulesTbody = document.getElementById("email-rules-rows");
+  if (emailRulesTbody) {
+    emailRulesTbody.addEventListener("click", function (e) {
+      var btn = e.target.closest(".rule-save-btn");
+      if (!btn) return;
+      var tr = btn.closest("tr");
+      var errEl = tr.querySelector(".rule-err");
+      var eventName = btn.dataset.event;
+      var enabled = tr.querySelector(".rule-enable-check").checked;
+      var recipients = tr.querySelector(".rule-recipients-input").value.trim();
+      var mode = tr.querySelector(".rule-mode-select").value;
+
+      btn.disabled = true;
+      errEl.hidden = true;
+      fetch("/api/email/rules/" + encodeURIComponent(eventName), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: enabled, recipients: recipients, mode: mode })
+      })
+      .then(emailJson)
+      .then(function (res) {
+        if (!res.ok) throw new Error(emailErrText(res.body, "Save failed"));
+        btn.textContent = "Saved";
+        setTimeout(function () { btn.textContent = "Save"; }, 1500);
+      })
+      .catch(function (err) { errEl.textContent = err.message; errEl.hidden = false; })
+      .finally(function () { btn.disabled = false; });
+    });
+  }
+
+  // Outbox table click delegation (retry, discard)
+  var emailOutboxTbody = document.getElementById("email-outbox-rows");
+  if (emailOutboxTbody) {
+    emailOutboxTbody.addEventListener("click", function (e) {
+      var retryBtn = e.target.closest(".outbox-retry-btn");
+      var discardBtn = e.target.closest(".outbox-discard-btn");
+      var done = function () { loadEmailOutbox(emailOutboxFilter); loadEmailStatus(); };
+      if (retryBtn) {
+        retryBtn.disabled = true;
+        fetch("/api/email/outbox/" + retryBtn.dataset.id + "/retry", { method: "POST" })
+          .then(done)
+          .catch(function () { retryBtn.disabled = false; });
+      } else if (discardBtn) {
+        discardBtn.disabled = true;
+        fetch("/api/email/outbox/" + discardBtn.dataset.id, { method: "DELETE" })
+          .then(done)
+          .catch(function () { discardBtn.disabled = false; });
+      }
+    });
+  }
+
+  // ── Sender Profiles (Multi-Mailbox) ───────────────────────────────────
+  function loadSenderProfiles() {
+    var tbody = document.getElementById("profile-rows");
+    var empty = document.getElementById("profile-empty");
+    if (!tbody) return;
+
+    fetch("/api/email/profiles")
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (profiles) {
+        tbody.innerHTML = "";
+        if (!profiles || !profiles.length) {
+          if (empty) empty.hidden = false;
+          return;
+        }
+        if (empty) empty.hidden = true;
+
+        profiles.forEach(function (p) {
+          var tr = document.createElement("tr");
+          var capText = p.daily_cap > 0 ? (p.daily_cap + " / day") : "Unlimited";
+          var defHtml = p.is_default
+            ? '<span class="tile-chip ok">Default</span>'
+            : '<button class="btn xs ghost profile-default-btn" data-id="' + p.id + '">Set Default</button>';
+
+          var actions =
+            '<button class="btn xs ghost profile-test-btn" data-id="' + p.id + '" data-label="' + esc(p.label) + '" style="margin-right:4px;">Test</button>' +
+            '<button class="btn xs ghost profile-edit-btn" data-id="' + p.id + '" style="margin-right:4px;">Edit</button>' +
+            (!p.is_default ? '<button class="btn xs ghost profile-del-btn" data-id="' + p.id + '" style="color:var(--bad);">Delete</button>' : '');
+
+          var hostStr = esc(p.smtp_host) + ":" + p.smtp_port + " (" + esc(p.smtp_security) + ")";
+
+          tr.innerHTML =
+            '<td><b>' + esc(p.label) + '</b>' + (p.display_name ? '<div style="font-size:11px; color:var(--muted);">' + esc(p.display_name) + '</div>' : '') + '</td>' +
+            '<td class="mono" style="font-size:12px;">' + esc(p.from_address) + (p.reply_to ? '<div style="color:var(--muted); font-size:11px;">Reply: ' + esc(p.reply_to) + '</div>' : '') + '</td>' +
+            '<td style="font-size:12px; color:var(--muted);">' + hostStr + '</td>' +
+            '<td style="font-size:12px;">' + capText + '</td>' +
+            '<td style="text-align:center;">' + defHtml + '</td>' +
+            '<td style="text-align:right; white-space:nowrap;">' + actions + '</td>';
+          tbody.appendChild(tr);
+        });
+      })
+      .catch(function () {});
+  }
+
+  var profileModalBg = document.getElementById("profile-modal-bg");
+  var profileAddBtn = document.getElementById("profile-add-btn");
+  if (profileAddBtn) {
+    profileAddBtn.addEventListener("click", function () {
+      document.getElementById("profile-modal-title").textContent = "Add Sender Mailbox";
+      document.getElementById("profile-id").value = "";
+      document.getElementById("profile-label").value = "";
+      document.getElementById("profile-display-name").value = "";
+      document.getElementById("profile-from").value = "";
+      document.getElementById("profile-reply-to").value = "";
+      document.getElementById("profile-host").value = "";
+      document.getElementById("profile-port").value = "587";
+      document.getElementById("profile-security").value = "starttls";
+      document.getElementById("profile-user").value = "";
+      document.getElementById("profile-pass").value = "";
+      document.getElementById("profile-pass-status").textContent = "";
+      document.getElementById("profile-cap").value = "0";
+      document.getElementById("profile-is-default").checked = false;
+      document.getElementById("profile-enabled").checked = true;
+      document.getElementById("profile-modal-err").textContent = "";
+      profileModalBg.classList.add("open");
+    });
+  }
+
+  var profileCancelBtn = document.getElementById("profile-modal-cancel");
+  if (profileCancelBtn) {
+    profileCancelBtn.addEventListener("click", function () {
+      profileModalBg.classList.remove("open");
+    });
+  }
+  if (profileModalBg) {
+    profileModalBg.addEventListener("click", function (e) {
+      if (e.target === profileModalBg) profileModalBg.classList.remove("open");
+    });
+  }
+
+  var profileSaveBtn = document.getElementById("profile-modal-save");
+  if (profileSaveBtn) {
+    profileSaveBtn.addEventListener("click", function () {
+      var errEl = document.getElementById("profile-modal-err");
+      errEl.textContent = "";
+      var id = document.getElementById("profile-id").value;
+      var label = document.getElementById("profile-label").value.trim();
+      var fromAddr = document.getElementById("profile-from").value.trim();
+      var host = document.getElementById("profile-host").value.trim();
+
+      if (!label || !fromAddr || !host) {
+        errEl.textContent = "Label, From Email Address, and SMTP Host are required.";
+        return;
+      }
+
+      var payload = {
+        label: label,
+        display_name: document.getElementById("profile-display-name").value.trim(),
+        from_address: fromAddr,
+        reply_to: document.getElementById("profile-reply-to").value.trim(),
+        smtp_host: host,
+        smtp_port: parseInt(document.getElementById("profile-port").value, 10) || 587,
+        smtp_security: document.getElementById("profile-security").value,
+        smtp_username: document.getElementById("profile-user").value.trim(),
+        daily_cap: parseInt(document.getElementById("profile-cap").value, 10) || 0,
+        is_default: document.getElementById("profile-is-default").checked,
+        enabled: document.getElementById("profile-enabled").checked
+      };
+
+      var pass = document.getElementById("profile-pass").value;
+      if (pass) payload.password = pass;
+
+      profileSaveBtn.disabled = true;
+      var method = id ? "PUT" : "POST";
+      var url = id ? ("/api/email/profiles/" + encodeURIComponent(id)) : "/api/email/profiles";
+
+      fetch(url, {
+        method: method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      })
+      .then(function (r) {
+        if (!r.ok) return r.json().then(function (d) { throw new Error(d.detail || "Save failed"); });
+        return r.json();
+      })
+      .then(function () {
+        profileModalBg.classList.remove("open");
+        loadSenderProfiles();
+      })
+      .catch(function (err) {
+        errEl.textContent = err.message;
+      })
+      .finally(function () {
+        profileSaveBtn.disabled = false;
+      });
+    });
+  }
+
+  var profileRowsTbody = document.getElementById("profile-rows");
+  if (profileRowsTbody) {
+    profileRowsTbody.addEventListener("click", function (e) {
+      var editBtn = e.target.closest(".profile-edit-btn");
+      var defBtn = e.target.closest(".profile-default-btn");
+      var delBtn = e.target.closest(".profile-del-btn");
+      var testBtn = e.target.closest(".profile-test-btn");
+
+      if (editBtn) {
+        var id = editBtn.dataset.id;
+        fetch("/api/email/profiles/" + encodeURIComponent(id))
+          .then(function (r) { return r.json(); })
+          .then(function (p) {
+            document.getElementById("profile-modal-title").textContent = "Edit Sender Mailbox";
+            document.getElementById("profile-id").value = p.id;
+            document.getElementById("profile-label").value = p.label || "";
+            document.getElementById("profile-display-name").value = p.display_name || "";
+            document.getElementById("profile-from").value = p.from_address || "";
+            document.getElementById("profile-reply-to").value = p.reply_to || "";
+            document.getElementById("profile-host").value = p.smtp_host || "";
+            document.getElementById("profile-port").value = p.smtp_port || 587;
+            document.getElementById("profile-security").value = p.smtp_security || "starttls";
+            document.getElementById("profile-user").value = p.smtp_username || "";
+            document.getElementById("profile-pass").value = "";
+            document.getElementById("profile-pass-status").textContent = p.has_password ? "(saved encrypted)" : "(none)";
+            document.getElementById("profile-cap").value = p.daily_cap || 0;
+            document.getElementById("profile-is-default").checked = !!p.is_default;
+            document.getElementById("profile-enabled").checked = p.enabled !== false;
+            document.getElementById("profile-modal-err").textContent = "";
+            profileModalBg.classList.add("open");
+          });
+      } else if (defBtn) {
+        var did = defBtn.dataset.id;
+        defBtn.disabled = true;
+        fetch("/api/email/profiles/" + encodeURIComponent(did) + "/default", { method: "POST" })
+          .then(function () { loadSenderProfiles(); });
+      } else if (delBtn) {
+        if (!confirm("Are you sure you want to delete this sender mailbox?")) return;
+        var delId = delBtn.dataset.id;
+        delBtn.disabled = true;
+        fetch("/api/email/profiles/" + encodeURIComponent(delId), { method: "DELETE" })
+          .then(function () { loadSenderProfiles(); });
+      } else if (testBtn) {
+        var testId = testBtn.dataset.id;
+        var testLabel = testBtn.dataset.label;
+        document.getElementById("profile-test-id").value = testId;
+        document.getElementById("profile-test-label").textContent = testLabel || "Mailbox";
+        document.getElementById("profile-test-to").value = document.getElementById("email-test-addr") ? document.getElementById("email-test-addr").value : "";
+        document.getElementById("profile-test-err").textContent = "";
+        var msgEl = document.getElementById("profile-test-msg");
+        msgEl.style.display = "none";
+        msgEl.textContent = "";
+        var testModal = document.getElementById("profile-test-modal-bg");
+        if (testModal) testModal.classList.add("open");
+      }
+    });
+  }
+
+  var profileTestModal = document.getElementById("profile-test-modal-bg");
+  var profileTestCancel = document.getElementById("profile-test-cancel");
+  if (profileTestCancel) {
+    profileTestCancel.addEventListener("click", function () {
+      if (profileTestModal) profileTestModal.classList.remove("open");
+    });
+  }
+  if (profileTestModal) {
+    profileTestModal.addEventListener("click", function (e) {
+      if (e.target === profileTestModal) profileTestModal.classList.remove("open");
+    });
+  }
+
+  var profileTestSendBtn = document.getElementById("profile-test-send-btn");
+  if (profileTestSendBtn) {
+    profileTestSendBtn.addEventListener("click", function () {
+      var id = document.getElementById("profile-test-id").value;
+      var toAddr = (document.getElementById("profile-test-to").value || "").trim();
+      var errEl = document.getElementById("profile-test-err");
+      var msgEl = document.getElementById("profile-test-msg");
+      errEl.textContent = "";
+      msgEl.style.display = "none";
+
+      if (!toAddr) {
+        errEl.textContent = "Please enter a test recipient email address.";
+        return;
+      }
+
+      profileTestSendBtn.disabled = true;
+      profileTestSendBtn.textContent = "Sending…";
+      fetch("/api/email/profiles/" + encodeURIComponent(id) + "/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ to: toAddr })
+      })
+      .then(function (r) {
+        return r.json().then(function (d) {
+          if (!r.ok || !d.success) throw new Error(d.error || d.detail || "Test failed");
+          return d;
+        });
+      })
+      .then(function (d) {
+        msgEl.style.display = "block";
+        msgEl.textContent = d.message || "Test email sent successfully!";
+      })
+      .catch(function (err) {
+        errEl.textContent = err.message;
+      })
+      .finally(function () {
+        profileTestSendBtn.disabled = false;
+        profileTestSendBtn.textContent = "Send Test";
+      });
+    });
+  }
+
+  // ── Quote Follow-up Templates ─────────────────────────────────────────
+  function loadMessageTemplates() {
+    var tbody = document.getElementById("template-rows");
+    var empty = document.getElementById("template-empty");
+    if (!tbody) return;
+
+    fetch("/api/email/message-templates")
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (templates) {
+        tbody.innerHTML = "";
+        if (!templates || !templates.length) {
+          if (empty) empty.hidden = false;
+          return;
+        }
+        if (empty) empty.hidden = true;
+
+        templates.forEach(function (t) {
+          var tr = document.createElement("tr");
+          var defHtml = t.is_default
+            ? '<span class="tile-chip ok">Default</span>'
+            : '<span class="tile-chip muted">—</span>';
+
+          var actions =
+            '<button class="btn xs ghost tmpl-preview-btn" data-id="' + t.id + '" style="margin-right:4px;">Preview</button>' +
+            '<button class="btn xs ghost tmpl-edit-btn" data-id="' + t.id + '" style="margin-right:4px;">Edit</button>' +
+            (!t.is_default ? '<button class="btn xs ghost tmpl-del-btn" data-id="' + t.id + '" style="color:var(--bad);">Delete</button>' : '');
+
+          tr.innerHTML =
+            '<td><b>' + esc(t.name) + '</b></td>' +
+            '<td style="font-size:12.5px;">' + esc(t.subject) + '</td>' +
+            '<td style="font-size:12px; color:var(--muted);">' + esc(t.kind) + '</td>' +
+            '<td style="text-align:center;">' + defHtml + '</td>' +
+            '<td style="text-align:right; white-space:nowrap;">' + actions + '</td>';
+          tbody.appendChild(tr);
+        });
+      })
+      .catch(function () {});
+  }
+
+  var templateModalBg = document.getElementById("template-modal-bg");
+  var templateAddBtn = document.getElementById("template-add-btn");
+  if (templateAddBtn) {
+    templateAddBtn.addEventListener("click", function () {
+      document.getElementById("template-modal-title").textContent = "Add Message Template";
+      document.getElementById("template-id").value = "";
+      document.getElementById("template-name").value = "";
+      document.getElementById("template-kind").value = "quote_followup";
+      document.getElementById("template-subject").value = "Quote Follow-up: Inquiry #{inquiry_number} — {project_name}";
+      document.getElementById("template-body-text").value = "Dear {customer_name},\n\nWe wanted to follow up on the quote we prepared for {project_name} (Inquiry #{inquiry_number}).\n\nPlease let us know if you have any questions or need revisions.\n\nBest regards,\n{sender_name}";
+      document.getElementById("template-modal-err").textContent = "";
+      templateModalBg.classList.add("open");
+    });
+  }
+
+  var templateModalCancel = document.getElementById("template-modal-cancel");
+  if (templateModalCancel) {
+    templateModalCancel.addEventListener("click", function () {
+      templateModalBg.classList.remove("open");
+    });
+  }
+  if (templateModalBg) {
+    templateModalBg.addEventListener("click", function (e) {
+      if (e.target === templateModalBg) templateModalBg.classList.remove("open");
+    });
+  }
+
+  document.querySelectorAll(".tmpl-token-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var tok = btn.dataset.token;
+      var txtArea = document.getElementById("template-body-text");
+      if (txtArea) {
+        var start = txtArea.selectionStart || txtArea.value.length;
+        var end = txtArea.selectionEnd || txtArea.value.length;
+        txtArea.value = txtArea.value.substring(0, start) + tok + txtArea.value.substring(end);
+        txtArea.focus();
+        txtArea.selectionStart = txtArea.selectionEnd = start + tok.length;
+      }
+    });
+  });
+
+  var templateModalSave = document.getElementById("template-modal-save");
+  if (templateModalSave) {
+    templateModalSave.addEventListener("click", function () {
+      var errEl = document.getElementById("template-modal-err");
+      errEl.textContent = "";
+      var id = document.getElementById("template-id").value;
+      var name = document.getElementById("template-name").value.trim();
+      var kind = document.getElementById("template-kind").value;
+      var subject = document.getElementById("template-subject").value.trim();
+      var bodyText = document.getElementById("template-body-text").value.trim();
+
+      if (!name || !subject || !bodyText) {
+        errEl.textContent = "Name, Subject Line, and Body Text are required.";
+        return;
+      }
+
+      var payload = {
+        name: name,
+        kind: kind,
+        subject: subject,
+        body_text: bodyText
+      };
+
+      templateModalSave.disabled = true;
+      var method = id ? "PUT" : "POST";
+      var url = id ? ("/api/email/message-templates/" + encodeURIComponent(id)) : "/api/email/message-templates";
+
+      fetch(url, {
+        method: method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      })
+      .then(function (r) {
+        if (!r.ok) return r.json().then(function (d) { throw new Error(d.detail || "Save failed"); });
+        return r.json();
+      })
+      .then(function () {
+        templateModalBg.classList.remove("open");
+        loadMessageTemplates();
+      })
+      .catch(function (err) {
+        errEl.textContent = err.message;
+      })
+      .finally(function () {
+        templateModalSave.disabled = false;
+      });
+    });
+  }
+
+  var templatePreviewModal = document.getElementById("template-preview-modal-bg");
+  var templatePreviewClose = document.getElementById("template-preview-close");
+  if (templatePreviewClose) {
+    templatePreviewClose.addEventListener("click", function () {
+      if (templatePreviewModal) templatePreviewModal.classList.remove("open");
+    });
+  }
+  if (templatePreviewModal) {
+    templatePreviewModal.addEventListener("click", function (e) {
+      if (e.target === templatePreviewModal) templatePreviewModal.classList.remove("open");
+    });
+  }
+
+  var templateModalPreviewBtn = document.getElementById("template-modal-preview-btn");
+  if (templateModalPreviewBtn) {
+    templateModalPreviewBtn.addEventListener("click", function () {
+      var subject = document.getElementById("template-subject").value.trim();
+      var bodyText = document.getElementById("template-body-text").value.trim();
+
+      fetch("/api/email/message-templates/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subject: subject, body_text: bodyText })
+      })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        document.getElementById("template-preview-subject").textContent = d.subject || "—";
+        document.getElementById("template-preview-body").textContent = d.body_text || "—";
+        if (templatePreviewModal) templatePreviewModal.classList.add("open");
+      });
+    });
+  }
+
+  var templateRowsTbody = document.getElementById("template-rows");
+  if (templateRowsTbody) {
+    templateRowsTbody.addEventListener("click", function (e) {
+      var editBtn = e.target.closest(".tmpl-edit-btn");
+      var prevBtn = e.target.closest(".tmpl-preview-btn");
+      var delBtn = e.target.closest(".tmpl-del-btn");
+
+      if (editBtn) {
+        var id = editBtn.dataset.id;
+        fetch("/api/email/message-templates/" + encodeURIComponent(id))
+          .then(function (r) { return r.json(); })
+          .then(function (t) {
+            document.getElementById("template-modal-title").textContent = "Edit Message Template";
+            document.getElementById("template-id").value = t.id;
+            document.getElementById("template-name").value = t.name || "";
+            document.getElementById("template-kind").value = t.kind || "quote_followup";
+            document.getElementById("template-subject").value = t.subject || "";
+            document.getElementById("template-body-text").value = t.body_text || "";
+            document.getElementById("template-modal-err").textContent = "";
+            templateModalBg.classList.add("open");
+          });
+      } else if (prevBtn) {
+        var pid = prevBtn.dataset.id;
+        fetch("/api/email/message-templates/preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ template_id: parseInt(pid, 10) })
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          document.getElementById("template-preview-subject").textContent = d.subject || "—";
+          document.getElementById("template-preview-body").textContent = d.body_text || "—";
+          if (templatePreviewModal) templatePreviewModal.classList.add("open");
+        });
+      } else if (delBtn) {
+        if (!confirm("Delete this message template?")) return;
+        var delId = delBtn.dataset.id;
+        fetch("/api/email/message-templates/" + encodeURIComponent(delId), { method: "DELETE" })
+          .then(function () { loadMessageTemplates(); });
+      }
+    });
+  }
+
+  // ── Do Not Contact (DNC) List ─────────────────────────────────────────
+  function loadDncList() {
+    var tbody = document.getElementById("dnc-rows");
+    var empty = document.getElementById("dnc-empty");
+    if (!tbody) return;
+
+    fetch("/api/inquiries/do-not-contact")
+      .then(function (r) { return r.ok ? r.json() : []; })
+      .then(function (list) {
+        tbody.innerHTML = "";
+        if (!list || !list.length) {
+          if (empty) empty.hidden = false;
+          return;
+        }
+        if (empty) empty.hidden = true;
+
+        list.forEach(function (d) {
+          var tr = document.createElement("tr");
+          var created = (d.created_at || "").slice(0, 10);
+          tr.innerHTML =
+            '<td class="mono"><b>' + esc(d.email) + '</b></td>' +
+            '<td style="font-size:12.5px; color:var(--muted);">' + esc(d.reason || "—") + '</td>' +
+            '<td style="font-size:12px; color:var(--muted);">' + esc(created) + '</td>' +
+            '<td style="text-align:right;"><button class="btn xs ghost dnc-del-btn" data-email="' + esc(d.email) + '" style="color:var(--bad);">Remove</button></td>';
+          tbody.appendChild(tr);
+        });
+      })
+      .catch(function () {});
+  }
+
+  var dncModalBg = document.getElementById("dnc-modal-bg");
+  var dncAddBtn = document.getElementById("dnc-add-btn");
+  if (dncAddBtn) {
+    dncAddBtn.addEventListener("click", function () {
+      document.getElementById("dnc-in-email").value = "";
+      document.getElementById("dnc-in-reason").value = "";
+      document.getElementById("dnc-modal-err").textContent = "";
+      dncModalBg.classList.add("open");
+    });
+  }
+
+  var dncModalCancel = document.getElementById("dnc-modal-cancel");
+  if (dncModalCancel) {
+    dncModalCancel.addEventListener("click", function () {
+      dncModalBg.classList.remove("open");
+    });
+  }
+  if (dncModalBg) {
+    dncModalBg.addEventListener("click", function (e) {
+      if (e.target === dncModalBg) dncModalBg.classList.remove("open");
+    });
+  }
+
+  var dncModalSave = document.getElementById("dnc-modal-save");
+  if (dncModalSave) {
+    dncModalSave.addEventListener("click", function () {
+      var email = (document.getElementById("dnc-in-email").value || "").trim();
+      var reason = (document.getElementById("dnc-in-reason").value || "").trim();
+      var errEl = document.getElementById("dnc-modal-err");
+      errEl.textContent = "";
+
+      if (!email) {
+        errEl.textContent = "Email address is required.";
+        return;
+      }
+
+      dncModalSave.disabled = true;
+      fetch("/api/inquiries/do-not-contact", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email, reason: reason })
+      })
+      .then(function (r) {
+        if (!r.ok) return r.json().then(function (d) { throw new Error(d.detail || "Failed to add email to DNC"); });
+        return r.json();
+      })
+      .then(function () {
+        dncModalBg.classList.remove("open");
+        loadDncList();
+      })
+      .catch(function (err) {
+        errEl.textContent = err.message;
+      })
+      .finally(function () {
+        dncModalSave.disabled = false;
+      });
+    });
+  }
+
+  var dncRowsTbody = document.getElementById("dnc-rows");
+  if (dncRowsTbody) {
+    dncRowsTbody.addEventListener("click", function (e) {
+      var delBtn = e.target.closest(".dnc-del-btn");
+      if (!delBtn) return;
+      var email = delBtn.dataset.email;
+      if (!confirm("Remove " + email + " from the Do Not Contact exclusion list?")) return;
+      delBtn.disabled = true;
+      fetch("/api/inquiries/do-not-contact/" + encodeURIComponent(email), { method: "DELETE" })
+        .then(function () { loadDncList(); });
+    });
+  }
+
+  // ── inquiries pipeline (Phase 1) ────────────────────────────────────
+  var inqState = {
+    page: 1,
+    limit: 50,
+    total: 0,
+    q: "",
+    status: "",
+    source: "",
+    has_email: "",
+    items: []
+  };
+
+  function inqStatusBadge(statusId, statusName) {
+    if (!statusName) return '<span class="schip">—</span>';
+    var sid = Number(statusId);
+    var cls = "";
+    if (sid === 5 || statusName.toLowerCase() === "quote submitted") {
+      cls = 'style="background:rgba(0,68,133,0.1); color:var(--brand); border-color:rgba(0,68,133,0.25);"';
+    } else if (sid === 4) {
+      cls = 'style="background:var(--warn-bg); color:var(--warn); border-color:var(--warn-bd);"';
+    } else if (sid >= 6 && sid <= 8) {
+      cls = 'style="background:var(--ok-bg); color:var(--ok); border-color:var(--ok-bd);"';
+    } else if (sid >= 9) {
+      cls = 'style="background:var(--bad-bg); color:var(--bad); border-color:var(--bad-bd);"';
+    } else {
+      cls = 'style="background:var(--sunken); color:var(--muted); border-color:var(--border);"';
+    }
+    return '<span class="schip" ' + cls + '>' + esc(statusName) + '</span>';
+  }
+
+  function loadInquiries() {
+    loadInquiryFilters();
+    loadReminderSummary();
+    fetchInquiries();
+  }
+
+  var reminderMasterState = true;
+  function loadReminderSummary() {
+    fetch("/api/inquiries/reminders/summary")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data) return;
+        var activeEl = document.getElementById("inq-rem-kpi-active");
+        var dueEl = document.getElementById("inq-rem-kpi-due");
+        var todayEl = document.getElementById("inq-rem-kpi-today");
+        var stoppedEl = document.getElementById("inq-rem-kpi-stopped");
+        var chipEl = document.getElementById("inq-master-chip");
+        var btnEl = document.getElementById("inq-master-toggle-btn");
+
+        if (activeEl) activeEl.textContent = data.active_series || 0;
+        if (dueEl) dueEl.textContent = data.due_soon || 0;
+        if (todayEl) todayEl.textContent = data.sent_today || 0;
+        if (stoppedEl) stoppedEl.textContent = data.stopped_series || 0;
+
+        reminderMasterState = !!data.master_switch;
+        if (chipEl) {
+          chipEl.className = reminderMasterState ? "tile-chip ok" : "tile-chip warn";
+          chipEl.textContent = reminderMasterState ? "Scheduler Running" : "Reminders Paused";
+        }
+        if (btnEl) {
+          btnEl.textContent = reminderMasterState ? "Pause All Reminders" : "Resume All Reminders";
+        }
+      })
+      .catch(function () {});
+  }
+
+  var inqMasterToggleBtn = document.getElementById("inq-master-toggle-btn");
+  if (inqMasterToggleBtn) {
+    inqMasterToggleBtn.addEventListener("click", function () {
+      inqMasterToggleBtn.disabled = true;
+      var nextState = !reminderMasterState;
+      fetch("/api/inquiries/reminders/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ master_enabled: nextState })
+      })
+      .then(function () {
+        loadReminderSummary();
+      })
+      .finally(function () {
+        inqMasterToggleBtn.disabled = false;
+      });
+    });
+  }
+
+  // ── Bulk Enable Quotes Modal ──────────────────────────────────────────
+  var inqBulkModalBg = document.getElementById("inq-bulk-modal-bg");
+  var inqBulkOpenBtn = document.getElementById("inq-bulk-modal-open-btn");
+  if (inqBulkOpenBtn) {
+    inqBulkOpenBtn.addEventListener("click", function () {
+      var profSel = document.getElementById("inq-bulk-profile");
+      if (profSel) {
+        fetch("/api/email/profiles")
+          .then(function (r) { return r.json(); })
+          .then(function (profs) {
+            profSel.innerHTML = '<option value="">Default Mailbox</option>';
+            (profs || []).forEach(function (p) {
+              var opt = document.createElement("option");
+              opt.value = p.id;
+              opt.textContent = p.label + " (" + p.from_address + ")" + (p.is_default ? " [Default]" : "");
+              profSel.appendChild(opt);
+            });
+          });
+      }
+      var resEl = document.getElementById("inq-bulk-result");
+      if (resEl) { resEl.style.display = "none"; resEl.textContent = ""; }
+      document.getElementById("inq-bulk-err").textContent = "";
+      inqBulkModalBg.classList.add("open");
+    });
+  }
+
+  var inqBulkCancel = document.getElementById("inq-bulk-cancel");
+  if (inqBulkCancel) {
+    inqBulkCancel.addEventListener("click", function () {
+      inqBulkModalBg.classList.remove("open");
+    });
+  }
+  if (inqBulkModalBg) {
+    inqBulkModalBg.addEventListener("click", function (e) {
+      if (e.target === inqBulkModalBg) inqBulkModalBg.classList.remove("open");
+    });
+  }
+
+  var inqBulkSubmit = document.getElementById("inq-bulk-submit");
+  if (inqBulkSubmit) {
+    inqBulkSubmit.addEventListener("click", function () {
+      var errEl = document.getElementById("inq-bulk-err");
+      var resEl = document.getElementById("inq-bulk-result");
+      errEl.textContent = "";
+      resEl.style.display = "none";
+
+      var target = document.getElementById("inq-bulk-target").value;
+      var freq = document.getElementById("inq-bulk-freq").value;
+      var profVal = document.getElementById("inq-bulk-profile").value;
+      var profId = profVal ? parseInt(profVal, 10) : null;
+      var maxCount = parseInt(document.getElementById("inq-bulk-max").value, 10) || 5;
+
+      inqBulkSubmit.disabled = true;
+      inqBulkSubmit.textContent = "Processing…";
+
+      fetch("/api/inquiries?status=5&limit=250")
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          var items = data.items || [];
+          if (target === "last90") {
+            var cutoff = new Date();
+            cutoff.setDate(cutoff.getDate() - 90);
+            var cutoffStr = cutoff.toISOString().slice(0, 10);
+            items = items.filter(function (it) {
+              return (it.inquiry_date || "") >= cutoffStr;
+            });
+          }
+          var ids = items.map(function (it) { return it.inquiry_id; }).filter(Boolean);
+          if (!ids.length) {
+            throw new Error("No matching submitted quotes found to enable.");
+          }
+
+          return fetch("/api/inquiries/reminders/bulk", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              inquiry_ids: ids,
+              frequency: freq,
+              sender_profile_id: profId,
+              max_count: maxCount
+            })
+          });
+        })
+        .then(function (r) { return r.json(); })
+        .then(function (res) {
+          resEl.style.display = "block";
+          resEl.innerHTML = '<b>Bulk enable complete:</b> ' + (res.enabled_count || 0) + ' inquiries enabled, ' + (res.skipped_count || 0) + ' skipped.';
+          loadReminderSummary();
+        })
+        .catch(function (err) {
+          errEl.textContent = err.message;
+        })
+        .finally(function () {
+          inqBulkSubmit.disabled = false;
+          inqBulkSubmit.textContent = "Enable Reminders";
+        });
+    });
+  }
+
+  function loadInquiryFilters() {
+    fetch("/api/inquiries/filters")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data) return;
+        var summary = data.summary || {};
+        var totalEl = document.getElementById("inq-kpi-total");
+        var subEl = document.getElementById("inq-kpi-submitted");
+        var emailEl = document.getElementById("inq-kpi-email");
+        var emailPctEl = document.getElementById("inq-kpi-email-pct");
+        var attEl = document.getElementById("inq-kpi-attention");
+
+        var total = summary.total || 0;
+        var withEmail = summary.with_email || 0;
+        var missingEmail = summary.missing_email || 0;
+        var brokenLinks = summary.broken_links || 0;
+
+        if (totalEl) totalEl.textContent = Number(total).toLocaleString();
+        if (subEl) subEl.textContent = Number(summary.quote_submitted || 0).toLocaleString();
+        if (emailEl) emailEl.textContent = Number(withEmail).toLocaleString();
+        if (emailPctEl) {
+          var pct = total > 0 ? Math.round((withEmail / total) * 100) : 0;
+          emailPctEl.textContent = pct + "%";
+        }
+        if (attEl) attEl.textContent = Number(missingEmail + brokenLinks).toLocaleString();
+
+        var statusSelect = document.getElementById("inq-status-filter");
+        if (statusSelect && statusSelect.options.length <= 1 && data.statuses) {
+          data.statuses.forEach(function (s) {
+            var opt = document.createElement("option");
+            opt.value = s.status_name;
+            opt.textContent = s.status_name + " (" + s.count + ")";
+            statusSelect.appendChild(opt);
+          });
+        }
+        var sourceSelect = document.getElementById("inq-source-filter");
+        if (sourceSelect && sourceSelect.options.length <= 1 && data.sources) {
+          data.sources.forEach(function (src) {
+            var opt = document.createElement("option");
+            opt.value = src.source_name;
+            opt.textContent = src.source_name + " (" + src.count + ")";
+            sourceSelect.appendChild(opt);
+          });
+        }
+      })
+      .catch(function () {});
+  }
+
+  function fetchInquiries() {
+    var offset = (inqState.page - 1) * inqState.limit;
+    var params = new URLSearchParams({
+      limit: inqState.limit,
+      offset: offset,
+      q: inqState.q,
+      status: inqState.status,
+      source: inqState.source,
+      has_email: inqState.has_email
+    });
+
+    var rowsEl = document.getElementById("inq-rows");
+    var emptyEl = document.getElementById("inq-empty");
+    if (rowsEl && inqState.items.length === 0) {
+      rowsEl.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:30px; color:var(--muted);">Loading inquiries from mirror…</td></tr>';
+    }
+
+    fetch("/api/inquiries?" + params.toString())
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data) return;
+        inqState.total = data.total || 0;
+        inqState.items = data.items || [];
+        renderInquiriesTable();
+      })
+      .catch(function (err) {
+        if (rowsEl) {
+          rowsEl.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:30px; color:var(--bad);">Failed to load inquiries: ' + esc(err.message) + '</td></tr>';
+        }
+      });
+  }
+
+  function renderInquiriesTable() {
+    var rowsEl = document.getElementById("inq-rows");
+    var emptyEl = document.getElementById("inq-empty");
+    if (!rowsEl) return;
+
+    if (!inqState.items.length) {
+      rowsEl.innerHTML = "";
+      if (emptyEl) emptyEl.hidden = false;
+      updateInquiryPagination();
+      return;
+    }
+    if (emptyEl) emptyEl.hidden = true;
+
+    var html = [];
+    inqState.items.forEach(function (row) {
+      var num = esc(row.inquiry_number || "—");
+      var dt = esc(row.inquiry_date || "—");
+      var cust = esc(row.customer_name || "—");
+      if (row.is_broken_link) {
+        cust += ' <span class="tile-chip warn" style="font-size:10px; padding:1px 5px;" title="Customer link in database is missing or broken">Broken Link</span>';
+      }
+
+      var emailHtml = "";
+      if (row.customer_email) {
+        emailHtml = '<a href="mailto:' + esc(row.customer_email) + '" style="font-family:var(--mono); font-size:12px;" title="' + esc(row.customer_email) + '">' + esc(row.customer_email) + '</a>';
+      } else {
+        emailHtml = '<span class="tile-chip warn" style="font-size:10.5px; padding:1px 6px;">No email</span>';
+      }
+
+      var proj = esc(row.project_info || row.job_site_name || "—");
+      var badge = inqStatusBadge(row.status_id, row.status_name);
+      var src = esc(row.source_name || "—");
+
+      html.push(
+        '<tr data-num="' + esc(row.inquiry_number) + '">' +
+          '<td><button class="linkbtn inq-open-btn mono" data-num="' + esc(row.inquiry_number) + '" style="font-weight:700;">' + num + '</button></td>' +
+          '<td class="num" style="color:var(--muted); font-size:12.5px;">' + dt + '</td>' +
+          '<td><b>' + cust + '</b></td>' +
+          '<td>' + emailHtml + '</td>' +
+          '<td style="max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + proj + '">' + proj + '</td>' +
+          '<td>' + badge + '</td>' +
+          '<td style="color:var(--muted); font-size:12px;">' + src + '</td>' +
+          '<td style="text-align:right;"><button class="btn sm ghost inq-open-btn" data-num="' + esc(row.inquiry_number) + '">View</button></td>' +
+        '</tr>'
+      );
+    });
+
+    rowsEl.innerHTML = html.join("");
+    updateInquiryPagination();
+  }
+
+  function updateInquiryPagination() {
+    var pageInfo = document.getElementById("inq-page-info");
+    var prevBtn = document.getElementById("inq-prev-btn");
+    var nextBtn = document.getElementById("inq-next-btn");
+
+    var start = inqState.total === 0 ? 0 : (inqState.page - 1) * inqState.limit + 1;
+    var end = Math.min(inqState.page * inqState.limit, inqState.total);
+    if (pageInfo) {
+      pageInfo.textContent = "Showing " + start + "–" + end + " of " + Number(inqState.total).toLocaleString() + " inquiries";
+    }
+    if (prevBtn) prevBtn.disabled = inqState.page <= 1;
+    if (nextBtn) nextBtn.disabled = end >= inqState.total;
+  }
+
+  function openInquiryModal(inquiryNum) {
+    var modalBg = document.getElementById("inq-modal-bg");
+    if (!modalBg) return;
+
+    fetch("/api/inquiries/" + encodeURIComponent(inquiryNum))
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d) return;
+        document.getElementById("inq-m-num").textContent = d.inquiry_number || "Inquiry";
+        var badgeEl = document.getElementById("inq-m-status-badge");
+        if (badgeEl) {
+          badgeEl.outerHTML = inqStatusBadge(d.status_id, d.status_name).replace('class="schip"', 'id="inq-m-status-badge" class="schip"');
+        }
+        document.getElementById("inq-m-sub").textContent = "Dated: " + (d.inquiry_date || "Unknown") + " • Source: " + (d.source_name || "Unknown");
+
+        document.getElementById("inq-m-company").textContent = d.customer_company || "—";
+        document.getElementById("inq-m-contact").textContent = d.customer_name || "—";
+        document.getElementById("inq-m-email").textContent = d.customer_email || "No email on record";
+        document.getElementById("inq-m-phone").textContent = d.customer_phone || "—";
+        document.getElementById("inq-m-role").textContent = d.role_name || "—";
+        document.getElementById("inq-m-custid").textContent = d.customer_id != null ? d.customer_id : "—";
+
+        document.getElementById("inq-m-site").textContent = d.job_site_name || "—";
+        document.getElementById("inq-m-ptype").textContent = d.project_type_name || "—";
+        document.getElementById("inq-m-site-addr").textContent = d.job_site_address || "—";
+
+        document.getElementById("inq-m-info").textContent = d.project_info || "—";
+        document.getElementById("inq-m-details").textContent = d.project_details || "—";
+
+        document.getElementById("inq-m-source").textContent = d.source_name || "—";
+        document.getElementById("inq-m-recby").textContent = d.recorded_by || "—";
+        document.getElementById("inq-m-id").textContent = d.inquiry_id != null ? d.inquiry_id : "—";
+
+        var linkEl = document.getElementById("inq-m-link-status");
+        if (linkEl) {
+          if (d.is_broken_link) {
+            linkEl.innerHTML = '<span class="tile-chip warn" style="font-size:11px; padding:2px 6px;">Broken Customer Link</span>';
+          } else {
+            linkEl.innerHTML = '<span class="tile-chip ok" style="font-size:11px; padding:2px 6px;">Connected</span>';
+          }
+        }
+
+        fetchInquiryReminder(inquiryNum);
+        modalBg.classList.add("open");
+      })
+      .catch(function () {});
+  }
+
+  function closeInquiryModal() {
+    var modalBg = document.getElementById("inq-modal-bg");
+    if (modalBg) modalBg.classList.remove("open");
+  }
+
+  var currentInquiryReminder = null;
+  var currentInquiryNum = null;
+
+  function fetchInquiryReminder(inquiryNum) {
+    currentInquiryNum = inquiryNum;
+    var msgEl = document.getElementById("inq-rem-msg");
+    if (msgEl) msgEl.textContent = "";
+
+    fetch("/api/inquiries/" + encodeURIComponent(inquiryNum) + "/reminder")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (!data) return;
+        currentInquiryReminder = data;
+
+        var profSel = document.getElementById("inq-rem-profile");
+        if (profSel) {
+          profSel.innerHTML = '<option value="">Default Mailbox</option>';
+          (data.available_profiles || []).forEach(function (p) {
+            var opt = document.createElement("option");
+            opt.value = p.id;
+            opt.textContent = p.label + " (" + p.from_address + ")" + (p.is_default ? " [Default]" : "");
+            profSel.appendChild(opt);
+          });
+        }
+
+        var tmplSel = document.getElementById("inq-rem-template");
+        if (tmplSel) {
+          tmplSel.innerHTML = '<option value="">Default Quote Follow-up</option>';
+          (data.available_templates || []).forEach(function (t) {
+            var opt = document.createElement("option");
+            opt.value = t.id;
+            opt.textContent = t.name + (t.is_default ? " [Default]" : "");
+            tmplSel.appendChild(opt);
+          });
+        }
+
+        var series = data.series;
+        var inq = data.inquiry || {};
+        var emailInput = document.getElementById("inq-rem-email");
+        var freqSel = document.getElementById("inq-rem-freq");
+        var maxInp = document.getElementById("inq-rem-max");
+        var dueInp = document.getElementById("inq-rem-due");
+        var badgeEl = document.getElementById("inq-rem-status-badge");
+        var warnEmail = document.getElementById("inq-rem-warn-email");
+        var warnDnc = document.getElementById("inq-rem-warn-dnc");
+        var warnStatus = document.getElementById("inq-rem-warn-status");
+
+        if (emailInput) emailInput.value = series ? (series.recipient_email || "") : (inq.customer_email || "");
+        if (freqSel && series) freqSel.value = series.frequency || "weekly";
+        if (profSel && series && series.sender_profile_id) profSel.value = series.sender_profile_id;
+        if (tmplSel && series && series.template_id) tmplSel.value = series.template_id;
+        if (maxInp) maxInp.value = series ? series.max_count : 5;
+        if (dueInp) dueInp.value = series && series.next_due ? series.next_due.slice(0, 10) : "";
+
+        if (warnEmail) warnEmail.style.display = (!inq.customer_email && (!series || !series.recipient_email)) ? "block" : "none";
+        if (warnDnc) warnDnc.style.display = data.is_do_not_contact ? "block" : "none";
+        var isQuoteSub = (Number(inq.status_id) === 5 || (inq.status_name || "").toLowerCase() === "quote submitted");
+        if (warnStatus) warnStatus.style.display = (!isQuoteSub) ? "block" : "none";
+
+        var nextDueEl = document.getElementById("inq-rem-next-due");
+        var sentCountEl = document.getElementById("inq-rem-sent-count");
+        var maxDispEl = document.getElementById("inq-rem-max-display");
+        var lastSentEl = document.getElementById("inq-rem-last-sent");
+        var stopBox = document.getElementById("inq-rem-stop-reason-box");
+        var stopReasonEl = document.getElementById("inq-rem-stop-reason");
+
+        if (nextDueEl) nextDueEl.textContent = series && series.next_due ? series.next_due.slice(0, 10) : "—";
+        if (sentCountEl) sentCountEl.textContent = series ? series.sent_count : 0;
+        if (maxDispEl) maxDispEl.textContent = series ? series.max_count : 5;
+        if (lastSentEl) lastSentEl.textContent = series && series.last_sent ? series.last_sent.slice(0, 16).replace("T", " ") : "Never";
+
+        if (series && series.stop_reason) {
+          if (stopBox) stopBox.style.display = "block";
+          if (stopReasonEl) stopReasonEl.textContent = series.stop_reason;
+        } else {
+          if (stopBox) stopBox.style.display = "none";
+        }
+
+        if (badgeEl) {
+          if (series && series.enabled && !series.stop_reason) {
+            badgeEl.textContent = "Active";
+            badgeEl.className = "schip";
+            badgeEl.style.cssText = "background:var(--ok-bg); color:var(--ok); border-color:var(--ok-bd);";
+          } else if (series && !series.enabled && !series.stop_reason) {
+            badgeEl.textContent = "Paused";
+            badgeEl.className = "schip";
+            badgeEl.style.cssText = "background:var(--warn-bg); color:var(--warn); border-color:var(--warn-bd);";
+          } else if (series && series.stop_reason) {
+            badgeEl.textContent = "Stopped";
+            badgeEl.className = "schip";
+            badgeEl.style.cssText = "background:var(--bad-bg); color:var(--bad); border-color:var(--bad-bd);";
+          } else {
+            badgeEl.textContent = "Not Configured";
+            badgeEl.className = "schip";
+            badgeEl.style.cssText = "background:var(--sunken); color:var(--muted); border-color:var(--border);";
+          }
+        }
+
+        var pauseBtn = document.getElementById("inq-rem-pause-btn");
+        var resumeBtn = document.getElementById("inq-rem-resume-btn");
+        var stopBtn = document.getElementById("inq-rem-stop-btn");
+        var dncBtn = document.getElementById("inq-rem-dnc-btn");
+
+        if (pauseBtn) pauseBtn.style.display = (series && series.enabled && !series.stop_reason) ? "inline-block" : "none";
+        if (resumeBtn) resumeBtn.style.display = (series && !series.enabled && !series.stop_reason) ? "inline-block" : "none";
+        if (stopBtn) stopBtn.style.display = (series && !series.stop_reason) ? "inline-block" : "none";
+        if (dncBtn) dncBtn.textContent = data.is_do_not_contact ? "Remove from DNC" : "Add to DNC";
+
+        var logsTbody = document.getElementById("inq-rem-logs-rows");
+        if (logsTbody) {
+          logsTbody.innerHTML = "";
+          var logs = data.logs || [];
+          if (!logs.length) {
+            logsTbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding:10px; color:var(--muted);">No reminders sent yet.</td></tr>';
+          } else {
+            logs.forEach(function (log) {
+              var tr = document.createElement("tr");
+              var stChip = '<span class="tile-chip muted">Queued</span>';
+              if (log.status === "sent") stChip = '<span class="tile-chip ok">Sent</span>';
+              else if (log.status === "failed") stChip = '<span class="tile-chip bad">Failed</span>';
+
+              var dt = (log.sent_at || log.due_at || "").slice(0, 16).replace("T", " ");
+              tr.innerHTML =
+                '<td style="padding:6px 8px; font-size:11px; color:var(--muted);">' + esc(dt) + '</td>' +
+                '<td style="padding:6px 8px;">' + esc(log.sender_label || "Default") + '</td>' +
+                '<td style="padding:6px 8px; font-family:var(--mono); font-size:11.5px;">' + esc(log.recipient || "—") + '</td>' +
+                '<td style="padding:6px 8px;">' + stChip + '</td>' +
+                '<td style="padding:6px 8px; font-size:11px; color:var(--muted);">' + esc(log.error || log.note || "OK") + '</td>';
+              logsTbody.appendChild(tr);
+            });
+          }
+        }
+      })
+      .catch(function () {});
+  }
+
+  var inqRemSaveBtn = document.getElementById("inq-rem-save-btn");
+  if (inqRemSaveBtn) {
+    inqRemSaveBtn.addEventListener("click", function () {
+      if (!currentInquiryNum) return;
+      var msgEl = document.getElementById("inq-rem-msg");
+      var email = (document.getElementById("inq-rem-email").value || "").trim();
+      var freq = document.getElementById("inq-rem-freq").value;
+      var profVal = document.getElementById("inq-rem-profile").value;
+      var tmplVal = document.getElementById("inq-rem-template").value;
+      var maxCount = parseInt(document.getElementById("inq-rem-max").value, 10) || 5;
+      var firstDue = document.getElementById("inq-rem-due").value || null;
+
+      inqRemSaveBtn.disabled = true;
+      msgEl.textContent = "Saving…";
+      msgEl.className = "em-msg";
+
+      fetch("/api/inquiries/" + encodeURIComponent(currentInquiryNum) + "/reminder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          recipient_email: email,
+          frequency: freq,
+          sender_profile_id: profVal ? parseInt(profVal, 10) : null,
+          template_id: tmplVal ? parseInt(tmplVal, 10) : null,
+          max_count: maxCount,
+          first_due: firstDue,
+          enabled: true
+        })
+      })
+      .then(function (r) {
+        if (!r.ok) return r.json().then(function (d) { throw new Error(d.detail || "Failed to save reminders"); });
+        return r.json();
+      })
+      .then(function () {
+        msgEl.className = "em-msg ok";
+        msgEl.textContent = "Saved";
+        fetchInquiryReminder(currentInquiryNum);
+        loadReminderSummary();
+      })
+      .catch(function (err) {
+        msgEl.className = "em-msg bad";
+        msgEl.textContent = err.message;
+      })
+      .finally(function () {
+        inqRemSaveBtn.disabled = false;
+      });
+    });
+  }
+
+  var inqRemPauseBtn = document.getElementById("inq-rem-pause-btn");
+  if (inqRemPauseBtn) {
+    inqRemPauseBtn.addEventListener("click", function () {
+      if (!currentInquiryNum) return;
+      inqRemPauseBtn.disabled = true;
+      fetch("/api/inquiries/" + encodeURIComponent(currentInquiryNum) + "/reminder/pause", { method: "POST" })
+        .then(function () {
+          fetchInquiryReminder(currentInquiryNum);
+          loadReminderSummary();
+        })
+        .finally(function () { inqRemPauseBtn.disabled = false; });
+    });
+  }
+
+  var inqRemResumeBtn = document.getElementById("inq-rem-resume-btn");
+  if (inqRemResumeBtn) {
+    inqRemResumeBtn.addEventListener("click", function () {
+      if (!currentInquiryNum) return;
+      inqRemResumeBtn.disabled = true;
+      fetch("/api/inquiries/" + encodeURIComponent(currentInquiryNum) + "/reminder/resume", { method: "POST" })
+        .then(function () {
+          fetchInquiryReminder(currentInquiryNum);
+          loadReminderSummary();
+        })
+        .finally(function () { inqRemResumeBtn.disabled = false; });
+    });
+  }
+
+  var inqRemStopBtn = document.getElementById("inq-rem-stop-btn");
+  if (inqRemStopBtn) {
+    inqRemStopBtn.addEventListener("click", function () {
+      if (!currentInquiryNum) return;
+      if (!confirm("Stop automated follow-up reminders for this inquiry?")) return;
+      inqRemStopBtn.disabled = true;
+      fetch("/api/inquiries/" + encodeURIComponent(currentInquiryNum) + "/reminder/stop", { method: "POST" })
+        .then(function () {
+          fetchInquiryReminder(currentInquiryNum);
+          loadReminderSummary();
+        })
+        .finally(function () { inqRemStopBtn.disabled = false; });
+    });
+  }
+
+  var inqRemSendNowBtn = document.getElementById("inq-rem-sendnow-btn");
+  if (inqRemSendNowBtn) {
+    inqRemSendNowBtn.addEventListener("click", function () {
+      if (!currentInquiryNum) return;
+      var msgEl = document.getElementById("inq-rem-msg");
+      inqRemSendNowBtn.disabled = true;
+      msgEl.className = "em-msg";
+      msgEl.textContent = "Sending…";
+      fetch("/api/inquiries/" + encodeURIComponent(currentInquiryNum) + "/reminder/send-now", { method: "POST" })
+        .then(function (r) {
+          if (!r.ok) return r.json().then(function (d) { throw new Error(d.detail || "Send now failed"); });
+          return r.json();
+        })
+        .then(function () {
+          msgEl.className = "em-msg ok";
+          msgEl.textContent = "Reminder sent now!";
+          fetchInquiryReminder(currentInquiryNum);
+          loadReminderSummary();
+        })
+        .catch(function (err) {
+          msgEl.className = "em-msg bad";
+          msgEl.textContent = err.message;
+        })
+        .finally(function () { inqRemSendNowBtn.disabled = false; });
+    });
+  }
+
+  var inqRemDncBtn = document.getElementById("inq-rem-dnc-btn");
+  if (inqRemDncBtn) {
+    inqRemDncBtn.addEventListener("click", function () {
+      if (!currentInquiryReminder) return;
+      var email = (document.getElementById("inq-rem-email").value || "").trim();
+      if (!email) return;
+
+      inqRemDncBtn.disabled = true;
+      if (currentInquiryReminder.is_do_not_contact) {
+        fetch("/api/inquiries/do-not-contact/" + encodeURIComponent(email), { method: "DELETE" })
+          .then(function () { fetchInquiryReminder(currentInquiryNum); })
+          .finally(function () { inqRemDncBtn.disabled = false; });
+      } else {
+        fetch("/api/inquiries/do-not-contact", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: email, reason: "Added from inquiry detail" })
+        })
+        .then(function () { fetchInquiryReminder(currentInquiryNum); })
+        .finally(function () { inqRemDncBtn.disabled = false; });
+      }
+    });
+  }
+
+  var inqSearchInput = document.getElementById("inq-search");
+  var inqDebounceTimer = null;
+  if (inqSearchInput) {
+    inqSearchInput.addEventListener("input", function () {
+      clearTimeout(inqDebounceTimer);
+      inqDebounceTimer = setTimeout(function () {
+        inqState.q = (inqSearchInput.value || "").trim();
+        inqState.page = 1;
+        fetchInquiries();
+      }, 250);
+    });
+  }
+
+  var inqStatusSelect = document.getElementById("inq-status-filter");
+  if (inqStatusSelect) {
+    inqStatusSelect.addEventListener("change", function () {
+      inqState.status = inqStatusSelect.value;
+      inqState.page = 1;
+      fetchInquiries();
+    });
+  }
+
+  var inqSourceSelect = document.getElementById("inq-source-filter");
+  if (inqSourceSelect) {
+    inqSourceSelect.addEventListener("change", function () {
+      inqState.source = inqSourceSelect.value;
+      inqState.page = 1;
+      fetchInquiries();
+    });
+  }
+
+  var inqEmailSelect = document.getElementById("inq-email-filter");
+  if (inqEmailSelect) {
+    inqEmailSelect.addEventListener("change", function () {
+      inqState.has_email = inqEmailSelect.value;
+      inqState.page = 1;
+      fetchInquiries();
+    });
+  }
+
+  var inqPrevBtn = document.getElementById("inq-prev-btn");
+  if (inqPrevBtn) {
+    inqPrevBtn.addEventListener("click", function () {
+      if (inqState.page > 1) {
+        inqState.page--;
+        fetchInquiries();
+      }
+    });
+  }
+
+  var inqNextBtn = document.getElementById("inq-next-btn");
+  if (inqNextBtn) {
+    inqNextBtn.addEventListener("click", function () {
+      if ((inqState.page * inqState.limit) < inqState.total) {
+        inqState.page++;
+        fetchInquiries();
+      }
+    });
+  }
+
+  var inqRefreshBtn = document.getElementById("inq-refresh-btn");
+  if (inqRefreshBtn) {
+    inqRefreshBtn.addEventListener("click", function () {
+      inqRefreshBtn.disabled = true;
+      inqRefreshBtn.textContent = "Refreshing…";
+      fetch("/api/mirror/refresh", { method: "POST" })
+        .then(function () {
+          loadInquiryFilters();
+          return fetchInquiries();
+        })
+        .finally(function () {
+          inqRefreshBtn.disabled = false;
+          inqRefreshBtn.textContent = "Refresh";
+        });
+    });
+  }
+
+  var inqExportBtn = document.getElementById("inq-export-btn");
+  if (inqExportBtn) {
+    inqExportBtn.addEventListener("click", function () {
+      var params = new URLSearchParams({
+        q: inqState.q,
+        status: inqState.status,
+        source: inqState.source,
+        has_email: inqState.has_email
+      });
+      window.location.href = "/api/inquiries/export/csv?" + params.toString();
+    });
+  }
+
+  var inqRowsTbody = document.getElementById("inq-rows");
+  if (inqRowsTbody) {
+    inqRowsTbody.addEventListener("click", function (e) {
+      var btn = e.target.closest(".inq-open-btn");
+      if (!btn) return;
+      var num = btn.dataset.num;
+      if (num) openInquiryModal(num);
+    });
+  }
+
+  var inqModalDone = document.getElementById("inq-m-done");
+  if (inqModalDone) inqModalDone.addEventListener("click", closeInquiryModal);
+
+  var inqModalClose = document.getElementById("inq-m-close");
+  if (inqModalClose) inqModalClose.addEventListener("click", closeInquiryModal);
+
+  var inqModalBg = document.getElementById("inq-modal-bg");
+  if (inqModalBg) {
+    inqModalBg.addEventListener("click", function (e) {
+      if (e.target === inqModalBg) closeInquiryModal();
+    });
+  }
+
   renderAll();
   poll();
   pollNotifBadge();
@@ -2943,7 +5908,31 @@
   setInterval(poll, 4000);
   // The badge is cheap (a SELECT COUNT); poll less often than the main dashboard.
   setInterval(pollNotifBadge, 15000);
+
+  // ── scroll reveal ──────────────────────────────────────────────────────
+  // See the .reveal/.reveal-ready CSS above for the fail-safe reasoning.
+  (function scrollReveal() {
+    var els = Array.prototype.slice.call(document.querySelectorAll(".reveal"));
+    if (!els.length || !("IntersectionObserver" in window)) return;
+    els.forEach(function (el) { el.classList.add("reveal-ready"); });
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add("in-view");
+        io.unobserve(entry.target);
+      });
+    }, { threshold: 0.12 });
+    els.forEach(function (el) { io.observe(el); });
+    // Belt and braces: whatever the observer missed (an element that never
+    // scrolls into view because its section stays hidden, e.g.) is still
+    // fully visible after a couple of seconds rather than staying invisible.
+    setTimeout(function () {
+      els.forEach(function (el) { el.classList.add("in-view"); });
+    }, 2000);
+  })();
 })();
 </script>
+  </div><!-- /.hub-content -->
+</div><!-- /.hub-body -->
 </body>
 </html>

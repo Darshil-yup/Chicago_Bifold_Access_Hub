@@ -1,6 +1,6 @@
 # Chicago BiFold Access Hub — install guide
 
-You received **one file**: `AccessHub-Setup-1.2.0.exe`. It contains everything
+You received **one file**: `AccessHub-Setup-1.4.1.exe`. It contains everything
 (the Hub, its Python runtime, the worker app, the Windows service manager, and
 the Access database driver). Nothing else needs to be downloaded or installed
 by hand.
@@ -30,7 +30,7 @@ flowchart LR
     V -. problem .-> T[Troubleshooting below]
 ```
 
-1. Double-click **`AccessHub-Setup-1.2.0.exe`** → click **Yes** on the Windows
+1. Double-click **`AccessHub-Setup-1.4.1.exe`** → click **Yes** on the Windows
    security prompt.
 2. **Welcome** → **Next**.
 3. **System readiness check** — every line should read `[ OK ]`. If anything
@@ -68,6 +68,32 @@ flowchart LR
 
 ---
 
+## Set up email alerts (optional, 5 minutes)
+
+The Hub can email the right person when something needs attention: a PIN reset
+request, a timesheet change request (and its decision), a transaction that needs
+review, and when the Hub loses or regains its connection to Access.
+
+1. In the dashboard open the **Email** tab.
+2. Under **Mail server** enter the details of a mailbox the Hub may send from
+   (a dedicated address such as `notifications@yourdomain.com` is best):
+   mail server name, port **465** (or **587** with STARTTLS), the full mailbox
+   address as the username, its password, and the same address as **From**.
+   Click **Save settings**.
+3. Enter your own address under **Send a test email to**, click **Send test
+   email** and confirm it arrives. The page shows the exact reason if it fails.
+4. Under **Who gets which alert** type the address(es) for each alert (separate
+   several with commas) and click that row's **Save**. An alert with no address
+   is never sent.
+5. Tick **Send email alerts** and **Save settings**. Leave **Send everything to**
+   (test mode) empty; while it is filled in, every alert goes only to that one address.
+
+The Hub PC must be able to reach the mail server on the port you chose. If
+email is down, nothing else is affected: punches, sync and logins carry on and
+undelivered alerts are retried and listed under **Delivery log**.
+
+---
+
 ## If something is not right
 
 | Symptom | Fix |
@@ -82,3 +108,19 @@ The Hub keeps its data under `C:\ProgramData\Chicago BiFold Access Hub\`
 program but keeps that data folder, so a reinstall does not lose the queue.
 
 Send `…\logs\hub.log` and a screenshot of the dashboard if you need help.
+
+## Approve requests from away from the office (optional)
+
+Alert emails contain **Approve / Decline** links. By default they open the Hub's
+office address, which only works on the office network. To approve from anywhere
+(for example from another city), put the Hub PC and the administrator's PC or phone
+on the same free **Tailscale** network (tailscale.com), then in the dashboard set
+**Admin email link address** to the Hub's Tailscale address, e.g. `http://100.x.y.z:8000`,
+and click **Save email link address**. Warehouse devices do not need Tailscale.
+In Tailscale, turn on *Run unattended* for the Hub PC and *Disable key expiry* for it.
+
+## Shortcuts with the company logo
+
+The installer puts the dashboard shortcut (with the logo) on the desktop. For a
+worker PC, open the Hub address in Chrome or Edge, go to `/timesheet`, and choose
+**Create shortcut** (or **Install**). On a phone, use **Add to Home Screen**.

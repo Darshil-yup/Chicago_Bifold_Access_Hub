@@ -25,86 +25,131 @@
   --r:10px;
 }
 
-/* ── module bar ───────────────────────────────────────────────────────────
-   Navy, sitting directly under the light brand bar, carrying the red rule
-   that the appbar used to carry on its own. The wordmark is dark red on dark
-   blue with a transparent ground and has no knockout version, so the brand bar
-   above stays light and this bar supplies the colour. */
+/* ── module rail ──────────────────────────────────────────────────────────
+   A collapsible left sidebar rather than a top bar: 56px of icons at rest,
+   280px with a label beside each icon on hover or keyboard focus — no
+   click-to-pin toggle, so there is no arrow button to manage. The rail
+   overlays the page on expand rather than resizing its flex column, via the
+   fixed-width .hubnav-shell / absolutely-positioned .hubnav split below:
+   .hubnav-shell always reserves exactly 56px in the layout, so hovering the
+   rail never reflows the content beside it, only floats a wider panel over
+   it with a soft shadow. Gradient rather than flat navy for some depth —
+   the wordmark is dark red on dark blue with a transparent ground and has
+   no knockout version, so the brand bar above stays light and this rail
+   supplies the colour. */
+.hubnav-shell {
+  position:sticky; top:60px; align-self:flex-start;
+  width:56px; flex:none; height:calc(100vh - 60px);
+  z-index:19;
+}
 .hubnav {
-  background:var(--brand);
-  border-bottom:3px solid var(--brand-red);
-  /* Sticks directly under the appbar, which is itself sticky at top:0 with
-     z-index 20 on both pages. Without this the module bar scrolls away and
-     the pinned header alone gives no way to change module — the exact problem
-     this bar exists to solve. z-index sits one below the appbar so the two
-     never fight, and 60px is the appbar's height on every screen size (only
-     its horizontal padding changes on narrow viewports). */
-  position:sticky; top:60px; z-index:19;
+  position:absolute; inset:0;
+  background:linear-gradient(165deg, var(--brand) 0%, var(--brand-dark) 100%);
+  border-right:3px solid var(--brand-red);
+  width:56px;
+  display:flex; flex-direction:column;
+  overflow-x:hidden; overflow-y:auto;
+  /* cubic-bezier(.16,1,.3,1) is an "expo-out" curve -- fast off the start,
+     long smooth settle, no bounce-back jitter on a layout property like
+     width the way a spring overshoot would cause. */
+  transition:width .28s cubic-bezier(.16,1,.3,1), box-shadow .28s ease;
 }
-.hubnav .inner {
-  max-width:1240px; margin:0 auto; padding:0 24px;
-  display:flex; align-items:stretch; gap:2px;
-  overflow-x:auto; scrollbar-width:none;
+.hubnav:hover, .hubnav:focus-within {
+  width:280px;
+  box-shadow:10px 0 32px rgba(0,20,40,.22);
 }
-.hubnav .inner::-webkit-scrollbar { display:none; }
 
-.hubnav a {
-  display:flex; align-items:center; white-space:nowrap;
-  padding:0 16px; height:44px;
+.hubnav-items, .hubnav-footer { display:flex; flex-direction:column; flex:none; }
+.hubnav-spacer { flex:1; }
+
+.hubnav-item {
+  display:flex; align-items:center; gap:14px; flex:none;
+  height:48px; padding:0 18px;
+  color:var(--nav-off); text-decoration:none; white-space:nowrap;
   font-size:13px; font-weight:600; letter-spacing:-.005em;
-  color:var(--nav-off); text-decoration:none;
-  /* Transparent by default rather than absent, so the active underline does
-     not shift the row by 3px when it appears. */
-  box-shadow:inset 0 -3px 0 transparent;
+  /* Transparent by default rather than absent, so the active bar does not
+     shift the row by 3px when it appears. On the LEFT edge now, not the
+     underline a top bar would use. */
+  box-shadow:inset 3px 0 0 transparent;
+  transition:background .15s ease, color .15s ease, box-shadow .15s ease;
 }
-.hubnav a:hover { color:var(--nav-on); background:rgba(255,255,255,.08); }
-.hubnav a[aria-current="page"] {
+.hubnav-item:hover { color:var(--nav-on); background:rgba(255,255,255,.08); }
+.hubnav-item:hover .hubnav-icon svg { transform:scale(1.08); }
+.hubnav-item[aria-current="page"] {
   color:var(--nav-on); font-weight:650;
-  background:rgba(255,255,255,.14);
-  box-shadow:inset 0 -3px 0 var(--nav-on);
+  background:linear-gradient(90deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,.07) 100%);
+  box-shadow:inset 3px 0 0 var(--nav-on);
 }
 /* Keyboard focus has to survive on a saturated ground. */
-.hubnav a:focus-visible { outline:2px solid #fff; outline-offset:-3px; }
+.hubnav-item:focus-visible { outline:2px solid #fff; outline-offset:-3px; }
 
-/* Pending-notifications count next to the Notifications tab. Amber rather
-   than red because a pending request is a nudge, not an incident. */
+.hubnav-icon {
+  flex:none; width:20px; height:20px;
+  display:flex; align-items:center; justify-content:center;
+}
+.hubnav-icon svg {
+  width:20px; height:20px; fill:none; stroke:currentColor;
+  stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round;
+  transition:transform .15s ease;
+}
+.hubnav-icon.avatar {
+  width:26px; height:26px; border-radius:50%;
+  background:rgba(255,255,255,.16); color:#fff;
+  font-size:10.5px; font-weight:700;
+}
+
+/* Collapsed: only the icon shows, the label fades in with the panel rather
+   than snapping in, so the flyout reads as one smooth motion. A title=""
+   attribute on the anchor carries the name for a hover tooltip either way. */
+.hubnav-label {
+  display:flex; align-items:center; gap:7px;
+  overflow:hidden; white-space:nowrap;
+  opacity:0; max-width:0;
+  transition:opacity .2s ease, max-width .28s cubic-bezier(.16,1,.3,1);
+}
+.hubnav:hover .hubnav-label, .hubnav:focus-within .hubnav-label {
+  opacity:1; max-width:180px; transition-delay:.05s;
+}
+
+.hubnav-user { cursor:default; }
+.hubnav-user:hover { background:transparent; color:var(--nav-off); }
+.hubnav-user:hover .hubnav-icon svg { transform:none; }
+.hubnav-footer { border-top:1px solid rgba(255,255,255,.14); padding:6px 0; }
+
+/* Pending-notifications count. Amber rather than red because a pending
+   request is a nudge, not an incident. Lives only on the app bar's bell
+   shortcut now (see setNotifBadge() in dashboard.html) — it used to also
+   sit on a sidebar Notifications row, which just duplicated it. */
 .nav-badge {
   display:inline-flex; align-items:center; justify-content:center;
-  min-width:18px; height:18px; padding:0 5px; margin-left:7px;
+  min-width:18px; height:18px; padding:0 5px;
   border-radius:9px; font-size:11px; font-weight:700; line-height:1;
   background:#f79009; color:#1a1204;
   font-variant-numeric:tabular-nums;
+  animation:badgePop .25s cubic-bezier(.34,1.56,.64,1);
 }
+@keyframes badgePop { from { transform:scale(.4); opacity:0; } to { transform:scale(1); opacity:1; } }
 
-.hubnav .spacer { flex:1; }
-.hubnav .who {
-  display:flex; align-items:center; gap:8px; padding:0 4px 0 16px;
-  color:var(--nav-off); font-size:12.5px; font-weight:600; white-space:nowrap;
-}
-.hubnav .who .avatar {
-  width:26px; height:26px; border-radius:50%; flex:none;
-  background:rgba(255,255,255,.16); color:#fff;
-  font-size:10.5px; font-weight:700;
-  display:flex; align-items:center; justify-content:center;
-}
-
-/* The appbar above owns the red rule on pages that do NOT show the module bar
-   (the login screen). Where the bar is present the rule belongs to the bar, so
-   the appbar drops it and the two do not stack into a 6px band. */
+/* The appbar above owns the red rule on pages that do NOT show the module
+   rail (the login screen). Where the rail is present the rule belongs to it,
+   so the appbar drops it and the two do not stack into a 6px band. */
 .has-hubnav .appbar {
   border-bottom:0;
   /* Sticky here rather than per page. The timesheet's appbar set this itself
-     but the dashboard's never did, so the module bar pinned at top:60px while
-     the brand bar scrolled out from under it — leaving the nav floating over
-     a 60px gap. Declaring it alongside the bar keeps the pair travelling
-     together wherever the bar is included. */
+     but the dashboard's never did, so the rail pinned at top:60px while the
+     brand bar scrolled out from under it — leaving it floating over a 60px
+     gap. Declaring it alongside the rail keeps the pair travelling together
+     wherever the rail is included. */
   position:sticky; top:0; z-index:20;
 }
 
+/* The rail sits beside the page content rather than above it now — see the
+   .hub-body wrapper each page that includes this partial adds around both. */
+.hub-body { display:flex; align-items:flex-start; }
+.hub-content { flex:1; min-width:0; }
+
 @media (max-width:720px) {
-  .hubnav .inner { padding:0 12px; }
-  .hubnav a { padding:0 12px; font-size:12.5px; }
-  .hubnav .who { display:none; }
+  .hubnav-item { padding:0 14px; font-size:12.5px; }
 }
 
 @media print {
@@ -151,3 +196,12 @@
 
 /* Smooth in-page anchoring when a module section is opened from the nav. */
 html { scroll-behavior: smooth; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
