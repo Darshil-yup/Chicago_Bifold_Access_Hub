@@ -1,0 +1,105 @@
+# Changelog
+
+All notable changes to the Chicago BiFold Access Hub. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Entries are reconstructed from the git history (`git log`) and the release notes kept with the project; version numbers appear only
+where there is direct evidence tying a change to a build. The repository carries no release tags yet ([Roadmap R-12](docs/ROADMAP.md)).
+
+Shipped artefacts seen in `dist/`: installers **1.2.0, 1.3.0, 1.4.0, 1.4.1** · update modules **1.1.0, 1.3.0, 1.4.0, 1.4.1, 1.5.0**.
+
+## [Unreleased]
+
+### Added
+- Documentation set under `docs/`: architecture (C4 + arc42), data architecture, 12 architecture decision records, security and threat model, generated API reference, configuration reference, backup and disaster recovery, monitoring and alerting, testing strategy, development guide, deployment and release, roadmap and technical-debt register, glossary.
+- `access-hub/tools/gen_api_reference.py` — generates `docs/api/API-REFERENCE.md` from the live route table; `--check` fails when the committed file is stale.
+- `SECURITY.md` and `CONTRIBUTING.md` at the repository root.
+
+### Changed
+- `README.md`, `access-hub/README.md`, `Timesheet/README.md`, `deploy/installer/README.md`, `docs/RUNBOOK.md` and `docs/NETWORK_SETUP.md` updated to match the current system.
+
+### Known issues recorded (not fixed here)
+- Timesheet admin password in the bundled seed is the workbook default — [Security S-0](docs/security/SECURITY.md#7-known-gaps-and-accepted-risks).
+- Worker API writes are unauthenticated until `REQUIRE_WORKER_AUTH=1` — S-1.
+- `deploy/backup.ps1` omits `timesheet.db` and `hub.env` and targets the repo layout — S-11.
+
+## 2026-10-08 — Job sync, inquiries, email and reminders
+
+Update module **1.5.0** shipped job sync and the inquiries module together; the client was on 1.4.1. The email and reminder work landed in the same commit (`c7df744`); which module carried it is not recorded.
+
+### Added
+- **Job sync:** the worker timesheet job list follows Access's saved query `Q_JobList` on every mirror refresh (`job_sync.py`). Jobs added in Access appear; jobs dropped are switched off without touching booked hours; an empty read changes nothing; a pass that would switch off ≥ 5 jobs and over half the list is refused.
+- **Inquiries module:** inquiry pipeline from Access (`T_Inquiry` and lookups) in the mirror, search/filter/detail/CSV export in the console.
+- **Email service:** durable outbox, SMTP/console/fake providers, exponential backoff (1 m · 5 m · 30 m · 2 h), DPAPI-encrypted secrets, per-event rules, sender profiles, templates, test-mode redirect.
+- **Follow-up reminders:** per-inquiry series with frequency, max count, business-hours window (America/Chicago), per-sender daily caps, stop-on-status-change, do-not-contact list.
+- **One-click decisions:** signed Accept/Decline links in admin emails for timesheet change requests and PIN resets.
+- Console: change-request and PIN-reset review, employee and job views, timesheet range and reconcile views.
+
+### Changed
+- Console "jobs" view is read-only; business data stays owned by Access.
+
+## 2026-10-05 → 2026-10-06 — Unified login, timesheet module, database upgrade tooling
+
+Installer **1.2.1** fixes landed on 10-05; **1.3.0** was built and shipped on 10-06. Installers 1.4.0/1.4.1 and modules 1.3.0/1.4.0/1.4.1 exist in `dist/`; their individual contents are not recorded in the history.
+
+### Added
+- **Unified sign-in** (`/login`): one form routes the owner to the console and a timesheet employee to their timesheet.
+- **Timesheet module** (`Timesheet/`): weekly grid, clock terminal, reports, change requests, importer from the legacy `.xlsm` (138 tests today).
+- **Timesheet write-through to Access** with background verification and a read-only reconcile report; clock-day and week upserts; migrations 001–009.
+- **Database upgrade tooling:** previewable, backed-up, self-verifying `hub-db-upgrade.exe` and standalone `Upgrade-Database.exe`; client change list.
+- Root README with architecture diagrams and screenshots; installer 1.2.1 fixes (`InstallDelete` paths, stale overlay and old web bundles cleared on install).
+
+### Fixed
+- Frozen-exe template lookup (a module using `__file__`-relative paths returned 500 once packaged) — found only by running the built exe.
+
+## 2026-09-19 → 2026-09-20 — Packaged installer and update modules
+
+### Added
+- **Packaged installer** (Inno Setup + PyInstaller + NSSM): one `Setup.exe`, bundled Python, silent ACE driver install (only if none registered), first-run wizard, service registration, firewall rule, post-install health verification, client install guide.
+- **Readiness page** that blocks on `[FAIL]` before anything is touched.
+- **Network-share handling:** mapped drive → UNC, optional share login via `nssm ObjectName`, local lettered drives kept as-is.
+- **Worker URL pinning:** detected LAN IPv4 written as `PUBLIC_APP_URL`; editable from the dashboard.
+- **Timesheet roster seed** copied into a fresh install only when the target is missing or empty.
+- **`.hubpkg` update modules:** manifest model, SHA-256 and version verification, snapshot/restore, atomic apply, forward-only migration ledger, service control, health-check, automatic rollback, `pack-module.ps1`, resource overlay (`HUB_RESOURCES_DIR`).
+
+### Fixed
+- Service never started: wrong env-var names (`DB_PATH`, `MIRROR_DB_URL`), `ProgramData` folder name mismatch, leftover service registration blocking `nssm install`.
+- Data directory passed as a quoted CLI argument split on spaces — now `HUB_DATA_DIR`.
+- **Access Database Engine installed twice corrupted itself** (a real 2-hour client failure) — now installed once, only if absent, `/quiet`; `-RequireDriver` guards the build.
+- Wizard forced a UNC on a local `Z:` drive and saved `\\` as the database path.
+- QR code encoded `localhost`.
+- `VERSION` written with a BOM broke every version check.
+
+## 2026-09-06 — One-port deploy and first client install
+
+### Added
+- Hub serves the worker app (built Expo bundle) at `/`; dashboard QR for onboarding a device; same-origin default URL.
+- PowerShell install path: `install.ps1`, `package-client.ps1` (refuses to zip unless secret scan, parse, CRLF and a clean import of the staged Hub pass), service-account support.
+- Business and risk analysis; deploy-readiness assessment; runbook; manual test plan.
+- Operations console rebuilt (health pills, sync drill-down, user administration, Chicago BiFold branding).
+- Project parts served from Access; the app's last tie to the hosted backend removed.
+
+### Fixed
+- A share blip permanently killed the sync and mirror threads — daemons now survive any Access error.
+- TCP 8000 never opened by the installer; health now verified over the LAN, not only loopback.
+- `POST /api/mirror/refresh` required console auth.
+
+## 2026-09-05 — Auth moves onto the Hub
+
+### Added
+- Hub-owned PIN hashing (PBKDF2, silent migration from legacy hashes) and login lockout; mobile login against `T_AppUsers`; admin creates users and resets PINs; queue retention tool; today-count endpoints; requisitions recorded as fully-pulled MTO documents.
+
+## 2026-09-03 → 2026-09-04 — Access gateway rebuild, phases 0–5
+
+### Added
+- **Phase 1:** read mirror (SQLite/WAL) served from MS Access; parts, projects, images.
+- **Phase 2:** all writes through the queue; device-side offline outbox.
+- **Phase 3:** automatic sync; bad rows parked in `needs_review`, never blocking.
+- **Phase 4:** dashboard becomes an operations console with authentication.
+- **Phase 5:** `/health`, rotating file logs, deployment scripts, runbook.
+- End-to-end tests against a real Access copy, with a guard against the live database; per-column fill verification.
+
+### Fixed
+- Document dates stored date-only so Access filters work; part images matched by vendor part number too.
+
+## Baseline
+
+`ee28fe7` — `chore: baseline commit of existing codebase` (Google Sheets backend and Expo app).
