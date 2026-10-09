@@ -6,6 +6,14 @@ Worker devices talk to it over the LAN; nothing else touches Access directly.
 - Repo: https://github.com/Darshil-yup/Chicago_Hub-Server
 - Code: `access-hub/`  · Deploy helpers: `deploy/`
 
+> **Status (2026-10-09).** Client installs now use the packaged installer (`AccessHub-Setup-<ver>.exe`), which runs the Hub as the
+> service `ChicagoAccessHub` with its data under `C:/ProgramData/Chicago BiFold Access Hub/`. The PowerShell path described in §2
+> (`deploy/install.ps1`, `run-hub.bat`) is the **development / legacy** route, and paths such as `access-hub/pending_transactions.db`
+> below mean *that folder* on an installer install. For the current procedures see
+> [Deployment and release](release/DEPLOYMENT-AND-RELEASE.md), [Monitoring](operations/MONITORING-AND-ALERTING.md),
+> [Backup and DR](operations/BACKUP-AND-DISASTER-RECOVERY.md) and [Configuration](operations/CONFIGURATION-REFERENCE.md).
+> **Two things to do on every site:** poll `/health` from outside (the "degraded" email depends on it), and back up `timesheet.db`.
+
 ---
 
 ## 1. What runs where
@@ -163,7 +171,8 @@ the mapping in `access-hub/mirror/refresh.py` may need updating after an Access 
 change — see the `TODO(schema)` markers.
 
 ### Restore from backup
-Stop the service. Copy `pending_transactions.db` from a `D:\HubBackups\<stamp>\` folder
+Stop the service. Restore **both** `pending_transactions.db` and `timesheet.db` (the latter holds timesheet PINs and change requests and
+is not in the stock `backup.ps1`; see [Backup and DR](operations/BACKUP-AND-DISASTER-RECOVERY.md)). Copy `pending_transactions.db` from a `D:\HubBackups\<stamp>\` folder
 back into `access-hub/`. `mirror.db` can just be deleted — it rebuilds from Access.
 Start the service.
 

@@ -6,10 +6,16 @@ person could have open at a time, kept its 4-digit PINs in plaintext on a
 hidden sheet, and guarded its admin mode with a password written as a constant
 in a VBA module.
 
-Everything the module owns lives in this folder, including its SQLite database.
-The only change outside it is a handful of lines in `access-hub/main.py` (below).
-
 Open it at **`http://<hub-host>:8000/timesheet`**.
+
+> **Status (2026-10-09).** This module began as a self-contained replacement with its own SQLite file as the system of
+> record. That is **no longer true**: Access is now the record for hours and clock punches. Every save is queued and pushed to
+> Access immediately (write-through), read back and verified, and can be cross-checked with the console's *Reconcile* view.
+> `timesheet.db` is the working copy the screens read, and the only home of timesheet PIN hashes and change requests.
+> See [ADR-0004](../docs/architecture/adr/0004-access-is-the-record-for-timesheets-write-through-and-reconcile.md) and
+> [Data architecture](../docs/architecture/DATA-ARCHITECTURE.md). The design notes below (weeks, validation, the workbook
+> deviations) remain accurate. Where this file says the module "owns" its database or that `timesheet.db` is "the system of
+> record", read it with this status in mind.
 
 ---
 
@@ -64,6 +70,10 @@ in at 7am signed in on a shared machine for the next twelve hours.
 The name and the PIN must belong to the same person, so nobody can punch a
 mate's clock. Failures are rate-limited exactly like a sign-in.
 
+> **Added later:** `POST /api/timesheet/clock/self` lets an employee who has *already* signed in to their own timesheet punch from
+> inside that session, without re-entering the PIN (the shared-terminal risk above does not apply on their own open page). The
+> walk-up terminal at `/timesheet/clock` is unchanged and still asks for name + PIN every time.
+
 | | Employee | Admin |
 |---|---|---|
 | Read / write **own** current week | yes | yes |
@@ -104,10 +114,10 @@ Needs `openpyxl`, which the Hub itself does not require at runtime.
 
 ### 2. Mount it on the Hub
 
-Already applied in `access-hub/main.py`:
+Already applied in `access-hub/main.py`. The repo root is put on `sys.path` by `access-hub/config.py` (appended, so it cannot
+shadow real modules), so any process that imports `config` can import `Timesheet`:
 
 ```python
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from Timesheet.routes import router as timesheet_router
 from Timesheet.db import init_db as init_timesheet_db
 ```
@@ -132,7 +142,8 @@ python -m uvicorn main:app --host 0.0.0.0 --port 8000
 python -m pytest Timesheet/tests -q
 ```
 
-95 tests against a temporary database — no Access, no workbook, no network.
+138 tests against a temporary database — no Access, no workbook, no network. `Timesheet/tests/conftest.py` forces write-through off
+so a test can never push to a real Access file.
 
 ---
 
@@ -251,7 +262,7 @@ Timesheet/
   routes.py                       /api/timesheet/* and the /timesheet page
   import_workbook.py              one-shot .xlsm -> SQLite importer
   templates/timesheet.html        the single-page app (timesheet + clock modes)
-  tests/test_timesheet.py         95 tests
+  tests/test_timesheet.py         138 tests
 ```
 
 ## API
@@ -261,18 +272,24 @@ Timesheet/
 | `GET` | `/timesheet` | — (the page) |
 | `GET` | `/api/timesheet/reference` | — (names, jobs, task lists; no credentials) |
 | `POST` | `/api/timesheet/auth/login` | — |
-| `POST` | `/api/timesheet/auth/admin` | employee |
+| `POST` | `/api/timesheet/auth/admin` | employee (shared admin password, throttled) |
+| `POST` | `/api/timesheet/auth/change-pin` | employee (own PIN) |
 | `GET` | `/api/timesheet/auth/me` | employee |
+| `GET` / `POST` | `/api/timesheet/change-requests` | employee (own); elevated/console decide |
+| `GET` | `/api/timesheet/export.csv` | employee (own) / elevated (any); checks the token itself, header or `?token=` |
 | `GET` | `/api/timesheet/week` | employee (own) / admin (any) |
 | `PUT` | `/api/timesheet/week` | employee (own, current) / admin (any) |
 | `POST` | `/api/timesheet/week/recall-bank` | admin |
 | `GET` | `/timesheet/clock` | — (the clock screen) |
 | `GET` | `/api/timesheet/clock` | employee (read today's punch) |
+| `POST` | `/api/timesheet/clock/self` | employee (punch from a signed-in session) |
 | `POST` | `/api/timesheet/clock` | — (name + PIN in the body; issues no session) |
-| `GET` | `/api/timesheet/reports/job-hours` | employee |
-| `GET` | `/api/timesheet/reports/job-employee-hours?job=…` | employee |
+| `GET` | `/api/timesheet/reports/job-hours` | elevated (admin, manager, payroll, accountant) |
+| `GET` | `/api/timesheet/reports/job-employee-hours?job=…` | elevated |
 | `GET` | `/api/timesheet/reports/employee-hours?weeks_back=…` | employee |
-| `GET` | `/api/timesheet/reports/project-status` | employee |
+| `GET` | `/api/timesheet/reports/project-status` | elevated |
+
+The authoritative list, generated from the code, is [`docs/api/API-REFERENCE.md`](../docs/api/API-REFERENCE.md).
 
 Sessions are HMAC-signed bearer tokens, 12 hours, sent as
 `Authorization: Bearer …` and held in `sessionStorage` so they do not outlive
@@ -280,11 +297,14 @@ the tab on a shared shop PC.
 
 ## Before cutover
 
-- [ ] Change the admin password: it is still the workbook's `CBF@2021`, which
-      has been readable in the sheet for years. `python -m Timesheet.import_workbook --admin-password '<new>'`
+- [ ] **Change the admin password.** It is still the workbook's original default, which has been readable in the sheet
+      (and in this repository) for years, and **the installer's bundled seed carries it** — nothing in the installer, API or
+      console can change it. `python -m Timesheet.import_workbook --admin-password '<new>'` regenerates the hash
+      ([Security S-0](../docs/security/SECURITY.md#7-known-gaps-and-accepted-risks)).
 - [ ] Have each employee set a new PIN — the current ones came from the
       workbook and were never secret.
 - [ ] Confirm week numbers and totals against the workbook for the last two
       weeks before switching over.
-- [ ] `timesheet.db` is gitignored and is now the system of record. Back it up
-      with the Hub's other SQLite files.
+- [ ] `timesheet.db` is gitignored. It holds PIN hashes and change requests that exist nowhere else, so **back it up**
+      with the Hub's other SQLite files — note `deploy/backup.ps1` does not copy it yet
+      ([Backup and DR](../docs/operations/BACKUP-AND-DISASTER-RECOVERY.md)).

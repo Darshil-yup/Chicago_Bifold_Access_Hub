@@ -4,7 +4,7 @@
 
 **An offline-tolerant gateway that turns a legacy MS Access database into a modern, multi-device inventory and timesheet platform.**
 
-![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![React Native](https://img.shields.io/badge/React_Native-Expo-000020?logo=expo&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
@@ -36,7 +36,7 @@ The **Hub** is the single process that talks to Access. Everything else talks to
 - **Timesheet module.** Replaces the shared workbook with PBKDF2-hashed PINs, rate limiting, a clock-in/out terminal,
   a weekly grid and job/employee reports, written back into Access.
 - **One-click Windows installer.** Inno Setup + PyInstaller + NSSM: no Python, no batch files, a first-run wizard,
-  a post-install health check, and signed-off in-place `.hubpkg` updates.
+  a post-install health check, and in-place `.hubpkg` updates that are hash-verified and roll back automatically on failure.
 
 ![Offline sync](docs/images/offline-sync.svg)
 
@@ -114,7 +114,7 @@ flowchart LR
 | [`inventory/`](inventory/README.md) | Cross-platform worker app (React Native / Expo) |
 | [`Timesheet/`](Timesheet/README.md) | Weekly timesheet, clock terminal, reports |
 | [`deploy/installer/`](deploy/installer/README.md) | One-click Windows installer and update packages |
-| [`docs/`](docs/) | Runbook, network setup, business analysis, refactor plan, design mockups |
+| [`docs/`](docs/README.md) | Architecture, security, operations, release, testing, roadmap, decision records, API reference |
 
 ## Quick start (development)
 
@@ -133,12 +133,17 @@ cd access-hub && pytest -q
 
 ## Documentation
 
+Everything is indexed in [`docs/README.md`](docs/README.md). The essentials:
+
 | Audience | Read |
 |---|---|
-| Operators | [Runbook](docs/RUNBOOK.md) · [Network setup](docs/NETWORK_SETUP.md) · [Client install guide](deploy/installer/CLIENT-INSTALL.md) |
-| Engineers | [Hub README](access-hub/README.md) · [Refactor plan](docs/REFACTOR-PLAN.md) · [Inventory architecture](inventory/ARCHITECTURE.md) |
-| Decision makers | [Business and risk analysis](docs/BUSINESS-ANALYSIS.md) · [Deploy readiness](docs/DEPLOY-READINESS.md) |
-| Database | [Required Access changes](docs/CLIENT_DATABASE_CHANGES.md) · [Upgrade tool](deploy/installer/DATABASE-UPGRADE.md) |
+| New engineers | [Architecture](docs/architecture/ARCHITECTURE.md) · [Data architecture](docs/architecture/DATA-ARCHITECTURE.md) · [Decision records](docs/architecture/adr/README.md) · [Development guide](docs/engineering/DEVELOPMENT-GUIDE.md) · [Glossary](docs/GLOSSARY.md) |
+| Operators | [Runbook](docs/RUNBOOK.md) · [Monitoring](docs/operations/MONITORING-AND-ALERTING.md) · [Backup and DR](docs/operations/BACKUP-AND-DISASTER-RECOVERY.md) · [Network setup](docs/NETWORK_SETUP.md) · [Configuration](docs/operations/CONFIGURATION-REFERENCE.md) |
+| Installing / releasing | [Deployment and release](docs/release/DEPLOYMENT-AND-RELEASE.md) · [Client install guide](deploy/installer/CLIENT-INSTALL.md) · [Database upgrade](deploy/installer/DATABASE-UPGRADE.md) · [Required Access changes](docs/CLIENT_DATABASE_CHANGES.md) |
+| Security reviewers | [Security and threat model](docs/security/SECURITY.md) · [API reference](docs/api/API-REFERENCE.md) · [Security policy](SECURITY.md) |
+| Quality | [Testing strategy](docs/engineering/TESTING-STRATEGY.md) · [Manual test plan](docs/MANUAL-TEST-PLAN.md) |
+| Decision makers | [Roadmap and technical debt](docs/ROADMAP.md) · [Business and risk analysis](docs/BUSINESS-ANALYSIS.md) *(2026-09 snapshot)* · [Changelog](CHANGELOG.md) |
+| Components | [Hub](access-hub/README.md) · [Timesheet](Timesheet/README.md) · [Worker app](inventory/README.md) · [Installer](deploy/installer/README.md) |
 
 ## Engineering notes
 

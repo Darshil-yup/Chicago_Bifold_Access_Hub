@@ -56,7 +56,7 @@ It grants Modify on the folder (NTFS and share), turns off client caching for th
 
 - A **fixed IP** (set a DHCP reservation on the router). Phones and the QR code point at it.
 - **Sleep: Never** (on mains power). If it sleeps, every other PC loses the Hub. `network-check.ps1` warns about this.
-- Its network profile must be **Private or Domain**, not Public; the installer's firewall rule (TCP 8000) covers only those.
+- Its network profile should be **Private or Domain**, not Public. The older PowerShell path (`deploy/install.ps1`) limits the TCP 8000 firewall rule to those profiles, but the **packaged installer's rule uses `profile=any`**, so on a Public profile the Hub would still be reachable. Until the installer is fixed, tighten the rule yourself: `netsh advfirewall firewall set rule name="Chicago BiFold Access Hub" new profile=domain,private` ([Security S-3](security/SECURITY.md#7-known-gaps-and-accepted-risks)).
 - The Hub's own working files (queue, mirror, timesheet database) stay **local** on the Hub PC, under `C:\ProgramData\Chicago BiFold Access Hub`. Never put them on the share.
 - Back up the share's database (`deploy\backup.ps1` or the server's backup).
 

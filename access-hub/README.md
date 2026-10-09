@@ -1,178 +1,91 @@
-# Access Hub — Pending Transaction Queue
+# Access Hub
 
-A lightweight, standalone FastAPI service with durable SQLite storage for queuing offline inventory transactions (`requisition`, `receiving`, `mto`, `inventory`).
+The FastAPI service that sits between every device and the company's Microsoft Access database. It is the **only** process that writes to
+Access for the worker app and the timesheet; everything else talks to the Hub.
 
----
+> This README is the module-level quick start. The full documentation is in [`docs/`](../docs/README.md) — start with the
+> [architecture](../docs/architecture/ARCHITECTURE.md).
 
-## Features
+## What it does
 
-```mermaid
-stateDiagram-v2
-    [*] --> Pending: POST /api/queue
-    Pending --> Ready: validated and resolved
-    Pending --> NeedsReview: unresolved part / project
-    NeedsReview --> Ready: owner fixes in dashboard
-    Ready --> Synced: auto-sync writes to Access
-    Ready --> Pending: Access locked, retry
-    Synced --> [*]
-```
+| Capability | How | Where |
+|---|---|---|
+| **Durable write queue** | Requisition, receiving, MTO, inventory, timesheet and clock submissions are validated, stored in SQLite, and drained into Access by one writer. Idempotent via `client_txn_id`; unresolvable rows park in `needs_review` without blocking the rest. | `database.py`, `sync_runner.py`, `sync_writer.py`, `resolvers.py` |
+| **Read mirror** | Parts, projects and inquiries copied from Access into a local SQLite mirror, refreshed on a timer. | `mirror/` |
+| **Timesheet and clock** | Weekly grid, clock terminal, reports, change requests; saved locally, **written through to Access** and verified. | `../Timesheet/`, `ts_queue.py`, `timesheet_reconcile.py`, `job_sync.py` |
+| **Authentication** | Worker PINs (PBKDF2 + lockout) against `T_AppUsers`; console login; timesheet sessions; signed email-decision links. | `auth_routes.py`, `hub_auth.py`, `worker_auth.py`, `dashboard_auth.py`, `login_throttle.py` |
+| **Operations console** | Queue triage, sync control and history, users, timesheets, inquiries, email service, reminders. | `main.py`, `console_routes.py`, `templates/` |
+| **Email and reminders** | Durable outbox, SMTP/console/fake providers, DPAPI-encrypted secrets, quote follow-up series. | `mailer/` |
+| **Serving the worker app** | Serves the built Expo bundle at `/` and the console at `/dashboard`. | `main.py`, `../deploy/webroot/` |
+| **Health** | `GET /health` — queue counts, Access reachability, mirror freshness, worker-thread liveness. | `main.health` |
 
-- **Durable Storage**: Built-in SQLite database (`pending_transactions.db`) created automatically on startup.
-- **RESTful API & Owner Web UI**:
-  - `GET /dashboard`: Owner-facing management dashboard with status preview badges and sync trigger.
-  - `POST /api/sync-all`: Batch synchronization of ready queue items to Microsoft Access.
-  - `POST /api/queue`: Enqueue a new pending transaction.
-  - `GET /api/queue?synced=false`: Fetch unsynced (or synced) transactions, sorted most recent first.
-  - `PATCH /api/queue/{id}/mark-synced`: Mark a transaction as synced with timestamp.
+Endpoints are listed, with their auth class, in the generated [API reference](../docs/api/API-REFERENCE.md); the live schema is at `/docs`.
 
+## Run it (development)
 
----
+```powershell
+# from the repo root
+python -m venv .venv
+.\.venv\Scripts\pip install -r access-hub\requirements.txt
 
-## Setup & Running Instructions
+copy access-hub\.env.example access-hub\.env      # set ACCESS_DB_PATH to a COPY of the database
 
-### 1. Requirements
-Ensure Python 3.9+ is installed.
-
-### 2. Install Dependencies
-```bash
 cd access-hub
-pip install -r requirements.txt
+..\.venv\Scripts\python -m uvicorn main:app --reload --port 8000
 ```
 
-### 3. Run the Server
-```bash
-uvicorn main:app --reload --port 8000
-```
-The interactive API documentation (Swagger UI) will be available at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+Open `http://127.0.0.1:8000/docs` (API), `/dashboard` (console), `/timesheet`, `/timesheet/clock`.
+Python 3.10+, 64-bit, and the 64-bit Microsoft Access ODBC driver are required.
 
----
+Every setting is documented in the [configuration reference](../docs/operations/CONFIGURATION-REFERENCE.md).
+Without `DASHBOARD_PASSWORD` the console is open (and shows a warning banner).
 
-## Example Usage
+## Test it
 
-### 1. Add a Pending Transaction (`POST /api/queue`)
-```bash
-curl -X POST "http://127.0.0.1:8000/api/queue" \
-     -H "Content-Type: application/json" \
-     -d '{
-           "transaction_type": "requisition",
-           "employee_name": "Jane Smith",
-           "payload": {
-             "item_code": "BOLT-M8",
-             "quantity": 50,
-             "project": "PRJ-2026"
-           }
-         }'
+```powershell
+cd access-hub
+..\.venv\Scripts\python -m pytest -q          # fast, hermetic default: ~670 tests (slow/access suites deselected)
 ```
 
-### 2. List Unsynced Transactions (`GET /api/queue?synced=false`)
-```bash
-curl -X GET "http://127.0.0.1:8000/api/queue?synced=false"
+`conftest.py` forces every path away from the live database and switches write-through off, so the default run cannot touch production.
+See the [testing strategy](../docs/engineering/TESTING-STRATEGY.md) for the access-backed and load suites.
+
+## Layout
+
+```
+access-hub/
+  main.py                  app, lifespan (starts the workers), queue/sync/health/login routes
+  config.py                every setting, env-driven
+  database.py schemas.py   queue schema, request/response models
+  sync_runner.py           claim -> resolve -> write -> verify; retry budget; write-through
+  sync_writer.py           atomic Access writes per transaction type
+  resolvers.py             part / project / user name -> Access ID
+  sync_preview.py          dry-run of what a queued row would write
+  mirror/                  store, refresh, routes, images
+  mailer/                  outbox, providers, reminders, templates, security
+  *_routes.py              auth, admin users, console, inventory, projects, stats, inquiries, email, notification decisions
+  worker_auth.py ...       sessions and PIN hashing
+  timesheet_reconcile.py   cross-check timesheet.db against Access
+  migrations/              numbered, idempotent scripts for the client's Access file
+  tools/                   load test, schema introspection, DB preparation, reconcile CLI, API-reference generator
+  test_*.py                54 test modules
 ```
 
-### 3. Mark Transaction as Synced (`PATCH /api/queue/{id}/mark-synced`)
-```bash
-curl -X PATCH "http://127.0.0.1:8000/api/queue/1/mark-synced"
-```
+## Command-line tools
 
----
+| Tool | Purpose |
+|---|---|
+| `python sync_runner.py --sync-all` / `--sync-one <id>` | Drain the queue by hand |
+| `python sync_preview.py --preview-all` | Show what pending rows would write (no Access writes) |
+| `python queue_maintenance.py [--apply --vacuum]` | Prune finished queue rows (dry run by default) |
+| `python tools/introspect_access.py` | Read-only schema dump of the Access database |
+| `python tools/reconcile_timesheets.py` | Compare `timesheet.db` with Access |
+| `python tools/loadtest.py --url http://… --devices 40` | Simulate devices against a **throwaway** Hub |
+| `python tools/gen_api_reference.py [--check]` | Regenerate / verify the API reference |
+| `python access_bridge_test.py --list-tables` | Standalone Access ODBC diagnostic (see `.env.example`) |
 
-## Running Tests
-```bash
-pytest test_main.py
-```
+## Operating it
 
----
-
-## Standalone MS Access Bridge Diagnostic (`access_bridge_test.py`)
-
-An isolated proof-of-concept script for verifying direct read/write operations with a Microsoft Access database (`.accdb` / `.mdb`).
-
-### Usage
-
-1. Configure `.env` with your Access database path:
-   ```bash
-   cp .env.example .env
-   # Edit .env and set ACCESS_DB_PATH=C:/path/to/your/database.accdb
-   ```
-
-2. List user tables in Access database:
-   ```bash
-   python access_bridge_test.py --list-tables
-   ```
-
-3. Read sample rows from a specific table:
-   ```bash
-   python access_bridge_test.py --read-table "YourTableName"
-   ```
-
-4. Perform a test write (requires `--confirm-write` flag):
-   ```bash
-   python access_bridge_test.py --read-table "YourTableName" --confirm-write
-   ```
-
----
-
-## Access Table ID Resolvers (`resolvers.py`)
-
-Look up Access IDs from human-readable values using pyodbc:
-
-- `resolve_part_id(cbf_part_number: str) -> Optional[int]`: Looks up `T_Parts.ID` by `CBFPartNumber`.
-- `resolve_user_id(username: str) -> Optional[int]`: Looks up `T_AppUsers.UserID` by `UserName`.
-- `resolve_project_id(project_identifier: Union[str, int]) -> Optional[int]`: Looks up `T_ProjectManagement.ID` by project ID or Inquiry ID.
-
----
-
-## Dry-Run Sync Preview Tool (`sync_preview.py`)
-
-Simulate resolution and target table mapping for pending transactions without writing to Access:
-
-```bash
-# Preview single payload from CLI
-python sync_preview.py --transaction-type mto --payload "{'part': 'CBF-101GL-DB', 'employee': 'Sunil', 'project': '1', 'qty': 5}"
-
-# Preview all unsynced items from SQLite pending queue
-python sync_preview.py --preview-all
-```
-
----
-
-## Atomic MS Access Sync Writer (`sync_writer.py` & `test_sync_writer.py`)
-
-Performs atomic write transactions to Microsoft Access tables:
-- **MTO / Requisition**: `T_MTODocs` and `T_MTODocDetails`
-- **Receiving**: `T_PurchasingDocs` and `T_PurchaseDocDetails`
-- **Inventory Log**: `T_InventoryLog`
-
-### Run Test Suite
-```bash
-python test_sync_writer.py
-```
-
-Tests verify:
-- **Tests A & E & H (Happy Paths)**: Atomic insert of records with primary key generation and cleanup.
-- **Tests B & F & I (Safety Aborts)**: Pre-validation stops execution without touching Access if foreign keys or mandatory fields are unresolved.
-- **Tests C & G & J (Rollbacks)**: Failures during write cleanly rollback uncommitted transactions.
-- **Test D (Crash Simulation)**: Header-only orphan simulation for recovery detection.
-
-
----
-
-## Sync Runner (`sync_runner.py` & `test_sync_runner.py`)
-
-Integrates the local SQLite pending queue with the Access writer:
-
-```bash
-# Sync all pending unsynced transactions
-python sync_runner.py --sync-all
-
-# Sync a specific pending transaction by SQLite queue ID
-python sync_runner.py --sync-one 1
-
-# Run integration tests
-python test_sync_runner.py
-```
-
-
-
-
-
+Production installs run this as the Windows service `ChicagoAccessHub` from the packaged installer — see the
+[runbook](../docs/RUNBOOK.md), [monitoring](../docs/operations/MONITORING-AND-ALERTING.md) and
+[deployment and release](../docs/release/DEPLOYMENT-AND-RELEASE.md).

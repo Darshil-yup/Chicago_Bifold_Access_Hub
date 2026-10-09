@@ -64,23 +64,38 @@ bitness or use the `/quiet` 32-bit redistributable instead.
 ## Layout on the installed PC
 
 ```
-C:\Program Files\Chicago BiFold Hub\
+C:\Program Files\Chicago BiFold Access Hub\
 ├── access-hub.exe          # the service target (PyInstaller bundle)
 ├── hub-first-run.exe       # setup wizard, re-runnable from Start menu
+├── hub-update.exe          # applies .hubpkg update modules (snapshot + rollback)
+├── hub-db-upgrade.exe      # previewable, backed-up Access database upgrade
 ├── nssm.exe                # Windows service manager (BSD-licensed)
+├── VERSION                 # installed version, read by the updater
+├── webroot\                # built worker web app (loose, so a module can replace it)
+├── resources\              # optional overlay of templates / static / alias JSON
 ├── _internal\              # bundled Python + deps
 └── access-hub\             # templates, static assets, JSON manifests
 
-C:\ProgramData\Chicago BiFold Hub\
-├── hub.env                 # ACCESS_DB_PATH, DASHBOARD_PASSWORD, …
-├── logs\                   # service stdout/stderr, hub log
-├── pending_transactions.db # the queue — never deleted by uninstall
-├── mirror.db
-└── timesheet.db
+C:\ProgramData\Chicago BiFold Access Hub\
+├── hub.env                 # ACCESS_DB_PATH, DASHBOARD_PASSWORD, ... (plain text; see Security S-16)
+├── logs\                   # hub.log (+ rotations), service-stdout.log, service-stderr.log
+├── pending_transactions.db # the queue + settings + email outbox; never deleted by uninstall
+├── mirror.db               # disposable read mirror
+├── timesheet.db            # working copy; holds timesheet PINs and change requests
+├── updates\                # history.log and per-version backups from the updater
+└── db-upgrade-reports\     # one report per database upgrade
 ```
 
 Uninstalling removes Program Files but preserves ProgramData, so a reinstall
 comes back with the queue intact.
+
+> **Do not re-run Setup over a live install to update it.** The wizard rewrites `hub.env` and recreates the service, so
+> configuration is lost. Ship updates as `.hubpkg` modules (below).
+
+Further reading: [Deployment and release](../../docs/release/DEPLOYMENT-AND-RELEASE.md) ·
+[ADR-0007](../../docs/architecture/adr/0007-packaged-windows-service-installer.md) ·
+[ADR-0008](../../docs/architecture/adr/0008-hubpkg-update-modules-with-snapshot-and-rollback.md) ·
+[Security](../../docs/security/SECURITY.md).
 
 ## Build machine prerequisites
 
