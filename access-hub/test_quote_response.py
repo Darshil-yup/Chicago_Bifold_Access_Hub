@@ -451,3 +451,107 @@ def test_refresh_reports_access_failure(env, monkeypatch):
     monkeypatch.setattr("mirror.refresh.refresh_inquiries", boom)
     r = client.post("/api/inquiries/refresh", params={"force": "true"})
     assert r.status_code == 502 and "file locked" in r.text
+
+
+# ── status list reads like Access; bi-weekly default ────────────────────────
+
+ACCESS_STATUSES = [(1, "To be Contacted"), (2, "Pending Information"), (3, "Ready to Quote"), (4, "Quote Progressing"),
+                   (5, "Quote Submitted"), (6, "Deposit Received"), (7, "Drawing Approved"), (8, "Dep. & Drg. Apr. Rcvd."),
+                   (9, "Not Required"), (10, "Project Completed"), (11, "Project Cancelled"), (12, "Project Lost"),
+                   (13, "No Response")]
+
+
+def test_status_filter_lists_every_access_status_in_access_order_with_zero_counts(env):
+    store = mirror.store.mirror_store()
+    store.set_meta("inquiry_status_lookup", [{"id": i, "name": n} for i, n in ACCESS_STATUSES])
+    rows = [_inquiry(), {**_inquiry(), "inquiry_id": 3315, "inquiry_number": "2026-1008-02", "status_id": 9, "status_name": "Not Required"},
+            {**_inquiry(), "inquiry_id": 3316, "inquiry_number": "2026-1008-03", "status_id": 0, "status_name": ""}]
+    store.replace_inquiries(rows)
+
+    got = client.get("/api/inquiries/filters").json()["statuses"]
+    assert [(s["status_id"], s["status_name"]) for s in got[:13]] == ACCESS_STATUSES      # Access's order, all 13
+    counts = {s["status_id"]: s["count"] for s in got}
+    assert counts[5] == 1 and counts[9] == 1 and counts[1] == 0 and counts[13] == 0       # unused ones are listed too
+    assert got[-1] == {"status_id": "none", "status_name": "(No status)", "count": 1}      # blank status in Access
+
+    assert [r["inquiry_number"] for r in client.get("/api/inquiries", params={"status": "none"}).json()["items"]] == ["2026-1008-03"]
+    assert client.get("/api/inquiries", params={"status": "9"}).json()["total"] == 1
+
+
+def test_status_filter_still_works_before_the_lookup_has_been_stored(env):
+    got = client.get("/api/inquiries/filters").json()["statuses"]
+    assert [(s["status_id"], s["status_name"], s["count"]) for s in got] == [(5, "Quote Submitted", 1)]
+
+
+def test_refresh_stores_the_lookup_lists_for_the_filters(env):
+    from mirror import refresh
+
+    class Cur:
+        def __init__(self): self.sql = ""
+        def execute(self, sql): self.sql = sql
+        def fetchall(self):
+            if "T_InquiryStatus" in self.sql: return [(1, "To be Contacted"), (5, "Quote Submitted"), (13, "No Response")]
+            if "T_InquirySource" in self.sql: return [(2, "Call to Brian"), (1, "Email to Brian")]
+            return []
+        description = []
+    class Conn:
+        def cursor(self): return Cur()
+        def close(self): pass
+    monkey = pytest.MonkeyPatch()
+    try:
+        monkey.setattr(refresh, "_rows_as_dicts", lambda cur: [])
+        refresh.refresh_inquiries(conn_factory=lambda: Conn())
+    finally:
+        monkey.undo()
+    store = mirror.store.mirror_store()
+    assert store.get_meta("inquiry_status_lookup") == [{"id": 1, "name": "To be Contacted"}, {"id": 5, "name": "Quote Submitted"}, {"id": 13, "name": "No Response"}]
+    assert store.get_meta("inquiry_source_lookup") == [{"id": 1, "name": "Email to Brian"}, {"id": 2, "name": "Call to Brian"}]
+
+
+def test_reminders_default_to_bi_weekly(env):
+    r = client.post("/api/inquiries/reminders/bulk", json={"inquiry_ids": [3314]})
+    assert r.status_code == 200 and r.json()["enabled_count"] == 1
+    assert reminder_store.get_followup_series(3314, db_path=env["db"])["frequency"] == "bi-weekly"
+    # an explicit choice still wins
+    client.post("/api/inquiries/reminders/bulk-action", json={"inquiry_ids": [3314], "action": "stop"})
+    r = client.post("/api/inquiries/reminders/bulk", json={"inquiry_ids": [3314], "frequency": "monthly"})
+    assert reminder_store.get_followup_series(3314, db_path=env["db"])["frequency"] == "monthly"
+    assert "bi-weekly" == reminder_store.save_followup_series(inquiry_id=3314, data={
+        "inquiry_number": "2026-1008-01", "customer_id": 5063, "customer_name": "x", "recipient_email": EMAIL, "max_count": 0,
+    }, db_path=env["db"])["frequency"]
+
+
+def test_dashboard_defaults_the_frequency_pickers_to_bi_weekly(env):
+    html = client.get("/dashboard").text
+    assert html.count('<option value="bi-weekly" selected>') == 2        # per-quote panel and bulk modal
+    assert 'value="weekly" selected' not in html
+
+
+def test_filter_options_cover_renamed_and_missing_lookup_entries_and_sources(env):
+    store = mirror.store.mirror_store()
+    # lookup knows 1 and 5 only; the data uses 5 (known), 12 (since removed from the lookup) and a blank source
+    store.set_meta("inquiry_status_lookup", [{"id": 1, "name": "To be Contacted"}, {"id": 5, "name": "Quote Submitted"}])
+    store.set_meta("inquiry_source_lookup", [{"id": 1, "name": "Email to Brian"}, {"id": 2, "name": "Call to Brian"}])
+    store.replace_inquiries([
+        {**_inquiry(), "source_id": 1, "source_name": "Email to Brian"},
+        {**_inquiry(), "inquiry_id": 3320, "inquiry_number": "2026-1008-20", "status_id": 12, "status_name": "Project Lost", "source_id": None, "source_name": ""},
+    ])
+    f = client.get("/api/inquiries/filters").json()
+    assert [(s["status_id"], s["status_name"], s["count"]) for s in f["statuses"]] == [
+        (1, "To be Contacted", 0), (5, "Quote Submitted", 1), (12, "Project Lost", 1)]      # in use but not in lookup: still listed
+    assert [(s["source_id"], s["source_name"], s["count"]) for s in f["sources"]] == [
+        (1, "Email to Brian", 1), (2, "Call to Brian", 0), ("none", "(No source)", 1)]
+    assert client.get("/api/inquiries", params={"source": "none"}).json()["total"] == 1
+    assert client.get("/api/inquiries", params={"source": "2"}).json()["total"] == 0
+
+
+def test_csv_export_honours_the_id_based_status_filter(env):
+    mirror.store.mirror_store().replace_inquiries([_inquiry(), {**_inquiry(), "inquiry_id": 3321, "inquiry_number": "2026-1008-21", "status_id": 9, "status_name": "Not Required"}])
+    body = client.get("/api/inquiries/export/csv", params={"status": "9"}).text
+    assert "2026-1008-21" in body and "2026-1008-01" not in body
+    assert "2026-1008-01" in client.get("/api/inquiries/export/csv", params={"status": "5"}).text
+
+
+def test_ids_endpoint_accepts_the_new_none_filters(env):
+    mirror.store.mirror_store().replace_inquiries([_inquiry(), {**_inquiry(), "inquiry_id": 3322, "inquiry_number": "2026-1008-22", "status_id": 0, "status_name": ""}])
+    assert client.get("/api/inquiries/ids", params={"status": "none"}).json()["ids"] == [3322]

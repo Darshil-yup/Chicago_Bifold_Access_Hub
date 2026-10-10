@@ -245,3 +245,54 @@ def test_one_bad_read_cannot_switch_off_most_of_the_list():
     assert result["added"] == 1 and result["retired"] == 0 and result["retire_skipped"] == 11
     assert "A Brand New Project" in _workers_see()
     assert sum(j["active"] for j in _jobs_now().values()) == active_before + 1
+
+
+class _State:
+    """Stand-in for the mirror store's meta table."""
+    def __init__(self):
+        self.d = {}
+    def get_meta(self, key, default=None):
+        return self.d.get(key, default)
+    def set_meta(self, key, value):
+        self.d[key] = value
+
+
+def _twelve_live_jobs():
+    conn = tdb.get_connection()
+    try:
+        with conn:
+            for n in range(8):
+                conn.execute("INSERT INTO jobs (sq, customer, job_name, customer_job, type, active) VALUES (?,?,?,?,?,1)",
+                             (50 + n, "Cust", f"Extra {n}", f"Cust: Extra {n}", "FAB"))
+    finally:
+        conn.close()
+
+
+def test_a_real_big_drop_in_released_projects_goes_through_on_the_second_matching_read():
+    _twelve_live_jobs()
+    state = _State()
+    answer = [_row("Strong Group Inc", "Velocity Sim Racing Lounge"), _row("New Co", "A Brand New Project")]
+
+    first = job_sync.apply_access_jobs(answer, state=state)
+    assert first["retired"] == 0 and first["retire_skipped"] == 11          # held back once
+
+    second = job_sync.apply_access_jobs(answer, state=state)                  # same answer a minute later
+    assert second["retired"] == 11 and "retire_skipped" not in second
+    assert _workers_see() == {"Velocity Sim Racing Lounge", "A Brand New Project"}
+
+    third = job_sync.apply_access_jobs(answer, state=state)                   # and it stays settled
+    assert third["retired"] == 0 and "retire_skipped" not in third
+
+
+def test_a_one_off_odd_read_never_repeats_so_it_never_switches_anything_off():
+    _twelve_live_jobs()
+    state = _State()
+    odd = [_row("Strong Group Inc", "Velocity Sim Racing Lounge")]
+    healthy = [_row("Strong Group Inc", "Velocity Sim Racing Lounge"), _row("Jim N Nicks Bar B Q", "Fayetville-NC"),
+               _row("Steel City Glass", "High Point NC"), _row("D&M Fabrications, Inc.", "Overhead")] + \
+              [_row("Cust", f"Extra {n}") for n in range(8)]
+
+    assert job_sync.apply_access_jobs(odd, state=state)["retired"] == 0       # bad read: held
+    assert job_sync.apply_access_jobs(healthy, state=state)["retired"] == 0   # next read is healthy: nothing to switch off
+    assert job_sync.apply_access_jobs(odd, state=state)["retired"] == 0       # the odd read again is a FIRST read again
+    assert len(_workers_see()) == 12

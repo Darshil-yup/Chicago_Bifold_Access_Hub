@@ -1,6 +1,6 @@
 # Chicago BiFold Access Hub — install guide
 
-You received **one file**: `AccessHub-Setup-1.4.1.exe`. It contains everything
+You received **one file**: `AccessHub-Setup-1.6.1.exe`. It contains everything
 (the Hub, its Python runtime, the worker app, the Windows service manager, and
 the Access database driver). Nothing else needs to be downloaded or installed
 by hand.
@@ -30,7 +30,7 @@ flowchart LR
     V -. problem .-> T[Troubleshooting below]
 ```
 
-1. Double-click **`AccessHub-Setup-1.4.1.exe`** → click **Yes** on the Windows
+1. Double-click **`AccessHub-Setup-1.6.1.exe`** → click **Yes** on the Windows
    security prompt.
 2. **Welcome** → **Next**.
 3. **System readiness check** — every line should read `[ OK ]`. If anything
@@ -91,6 +91,22 @@ review, and when the Hub loses or regains its connection to Access.
 The Hub PC must be able to reach the mail server on the port you chose. If
 email is down, nothing else is affected: punches, sync and logins carry on and
 undelivered alerts are retried and listed under **Delivery log**.
+
+---
+
+## Quotes and customer follow-up emails (optional)
+
+The **Quotes** page in the dashboard lists the quotes (inquiries) held in Access, with search and
+filters. For quotes in the **Quote Submitted** status the Hub can send the customer polite follow-up
+emails on a schedule you choose, with answer buttons ("Quote needs to be revised", "Please do not
+follow up again", and so on). The customer answers on a small hosted web page, and the Hub collects
+the answers itself about once a minute. **The Hub PC is never opened to the internet.** When a quote
+moves out of *Quote Submitted* in Access (for example to *Project Lost* or *No Response*) its
+reminders stop by themselves.
+
+Nothing is sent to customers until this is set up. Follow **`GO-LIVE-CHECKLIST.md`** (included with
+this installer), which walks through it in order and starts in **test mode**, so every email goes
+only to one internal address until you switch it off.
 
 ---
 

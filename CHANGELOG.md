@@ -4,7 +4,7 @@ All notable changes to the Chicago BiFold Access Hub. Format follows [Keep a Cha
 Entries are reconstructed from the git history (`git log`) and the release notes kept with the project; version numbers appear only
 where there is direct evidence tying a change to a build. The repository carries no release tags yet ([Roadmap R-12](docs/ROADMAP.md)).
 
-Shipped artefacts seen in `dist/`: installers **1.2.0, 1.3.0, 1.4.0, 1.4.1** · update modules **1.1.0, 1.3.0, 1.4.0, 1.4.1, 1.5.0, 1.6.0**.
+Shipped artefacts seen in `dist/`: installers **1.2.0, 1.3.0, 1.4.0, 1.4.1** · update modules **1.1.0, 1.3.0, 1.4.0, 1.4.1, 1.5.0, 1.6.0, 1.6.1** (installer 1.6.1 as well).
 
 ## [Unreleased]
 
@@ -20,6 +20,25 @@ Shipped artefacts seen in `dist/`: installers **1.2.0, 1.3.0, 1.4.0, 1.4.1** · 
 - Timesheet admin password in the bundled seed is the workbook default — [Security S-0](docs/security/SECURITY.md#7-known-gaps-and-accepted-risks).
 - Worker API writes are unauthenticated until `REQUIRE_WORKER_AUTH=1` — S-1.
 - `deploy/backup.ps1` omits `timesheet.db` and `hub.env` and targets the repo layout — S-11.
+
+## 2026-10-11 — 1.6.1: job list fixes, quotes page corrections (installer + update module)
+
+Full installer `AccessHub-Setup-1.6.1.exe` and update module **1.6.1** (`exe` + `resources`, requires 1.5.0 or later; it also applies over an installed 1.6.0 or an earlier 1.6.1 build). Everything in 1.6.0 is included.
+
+### Fixed
+- **Quotes: the reminder counters and the master switch were wrong.** The page read `active_series` / `master_switch` at the top level of the summary, but the API nests the counters under `kpis` and calls the switch `master_enabled`. So Active / Due soon / Sent today / Stopped always showed 0, the engine always read "Reminders Paused", and "Pause All Reminders" could never be pressed. Now correct, and a Paused counter was added.
+- **Quotes: the status filter now reads like Access.** It lists every status in `T_InquiryStatus` in Access's order (1 To be Contacted … 13 No Response), including ones nobody uses yet (count 0), plus "(No status)" for quotes whose status is blank or 0. The Source filter follows `T_InquirySource` the same way. Counts refresh with the live update (the lists used to be built once and never updated). Filters now use the Access IDs.
+- **Job list:** a switch-off of five or more jobs that is over half the list used to be blocked forever; it now needs the same Access answer on two consecutive reads (about 1-2 minutes), so finished jobs leave the workers' list. (`job_sync.py`)
+- **Installer seed:** `deploy/installer/clean_seed.py` strips developer test data (test jobs, change requests, lockouts, test punches, the shared signing key) from the bundled timesheet roster and syncs its job list to the backend. (`make-seed.ps1`)
+
+### Changed
+- **Bi-weekly is the default reminder frequency** (bulk enable window, per-quote panel, and the API when none is given).
+- **Search bars, the "N selected" action bar and table column headers stay pinned** while a long table scrolls (Quotes, Queue, Timesheets, Clock, Inventory, Users, Email, Notifications). On a screen narrower than about 1100 px the headers do not pin, and bars that would take over 40% of the window scroll normally.
+- **Console job list:** jobs Access no longer lists and nobody ever booked hours to are hidden by default ("Show N unused retired" shows them); they are labelled "Retired: not in Access now".
+- Go-live checklist and client install guide describe the quote follow-up emails.
+
+### Tests
+Every inline script in the console and timesheet page is now syntax-checked by the suite, and the reminder summary contract between API and page is covered.
 
 ## 2026-10-11 — Update module 1.6.0: quotes bulk actions, hosted follow-up page, live statuses
 

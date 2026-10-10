@@ -283,3 +283,15 @@ def test_bulk_enable_reminders(test_setup: dict):
     assert res["enabled_count"] == 1
     assert res["skipped_count"] == 2
     assert len(res["errors"]) == 2
+
+
+def test_summary_shape_matches_what_the_quotes_page_reads(test_setup):
+    """The page reads counters from `kpis` and the switch from `master_enabled`; a flat shape once made the
+    four counters read 0 and the engine look permanently paused."""
+    import re
+    body = client.get("/api/inquiries/reminders/summary").json()
+    assert {"active_series", "paused_series", "stopped_series", "due_soon", "sent_today"} <= set(body["kpis"])
+    assert isinstance(body["master_enabled"], bool)
+    page = client.get("/dashboard").text
+    assert "data.kpis" in page and "data.master_enabled" in page and 'id="inq-rem-kpi-paused"' in page
+    assert not re.search(r"=\s*data\.active_series", page)

@@ -42,7 +42,14 @@ Copy-Item $setup (Join-Path $root "AccessHub-Setup-$Version.exe")
 Ok "installer"
 (Get-Content (Join-Path $here "delivery\README-START-HERE.md") -Raw).Replace("{{VERSION}}", $Version) |
     Set-Content (Join-Path $root "README-START-HERE.md") -Encoding UTF8
-Copy-Item (Join-Path $here "CLIENT-INSTALL.md") (Join-Path $root "INSTALL-GUIDE.md")
+(Get-Content (Join-Path $here "CLIENT-INSTALL.md") -Raw) -replace 'AccessHub-Setup-\d+\.\d+\.\d+\.exe', "AccessHub-Setup-$Version.exe" |
+    Set-Content (Join-Path $root "INSTALL-GUIDE.md") -Encoding UTF8
+# The go-live checklist for the quote follow-up emails and the new timesheet/clock features, and the
+# questions it refers to. Both are written for the client's owner/office together with the developer.
+foreach ($doc in "GO-LIVE-CHECKLIST.md", "CLIENT-MEETING-QUESTIONS.md") {
+    $src = Join-Path $repo "docs\$doc"
+    if (Test-Path $src) { Copy-Item $src (Join-Path $root $doc) }
+}
 Copy-Item (Join-Path $here "delivery\DATABASE-BACKEND-README.md") (Join-Path $backend "README.md")
 Copy-Item (Join-Path $here "delivery\DATABASE-CHANGES-README.md") (Join-Path $dbk "README.md")
 Copy-Item (Join-Path $repo "deploy\database-changes\CLIENT_DATABASE_CHANGES.md") $dbk

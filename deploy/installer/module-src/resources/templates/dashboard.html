@@ -19,6 +19,7 @@
     :root {
       --brand:#004485; --brand-dark:#00305E; --brand-hover:#003366; --brand-red:#BF161B;
       --bg:#F5F7FA; --card:#FFFFFF; --sunken:#F7F9FC;
+      --appbar-h:60px; --thead-top:60px;  /* both re-measured by layoutSticky() */
       --border:#E4E9F0; --border-strong:#CFD8E3;
       --text:#101828; --muted:#5A6B84; --faint:#8B9AAF;
       --ok:#046C4E; --ok-bg:#ECFDF3; --ok-bd:#A9E5C3;
@@ -310,8 +311,11 @@
     .btn.bad { background:var(--card); color:var(--bad); border-color:var(--bad-bd); }
     .btn.bad:hover { background:var(--bad); color:#fff; border-color:var(--bad); }
 
+    /* overflow:clip, not hidden: hidden turns the panel into a scroll container, and a sticky
+       toolbar / table header inside it then sticks to the panel (which never scrolls) instead of
+       the page. clip still rounds the corners. */
     .panel { background:var(--card); border:1px solid var(--border); border-radius:var(--r);
-             box-shadow:var(--shadow); overflow:hidden; }
+             box-shadow:var(--shadow); overflow:clip; }
     .sec-head { display:flex; align-items:baseline; gap:14px; margin:6px 0 18px; flex-wrap:wrap; }
     /* Industrial section marker: a short navy rule before each heading, and the
        heading itself in the console's uppercase label voice. */
@@ -347,6 +351,19 @@
     .source-tag.local  { border-color:var(--border-strong); background:var(--sunken); color:var(--muted); }
     .source-tag.local .src-kind { background:var(--faint); color:#fff; }
     .tablewrap { overflow-x:auto; }
+    /* ── sticky tools ─────────────────────────────────────────────────────
+       Search / filter bars and the "N selected" action bar stay under the app bar while a long
+       table scrolls, and the table's column headers stay under them, so the operator who has
+       scrolled to the last row can still act without going back to the top. Offsets are set by
+       layoutSticky() in the script (the app bar's height plus the bars above). On a narrow screen
+       the table scrolls sideways instead, which cannot coexist with a sticky header. */
+    .sticky-tools { position:sticky; z-index:15; background:var(--card); box-shadow:0 1px 0 var(--border); }
+    .hub-detail > .toolbar.sticky-tools, .queue-panel > .toolbar.sticky-tools { background:var(--bg); box-shadow:none; padding:10px 0; margin-bottom:6px; }
+    .hub-detail .sticky-tools.stuck, .queue-panel .sticky-tools.stuck { box-shadow:0 1px 0 var(--border), 0 8px 12px -10px rgba(16,24,40,.35); }
+    @media (min-width:1100px) {
+      .hub-detail .tablewrap, .queue-panel .tablewrap { overflow-x:clip; }
+      .hub-detail table:not(.dsheet) thead th, .queue-panel table thead th { position:sticky; top:var(--thead-top, 60px); z-index:5; }
+    }
     table { width:100%; border-collapse:collapse; font-size:13px; }
     thead th {
       text-align:left; padding:14px 22px; background:var(--sunken); color:var(--faint);
@@ -1018,6 +1035,7 @@
       <span>Jobs workers can book time to</span>
       <span style="display:flex; align-items:center; gap:10px;">
         <span class="em-msg dim" id="job-sync-msg"></span>
+        <button class="btn sm ghost" id="job-retired-toggle" type="button" hidden></button>
         <button class="btn sm ghost" id="job-sync-btn" type="button">Sync from Access now</button>
       </span>
     </h2>
@@ -1025,7 +1043,9 @@
       <p class="intro">
         This list comes from Access (its <strong>Q_JobList</strong> query, the same list the Access timesheet
         form offers) and refreshes by itself every few minutes. To add a project, add and release it in Access;
-        it appears here and on the workers&rsquo; timesheet after the next refresh.
+        it appears here and on the workers&rsquo; timesheet after the next refresh. Jobs that Access no longer
+        lists are switched off for workers, and are only shown here while they still have hours booked to them.
+        The Hub cannot switch a job back on by itself: release it again in Access.
       </p>
       <div class="tablewrap">
         <table id="jobListTable">
@@ -1605,6 +1625,7 @@
           <div>Active: <b id="inq-rem-kpi-active" style="color:var(--brand);">0</b></div>
           <div>Due Soon: <b id="inq-rem-kpi-due" style="color:var(--warn);">0</b></div>
           <div>Sent Today: <b id="inq-rem-kpi-today" style="color:var(--ok);">0</b></div>
+          <div>Paused: <b id="inq-rem-kpi-paused" style="color:var(--muted);">0</b></div>
           <div>Stopped: <b id="inq-rem-kpi-stopped" style="color:var(--muted);">0</b></div>
           <button class="btn sm" id="inq-bulk-modal-open-btn" type="button" style="font-size:12px;">Bulk Enable Quotes</button>
         </div>
@@ -2047,7 +2068,7 @@
             <label style="display:block; font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; margin-bottom:4px;">Frequency</label>
             <select id="inq-rem-freq" class="u-in" style="font-size:12.5px; padding:6px 10px;">
               <option value="weekly">Weekly (Every 7 days)</option>
-              <option value="bi-weekly">Bi-weekly (Every 14 days)</option>
+              <option value="bi-weekly" selected>Bi-weekly (Every 14 days)</option>
               <option value="monthly">Monthly (Every 30 days)</option>
               <option value="quarterly">Quarterly (Every 90 days)</option>
             </select>
@@ -2343,7 +2364,7 @@
           <label class="u-lab">Frequency</label>
           <select id="inq-bulk-freq" class="u-in">
             <option value="weekly">Weekly (Every 7 days)</option>
-            <option value="bi-weekly">Bi-weekly (Every 14 days)</option>
+            <option value="bi-weekly" selected>Bi-weekly (Every 14 days)</option>
             <option value="monthly">Monthly (Every 30 days)</option>
             <option value="quarterly">Quarterly (Every 90 days)</option>
           </select>
@@ -3715,11 +3736,23 @@
     loadTimesheets(d.toISOString().slice(0, 10));
   }
   // ── Jobs: the timesheet job list, read from Access ─────────────────────
+  var showRetiredJobs = false;
+  document.getElementById("job-retired-toggle").addEventListener("click", function () {
+    showRetiredJobs = !showRetiredJobs;
+    loadJobList();
+  });
   function loadJobList() {
     return fetch("/api/dashboard/jobs")
       .then(function (r) { return r.json(); })
       .then(function (data) {
-        var jobs = (data && data.jobs) || [];
+        var all = (data && data.jobs) || [];
+        // A job Access dropped and nobody ever booked time to is just a leftover (an old test
+        // project, a finished job from before the Hub): hide it unless asked.
+        var leftovers = all.filter(function (j) { return !j.active && !(j.entries > 0); });
+        var jobs = showRetiredJobs ? all : all.filter(function (j) { return j.active || j.entries > 0; });
+        var tog = document.getElementById("job-retired-toggle");
+        tog.hidden = leftovers.length === 0;
+        tog.textContent = showRetiredJobs ? "Hide " + leftovers.length + " unused retired" : "Show " + leftovers.length + " unused retired";
         var tbody = document.getElementById("job-list-rows");
         tbody.innerHTML = "";
         document.getElementById("job-list-empty").hidden = jobs.length > 0;
@@ -3730,7 +3763,7 @@
             '<td>' + esc(j.customer) + '</td>' +
             '<td>' + esc(j.type) + '</td>' +
             '<td style="text-align:right;">' + (j.entries || 0) + '</td>' +
-            '<td><span class="em-st ' + (j.active ? 'ok' : '') + '">' + (j.active ? 'On the list' : 'Not in Access now') + '</span></td>';
+            '<td><span class="em-st ' + (j.active ? 'ok' : '') + '">' + (j.active ? 'On the list' : 'Retired: not in Access now') + '</span></td>';
           tbody.appendChild(tr);
         });
         var msg = document.getElementById("job-sync-msg");
@@ -4116,6 +4149,75 @@
     pageIdEl.classList.add("swap");
   }
 
+  // ── sticky search bars / action bars / table headers ──────────────────
+  // Gives each visible section's filter bars and selection bar a `top` just under the app bar
+  // (stacked when a section has several), and tells each table where its header should stick.
+  // If the bars would eat more than 40% of the window (a narrow, wrapped toolbar) they simply
+  // scroll with the page instead of pinning.
+  function layoutSticky() {
+    var bar = document.querySelector(".appbar");
+    var base = bar ? Math.round(bar.getBoundingClientRect().height) : 60;
+    document.documentElement.style.setProperty("--appbar-h", base + "px");
+    Array.prototype.forEach.call(document.querySelectorAll(".hub-detail:not([hidden]), #overviewOnly:not([hidden]) .queue-panel"), function (sec) {
+      var tools = Array.prototype.filter.call(
+        sec.querySelectorAll(".toolbar, #inq-selbar"),
+        function (t) { return !t.closest(".modal") && !t.closest(".dsheet-wrap") && !t.hidden && t.offsetParent !== null; });
+      var parents = [];
+      tools.forEach(function (t) { if (parents.indexOf(t.parentElement) === -1) parents.push(t.parentElement); });
+      var pinned = [];
+      parents.forEach(function (par) {
+        var group = tools.filter(function (t) { return t.parentElement === par; });
+        var total = group.reduce(function (n, t) { return n + t.getBoundingClientRect().height; }, 0);
+        var ok = base + total < window.innerHeight * 0.4;
+        var off = base;
+        group.forEach(function (t) {
+          t.classList.toggle("sticky-tools", ok);
+          t.style.top = ok ? off + "px" : "";
+          if (ok) { off += t.getBoundingClientRect().height; pinned.push(t); }
+        });
+      });
+      Array.prototype.forEach.call(sec.querySelectorAll("table:not(.dsheet)"), function (tb) {
+        var panel = tb.closest(".panel") || tb.parentElement;
+        var above = pinned.filter(function (t) {
+          return panel.contains(t) && (t.compareDocumentPosition(tb) & Node.DOCUMENT_POSITION_FOLLOWING);
+        });
+        if (!above.length) {                      // the queue page: bar sits just above the panel
+          var prev = panel.previousElementSibling;
+          while (prev && pinned.indexOf(prev) !== -1) { above.unshift(prev); prev = prev.previousElementSibling; }
+        }
+        var off = above.reduce(function (n, t) { return n + t.getBoundingClientRect().height; }, base);
+        tb.style.setProperty("--thead-top", Math.floor(off) + "px");   // floor: tuck under the bar, never leave a gap
+      });
+    });
+  }
+  var stickyQueued = false;
+  function queueSticky() {
+    if (stickyQueued) return;
+    stickyQueued = true;
+    var run = function () { if (!stickyQueued) return; stickyQueued = false; layoutSticky(); };
+    requestAnimationFrame(run);
+    setTimeout(run, 120);                       // rAF is paused in a background tab; do not depend on it
+  }
+  window.addEventListener("resize", queueSticky);
+  window.queueSticky = queueSticky;
+  // Bars change height or appear (the "N selected" bar, a wrapped filter row, a table filling in
+  // after a fetch); re-measure whenever something is shown/hidden or rows are added.
+  if (window.ResizeObserver) {
+    var stickyRO = new ResizeObserver(queueSticky);
+    stickyRO.observe(document.querySelector(".wrap") || document.body);
+  }
+  if (window.MutationObserver) {
+    new MutationObserver(queueSticky).observe(document.querySelector(".wrap") || document.body,
+      { subtree: true, childList: true, attributes: true, attributeFilter: ["hidden"] });
+  }
+  // Shadow only while a bar is actually pinned (not while it sits in its natural place).
+  window.addEventListener("scroll", function () {
+    Array.prototype.forEach.call(document.querySelectorAll(".sticky-tools"), function (t) {
+      var top = parseFloat(t.style.top) || 0;
+      t.classList.toggle("stuck", t.getBoundingClientRect().top <= top + 0.5 && window.scrollY > 0);
+    });
+  }, { passive: true });
+
   function showDetail() {
     var key = HASH_TO_SECTION[(location.hash || "").replace("#", "")] || null;
     detailSections.forEach(function (sec) {
@@ -4124,6 +4226,7 @@
     overviewOnly.hidden = !!key;
     syncNav(key);
     setPageTitle(key);
+    queueSticky();
 
     // Timesheets/Clock/Inventory load on demand rather than on the 4s poll
     // (see the comments by their loaders below) — fetch the first time their
@@ -5393,11 +5496,11 @@
     var cls = "";
     if (sid === 5 || statusName.toLowerCase() === "quote submitted") {
       cls = 'style="background:rgba(0,68,133,0.1); color:var(--brand); border-color:rgba(0,68,133,0.25);"';
-    } else if (sid === 4) {
+    } else if (sid === 3 || sid === 4) {
       cls = 'style="background:var(--warn-bg); color:var(--warn); border-color:var(--warn-bd);"';
     } else if ((sid >= 6 && sid <= 8) || sid === 10) {
       cls = 'style="background:var(--ok-bg); color:var(--ok); border-color:var(--ok-bd);"';
-    } else if (sid >= 9) {
+    } else if (sid === 11 || sid === 12) {
       cls = 'style="background:var(--bad-bg); color:var(--bad); border-color:var(--bad-bd);"';
     } else {
       cls = 'style="background:var(--sunken); color:var(--muted); border-color:var(--border);"';
@@ -5424,12 +5527,19 @@
         var chipEl = document.getElementById("inq-master-chip");
         var btnEl = document.getElementById("inq-master-toggle-btn");
 
-        if (activeEl) activeEl.textContent = data.active_series || 0;
-        if (dueEl) dueEl.textContent = data.due_soon || 0;
-        if (todayEl) todayEl.textContent = data.sent_today || 0;
-        if (stoppedEl) stoppedEl.textContent = data.stopped_series || 0;
+        // The API nests the counters under `kpis` and names the switch `master_enabled`. This code
+        // used to read top-level `active_series` / `master_switch`, which do not exist, so the four
+        // counters always showed 0 and the engine always claimed to be paused (and "Pause All"
+        // could never be pressed).
+        var k = data.kpis || data;
+        if (activeEl) activeEl.textContent = k.active_series || 0;
+        if (dueEl) dueEl.textContent = k.due_soon || 0;
+        if (todayEl) todayEl.textContent = k.sent_today || 0;
+        if (stoppedEl) stoppedEl.textContent = k.stopped_series || 0;
+        var pausedEl = document.getElementById("inq-rem-kpi-paused");
+        if (pausedEl) pausedEl.textContent = k.paused_series || 0;
 
-        reminderMasterState = !!data.master_switch;
+        reminderMasterState = !!(data.master_enabled !== undefined ? data.master_enabled : data.master_switch);
         if (chipEl) {
           chipEl.className = reminderMasterState ? "tile-chip ok" : "tile-chip warn";
           chipEl.textContent = reminderMasterState ? "Scheduler Running" : "Reminders Paused";
@@ -5479,6 +5589,8 @@
             });
           });
       }
+      var bulkFreq = document.getElementById("inq-bulk-freq");
+      if (bulkFreq) bulkFreq.value = "bi-weekly";
       var resEl = document.getElementById("inq-bulk-result");
       if (resEl) { resEl.style.display = "none"; resEl.textContent = ""; }
       document.getElementById("inq-bulk-err").textContent = "";
@@ -5587,24 +5699,26 @@
         }
         if (attEl) attEl.textContent = Number(missingEmail + brokenLinks).toLocaleString();
 
-        var statusSelect = document.getElementById("inq-status-filter");
-        if (statusSelect && statusSelect.options.length <= 1 && data.statuses) {
-          data.statuses.forEach(function (s) {
+        // Rebuilt on every load (not just the first) so counts follow the live refresh, and
+        // listed in Access's own lookup order, including entries nobody uses yet.
+        function fillFilter(selId, items, idKey, nameKey, allLabel) {
+          var sel = document.getElementById(selId);
+          if (!sel || !items) return;
+          var keep = sel.value;
+          sel.innerHTML = "";
+          var first = document.createElement("option");
+          first.value = ""; first.textContent = allLabel; sel.appendChild(first);
+          items.forEach(function (it) {
             var opt = document.createElement("option");
-            opt.value = s.status_name;
-            opt.textContent = s.status_name + " (" + s.count + ")";
-            statusSelect.appendChild(opt);
+            opt.value = String(it[idKey]);
+            opt.textContent = it[nameKey] + " (" + Number(it.count || 0).toLocaleString() + ")";
+            sel.appendChild(opt);
           });
+          sel.value = keep;
+          if (sel.value !== keep) sel.value = "";
         }
-        var sourceSelect = document.getElementById("inq-source-filter");
-        if (sourceSelect && sourceSelect.options.length <= 1 && data.sources) {
-          data.sources.forEach(function (src) {
-            var opt = document.createElement("option");
-            opt.value = src.source_name;
-            opt.textContent = src.source_name + " (" + src.count + ")";
-            sourceSelect.appendChild(opt);
-          });
-        }
+        fillFilter("inq-status-filter", data.statuses, "status_id", "status_name", "All statuses");
+        fillFilter("inq-source-filter", data.sources, "source_id", "source_name", "All sources");
       })
       .catch(function () {});
   }
@@ -5828,7 +5942,8 @@
         var warnStatus = document.getElementById("inq-rem-warn-status");
 
         if (emailInput) emailInput.value = series ? (series.recipient_email || "") : (inq.customer_email || "");
-        if (freqSel && series) freqSel.value = series.frequency || "weekly";
+        // Bi-weekly is the house default for a quote that has no schedule yet.
+        if (freqSel) freqSel.value = (series && series.frequency) || "bi-weekly";
         if (profSel && series && series.sender_profile_id) profSel.value = series.sender_profile_id;
         if (tmplSel && series && series.template_id) tmplSel.value = series.template_id;
         if (maxInp) maxInp.value = series ? series.max_count : 5;
@@ -6246,6 +6361,12 @@
   function updateSelectionBar() {
     var bar = document.getElementById("inq-selbar");
     if (!bar) return;
+    // The result of the last bulk action ("Pause: 2 done...") belongs to that selection only.
+    if (window.__selSig !== inqSelected.size) {
+      var prevRes = document.getElementById("inq-sel-result");
+      if (prevRes && window.__selSig !== undefined) prevRes.textContent = "";
+      window.__selSig = inqSelected.size;
+    }
     document.getElementById("inq-sel-count").textContent = inqSelected.size;
     bar.hidden = inqSelected.size === 0;
     // Header boxes reflect the rows on screen in whichever view is showing.

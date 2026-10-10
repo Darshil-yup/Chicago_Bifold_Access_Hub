@@ -33,7 +33,7 @@ router = APIRouter(
 class ReminderSeriesUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    frequency: str = Field(default="weekly", pattern="^(weekly|bi-weekly|monthly|quarterly)$")
+    frequency: str = Field(default="bi-weekly", pattern="^(weekly|bi-weekly|monthly|quarterly)$")
     sender_profile_id: Optional[int] = None
     template_id: Optional[int] = None
     recipient_email: Optional[str] = None
@@ -46,7 +46,7 @@ class BulkReminderEnableRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     inquiry_ids: list[int] = Field(min_length=1)
-    frequency: str = Field(default="weekly", pattern="^(weekly|bi-weekly|monthly|quarterly)$")
+    frequency: str = Field(default="bi-weekly", pattern="^(weekly|bi-weekly|monthly|quarterly)$")
     sender_profile_id: Optional[int] = None
     max_count: int = Field(default=5, ge=0)
 

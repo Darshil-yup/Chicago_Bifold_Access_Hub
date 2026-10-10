@@ -10,6 +10,7 @@ download, no terminal, and nothing to install by hand.
 |---|---|---|
 | `AccessHub-Setup-{{VERSION}}.exe` | The installer. | Always — run this on the Hub PC. |
 | `INSTALL-GUIDE.md` | Step-by-step guide with what to expect on each screen. | Read before installing (5 minutes). |
+| `GO-LIVE-CHECKLIST.md` | Ordered checklist for switching on the quote follow-up emails and the new timesheet and clock features safely (test mode first). | Before turning on customer emails. |
 | `Database Changes\` | The one-time upgrade for your `DBMS_be.accdb`, with its plain-language change list. | Setup offers the upgrade by itself. Use this folder only if you want to upgrade the database *before* installing, or skipped it during setup. |
 | `Database Backend\DBMS_be.accdb` | A Hub-ready copy of the database (already upgraded). | Only for a test PC or a clean start — **not** to replace your live database. See the note in that folder. |
 | `SHA256SUMS.txt` | Fingerprints of every file, to prove nothing was damaged in transit. | Optional. |

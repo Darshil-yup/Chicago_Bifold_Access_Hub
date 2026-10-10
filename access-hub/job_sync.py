@@ -18,6 +18,7 @@ Jobs are matched by NAME, because that is all a timesheet line stores.
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import sqlite3
 from typing import Any, Iterable, Optional
@@ -31,7 +32,8 @@ JOBS_SQL = "SELECT Priority, Customer, [Job Name], Status FROM Q_JobList"
 # The shop buckets live in Access as ordinary job rows under D&M Fabrications. Their job TYPE
 # decides which service items the worker is offered, and Access does not store it, so it is
 # recognised by name. Everything else is a fabrication job.
-MASS_RETIRE_MIN = 5   # see apply_access_jobs: never switch off this many (and over half the list) in one go
+MASS_RETIRE_MIN = 5   # see apply_access_jobs: a switch-off this big (and over half the list) must be confirmed by a second read
+_PENDING_KEY = "jobs_mass_retire_pending"
 
 _BUCKET_TYPES = {"administrative": "ADM", "overhead": "OVHD", "time off": "PTO"}
 
@@ -50,7 +52,7 @@ def _wanted(rows: Iterable[Any]) -> dict[str, tuple[str, str]]:
     return out
 
 
-def apply_access_jobs(rows: Iterable[Any], conn: Optional[sqlite3.Connection] = None) -> dict:
+def apply_access_jobs(rows: Iterable[Any], conn: Optional[sqlite3.Connection] = None, state: Any = None) -> dict:
     """Make the local `jobs` table match `rows` (Q_JobList). Returns what changed."""
     wanted = _wanted(rows)
     if not wanted:
@@ -90,12 +92,20 @@ def apply_access_jobs(rows: Iterable[Any], conn: Optional[sqlite3.Connection] = 
             to_retire = [r for key, group in existing.items() if key not in wanted
                          for r in group if r["active"]]
             active_now = sum(1 for group in existing.values() for r in group if r["active"])
-            # Safety valve: if one read of Access would switch off most of the live list at once
-            # (a half-built query, a wrong file), keep the list as it is and say so. New jobs above
-            # were still added, so nothing a worker needs is missing; the next healthy read decides.
-            if len(to_retire) >= MASS_RETIRE_MIN and len(to_retire) * 2 > active_now:
-                log.warning("job sync: Access no longer lists %d of %d active jobs; leaving them on "
-                            "(looks like a bad read, not a real change)", len(to_retire), active_now)
+            # Safety valve: one read of Access that would switch off most of the live list at once
+            # (a half-built query, a wrong file) is not acted on. New jobs above were still added, so
+            # nothing a worker needs is missing. The same answer on the NEXT read (a minute later)
+            # is a real change and goes through, so a genuine drop in released projects is never
+            # blocked for good. `state` is anything with get_meta/set_meta (the mirror store); without
+            # it the switch-off is simply held back.
+            mass = len(to_retire) >= MASS_RETIRE_MIN and len(to_retire) * 2 > active_now
+            sig = hashlib.sha1("|".join(sorted(wanted)).encode("utf-8")).hexdigest() if mass else ""
+            confirmed = bool(mass and state is not None and state.get_meta(_PENDING_KEY) == sig)
+            if state is not None:
+                state.set_meta(_PENDING_KEY, sig if (mass and not confirmed) else "")
+            if mass and not confirmed:
+                log.warning("job sync: Access no longer lists %d of %d active jobs; holding them on until the next "
+                            "read agrees (a bad read would not repeat)", len(to_retire), active_now)
                 skipped_retire = len(to_retire)
             else:
                 for r in to_retire:

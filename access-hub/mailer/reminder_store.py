@@ -119,7 +119,7 @@ def init_reminder_db(db_path: Optional[str] = None) -> None:
                     customer_id INTEGER NULL,
                     customer_name TEXT NOT NULL DEFAULT '',
                     recipient_email TEXT NOT NULL,
-                    frequency TEXT NOT NULL DEFAULT 'weekly',
+                    frequency TEXT NOT NULL DEFAULT 'bi-weekly',
                     sender_profile_id INTEGER NULL,
                     template_id INTEGER NULL,
                     max_count INTEGER NOT NULL DEFAULT 5,
@@ -745,9 +745,9 @@ def save_followup_series(
         if is_do_not_contact(recipient_email, customer_id=customer_id, db_path=db_path):
             raise ValueError(f"Cannot enable reminders: {recipient_email} is flagged on the Do Not Contact list.")
 
-        frequency = str(data.get("frequency", "weekly")).strip().lower()
+        frequency = str(data.get("frequency") or "bi-weekly").strip().lower()
         if frequency not in ("weekly", "bi-weekly", "monthly", "quarterly"):
-            frequency = "weekly"
+            frequency = "bi-weekly"
 
         sender_profile_id = data.get("sender_profile_id")
         template_id = data.get("template_id")

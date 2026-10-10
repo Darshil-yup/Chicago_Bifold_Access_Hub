@@ -413,6 +413,12 @@ def refresh_inquiries(
             })
 
         count = store.replace_inquiries(rows)
+        # Keep Access's own lookup lists (in ID order) so the console's status / source filters
+        # read exactly like T_InquiryStatus / T_InquirySource, including entries nobody uses yet.
+        store.set_meta("inquiry_status_lookup",
+                       [{"id": k, "name": v} for k, v in sorted(status_map.items(), key=lambda kv: (kv[0] is None, kv[0] or 0)) if k is not None])
+        store.set_meta("inquiry_source_lookup",
+                       [{"id": k, "name": v} for k, v in sorted(source_map.items(), key=lambda kv: (kv[0] is None, kv[0] or 0)) if k is not None])
         log.info("mirror: inquiries refreshed (%d total)", count)
         return count
     finally:
@@ -444,7 +450,7 @@ def refresh_jobs(
         rows = cur.fetchall()
     finally:
         conn.close()
-    result = job_sync.apply_access_jobs(rows)
+    result = job_sync.apply_access_jobs(rows, state=store)
     store.set_meta("jobs_synced_at", datetime.now(timezone.utc).isoformat())
     return result
 

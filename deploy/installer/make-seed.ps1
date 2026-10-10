@@ -7,7 +7,7 @@
       production\DBMS_be.accdb        the Hub-ready Access backend (see
                                       access-hub\tools\prepare_production_db.py)
 
-    Outputs:
+    Outputs (the seed is cleaned of dev test data by clean_seed.py first):
       deploy\installer\seed\timesheet.db
           Timesheet\timesheet.db with every worker's contact_id re-pointed at a
           real T_Contacts *Employee* row (dev ids collide with customers' job
@@ -40,6 +40,11 @@ $seed = Join-Path $seedDir "timesheet.db"
 $db   = Join-Path $OutBackend "DBMS_be.accdb"
 Copy-Item (Join-Path $repo "Timesheet\timesheet.db") $seed -Force
 Copy-Item $ProductionDb $db -Force
+
+# Strip the developer's test leftovers from the COPY (test jobs, change requests, lockouts, test punches and
+# lines, the shared signing key) and bring its job list in line with this backend's Access list.
+& $py (Join-Path $here "clean_seed.py") --seed $seed --backend $db
+if ($LASTEXITCODE -ne 0) { throw "clean_seed.py failed ($LASTEXITCODE)" }
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("makeseed-" + [Guid]::NewGuid().ToString("N"))
 & $py (Join-Path $repo "deploy\database-changes\upgrade_database.py") `

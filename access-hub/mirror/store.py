@@ -424,7 +424,10 @@ class MirrorStore:
 
         st_clean = (status or "").strip()
         if st_clean:
-            if st_clean.isdigit():
+            if st_clean.lower() == "none":
+                # Quotes whose status is blank or 0 in Access (it shows an empty cell).
+                where_clauses.append("(status_id IS NULL OR status_id = 0 OR status_name = '')")
+            elif st_clean.isdigit():
                 where_clauses.append("status_id = ?")
                 params.append(int(st_clean))
             else:
@@ -433,7 +436,9 @@ class MirrorStore:
 
         src_clean = (source or "").strip()
         if src_clean:
-            if src_clean.isdigit():
+            if src_clean.lower() == "none":
+                where_clauses.append("(source_id IS NULL OR source_id = 0 OR source_name = '')")
+            elif src_clean.isdigit():
                 where_clauses.append("source_id = ?")
                 params.append(int(src_clean))
             else:
@@ -485,28 +490,49 @@ class MirrorStore:
         row = cur.fetchone()
         return dict(row) if row else None
 
-    def get_inquiry_filters(self) -> dict:
-        cur = self._conn.execute(
-            """
-            SELECT status_id, status_name, COUNT(*) as count
-            FROM inquiries
-            WHERE status_name != ''
-            GROUP BY status_id, status_name
-            ORDER BY count DESC
-            """
-        )
-        statuses = [dict(r) for r in cur.fetchall()]
+    def _filter_options(self, kind: str) -> list[dict]:
+        """
+        The status / source drop-down: EVERY entry of Access's lookup table in Access's own
+        (ID) order, with how many quotes use it - including 0, so the list reads exactly like
+        T_InquiryStatus / T_InquirySource. Quotes whose value is blank or 0 get one extra
+        "(No status)" entry. Before the first refresh stored the lookup, falls back to the
+        values that are in use.
+        """
+        id_col, name_col = f"{kind}_id", f"{kind}_name"
+        counts = {
+            r["k"]: r["n"]
+            for r in self._conn.execute(
+                f"SELECT {id_col} AS k, COUNT(*) AS n FROM inquiries "
+                f"WHERE {name_col} != '' GROUP BY {id_col}"
+            )
+        }
+        none_count = self._conn.execute(
+            f"SELECT COUNT(*) FROM inquiries WHERE {id_col} IS NULL OR {id_col} = 0 OR {name_col} = ''"
+        ).fetchone()[0]
 
-        cur = self._conn.execute(
-            """
-            SELECT source_id, source_name, COUNT(*) as count
-            FROM inquiries
-            WHERE source_name != ''
-            GROUP BY source_id, source_name
-            ORDER BY count DESC
-            """
-        )
-        sources = [dict(r) for r in cur.fetchall()]
+        lookup = self.get_meta(f"inquiry_{kind}_lookup") or []
+        if lookup:
+            options = [{id_col: e["id"], name_col: e["name"], "count": counts.get(e["id"], 0)}
+                       for e in lookup if e.get("id") not in (None, 0)]
+            known = {e["id"] for e in lookup}
+            for k, n in counts.items():          # in use but missing from the lookup (renamed/removed)
+                if k not in known:
+                    names = self._conn.execute(
+                        f"SELECT {name_col} FROM inquiries WHERE {id_col} = ? LIMIT 1", (k,)).fetchone()
+                    options.append({id_col: k, name_col: names[0] if names else f"#{k}", "count": n})
+        else:
+            rows = self._conn.execute(
+                f"SELECT {id_col} AS k, {name_col} AS nm, COUNT(*) AS n FROM inquiries "
+                f"WHERE {name_col} != '' GROUP BY {id_col}, {name_col} ORDER BY {id_col}"
+            ).fetchall()
+            options = [{id_col: r["k"], name_col: r["nm"], "count": r["n"]} for r in rows]
+        if none_count:
+            options.append({id_col: "none", name_col: f"(No {kind})", "count": none_count})
+        return options
+
+    def get_inquiry_filters(self) -> dict:
+        statuses = self._filter_options("status")
+        sources = self._filter_options("source")
 
         cur = self._conn.execute(
             """
