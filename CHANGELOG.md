@@ -39,6 +39,9 @@ Update module **1.6.0** (`exe` + `resources`, requires 1.5.0 or later). Backend 
 ### Removed
 - Bank hours: the recall endpoint (`POST /api/timesheet/week/recall-bank`), the bank balance in the week data, and their tests. Bank/Pay status values still round-trip to Access.
 
+### Fixed
+- **Updater rollback** (`deploy/installer/hub_update/orchestrator.py`): when a new version failed its health check, the rollback tried to overwrite the exe while the new exe was still running, which Windows refuses, and it still reported "rolled back". It now stops the service first, restores, restarts, and reports honestly if the restore failed. Found by the 1.6.0 sandbox test. A module cannot replace the updater itself, so a client's existing `hub-update.exe` keeps the old behaviour until the next full installer; the 1.6.0 module was proven healthy in the sandbox so the rollback path is not expected to be needed.
+
 ### After applying
 Add `FOLLOWUP_SECRET` and `FOLLOWUP_PULL_KEY` to `hub.env` and restart the service; set the follow-up page address on the Users tab. See the go-live checklist.
 

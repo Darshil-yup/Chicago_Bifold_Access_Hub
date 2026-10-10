@@ -108,9 +108,39 @@ def test_rollback_is_guarded_when_restore_itself_raises(tmp_path):
         res = apply_module(pkg, lay, hooks=_hooks(healthy=False))
 
     assert res.ok is False
-    assert res.rolled_back is True
+    # The restore did not happen, so the result must not claim it did.
+    assert res.rolled_back is False
+    assert "rollback failed" in res.message.lower()
     assert lay.history_log.exists()
     assert "ROLLBACK-FAILED" in lay.history_log.read_text(encoding="utf-8")
+
+
+def test_rollback_stops_the_running_new_version_before_restoring(tmp_path):
+    """The new exe is running when it fails its health check; it must be stopped before the
+    old files are copied back, or Windows refuses to overwrite it."""
+    lay = _install(tmp_path); pkg = _webroot_pkg(tmp_path)
+    events = []
+    hooks = SimpleNamespace(
+        stop=lambda *a, **k: events.append("stop"), start=lambda *a, **k: events.append("start"),
+        wait_healthy=lambda *a, **k: False, wait_stopped=lambda *a, **k: True,
+        run_migrations=lambda *a, **k: [])
+
+    from hub_update import orchestrator as orch_mod
+    orig_create = orch_mod.Snapshot.create
+
+    def _create_and_log(*a, **k):
+        snap = orig_create(*a, **k)
+        real = snap.restore
+        snap.restore = lambda: (events.append("restore"), real())[1]
+        return snap
+
+    import unittest.mock as mock
+    with mock.patch.object(orch_mod.Snapshot, "create", staticmethod(_create_and_log)):
+        res = apply_module(pkg, lay, hooks=hooks)
+
+    assert res.rolled_back is True
+    # stop (before update), start (new version), then stop -> restore -> start for the rollback
+    assert events == ["stop", "start", "stop", "restore", "start"], events
 
 
 def test_prune_backups_keeps_only_two_most_recent(tmp_path):

@@ -142,19 +142,40 @@ def apply_module(package_path: Path, layout: InstallLayout,
             if not hooks.wait_healthy(health_url, health_timeout):
                 raise RuntimeError("Hub did not report healthy after update")
         except Exception as exc:
-            # I-2: restore-and-restart must never let an exception escape apply_module —
-            # if the restore itself fails, we still record what happened and return a
-            # non-ok result instead of propagating.
+            # I-2: restore-and-restart must never let an exception escape apply_module.
+            #
+            # The new version has usually just been started and failed its health check, so
+            # it is RUNNING: Windows will not let us overwrite a running exe, and a restore
+            # attempted in that state fails silently-ish and leaves the new files in place.
+            # Stop it first, and only report "rolled back" if the restore really succeeded.
+            restored = False
             try:
+                try:
+                    hooks.stop(nssm, service_name)
+                    hooks.wait_stopped(nssm, service_name)
+                except Exception as stop_exc:  # still try the restore; it may work
+                    _log(layout, f"ROLLBACK stop failed: {stop_exc}")
                 snap.restore()
+                restored = True
                 hooks.start(nssm, service_name)
                 _log(layout, f"ROLLBACK {manifest.version}: {exc}")
             except Exception as restore_exc:
                 _log(layout, f"ROLLBACK-FAILED {manifest.version}: {exc} "
                              f"(restore also failed: {restore_exc})")
+                if not restored:
+                    try:
+                        hooks.start(nssm, service_name)
+                    except Exception:
+                        pass
+            if restored:
+                return UpdateResult(False, installed, installed,
+                                    f"Update failed and was rolled back to {installed}: {exc}",
+                                    rolled_back=True)
             return UpdateResult(False, installed, installed,
-                                f"Update failed and was rolled back to {installed}: {exc}",
-                                rolled_back=True)
+                                f"Update failed AND the automatic rollback failed. The previous "
+                                f"version's files are saved in {snap.backup_dir}; restore them "
+                                f"by hand before using the Hub. Cause: {exc}",
+                                rolled_back=False)
 
         # 7. finalize
         write_installed(layout.version_file, manifest.version)
