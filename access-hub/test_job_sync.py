@@ -224,3 +224,24 @@ def test_the_jobs_view_is_read_only_and_shows_what_access_dropped(monkeypatch, t
         assert client.patch("/api/dashboard/jobs/1", json={"active": True}).status_code == 405
     finally:
         app.dependency_overrides.clear()
+
+
+def test_one_bad_read_cannot_switch_off_most_of_the_list():
+    """A half-built query or wrong file must not empty the worker list: new jobs still arrive, the
+    mass switch-off is skipped, and a later healthy read changes nothing it should not."""
+    conn = tdb.get_connection()
+    try:
+        with conn:
+            for n in range(8):
+                conn.execute("INSERT INTO jobs (sq, customer, job_name, customer_job, type, active) VALUES (?,?,?,?,?,1)",
+                             (50 + n, "Cust", f"Extra {n}", f"Cust: Extra {n}", "FAB"))
+    finally:
+        conn.close()
+    active_before = sum(j["active"] for j in _jobs_now().values())     # 12 live jobs
+
+    result = job_sync.apply_access_jobs([_row("Strong Group Inc", "Velocity Sim Racing Lounge"),
+                                         _row("New Co", "A Brand New Project")])
+
+    assert result["added"] == 1 and result["retired"] == 0 and result["retire_skipped"] == 11
+    assert "A Brand New Project" in _workers_see()
+    assert sum(j["active"] for j in _jobs_now().values()) == active_before + 1

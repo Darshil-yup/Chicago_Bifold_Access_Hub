@@ -98,3 +98,11 @@ desktop.ini
 deploy/installer/vendor/
 deploy/database-changes/reports/
 access-hub/audit_rigorous_integration.py
+
+# Local Netlify folder
+.netlify
+
+# Customer follow-up page
+followup/*.local.txt
+followup/site/node_modules/
+followup/site/.netlify/

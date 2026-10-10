@@ -1135,6 +1135,7 @@
     state.rows = state.week.rows.map((r) => Object.assign({}, r));
     // Always leave one blank line to type into, like the workbook's open grid, UNLESS in multi-worker review
     if (!state.rows.length && !state.week.is_multi) addRow(false);
+    else ensureBlankRow();
     snapshotRows();
     $("#weekRange").textContent = state.week.label;
     $("#weekMeta").textContent = "Week " + state.week.week_no + " · " + state.week.year;
@@ -1180,6 +1181,30 @@
     state.rows.push({ id: "", job: "", service_item: "", notes: "", status: "",
                       sun: 0, mon: 0, tue: 0, wed: 0, thu: 0, fri: 0, sat: 0, total: 0 });
     if (render) renderGrid();
+  }
+
+  // When the worker starts filling the LAST row, add a fresh blank one under it so there is always a
+  // line to type into (the workbook's open grid). Called from the `change` handlers, which already
+  // repaint the grid, so nothing is blurred mid-keystroke. Never grows past the weekly row limit,
+  // never in the read-only multi-worker review, and a blank trailing row is already ignored on save.
+  function growIfLast(row) {
+    if (state.week && state.week.is_multi) return;
+    if (!(isEditableWeek() || isRequestMode())) return;
+    if (state.rows[state.rows.length - 1] !== row) return;
+    if (!(row.job || row.notes || DAYS.some((d) => (+row[d] || 0) > 0))) return;
+    if (state.rows.length >= (state.ref.max_rows || 25)) return;
+    addRow(false);
+  }
+
+  // After a load or a save, keep one blank line at the bottom of an editable week so there is always
+  // somewhere to type (the saved rows come back without the trailing blank the server drops).
+  function ensureBlankRow() {
+    if (state.week && state.week.is_multi) return;
+    if (!isEditableWeek()) return;
+    const last = state.rows[state.rows.length - 1];
+    if (last && !(last.job || last.notes || DAYS.some((d) => (+last[d] || 0) > 0))) return;
+    if (state.rows.length >= (state.ref.max_rows || 25)) return;
+    addRow(false);
   }
 
   const rowTotal = (r) => DAYS.reduce((s, d) => s + (+r[d] || 0), 0);
@@ -1264,7 +1289,7 @@
             tr.append(el("td", { class: "muted", style: "font-size:11px;text-align:right", text: String(ri + 1) }));
 
             const knownJob = state.jobsByName.get(row.job);
-            const jobLabel = knownJob ? knownJob.customer_job : (row.job || "—");
+            const jobLabel = knownJob ? knownJob.job_name : (row.job || "—");
             tr.append(el("td", { class: "job", style: "padding:7px 10px;font-size:13px", text: jobLabel }));
 
             tr.append(el("td", { class: "item", style: "padding:7px 10px;font-size:13px", text: row.service_item || "—" }));
@@ -1320,12 +1345,13 @@
         const items = known ? (state.ref.service_items[known.type] || []) : [];
         // Keep the service item only if the new job's list still offers it.
         if (!items.includes(row.service_item)) row.service_item = "";
+        growIfLast(row);
         renderGrid();
       }});
       job.append(el("option", { value: "", text: "— select job —" }));
       for (const j of state.ref.jobs) {
         job.append(el("option", { value: j.job_name, selected: j.job_name === row.job,
-                                  text: j.customer_job }));
+                                  text: j.job_name }));
       }
       // A job deleted from the reference list after the entry was written:
       // keep it selectable so the row still round-trips instead of silently
@@ -1353,7 +1379,7 @@
       tr.append(el("td", {}, el("input", { class: "notes", type: "text", value: row.notes,
         placeholder: "optional", maxlength: "120", disabled: !canType,
         oninput: (e) => { row.notes = e.target.value; },
-        onchange: (e) => { row.notes = e.target.value; renderGrid(); } })));
+        onchange: (e) => { row.notes = e.target.value; growIfLast(row); renderGrid(); } })));
 
       for (const d of DAYS) {
         tr.append(el("td", { class: "n" }, el("input", {
@@ -1363,7 +1389,7 @@
           // negatives on save — so the grid would have shown a total the saved
           // week did not have. Clamp here so the two always agree.
           oninput: (e) => { row[d] = clampHours(e.target.value); liveTotals(); },
-          onchange: (e) => { row[d] = clampHours(e.target.value); renderGrid(); }
+          onchange: (e) => { row[d] = clampHours(e.target.value); growIfLast(row); renderGrid(); }
         })));
       }
 
@@ -1490,6 +1516,7 @@
       });
       state.rows = state.week.rows.map((r) => Object.assign({}, r));
       if (!state.rows.length) addRow(false);
+      else ensureBlankRow();
       snapshotRows();
       $("#factBank").textContent = fmt(state.week.bank_hours);
       renderGrid();

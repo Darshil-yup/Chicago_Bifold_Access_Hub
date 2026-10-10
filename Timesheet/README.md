@@ -279,7 +279,6 @@ Timesheet/
 | `GET` | `/api/timesheet/export.csv` | employee (own) / elevated (any); checks the token itself, header or `?token=` |
 | `GET` | `/api/timesheet/week` | employee (own) / admin (any) |
 | `PUT` | `/api/timesheet/week` | employee (own, current) / admin (any) |
-| `POST` | `/api/timesheet/week/recall-bank` | admin |
 | `GET` | `/timesheet/clock` | — (the clock screen) |
 | `GET` | `/api/timesheet/clock` | employee (read today's punch) |
 | `POST` | `/api/timesheet/clock/self` | employee (punch from a signed-in session) |

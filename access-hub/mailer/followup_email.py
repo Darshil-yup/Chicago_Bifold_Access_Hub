@@ -1,0 +1,193 @@
+"""
+Branded quote follow-up email.
+
+The template text an admin edits stays plain text. This module wraps it in the company layout
+(logo, colours), adds one button per answer, and a footer with an unsubscribe link. A template
+that supplies its own HTML is sent as written, with only the tokens filled in.
+"""
+from __future__ import annotations
+
+import html
+import os
+import re
+import sys
+from pathlib import Path
+from typing import Optional
+
+import config
+from mailer import quote_response
+
+LOGO_CID = "cb-logo"
+NAVY = "#1f3b63"
+RED = "#b3202a"
+
+CONTACT_PHONE = "(708) 532-4365"
+CONTACT_EMAIL = "Info@chicagobifold.com"
+CONTACT_SITE = "https://www.chicagobifold.com/"
+
+_FALLBACK_LAYOUT = (
+    '<html><body style="font-family:Arial,sans-serif;"><img src="cid:cb-logo" alt="Chicago BiFold" width="200">'
+    "{{BEFORE}}<table>{{OPTIONS}}</table>{{AFTER}}<p>{{UNSUBSCRIBE}}</p></body></html>"
+)
+
+_REMIND_KEYS = (1, 2, 3)
+_STATUS_KEYS = (9, 8, 4, 5, 6)
+
+
+def logo_path() -> Optional[Path]:
+    """The company logo: beside the source, in the packaged bundle, or in an update overlay."""
+    candidates: list[Path] = []
+    overlay = os.environ.get("HUB_RESOURCES_DIR", "").strip()
+    if overlay:
+        candidates.append(Path(overlay) / "static" / "logo.png")
+    here = Path(__file__).resolve().parent.parent
+    candidates += [here / "static" / "logo.png", here / "access-hub" / "static" / "logo.png"]
+    bundle = getattr(sys, "_MEIPASS", None)
+    if bundle:
+        candidates.append(Path(bundle) / "access-hub" / "static" / "logo.png")
+    return next((c for c in candidates if c.is_file()), None)
+
+
+def layout_path() -> Optional[Path]:
+    """followup/email_layout.html: beside the source tree, in the packaged bundle, or an update overlay."""
+    candidates: list[Path] = []
+    overlay = os.environ.get("HUB_RESOURCES_DIR", "").strip()
+    if overlay:
+        candidates.append(Path(overlay) / "followup" / "email_layout.html")
+    root = Path(__file__).resolve().parent.parent.parent
+    candidates.append(root / "followup" / "email_layout.html")
+    bundle = getattr(sys, "_MEIPASS", None)
+    if bundle:
+        candidates.append(Path(bundle) / "followup" / "email_layout.html")
+    return next((c for c in candidates if c.is_file()), None)
+
+
+def load_layout() -> str:
+    """The editable layout, without its explanatory comment; the built-in copy if the file is missing."""
+    path = layout_path()
+    if path is not None:
+        try:
+            return re.sub(r"<!--.*?-->\s*", "", path.read_text(encoding="utf-8"), count=1, flags=re.S)
+        except OSError:
+            pass
+    return _FALLBACK_LAYOUT
+
+
+def followup_base_url() -> str:
+    """
+    Where the buttons in a follow-up email point: the dashboard setting (the tunnel address),
+    then FOLLOWUP_PUBLIC_URL, then the general email link address.
+    """
+    try:
+        from database import get_setting
+        v = (get_setting("followup_public_url") or "").strip()
+        if v:
+            return v.rstrip("/")
+    except Exception:
+        pass
+    env = (getattr(config, "FOLLOWUP_PUBLIC_URL", "") or "").strip()
+    if env:
+        return env.rstrip("/")
+    from mailer.notify import email_base_url
+    return email_base_url()
+
+
+def _paragraphs(text: str) -> str:
+    out = []
+    for block in (text or "").strip().replace("\r\n", "\n").split("\n\n"):
+        block = block.strip()
+        if block:
+            out.append(
+                '<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#334155;">'
+                + html.escape(block).replace("\n", "<br>") + "</p>"
+            )
+    return "".join(out)
+
+
+def _button(url: str, label: str, primary: bool = False) -> str:
+    bg, fg, border = (NAVY, "#ffffff", NAVY) if primary else ("#ffffff", NAVY, "#c7d2e0")
+    return (
+        f'<a href="{html.escape(url)}" style="display:block;margin:0 0 8px;padding:11px 16px;'
+        f'background:{bg};color:{fg};border:1px solid {border};border-radius:6px;font-size:14px;'
+        f'font-weight:600;text-decoration:none;">{html.escape(label)}</a>'
+    )
+
+
+def _pill(url: str, label: str) -> str:
+    return (
+        f'<a href="{html.escape(url)}" style="display:inline-block;margin:0 6px 8px 0;padding:10px 16px;'
+        f'background:{NAVY};color:#ffffff;border-radius:999px;font-size:13px;font-weight:600;'
+        f'text-decoration:none;">{html.escape(label)}</a>'
+    )
+
+
+def _options_html(base_url: str, token: str) -> str:
+    link = lambda k: quote_response.option_link(base_url, token, k)  # noqa: E731
+    O = quote_response.OPTIONS
+    pills = "".join(_pill(link(k), O[k]["label"].replace("Remind me in ", "In ")) for k in _REMIND_KEYS)
+    buttons = "".join(_button(link(k), O[k]["label"]) for k in _STATUS_KEYS)
+    return f"""
+      <tr><td style="padding:6px 32px 0;">
+        <div style="background:#f4f7fb;border:1px solid #dbe4f0;border-radius:10px;padding:20px;">
+          <div style="font-size:16px;font-weight:700;color:{NAVY};margin:0 0 4px;">Where does your project stand?</div>
+          <div style="font-size:13px;color:#64748b;margin:0 0 16px;">One click is all it takes. No login needed.</div>
+          <div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:{RED};margin:0 0 8px;">Remind me</div>
+          <div style="margin:0 0 12px;">{pills}</div>
+          <div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:{RED};margin:6px 0 8px;">Or tell us</div>
+          {buttons}
+        </div>
+      </td></tr>"""
+
+
+def build(
+    body_text: str,
+    context: dict,
+    *,
+    base_url: str,
+    inquiry_id: int,
+    subject: str = "",
+    custom_html: Optional[str] = None,
+) -> tuple[str, str]:
+    """Returns (text, html) for a follow-up. `body_text`/`custom_html` already have tokens filled."""
+    has_links = bool(base_url) and bool(inquiry_id)
+    token = quote_response.make_token(inquiry_id) if has_links else ""
+    unsub = quote_response.option_link(base_url, token, 7) if has_links else ""
+
+    MARK = "{response_options}"
+    before, _, after = (body_text or "").partition(MARK)
+    before, after = before.strip(), after.strip()
+    if MARK not in (body_text or ""):
+        before, after = (body_text or "").strip(), ""
+
+    text = before
+    if has_links:
+        O = quote_response.OPTIONS
+        lines = ["", "Where does your project stand? Open the link that fits:"]
+        lines += [f"  {O[k]['label']}: {quote_response.option_link(base_url, token, k)}" for k in (1, 2, 3, 9, 8, 4, 5, 6)]
+        text += "\n" + "\n".join(lines)
+    if after:
+        text += "\n\n" + after
+    if has_links:
+        text += f"\n\nUnsubscribe from these follow-ups: {unsub}"
+    text += f"\n\nChicago BiFold | {CONTACT_PHONE} | {CONTACT_EMAIL} | {CONTACT_SITE}"
+
+    if custom_html:
+        return text, custom_html
+
+    unsub_html = (
+        f'<a href="{html.escape(unsub)}" style="color:#9fb0c8;text-decoration:underline;">Unsubscribe</a>'
+        " from these follow-ups" if has_links else ""
+    )
+    page = load_layout()
+    for key, value in {
+        "SUBJECT": html.escape(subject or "Quote follow-up"),
+        "BEFORE": _paragraphs(before),
+        "OPTIONS": _options_html(base_url, token) if has_links else "",
+        "AFTER": ('<tr><td style="padding:22px 32px 0;">' + _paragraphs(after) + "</td></tr>") if after else "",
+        "UNSUBSCRIBE": unsub_html,
+        "PHONE": CONTACT_PHONE,
+        "EMAIL": CONTACT_EMAIL,
+        "SITE": CONTACT_SITE,
+    }.items():
+        page = page.replace("{{" + key + "}}", value)
+    return text, page

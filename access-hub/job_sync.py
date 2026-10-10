@@ -31,6 +31,8 @@ JOBS_SQL = "SELECT Priority, Customer, [Job Name], Status FROM Q_JobList"
 # The shop buckets live in Access as ordinary job rows under D&M Fabrications. Their job TYPE
 # decides which service items the worker is offered, and Access does not store it, so it is
 # recognised by name. Everything else is a fabrication job.
+MASS_RETIRE_MIN = 5   # see apply_access_jobs: never switch off this many (and over half the list) in one go
+
 _BUCKET_TYPES = {"administrative": "ADM", "overhead": "OVHD", "time off": "PTO"}
 
 
@@ -62,7 +64,7 @@ def apply_access_jobs(rows: Iterable[Any], conn: Optional[sqlite3.Connection] = 
         for r in conn.execute("SELECT id, customer, job_name, active FROM jobs ORDER BY id"):
             existing.setdefault(r["job_name"].strip().lower(), []).append(r)
 
-        added = reactivated = retired = 0
+        added = reactivated = retired = skipped_retire = 0
         with conn:
             for key, (customer, name) in wanted.items():
                 group = existing.get(key)
@@ -85,18 +87,28 @@ def apply_access_jobs(rows: Iterable[Any], conn: Optional[sqlite3.Connection] = 
                 )
                 added += 1
 
-            for key, group in existing.items():
-                if key in wanted:
-                    continue
-                for r in group:
-                    if r["active"]:
-                        conn.execute("UPDATE jobs SET active = 0 WHERE id = ?", (r["id"],))
-                        retired += 1
+            to_retire = [r for key, group in existing.items() if key not in wanted
+                         for r in group if r["active"]]
+            active_now = sum(1 for group in existing.values() for r in group if r["active"])
+            # Safety valve: if one read of Access would switch off most of the live list at once
+            # (a half-built query, a wrong file), keep the list as it is and say so. New jobs above
+            # were still added, so nothing a worker needs is missing; the next healthy read decides.
+            if len(to_retire) >= MASS_RETIRE_MIN and len(to_retire) * 2 > active_now:
+                log.warning("job sync: Access no longer lists %d of %d active jobs; leaving them on "
+                            "(looks like a bad read, not a real change)", len(to_retire), active_now)
+                skipped_retire = len(to_retire)
+            else:
+                for r in to_retire:
+                    conn.execute("UPDATE jobs SET active = 0 WHERE id = ?", (r["id"],))
+                    retired += 1
 
         if added or reactivated or retired:
             log.info("timesheet jobs synced from Access: %d added, %d switched back on, %d switched off",
                      added, reactivated, retired)
-        return {"added": added, "reactivated": reactivated, "retired": retired}
+        out = {"added": added, "reactivated": reactivated, "retired": retired}
+        if skipped_retire:
+            out["retire_skipped"] = skipped_retire
+        return out
     finally:
         if own:
             conn.close()

@@ -1,0 +1,8 @@
+/* Inter, self-hosted: the shop PCs and tablets are on a LAN that is not
+   guaranteed internet access, so the UI face must not come from a CDN.
+   Four static weights cover everything the console uses (body 400, labels
+   500, headings 600, big numbers 700); anything heavier snaps to Bold. */
+@font-face { font-family:"Inter"; font-weight:400; font-style:normal; font-display:swap; src:url("/static/fonts/Inter-Regular.ttf") format("truetype"); }
+@font-face { font-family:"Inter"; font-weight:500; font-style:normal; font-display:swap; src:url("/static/fonts/Inter-Medium.ttf") format("truetype"); }
+@font-face { font-family:"Inter"; font-weight:600; font-style:normal; font-display:swap; src:url("/static/fonts/Inter-SemiBold.ttf") format("truetype"); }
+@font-face { font-family:"Inter"; font-weight:700 800; font-style:normal; font-display:swap; src:url("/static/fonts/Inter-Bold.ttf") format("truetype"); }

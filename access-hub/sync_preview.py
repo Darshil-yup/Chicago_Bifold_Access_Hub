@@ -5,6 +5,7 @@ import ast
 import argparse
 from typing import Dict, Any, List, Optional, Union
 
+import config
 from database import get_db_connection
 from resolvers import (
     resolve_part_id,
@@ -289,13 +290,17 @@ def preview_transaction(
 
             job_id = resolve_job_contact_id(job, conn=shared_conn) if job else None
             resolved_fields[f"line {idx} job"] = {"input": job, "resolved": job_id}
-            if job_id is None:
+            if job_id is None and job and config.TS_AUTO_PROVISION:
+                resolved_fields[f"line {idx} job"]["note"] = "will be created in Access"
+            elif job_id is None:
                 unresolved_fields.append(f"line {idx} job")
                 blockers.append(f"line {idx}: job '{job}' is not in the Access job list")
 
             item_id = resolve_service_item_id(str(item), conn=shared_conn) if item else None
             resolved_fields[f"line {idx} service item"] = {"input": item, "resolved": item_id}
-            if item_id is None:
+            if item_id is None and item and config.TS_AUTO_PROVISION:
+                resolved_fields[f"line {idx} service item"]["note"] = "will be created in Access"
+            elif item_id is None:
                 unresolved_fields.append(f"line {idx} service item")
                 blockers.append(
                     f"line {idx}: service item '{item}' does not exist in the "

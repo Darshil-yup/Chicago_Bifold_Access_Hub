@@ -57,6 +57,10 @@ Changing a value in `hub.env` needs a service restart (`nssm restart ChicagoAcce
 | `AUTO_SYNC_SECONDS` | `15` | `15` | Drain interval; bounds 5–3600. |
 | `SYNC_MAX_ATTEMPTS` | `8` | — | Transient failures before a row moves to `needs_review`. |
 | `TS_WRITE_THROUGH` | `1` | — | Push timesheet/clock saves to Access immediately. Leave on in production; tests force it off. |
+| `TS_AUTO_PROVISION` | `0` | — | `1` lets the timesheet writer create a job (Job-Location contact) or service item in Access when a line names one Access does not have. Off by default: such lines are parked for review so a typo never becomes a permanent record. |
+| `FOLLOWUP_SECRET` | blank | — | Signs the answer links in quote follow-up emails; must equal the hosted follow-up page's value. Set together with `FOLLOWUP_PULL_KEY`. |
+| `FOLLOWUP_PULL_KEY` | blank | — | Lets the Hub collect customer answers from the hosted follow-up page. |
+| `FOLLOWUP_PULL_SECONDS` | `60` | — | How often the Hub collects answers (minimum 15). |
 
 ## 5. Authentication
 

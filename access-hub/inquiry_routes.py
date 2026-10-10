@@ -8,13 +8,15 @@ from __future__ import annotations
 import csv
 import io
 import logging
+import threading
+import time
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 
 import dashboard_auth
-from mailer import reminder_scheduler, reminder_store, security
+from mailer import quote_response, reminder_scheduler, reminder_store, security
 from mirror.store import mirror_store
 
 logger = logging.getLogger("hub.inquiry_routes")
@@ -47,6 +49,13 @@ class BulkReminderEnableRequest(BaseModel):
     frequency: str = Field(default="weekly", pattern="^(weekly|bi-weekly|monthly|quarterly)$")
     sender_profile_id: Optional[int] = None
     max_count: int = Field(default=5, ge=0)
+
+
+class BulkReminderActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    inquiry_ids: list[int] = Field(min_length=1, max_length=500)
+    action: str = Field(pattern="^(stop|pause|resume)$")
 
 
 class DoNotContactRequest(BaseModel):
@@ -87,6 +96,52 @@ def list_inquiries(
         limit=limit,
         offset=offset,
     )
+
+
+@router.get("/ids")
+def list_inquiry_ids(
+    q: Optional[str] = "",
+    status: Optional[str] = "",
+    source: Optional[str] = "",
+    has_email: Optional[str] = "",
+):
+    """Every inquiry id matching the filters (no paging) - backs "select all N matching" in the quotes table."""
+    res = mirror_store().get_inquiries(
+        q=q or "", status=status or "", source=source or "", has_email=has_email or "",
+        limit=5000, offset=0,
+    )
+    return {"total": res.get("total", 0),
+            "ids": [it["inquiry_id"] for it in res.get("items", []) if it.get("inquiry_id") is not None]}
+
+
+_INQ_REFRESH_LOCK = threading.Lock()
+_inq_refreshed_at = 0.0
+INQ_REFRESH_MIN_SECONDS = 20.0
+
+
+@router.post("/refresh")
+def refresh_inquiries_now(force: bool = False):
+    """
+    Re-read T_Inquiry (statuses, customers) from Access so the quotes page shows
+    live data instead of waiting for the 10-minute mirror cycle. Throttled so
+    several open browsers cannot hammer the live .accdb: within
+    INQ_REFRESH_MIN_SECONDS of the last refresh this is a no-op.
+    """
+    global _inq_refreshed_at
+    from mirror.refresh import refresh_inquiries
+
+    with _INQ_REFRESH_LOCK:
+        age = time.monotonic() - _inq_refreshed_at
+        if not force and _inq_refreshed_at and age < INQ_REFRESH_MIN_SECONDS:
+            return {"refreshed": False, "age_seconds": round(age, 1)}
+        try:
+            count = refresh_inquiries()
+        except Exception as exc:
+            logger.warning("inquiry refresh failed: %s", exc)
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,
+                                detail=f"Could not read Access: {exc}")
+        _inq_refreshed_at = time.monotonic()
+        return {"refreshed": True, "count": count, "age_seconds": 0.0}
 
 
 @router.get("/filters")
@@ -263,6 +318,43 @@ def bulk_enable_reminders(body: BulkReminderEnableRequest):
     }
 
 
+@router.post("/reminders/bulk-action")
+def bulk_reminder_action(body: BulkReminderActionRequest):
+    """
+    Disable (stop), pause or resume follow-up reminders for many selected quotes at once.
+    Quotes with no schedule are skipped rather than failing the batch.
+    """
+    store = mirror_store()
+    done = 0
+    skipped = 0
+    errors: list[str] = []
+    for inq_id in body.inquiry_ids:
+        inq = store.get_inquiry(str(inq_id))
+        if not inq:
+            skipped += 1
+            errors.append(f"Inquiry #{inq_id} not found in mirror")
+            continue
+        ref = inq.get("inquiry_number") or str(inq_id)
+        try:
+            if body.action == "stop":
+                series = reminder_store.stop_followup_series(ref, reason="Disabled by admin (bulk)")
+            elif body.action == "pause":
+                series = reminder_store.pause_followup_series(ref)
+            else:
+                series = reminder_store.resume_followup_series(ref)
+        except Exception as e:
+            skipped += 1
+            errors.append(f"{ref}: {e}")
+            continue
+        if series:
+            done += 1
+        else:
+            skipped += 1
+            errors.append(f"{ref} has no reminder schedule")
+    return {"success": True, "action": body.action, "done_count": done,
+            "skipped_count": skipped, "errors": errors}
+
+
 # ── Do Not Contact Endpoints ─────────────────────────────────────────────────
 
 @router.get("/do-not-contact")
@@ -340,6 +432,7 @@ def get_inquiry_reminder_status(inquiry_ref: str):
         "available_profiles": profiles,
         "available_templates": templates,
         "is_do_not_contact": is_dnc,
+        "responses": quote_response.list_responses(item["inquiry_id"]),
     }
 
 

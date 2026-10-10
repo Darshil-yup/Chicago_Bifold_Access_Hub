@@ -829,6 +829,7 @@
     <button class="chip" data-ts-view="jobs">Job hours</button>
     <button class="chip" data-ts-view="people">Employee hours</button>
     <button class="chip" data-ts-view="status">Project status</button>
+    <button class="chip" data-ts-view="joblist">Jobs</button>
   </div>
 
   <div class="panel" id="ts-view-week">
@@ -947,6 +948,31 @@
         </table>
       </div>
       <div class="empty" id="ps-empty" hidden>Nothing on the release board.</div>
+    </div>
+  </div>
+
+  <div class="panel panel--users" id="ts-view-joblist" hidden>
+    <h2>
+      <span>Jobs workers can book time to</span>
+      <span style="display:flex; align-items:center; gap:10px;">
+        <span class="em-msg dim" id="job-sync-msg"></span>
+        <button class="btn sm ghost" id="job-sync-btn" type="button">Sync from Access now</button>
+      </span>
+    </h2>
+    <div class="body">
+      <p class="intro">
+        This list comes from Access (its <strong>Q_JobList</strong> query, the same list the Access timesheet
+        form offers) and refreshes by itself every few minutes. To add a project, add and release it in Access;
+        it appears here and on the workers&rsquo; timesheet after the next refresh.
+      </p>
+      <div class="tablewrap">
+        <table id="jobListTable">
+          <thead><tr><th>Job</th><th>Customer</th><th>Type</th>
+            <th style="text-align:right;">Timesheet lines</th><th>In Access</th></tr></thead>
+          <tbody id="job-list-rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="job-list-empty" hidden>No jobs yet. Press &ldquo;Sync from Access now&rdquo;.</div>
     </div>
   </div>
   </section>
@@ -1886,7 +1912,7 @@
             <input type="number" id="inq-rem-max" class="u-in" min="0" max="50" value="5" style="font-size:12.5px; padding:6px 10px;">
           </div>
           <div>
-            <label style="display:block; font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; margin-bottom:4px;">Next Due Date</label>
+            <label style="display:block; font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; margin-bottom:4px;" title="Leave blank to start one interval from today. Reminders go out at the start of the sending window, Chicago time.">Next reminder date</label>
             <input type="date" id="inq-rem-due" class="u-in" style="font-size:12.5px; padding:6px 10px;">
           </div>
         </div>
@@ -1896,7 +1922,7 @@
           <div>Next Due: <b id="inq-rem-next-due" style="color:var(--text);">—</b></div>
           <div>Sent: <b id="inq-rem-sent-count" style="color:var(--text);">0</b> / <span id="inq-rem-max-display">5</span></div>
           <div>Last Sent: <span id="inq-rem-last-sent" style="color:var(--text);">Never</span></div>
-          <div id="inq-rem-stop-reason-box" style="display:none; color:var(--bad);">Stop: <span id="inq-rem-stop-reason"></span></div>
+          <div id="inq-rem-stop-reason-box" style="display:none; color:var(--bad);">Note: <span id="inq-rem-stop-reason"></span></div>
         </div>
 
         <!-- Action Controls -->
@@ -3392,12 +3418,13 @@
     document.querySelectorAll(".chip[data-ts-view]").forEach(function (chip) {
       chip.classList.toggle("active", chip.dataset.tsView === view);
     });
-    ["week", "jobs", "people", "status"].forEach(function (v) {
+    ["week", "jobs", "people", "status", "joblist"].forEach(function (v) {
       document.getElementById("ts-view-" + v).hidden = v !== view;
     });
     if (view === "jobs" && !loadedTsViews.jobs) { loadedTsViews.jobs = true; loadJobHours(); }
     if (view === "people" && !loadedTsViews.people) { loadedTsViews.people = true; loadEmployeeHours(); }
     if (view === "status" && !loadedTsViews.status) { loadedTsViews.status = true; loadProjectStatus(); }
+    if (view === "joblist") loadJobList();
   }
 
   function pct1(v) { return v === null || v === undefined ? "—" : (v * 100).toFixed(1) + "%"; }
@@ -3512,6 +3539,49 @@
     d.setUTCDate(d.getUTCDate() + days);
     loadTimesheets(d.toISOString().slice(0, 10));
   }
+  // ── Jobs: the timesheet job list, read from Access ─────────────────────
+  function loadJobList() {
+    return fetch("/api/dashboard/jobs")
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        var jobs = (data && data.jobs) || [];
+        var tbody = document.getElementById("job-list-rows");
+        tbody.innerHTML = "";
+        document.getElementById("job-list-empty").hidden = jobs.length > 0;
+        jobs.forEach(function (j) {
+          var tr = document.createElement("tr");
+          tr.innerHTML =
+            '<td class="who">' + esc(j.job_name) + '</td>' +
+            '<td>' + esc(j.customer) + '</td>' +
+            '<td>' + esc(j.type) + '</td>' +
+            '<td style="text-align:right;">' + (j.entries || 0) + '</td>' +
+            '<td><span class="em-st ' + (j.active ? 'ok' : '') + '">' + (j.active ? 'On the list' : 'Not in Access now') + '</span></td>';
+          tbody.appendChild(tr);
+        });
+        var msg = document.getElementById("job-sync-msg");
+        msg.className = "em-msg dim";
+        msg.textContent = data && data.synced_at ? "Last synced " + remChicagoStamp(data.synced_at.replace("T", " ").slice(0, 19)) : "Not synced yet";
+      })
+      .catch(function (err) { console.error("Error loading jobs:", err); });
+  }
+
+  document.getElementById("job-sync-btn").addEventListener("click", function () {
+    var btn = this;
+    var msg = document.getElementById("job-sync-msg");
+    btn.disabled = true;
+    msg.className = "em-msg dim";
+    msg.textContent = "Syncing…";
+    fetch("/api/mirror/refresh", { method: "POST" })
+      .then(function (r) { if (!r.ok) throw new Error("Sync failed (" + r.status + ")"); return r.json(); })
+      .then(function (res) {
+        var bad = (res.errors || []).filter(function (e) { return e.stage === "jobs"; })[0];
+        if (bad) throw new Error("Access could not be read: " + bad.error);
+        return loadJobList();
+      })
+      .catch(function (err) { msg.className = "em-msg bad"; msg.textContent = err.message; })
+      .finally(function () { btn.disabled = false; });
+  });
+
   document.getElementById("ts-prev").addEventListener("click", function () { shiftWeek(-7); });
   document.getElementById("ts-next").addEventListener("click", function () { shiftWeek(7); });
   document.querySelectorAll(".chip[data-ts-view]").forEach(function (chip) {
@@ -5561,7 +5631,7 @@
         if (profSel && series && series.sender_profile_id) profSel.value = series.sender_profile_id;
         if (tmplSel && series && series.template_id) tmplSel.value = series.template_id;
         if (maxInp) maxInp.value = series ? series.max_count : 5;
-        if (dueInp) dueInp.value = series && series.next_due ? series.next_due.slice(0, 10) : "";
+        if (dueInp) dueInp.value = series && series.next_due ? remChicagoDay(series.next_due) : "";
 
         if (warnEmail) warnEmail.style.display = (!inq.customer_email && (!series || !series.recipient_email)) ? "block" : "none";
         if (warnDnc) warnDnc.style.display = data.is_do_not_contact ? "block" : "none";
@@ -5575,36 +5645,35 @@
         var stopBox = document.getElementById("inq-rem-stop-reason-box");
         var stopReasonEl = document.getElementById("inq-rem-stop-reason");
 
-        if (nextDueEl) nextDueEl.textContent = series && series.next_due ? series.next_due.slice(0, 10) : "—";
+        var remStatus = series ? (series.status || "") : "";
+        var remActive = remStatus === "active";
+        var remPaused = remStatus === "paused";
+
+        if (nextDueEl) nextDueEl.textContent = series && series.next_due ? remChicagoDay(series.next_due) : "—";
         if (sentCountEl) sentCountEl.textContent = series ? series.sent_count : 0;
         if (maxDispEl) maxDispEl.textContent = series ? series.max_count : 5;
-        if (lastSentEl) lastSentEl.textContent = series && series.last_sent ? series.last_sent.slice(0, 16).replace("T", " ") : "Never";
+        if (lastSentEl) lastSentEl.textContent = series && series.last_sent_at ? remChicagoStamp(series.last_sent_at) : "Never";
 
         if (series && series.stop_reason) {
-          if (stopBox) stopBox.style.display = "block";
+          if (stopBox) {
+            stopBox.style.display = "block";
+            stopBox.style.color = remActive ? "var(--warn)" : "var(--bad)";
+          }
           if (stopReasonEl) stopReasonEl.textContent = series.stop_reason;
         } else {
           if (stopBox) stopBox.style.display = "none";
         }
 
         if (badgeEl) {
-          if (series && series.enabled && !series.stop_reason) {
-            badgeEl.textContent = "Active";
-            badgeEl.className = "schip";
-            badgeEl.style.cssText = "background:var(--ok-bg); color:var(--ok); border-color:var(--ok-bd);";
-          } else if (series && !series.enabled && !series.stop_reason) {
-            badgeEl.textContent = "Paused";
-            badgeEl.className = "schip";
-            badgeEl.style.cssText = "background:var(--warn-bg); color:var(--warn); border-color:var(--warn-bd);";
-          } else if (series && series.stop_reason) {
-            badgeEl.textContent = "Stopped";
-            badgeEl.className = "schip";
-            badgeEl.style.cssText = "background:var(--bad-bg); color:var(--bad); border-color:var(--bad-bd);";
-          } else {
-            badgeEl.textContent = "Not Configured";
-            badgeEl.className = "schip";
-            badgeEl.style.cssText = "background:var(--sunken); color:var(--muted); border-color:var(--border);";
-          }
+          var chip = {
+            active:    ["Active",    "var(--ok-bg)",   "var(--ok)",   "var(--ok-bd)"],
+            paused:    ["Paused",    "var(--warn-bg)", "var(--warn)", "var(--warn-bd)"],
+            stopped:   ["Stopped",   "var(--bad-bg)",  "var(--bad)",  "var(--bad-bd)"],
+            completed: ["Completed", "var(--sunken)",  "var(--muted)", "var(--border)"]
+          }[remStatus] || ["Not Configured", "var(--sunken)", "var(--muted)", "var(--border)"];
+          badgeEl.textContent = chip[0];
+          badgeEl.className = "schip";
+          badgeEl.style.cssText = "background:" + chip[1] + "; color:" + chip[2] + "; border-color:" + chip[3] + ";";
         }
 
         var pauseBtn = document.getElementById("inq-rem-pause-btn");
@@ -5612,9 +5681,9 @@
         var stopBtn = document.getElementById("inq-rem-stop-btn");
         var dncBtn = document.getElementById("inq-rem-dnc-btn");
 
-        if (pauseBtn) pauseBtn.style.display = (series && series.enabled && !series.stop_reason) ? "inline-block" : "none";
-        if (resumeBtn) resumeBtn.style.display = (series && !series.enabled && !series.stop_reason) ? "inline-block" : "none";
-        if (stopBtn) stopBtn.style.display = (series && !series.stop_reason) ? "inline-block" : "none";
+        if (pauseBtn) pauseBtn.style.display = remActive ? "inline-block" : "none";
+        if (resumeBtn) resumeBtn.style.display = remPaused ? "inline-block" : "none";
+        if (stopBtn) stopBtn.style.display = (remActive || remPaused) ? "inline-block" : "none";
         if (dncBtn) dncBtn.textContent = data.is_do_not_contact ? "Remove from DNC" : "Add to DNC";
 
         var logsTbody = document.getElementById("inq-rem-logs-rows");
@@ -5630,7 +5699,7 @@
               if (log.status === "sent") stChip = '<span class="tile-chip ok">Sent</span>';
               else if (log.status === "failed") stChip = '<span class="tile-chip bad">Failed</span>';
 
-              var dt = (log.sent_at || log.due_at || "").slice(0, 16).replace("T", " ");
+              var dt = remChicagoStamp(log.sent_at || log.due_at || "");
               tr.innerHTML =
                 '<td style="padding:6px 8px; font-size:11px; color:var(--muted);">' + esc(dt) + '</td>' +
                 '<td style="padding:6px 8px;">' + esc(log.sender_label || "Default") + '</td>' +
@@ -5643,6 +5712,19 @@
         }
       })
       .catch(function () {});
+  }
+
+  // Reminder dates are stored in UTC; the client works in Chicago time.
+  function remUtcDate(s) { return new Date(String(s).replace(" ", "T").replace(/Z?$/, "Z")); }
+  function remChicagoDay(s) {
+    var d = remUtcDate(s);
+    if (isNaN(d.getTime())) return String(s).slice(0, 10);
+    return d.toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+  }
+  function remChicagoStamp(s) {
+    var d = remUtcDate(s);
+    if (isNaN(d.getTime())) return String(s).slice(0, 16).replace("T", " ");
+    return d.toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   }
 
   var inqRemSaveBtn = document.getElementById("inq-rem-save-btn");
@@ -5750,9 +5832,9 @@
           if (!r.ok) return r.json().then(function (d) { throw new Error(d.detail || "Send now failed"); });
           return r.json();
         })
-        .then(function () {
+        .then(function (res) {
           msgEl.className = "em-msg ok";
-          msgEl.textContent = "Reminder sent now!";
+          msgEl.textContent = res && res.one_off ? "Reminder sent once. No schedule was changed." : "Reminder sent now.";
           fetchInquiryReminder(currentInquiryNum);
           loadReminderSummary();
         })

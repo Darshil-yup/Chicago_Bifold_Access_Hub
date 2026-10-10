@@ -37,6 +37,21 @@ class SMTPEmailProvider(EmailProvider):
         self.default_reply_to = default_reply_to
         self.timeout = timeout
 
+    @staticmethod
+    def _attach_inline_logo(msg: PyEmailMessage, body_html: str) -> None:
+        """Embed the company logo when the HTML refers to it as cid:cb-logo (no remote image needed)."""
+        from mailer.followup_email import LOGO_CID, logo_path
+
+        if f"cid:{LOGO_CID}" not in body_html:
+            return
+        path = logo_path()
+        if path is None:
+            logger.warning("Email refers to the logo but logo.png was not found; sending without it")
+            return
+        msg.get_payload()[-1].add_related(
+            path.read_bytes(), "image", "png", cid=f"<{LOGO_CID}>", disposition="inline", filename="logo.png"
+        )
+
     def send(self, message: EmailMessage) -> SendResult:
         if not message.to:
             return SendResult(success=False, error="No recipient addresses provided")
@@ -67,6 +82,7 @@ class SMTPEmailProvider(EmailProvider):
         msg.set_content(message.body_text or "")
         if message.body_html:
             msg.add_alternative(message.body_html, subtype="html")
+            self._attach_inline_logo(msg, message.body_html)
 
         try:
             # Port 465 is conventionally implicit SSL; port 587/25 use explicit STARTTLS

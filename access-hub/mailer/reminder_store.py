@@ -28,11 +28,7 @@ DEFAULT_REMINDER_SETTINGS = {
     "subject_format": "{inquiry_number} – {project_name}",
 }
 
-DEFAULT_FOLLOWUP_TEMPLATE = {
-    "kind": "quote_followup",
-    "name": "Standard Quote Follow-up",
-    "subject": "Follow-up: Quote #{inquiry_number} – {project_name}",
-    "body_text": (
+_LEGACY_DEFAULT_BODY = (
         "Hi {customer_name},\n\n"
         "I hope this message finds you well.\n\n"
         "I am following up on the quotation #{inquiry_number} for {project_name} "
@@ -42,6 +38,27 @@ DEFAULT_FOLLOWUP_TEMPLATE = {
         "Thank you,\n"
         "{sender_name}\n"
         "Chicago BiFold"
+    )
+
+DEFAULT_FOLLOWUP_TEMPLATE = {
+    "kind": "quote_followup",
+    "name": "Standard Quote Follow-up",
+    "subject": "Follow-up: Quote #{inquiry_number} – {project_name}",
+    "body_text": (
+        "Hi {customer_name},\n\n"
+        "I'm following up on the Chicago BiFold quote #{inquiry_number} we provided for {project_name}.\n\n"
+        "To make it easy, just click the option below that best describes your current status. "
+        "If your requirements, quantities, dimensions, or project schedule have changed, "
+        "please let us know and we will be happy to update the quote.\n\n"
+        "{response_options}\n\n"
+        "Your feedback is very helpful to us, especially if you chose another supplier or contractor. "
+        "If you are comfortable sharing the reason, it helps us improve our pricing, product quality, "
+        "lead times, and service.\n\n"
+        "Thank you for considering Chicago BiFold for your project. "
+        "We appreciate the opportunity to work with you.\n\n"
+        "Best regards,\n"
+        "{sender_name}\n"
+        "Chicago BiFold Team"
     ),
     "body_html": None,
     "is_default": 1,
@@ -191,6 +208,13 @@ def init_reminder_db(db_path: Optional[str] = None) -> None:
                     ),
                 )
 
+            # Upgrade the untouched original default text to the company's wording; edited ones stay.
+            conn.execute(
+                "UPDATE message_templates SET body_text = ? WHERE kind = 'quote_followup' "
+                "AND body_text = ? AND body_html IS NULL",
+                (DEFAULT_FOLLOWUP_TEMPLATE["body_text"], _LEGACY_DEFAULT_BODY),
+            )
+
             # Seed default sender profile if none exist
             p_count = conn.execute("SELECT COUNT(*) AS c FROM sender_profiles").fetchone()["c"]
             if p_count == 0:
@@ -227,6 +251,9 @@ def init_reminder_db(db_path: Optional[str] = None) -> None:
 
     finally:
         conn.close()
+
+    from mailer.quote_response import init_response_table
+    init_response_table(db_path)
 
 
 # ─────────────────────────────────────────────────────────────

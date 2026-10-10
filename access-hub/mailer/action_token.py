@@ -23,18 +23,23 @@ def _secret() -> bytes:
     return str(raw).encode("utf-8")
 
 
-def generate_action_token(req_id: int, hours: float = 168.0) -> str:
+def generate_action_token(req_id: int, hours: float = 168.0, purpose: str = "",
+                          secret: Optional[str] = None) -> str:
     """
     Generate an HMAC-SHA256 signed action token valid for `hours` (default 7 days).
     Payload format: {req_id}.{expiry}.{mac}
+
+    `purpose` binds the token to one use (e.g. "quote") so a token minted for one kind of link
+    cannot be replayed against another that happens to use the same numeric id.
     """
     expiry = int(time.time() + hours * 3600)
     payload = f"{req_id}.{expiry}"
-    mac = hmac.new(_secret(), payload.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+    key = secret.encode("utf-8") if secret else _secret()
+    mac = hmac.new(key, (purpose + payload).encode("utf-8"), hashlib.sha256).hexdigest()[:32]
     return f"{payload}.{mac}"
 
 
-def verify_action_token(token: str) -> Optional[int]:
+def verify_action_token(token: str, purpose: str = "", secret: Optional[str] = None) -> Optional[int]:
     """
     Verifies the action token. Returns req_id if valid and unexpired, else None.
     """
@@ -54,7 +59,8 @@ def verify_action_token(token: str) -> Optional[int]:
         return None
 
     payload = f"{req_id}.{expiry}"
-    expected_mac = hmac.new(_secret(), payload.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+    key = secret.encode("utf-8") if secret else _secret()
+    expected_mac = hmac.new(key, (purpose + payload).encode("utf-8"), hashlib.sha256).hexdigest()[:32]
     if not hmac.compare_digest(mac, expected_mac):
         return None
 

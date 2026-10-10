@@ -12,7 +12,7 @@ sent as `Authorization: Bearer …`. Two levels:
 
   * employee — may read and write *their own* week, and punch their own clock.
   * admin    — the workbook's shared admin password; may read and write any
-               employee's week, move between weeks, and recall banked hours.
+               employee's week, move between weeks.
 
 The employee-scoping is enforced server-side on every request rather than by
 hiding controls, because the workbook's equivalent (`WSt.Protect`, hidden
@@ -108,13 +108,6 @@ class PunchRequest(BaseModel):
 class SelfPunchRequest(BaseModel):
     kind: str = Field(pattern="^(in|out)$")
     no_lunch: bool = False
-
-
-class RecallRequest(BaseModel):
-    employee: str = Field(min_length=1)
-    entry_id: str = Field(min_length=1)
-    hours: float = Field(gt=0)
-    day: str
 
 
 class ChangeRequestBody(BaseModel):
@@ -385,7 +378,7 @@ def reference():
 @api.get("/week")
 def get_week(employee: str | None = None, week_start: str | None = None,
              user: dict = Depends(current_user)):
-    """One employee-week: lines, daily totals, clock figures, bank balance."""
+    """One employee-week: lines, daily totals, clock figures."""
     return timesheets.load_week(_scoped(user, employee), _parse_week(week_start))
 
 
@@ -716,26 +709,6 @@ def _enqueue_clock(employee: str, work_date) -> bool:
         log.exception("clock saved locally but could not be queued for Access "
                       "(employee=%s day=%s)", employee, work_date)
         return False
-
-
-@api.post("/week/recall-bank")
-def recall_bank(body: RecallRequest, user: dict = Depends(require_admin)):
-    """Move hours off a banked entry into a payable row. Admin only, as in Excel."""
-    try:
-        employee = body.employee.strip()
-        result = timesheets.recall_bank_hours(employee, body.entry_id, body.hours, body.day)
-        # The recall moved hours between two lines of that week; Access has to
-        # see the new split or its Bank/Pay totals would drift from the Hub's.
-        conn = tdb.get_connection()
-        try:
-            wk = conn.execute("SELECT week_start FROM entries WHERE id = ?", (body.entry_id,)).fetchone()
-        finally:
-            conn.close()
-        if wk:
-            result["queued"] = _enqueue_week(employee, date.fromisoformat(wk["week_start"]))
-        return result
-    except timesheets.ValidationError as e:
-        raise HTTPException(status_code=422, detail={"message": str(e), "rows": e.rows})
 
 
 # ── clock ───────────────────────────────────────────────────────────────────

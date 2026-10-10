@@ -242,6 +242,7 @@ def load_week(employee: str, week_start: date, *, conn=None) -> dict:
 
         # Clocked hours
         clocked, punches = {}, {}
+        clocked_by_emp: dict[str, dict[str, float]] = {}  # employee -> day column -> hours, multi-mode only
         clk_sql = (
             "SELECT work_date, employee, clock_in, clock_out, duration FROM clock_events "
             "WHERE work_date BETWEEN ? AND ?"
@@ -266,40 +267,41 @@ def load_week(employee: str, week_start: date, *, conn=None) -> dict:
                         "clock_in": c["clock_in"],
                         "clock_out": c["clock_out"],
                     }
-
-        # Bank hours
-        if is_all:
-            b_row = conn.execute(
-                "SELECT COALESCE(SUM(CASE status WHEN 'Bank' THEN total WHEN 'Pay' THEN -total ELSE 0 END), 0) FROM entries"
-            ).fetchone()
-            b_hours = round(b_row[0] if b_row else 0.0, 2)
-        elif is_multi:
-            b_sql = (
-                "SELECT COALESCE(SUM(CASE status WHEN 'Bank' THEN total WHEN 'Pay' THEN -total ELSE 0 END), 0) FROM entries "
-                "WHERE LOWER(employee) IN (%s)" % ",".join("?" * len(raw_names))
-            )
-            b_row = conn.execute(b_sql, [n.lower() for n in raw_names]).fetchone()
-            b_hours = round(b_row[0] if b_row else 0.0, 2)
-        else:
-            target_emp = raw_names[0] if raw_names else emp_clean
-            b_hours = bank_hours(target_emp, conn=conn)
+                elif dur:
+                    per_day = clocked_by_emp.setdefault(c["employee"] or "Unknown", {})
+                    per_day[col] = round(per_day.get(col, 0.0) + dur, 2)
 
         # Build by_employee summary when multi
         by_employee = {}
         if is_multi:
+            def _blank_emp(emp: str) -> dict:
+                return {
+                    "employee": emp,
+                    "rows": [],
+                    "logged_total": 0.0,
+                    "logged_daily": {col: 0.0 for col in tdb.DAY_COLUMNS},
+                    "clocked_total": 0.0,
+                    "clocked_daily": {col: 0.0 for col in tdb.DAY_COLUMNS},
+                }
+
             for r in rows:
                 emp = r.get("employee") or "Unknown"
                 if emp not in by_employee:
-                    by_employee[emp] = {
-                        "employee": emp,
-                        "rows": [],
-                        "logged_total": 0.0,
-                        "logged_daily": {col: 0.0 for col in tdb.DAY_COLUMNS},
-                    }
+                    by_employee[emp] = _blank_emp(emp)
                 by_employee[emp]["rows"].append(r)
                 by_employee[emp]["logged_total"] = round(by_employee[emp]["logged_total"] + (r.get("total") or 0.0), 2)
                 for col in tdb.DAY_COLUMNS:
                     by_employee[emp]["logged_daily"][col] = round(by_employee[emp]["logged_daily"][col] + (r.get(col) or 0.0), 2)
+
+            # A worker can punch the clock without logging a job line (or vice
+            # versa) - the combined "Logged vs Clocked" comparison this screen
+            # exists for only means something if both figures show up per
+            # worker even when one side of them is empty.
+            for emp, per_day in clocked_by_emp.items():
+                if emp not in by_employee:
+                    by_employee[emp] = _blank_emp(emp)
+                by_employee[emp]["clocked_daily"].update(per_day)
+                by_employee[emp]["clocked_total"] = round(sum(per_day.values()), 2)
 
         return {
             "employee": emp_clean,
@@ -317,31 +319,7 @@ def load_week(employee: str, week_start: date, *, conn=None) -> dict:
             "clocked_daily": clocked,
             "clocked_total": round(sum(v for v in clocked.values() if v), 2),
             "punches": punches,
-            "bank_hours": b_hours,
         }
-    finally:
-        if own:
-            conn.close()
-
-
-def bank_hours(employee: str, *, conn=None) -> float:
-    """
-    Hours banked and not yet recalled.
-
-    The workbook read this from a `Bank` sheet that its macros wrote to but
-    that shipped empty, so the figure on the entry screen was always 0. Here it
-    is derived from the entries themselves — Bank rows add, Pay rows (bank
-    recalls) subtract — which cannot drift out of step with the ledger.
-    """
-    own = conn is None
-    conn = conn or tdb.get_connection()
-    try:
-        row = conn.execute(
-            "SELECT COALESCE(SUM(CASE status WHEN 'Bank' THEN total "
-            "WHEN 'Pay' THEN -total ELSE 0 END), 0) FROM entries WHERE employee = ?",
-            (employee,),
-        ).fetchone()
-        return round(row[0], 2)
     finally:
         if own:
             conn.close()
@@ -515,66 +493,6 @@ def today_punch(employee: str, *, on: date | None = None, conn=None) -> dict | N
             (employee, (on or date.today()).isoformat()),
         ).fetchone()
         return dict(row) if row else None
-    finally:
-        if own:
-            conn.close()
-
-
-def recall_bank_hours(employee: str, entry_id: str, hours: float, day: str,
-                      *, conn=None) -> dict:
-    """
-    Move `hours` off a banked entry into a new payable row in the same week.
-
-    The workbook's `RecallBankHours`, admin-only. It appended a row with the
-    same job/service item, status "Pay", and subtracted the hours from the
-    banked row's day cell.
-    """
-    if day not in tdb.DAY_COLUMNS:
-        raise ValidationError({0: f"'{day}' is not a day of the week."})
-
-    own = conn is None
-    conn = conn or tdb.get_connection()
-    try:
-        src = conn.execute(
-            "SELECT * FROM entries WHERE id = ? AND employee = ?", (entry_id, employee)
-        ).fetchone()
-        if src is None:
-            raise ValidationError({0: "No such banked entry."})
-        if src["status"] != "Bank":
-            raise ValidationError({0: "That entry is not banked."})
-
-        available = src[day]
-        if hours <= 0 or hours > available:
-            raise ValidationError(
-                {0: f"Enter a number between 0 and {available} for {day.title()}."}
-            )
-
-        now = datetime.now()
-        emp_id = employee_id(conn, employee) or "XX"
-        new_id = _next_id(conn, emp_id, 0, now)
-        iso_now = now.isoformat(timespec="seconds")
-
-        with conn:
-            conn.execute(
-                f"UPDATE entries SET {day} = {day} - ?, total = total - ?, "
-                f"paid_hours = COALESCE(paid_hours, 0) + ?, updated_at = ? WHERE id = ?",
-                (hours, hours, hours, iso_now, entry_id),
-            )
-            conn.execute(
-                """
-                INSERT INTO entries (id, employee, job, service_item, notes,
-                    sun, mon, tue, wed, thu, fri, sat, total,
-                    week_start, week_no, year, status, created_at, updated_at)
-                VALUES (?,?,?,?,?, 0,0,0,0,0,0,0, ?, ?,?,?, 'Pay', ?,?)
-                """,
-                (new_id, employee, src["job"], src["service_item"], src["notes"],
-                 hours, src["week_start"], src["week_no"], src["year"], iso_now, iso_now),
-            )
-            conn.execute(
-                f"UPDATE entries SET {day} = ? WHERE id = ?", (hours, new_id)
-            )
-
-        return {"recalled": hours, "from": entry_id, "to": new_id}
     finally:
         if own:
             conn.close()

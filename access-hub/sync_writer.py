@@ -1010,28 +1010,28 @@ def write_timesheet_transaction(
 
             # T_TimeSheetDetails.Project_ID is a T_Contacts id, not a
             # T_ProjectManagement id — see resolve_job_contact_id.
-            # auto_provision=True: if the job does not yet exist in Access it is
-            # created on the fly as a minimal Job-Location contact so that future
-            # timesheet data propagates to Access without manual Access editing.
+            # Unknown jobs / service items are created in Access only when the owner has
+            # switched TS_AUTO_PROVISION on (off by default: Access is the source of truth
+            # for these lists, and a typo must not become a permanent record).
+            auto = bool(config.TS_AUTO_PROVISION)
             project_id = (
-                resolve_job_contact_id(str(job), conn=conn, auto_provision=True)
+                resolve_job_contact_id(str(job), conn=conn, auto_provision=auto)
                 if job else None
             )
             if project_id is None:
                 unresolved.append(
-                    f"line {idx}: job '{job}' could not be created in the Access job list"
+                    f"line {idx}: job '{job}' is not in the Access job list"
+                    + (" and could not be created" if auto else "")
                 )
 
-            # auto_provision=True: missing service items are inserted into
-            # T_TimeSheetServiceItems automatically using a best-guess Type code.
             service_item_id = (
-                resolve_service_item_id(str(item), conn=conn, auto_provision=True)
+                resolve_service_item_id(str(item), conn=conn, auto_provision=auto)
                 if item else None
             )
             if service_item_id is None:
                 unresolved.append(
-                    f"line {idx}: service item '{item}' could not be created in the "
-                    f"Access timesheet list"
+                    f"line {idx}: service item '{item}' is not in the Access timesheet list"
+                    + (" and could not be created" if auto else "")
                 )
 
             hours = []

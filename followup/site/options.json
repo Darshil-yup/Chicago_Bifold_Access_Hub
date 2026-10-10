@@ -1,0 +1,89 @@
+{
+  "options": {
+    "1": {
+      "label": "Remind me in 1 week",
+      "kind": "remind",
+      "reasons": [],
+      "note": false,
+      "notePrompt": "Anything else you'd like to add? (optional)",
+      "thanks": "Thank you. We will check in with you again then."
+    },
+    "2": {
+      "label": "Remind me in 1 month",
+      "kind": "remind",
+      "reasons": [],
+      "note": false,
+      "notePrompt": "Anything else you'd like to add? (optional)",
+      "thanks": "Thank you. We will check in with you again then."
+    },
+    "3": {
+      "label": "Remind me in 3 months",
+      "kind": "remind",
+      "reasons": [],
+      "note": false,
+      "notePrompt": "Anything else you'd like to add? (optional)",
+      "thanks": "Thank you. We will check in with you again then."
+    },
+    "4": {
+      "label": "Project is on hold / cancelled",
+      "kind": "stop",
+      "reasons": [],
+      "note": true,
+      "notePrompt": "Anything else you'd like to add? (optional)",
+      "thanks": "Thank you for letting us know. We will not send further follow-ups for this quote."
+    },
+    "5": {
+      "label": "Product was purchased from another supplier",
+      "kind": "stop",
+      "reasons": [
+        "Quality",
+        "Cost",
+        "Lead Time",
+        "Product/Design",
+        "Other"
+      ],
+      "note": true,
+      "notePrompt": "Anything else you'd like to add? (optional)",
+      "thanks": "Thank you for letting us know. We will not send further follow-ups for this quote."
+    },
+    "6": {
+      "label": "Project was awarded to another contractor",
+      "kind": "stop",
+      "reasons": [
+        "Quality",
+        "Cost",
+        "Lead Time",
+        "Installation",
+        "Other"
+      ],
+      "note": true,
+      "notePrompt": "Anything else you'd like to add? (optional)",
+      "thanks": "Thank you for letting us know. We will not send further follow-ups for this quote."
+    },
+    "7": {
+      "label": "Please do not follow up again",
+      "kind": "dnc",
+      "reasons": [],
+      "note": true,
+      "notePrompt": "Anything you'd like to tell us? (optional)",
+      "thanks": "You have been unsubscribed. We will not send you any more follow-up emails."
+    },
+    "8": {
+      "label": "Quote needs to be revised",
+      "kind": "pause",
+      "reasons": [],
+      "note": true,
+      "notePrompt": "What has changed? Dimensions, quantities, schedule... (optional)",
+      "thanks": "Thank you. Our team will review your request and send you a revised quote."
+    },
+    "9": {
+      "label": "Still evaluating options / decision pending",
+      "kind": "keep",
+      "reasons": [],
+      "note": false,
+      "notePrompt": "Anything else you'd like to add? (optional)",
+      "thanks": "Thank you. No action is needed from you; we will follow up at a later time."
+    }
+  },
+  "tokenPurpose": "quote-response"
+}

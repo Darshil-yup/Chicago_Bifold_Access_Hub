@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="color-scheme" content="light dark">
+<title>Your quote — Chicago BiFold</title>
+<link rel="icon" type="image/png" href="/logo.png">
+<style>
+  :root {
+    --navy:#1f3b63; --red:#b3202a; --ink:#1e293b; --muted:#64748b; --line:#d5dde8;
+    --bg:#eef2f7; --card:#ffffff; --soft:#f6f8fb; --focus:#2563eb; --ok:#166534; --okbg:#ecfdf3;
+    --bad:#b42318; --badbg:#fef3f2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#e5ebf4; --muted:#9fb0c8; --line:#33445e; --bg:#0f1826; --card:#17233a; --soft:#1c2a45;
+            --navy:#8fb2e8; --focus:#7fb0ff; --ok:#86efac; --okbg:#10291d; --bad:#fda29b; --badbg:#3a1714; }
+    .logo { background:#fff; border-radius:6px; padding:6px 10px; }
+  }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; background:var(--bg); color:var(--ink); line-height:1.55;
+         font:16px/1.55 "Segoe UI",system-ui,-apple-system,Helvetica,Arial,sans-serif; }
+  .shell { min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:24px 14px 40px; }
+  .card { width:100%; max-width:600px; background:var(--card); border-radius:14px; overflow:hidden;
+          box-shadow:0 2px 10px rgba(15,23,42,.10); margin-top:4vh; }
+  .bar { height:6px; background:var(--red); }
+  .inner { padding:26px 28px 30px; }
+  .logo { width:200px; max-width:62%; height:auto; display:block; margin:0 0 20px; }
+  h1 { font-size:22px; line-height:1.25; margin:0 0 6px; color:var(--navy); letter-spacing:-.01em; }
+  p { margin:0 0 14px; }
+  .sub { color:var(--muted); font-size:14px; }
+  .group { margin:22px 0 8px; font-size:12px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); }
+  .choice { display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; text-align:left;
+            font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:10px;
+            padding:13px 16px; margin:0 0 8px; cursor:pointer; min-height:48px; transition:border-color .15s, background .15s; }
+  .choice:hover { border-color:var(--navy); background:var(--soft); }
+  .choice:focus-visible, button:focus-visible, textarea:focus-visible, input:focus-visible, a:focus-visible
+    { outline:3px solid var(--focus); outline-offset:2px; }
+  .choice .chev { color:var(--muted); flex:none; }
+  .choice.quiet { color:var(--muted); font-size:14px; }
+  .back { display:inline-block; margin:0 0 16px; font:inherit; font-size:14px; color:var(--muted); background:none; border:0; padding:4px 0; cursor:pointer; }
+  .back:hover { color:var(--navy); text-decoration:underline; }
+  .pick { background:var(--soft); border:1px solid var(--line); border-radius:10px; padding:12px 16px; margin:0 0 18px; font-weight:600; }
+  fieldset { border:0; padding:0; margin:0 0 16px; }
+  legend { font-size:15px; padding:0; margin:0 0 6px; }
+  label.opt { display:flex; gap:12px; align-items:center; padding:9px 4px; cursor:pointer; min-height:44px; }
+  label.opt input { width:20px; height:20px; accent-color:var(--navy); flex:none; margin:0; }
+  textarea { width:100%; min-height:104px; font:inherit; color:var(--ink); background:var(--card); border:1px solid var(--line);
+             border-radius:10px; padding:12px; resize:vertical; }
+  .count { text-align:right; font-size:12px; color:var(--muted); margin:4px 0 0; }
+  .primary { font:inherit; font-weight:600; color:#fff; background:#1f3b63; border:0; border-radius:10px; padding:14px 24px;
+             cursor:pointer; min-height:48px; width:100%; margin-top:10px; }
+  .primary:hover { background:#16304f; }
+  .primary.danger { background:var(--red); }
+  .primary.danger:hover { background:#8e1a22; }
+  .primary[disabled] { opacity:.6; cursor:default; }
+  .warn { background:var(--badbg); color:var(--bad); border-radius:10px; padding:12px 16px; font-size:14px; margin:0 0 16px; }
+  .done { text-align:center; padding:10px 0 4px; }
+  .tick { width:60px; height:60px; border-radius:50%; background:var(--okbg); color:var(--ok); display:grid; place-items:center; margin:0 auto 14px; font-size:30px; }
+  .err { background:var(--badbg); color:var(--bad); border-radius:10px; padding:12px 16px; margin:14px 0 0; font-size:14px; }
+  .hp { position:absolute; left:-9999px; width:1px; height:1px; overflow:hidden; }
+  .foot { background:var(--navy); color:#fff; font-size:12.5px; padding:16px 28px; line-height:1.7; }
+  @media (prefers-color-scheme: dark) { .foot { background:#0b1322; } }
+  .foot a { color:#fff; }
+  .noscript { padding:20px; }
+  @media (max-width:480px) { .inner { padding:22px 18px 26px; } h1 { font-size:20px; } }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="card">
+    <div class="bar"></div>
+    <div class="inner">
+      <img class="logo" src="/logo.png" alt="Chicago BiFold" width="381" height="85">
+      <main id="view" aria-live="polite"><noscript><p class="noscript">This page needs JavaScript. Please reply to the email or call (708) 532-4365.</p></noscript></main>
+    </div>
+    <div class="foot">Chicago BiFold &middot; <a href="tel:+17085324365">(708) 532-4365</a> &middot;
+      <a href="mailto:Info@chicagobifold.com">Info@chicagobifold.com</a></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var view = document.getElementById("view");
+  var OPT = {};
+  var token = (location.pathname.split("/").filter(Boolean).pop() || "").trim();
+  var GROUPS = [
+    { title: "Check back with me later", keys: [1, 2, 3] },
+    { title: "Where the project stands", keys: [9, 4, 5, 6] },
+    { title: "Something else", keys: [8, 7] }
+  ];
+
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      if (k === "text") n.textContent = attrs[k];
+      else if (k === "class") n.className = attrs[k];
+      else if (k.slice(0, 2) === "on") n.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== false && attrs[k] != null) n.setAttribute(k, attrs[k] === true ? "" : attrs[k]);
+    });
+    (kids || []).forEach(function (c) { n.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return n;
+  }
+  function show(nodes, title) {
+    view.replaceChildren.apply(view, nodes);
+    document.title = (title ? title + " — " : "") + "Chicago BiFold";
+    window.scrollTo(0, 0);
+    var h = view.querySelector("h1"); if (h) { h.setAttribute("tabindex", "-1"); h.focus({ preventScroll: true }); }
+  }
+
+  // Cheap client-side check so an obviously broken or expired link gets a clear message at once.
+  // The server re-verifies the signature; this is only for friendliness.
+  function linkProblem() {
+    var m = /^(\d+)\.(\d+)\.([0-9a-f]{32})$/.exec(token);
+    if (!m) return "invalid";
+    return Number(m[2]) * 1000 < Date.now() ? "expired" : null;
+  }
+
+  function badLink(kind) {
+    show([
+      el("h1", { text: kind === "expired" ? "This link has expired" : "This link is not valid" }),
+      el("p", { text: (kind === "expired" ? "This link is too old to use." : "It may have been copied incompletely.") + " Please reply to the email, or call us at (708) 532-4365, and we will help you." })
+    ], "Link problem");
+  }
+
+  function chooseView() {
+    var nodes = [el("h1", { text: "Where does your project stand?" }),
+                 el("p", { class: "sub", text: "Pick the answer that fits. It takes a few seconds." })];
+    GROUPS.forEach(function (g) {
+      nodes.push(el("div", { class: "group", text: g.title }));
+      g.keys.forEach(function (k) {
+        var o = OPT[k]; if (!o) return;
+        nodes.push(el("button", { type: "button", class: "choice" + (o.kind === "dnc" ? " quiet" : ""), onclick: function () { go(k, true); } },
+          [el("span", { text: o.label }), el("span", { class: "chev", "aria-hidden": "true", text: "›" })]));
+      });
+    });
+    show(nodes, "Your quote");
+  }
+
+  function confirmView(key) {
+    var o = OPT[key];
+    var form = el("form", { novalidate: true });
+    var nodes = [
+      el("button", { type: "button", class: "back", onclick: function () { go(null, true); } }, ["‹ Choose a different answer"]),
+      el("h1", { text: "Confirm your answer" }),
+      el("div", { class: "pick", text: o.label })
+    ];
+    if (o.kind === "dnc") {
+      nodes.push(el("div", { class: "warn", text: "This stops all follow-up emails to your address. You can still contact us any time." }));
+    }
+    if (o.reasons && o.reasons.length) {
+      var fs = el("fieldset", {}, [el("legend", { text: "If you are comfortable sharing the reason, it helps us improve:" })]);
+      o.reasons.forEach(function (r) {
+        fs.appendChild(el("label", { class: "opt" }, [el("input", { type: "checkbox", name: "reason", value: r }), el("span", { text: r })]));
+      });
+      form.appendChild(fs);
+    }
+    var ta;
+    if (o.note) {
+      ta = el("textarea", { id: "note", name: "note", maxlength: "1000", rows: "4", "aria-label": o.notePrompt });
+      var cnt = el("p", { class: "count", "aria-hidden": "true", text: "0 / 1000" });
+      ta.addEventListener("input", function () { cnt.textContent = ta.value.length + " / 1000"; });
+      form.appendChild(el("p", { text: o.notePrompt, style: "margin-top:6px" }));
+      form.appendChild(ta); form.appendChild(cnt);
+    }
+    form.appendChild(el("div", { class: "hp", "aria-hidden": "true" }, [el("input", { type: "text", name: "website", tabindex: "-1", autocomplete: "off" })]));
+    var btn = el("button", { type: "submit", class: "primary" + (o.kind === "dnc" ? " danger" : ""), text: o.kind === "dnc" ? "Unsubscribe me" : "Confirm" });
+    var msg = el("div", { "aria-live": "assertive" });
+    form.appendChild(btn); form.appendChild(msg);
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      btn.disabled = true; var label = btn.textContent; btn.textContent = "Sending…"; msg.replaceChildren();
+      var reasons = Array.prototype.map.call(form.querySelectorAll("input[name=reason]:checked"), function (i) { return i.value; });
+      fetch("/.netlify/functions/answer", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: token, option: Number(key), reasons: reasons, note: ta ? ta.value : "",
+                               website: form.querySelector("input[name=website]").value })
+      }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { status: r.status, body: b }; }); })
+        .then(function (res) {
+          if (res.status === 200) return done(o);
+          if (res.status === 400 || res.status === 401) return badLink(res.body.error === "expired" ? "expired" : "invalid");
+          throw new Error("server");
+        })
+        .catch(function () {
+          btn.disabled = false; btn.textContent = label;
+          msg.appendChild(el("div", { class: "err", role: "alert", text: "Sorry, that did not go through. Please try again, or call (708) 532-4365." }));
+        });
+    });
+    nodes.push(form);
+    show(nodes, "Confirm");
+  }
+
+  function done(o) {
+    show([el("div", { class: "done" }, [
+      el("div", { class: "tick", "aria-hidden": "true", text: "✓" }),
+      el("h1", { text: "Thank you" }),
+      el("p", { text: o.thanks }),
+      el("p", { class: "sub", text: "You can close this page." })
+    ])], "Thank you");
+    history.replaceState(null, "", location.pathname);
+  }
+
+  function go(key, push) {
+    if (key && OPT[key]) {
+      if (push) history.pushState(null, "", location.pathname + "?o=" + key);
+      confirmView(key);
+    } else {
+      if (push) history.pushState(null, "", location.pathname);
+      chooseView();
+    }
+  }
+  function fromUrl() { var k = new URLSearchParams(location.search).get("o"); return k && OPT[k] ? k : null; }
+
+  var problem = linkProblem();
+  if (problem) { badLink(problem); return; }
+  fetch("/options.json").then(function (r) { return r.json(); }).then(function (d) {
+    OPT = d.options;
+    window.addEventListener("popstate", function () { go(fromUrl(), false); });
+    go(fromUrl(), false);
+  }).catch(function () {
+    show([el("h1", { text: "Sorry, something went wrong" }), el("p", { text: "Please reload the page, or call (708) 532-4365." })], "Error");
+  });
+})();
+</script>
+</body>
+</html>

@@ -508,6 +508,38 @@ def render_event(
             app_url=app_url,
         )
 
+    elif event == "customer_quote_response":
+        ref = payload.get("inquiry_number", "?")
+        answer = payload.get("answer", "")
+        who = payload.get("customer_email") or "the customer"
+        note = payload.get("note", "")
+        subject = f"[Chicago BiFold] Customer replied to quote {ref}: {answer}"
+
+        body_text = (
+            "A customer answered a quote follow-up.\n\n"
+            f"Quote: {ref}\nCustomer: {who}\nAnswer: {answer}\n"
+            + (f"Note: {note}\n" if note else "")
+            + f"Time: {now_str}\n\nOpen Access Hub -> Quotes to see the full history."
+        )
+        note_row = (
+            f'<tr><td style="padding:6px 0; color:#64748b;"><strong>Note:</strong></td>'
+            f'<td>{html.escape(str(note))}</td></tr>' if note else ""
+        )
+        body_html = wrap_html_email(
+            title=f"Customer replied to quote {ref}",
+            body_content=f"""
+            <p>A customer answered a quote follow-up email.</p>
+            <table style="width:100%; border-collapse:collapse; margin:14px 0; font-size:13px;">
+              <tr><td style="padding:6px 0; color:#64748b; width:120px;"><strong>Quote:</strong></td><td>{html.escape(str(ref))}</td></tr>
+              <tr><td style="padding:6px 0; color:#64748b;"><strong>Customer:</strong></td><td>{html.escape(str(who))}</td></tr>
+              <tr><td style="padding:6px 0; color:#64748b;"><strong>Answer:</strong></td><td><strong>{html.escape(str(answer))}</strong></td></tr>
+              {note_row}
+            </table>
+            <p style="font-size:13px; color:#64748b;">Received {now_str}.</p>
+            """,
+            app_url=app_url,
+        )
+
     elif event == "hub_degraded":
         reason = payload.get("reason", "Access database unreachable or locked")
         subject = "[Chicago BiFold ALERT] Access Hub status DEGRADED"

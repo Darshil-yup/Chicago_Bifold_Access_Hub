@@ -23,6 +23,20 @@ logger = logging.getLogger("hub.mailer.scheduler")
 _scheduler_stop_event = threading.Event()
 
 
+
+def _compose_body(body_text_raw, body_html_raw, context, inquiry_id, subject):
+    """Fill the template tokens and wrap the result in the branded layout with answer buttons."""
+    from mailer import followup_email
+
+    text = reminder_store.render_template_tokens(body_text_raw or "", context)
+    custom_html = (
+        reminder_store.render_template_tokens(body_html_raw, context) if body_html_raw else None
+    )
+    return followup_email.build(
+        text, context, base_url=followup_email.followup_base_url(), inquiry_id=inquiry_id,
+        subject=subject, custom_html=custom_html,
+    )
+
 def is_sending_window_open(db_path: Optional[str] = None, test_dt: Optional[datetime.datetime] = None) -> bool:
     """
     Checks if the sending window is open based on reminder_settings and client timezone (Chicago).
@@ -224,11 +238,8 @@ def dispatch_due_reminders(
         body_html_raw = tmpl.get("body_html") if tmpl else None
 
         rendered_subject = reminder_store.render_template_tokens(subj_raw, context)
-        rendered_body_text = reminder_store.render_template_tokens(body_text_raw, context)
-        rendered_body_html = (
-            reminder_store.render_template_tokens(body_html_raw, context)
-            if body_html_raw
-            else None
+        rendered_body_text, rendered_body_html = _compose_body(
+            body_text_raw, body_html_raw, context, series["inquiry_id"], rendered_subject
         )
 
         # Test mode override (Requirement F4)
@@ -392,11 +403,9 @@ def send_now_reminder(inquiry_ref: str, db_path: Optional[str] = None) -> dict[s
     rendered_subject = reminder_store.render_template_tokens(
         tmpl.get("subject", "Follow-up: Quote #{inquiry_number}"), context
     )
-    rendered_body_text = reminder_store.render_template_tokens(tmpl.get("body_text", ""), context)
-    rendered_body_html = (
-        reminder_store.render_template_tokens(tmpl.get("body_html"), context)
-        if tmpl and tmpl.get("body_html")
-        else None
+    rendered_body_text, rendered_body_html = _compose_body(
+        tmpl.get("body_text", ""), tmpl.get("body_html") if tmpl else None,
+        context, inquiry_id, rendered_subject,
     )
 
     dev_redirect = active_dev_redirect(db_path=db_path)

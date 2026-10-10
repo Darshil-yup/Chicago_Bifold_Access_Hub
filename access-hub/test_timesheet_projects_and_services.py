@@ -235,3 +235,45 @@ def test_timesheet_template_worker_modal_classes_and_no_alerts():
     ]
     for line in script_lines:
         assert "alert(" not in line, f"Found active alert() call: {line}"
+
+
+# ── 6. Unknown jobs / service items are parked, not created, unless the owner opts in ──
+
+def _capture_provision_flags(monkeypatch):
+    import sync_writer
+    seen = {}
+    monkeypatch.setattr(sync_writer, "resolve_employee_contact_id", lambda *a, **k: 3754)
+
+    def job(name, conn=None, auto_provision=False):
+        seen["job"] = auto_provision
+        return None
+    def item(name, conn=None, auto_provision=False):
+        seen["item"] = auto_provision
+        return None
+    monkeypatch.setattr(sync_writer, "resolve_job_contact_id", job)
+    monkeypatch.setattr(sync_writer, "resolve_service_item_id", item)
+    return seen
+
+
+def _payload():
+    return {"employee": "Chris", "employee_contact_id": 3754, "week_start": "2026-09-20",
+            "entries": [{"job": "Typo Job", "service_item": "Typo Item", "mon": 8}]}
+
+
+def test_unknown_job_and_item_are_parked_by_default(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "TS_AUTO_PROVISION", False)
+    seen = _capture_provision_flags(monkeypatch)
+    res = write_timesheet_transaction(_payload(), shared_conn=MagicMock())
+    assert seen == {"job": False, "item": False}        # nothing is created in Access
+    assert res["success"] is False and res["reason"] == "unresolved_fields"
+    assert any("job 'Typo Job' is not in the Access job list" in d for d in res["details"])
+    assert any("service item 'Typo Item' is not in the Access timesheet list" in d for d in res["details"])
+
+
+def test_auto_create_only_happens_when_the_owner_switches_it_on(monkeypatch):
+    import config
+    monkeypatch.setattr(config, "TS_AUTO_PROVISION", True)
+    seen = _capture_provision_flags(monkeypatch)
+    write_timesheet_transaction(_payload(), shared_conn=MagicMock())
+    assert seen == {"job": True, "item": True}

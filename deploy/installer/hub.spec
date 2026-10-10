@@ -34,6 +34,8 @@ TIMESHEET = ROOT / "Timesheet"
 datas = [
     (str(ACCESS_HUB / "templates"),          "access-hub/templates"),
     (str(ACCESS_HUB / "static"),             "access-hub/static"),
+    # Editable look of the quote follow-up email (read by mailer/followup_email.py).
+    (str(ROOT / "followup" / "email_layout.html"), "followup"),
     (str(ACCESS_HUB / "service_item_aliases.json"), "access-hub"),
     (str(ACCESS_HUB / "access_schema.json"), "access-hub"),
     (str(TIMESHEET / "templates"),           "Timesheet/templates"),

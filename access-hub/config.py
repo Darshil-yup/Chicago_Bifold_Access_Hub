@@ -126,6 +126,12 @@ SYNC_MAX_ATTEMPTS: int = _int("SYNC_MAX_ATTEMPTS", 8)  # then -> needs_review
 # Off only for tests / a deliberately Access-less dev box.
 TS_WRITE_THROUGH: bool = _bool("TS_WRITE_THROUGH", True)
 
+# A timesheet line naming a job or service item that Access does not have is, by default,
+# parked for a person to fix (needs_review) - jobs and service items come from Access, and a
+# typo must never become a permanent contact in the client's database. Set TS_AUTO_PROVISION=1
+# only if the client explicitly wants the Hub to create them on the fly.
+TS_AUTO_PROVISION: bool = _bool("TS_AUTO_PROVISION", False)
+
 # ─────────────────────────────────────────────────────────────
 # Dashboard auth (Phase 4)
 # ─────────────────────────────────────────────────────────────
@@ -141,6 +147,14 @@ DASHBOARD_SECRET: str = (
     or os.urandom(24).hex()
 )
 DASHBOARD_SESSION_HOURS: int = _int("DASHBOARD_SESSION_HOURS", 12)
+
+# Customer follow-up page hosted on Netlify (followup/site). Answer links are signed with
+# FOLLOWUP_SECRET - a dedicated key, so the host holds nothing that opens the dashboard.
+# The Hub never accepts inbound traffic from customers: it PULLS stored answers from the
+# site with FOLLOWUP_PULL_KEY (see mailer/followup_pull.py). Both are blank until set up.
+FOLLOWUP_SECRET: str = os.getenv("FOLLOWUP_SECRET", "").strip()
+FOLLOWUP_PULL_KEY: str = os.getenv("FOLLOWUP_PULL_KEY", "").strip()
+FOLLOWUP_PULL_SECONDS: int = _int("FOLLOWUP_PULL_SECONDS", 60)
 
 # Absolute URL a worker device should open to reach this app (trailing slash
 # optional). Used for the dashboard onboarding QR. When unset, the QR falls
@@ -185,6 +199,8 @@ LOG_BACKUP_COUNT: int = _int("LOG_BACKUP_COUNT", 10)
 # ─────────────────────────────────────────────────────────────
 EMAIL_ENABLED: bool = _bool("EMAIL_ENABLED", False)
 EMAIL_PROVIDER: str = os.getenv("EMAIL_PROVIDER", "smtp").strip().lower()
+# Public address of the customer follow-up page (a tunnel or domain). The dashboard setting wins.
+FOLLOWUP_PUBLIC_URL: str = os.getenv("FOLLOWUP_PUBLIC_URL", "").strip()
 EMAIL_DEV_REDIRECT: str = os.getenv("EMAIL_DEV_REDIRECT", "").strip()
 EMAIL_FROM: str = os.getenv("EMAIL_FROM", "hub@chicagobifold.com").strip()
 EMAIL_REPLY_TO: str = os.getenv("EMAIL_REPLY_TO", "").strip()

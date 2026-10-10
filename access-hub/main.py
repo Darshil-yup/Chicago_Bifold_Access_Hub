@@ -53,8 +53,10 @@ from mailer.email_store import init_email_db
 from mailer.sender import email_sender_loop, stop_sender_loop
 from mailer.reminder_store import init_reminder_db
 from mailer.reminder_scheduler import reminder_scheduler_loop, stop_reminder_scheduler
+from mailer.followup_pull import followup_pull_loop, stop_followup_pull, last_result as followup_pull_last
 from email_routes import router as email_router
 from job_routes import router as job_router
+from quote_response_routes import router as quote_response_router
 from notification_decision_routes import router as notification_decision_router
 from inquiry_routes import router as inquiry_router
 
@@ -81,6 +83,7 @@ _mirror_thread: Optional[threading.Thread] = None
 _autosync_thread: Optional[threading.Thread] = None
 _email_thread: Optional[threading.Thread] = None
 _reminder_thread: Optional[threading.Thread] = None
+_followup_pull_thread: Optional[threading.Thread] = None
 
 
 
@@ -151,7 +154,7 @@ async def lifespan(app: FastAPI):
     init_timesheet_db()
     init_email_db()
     init_reminder_db()
-    global _mirror_thread, _autosync_thread, _email_thread, _reminder_thread
+    global _mirror_thread, _autosync_thread, _email_thread, _reminder_thread, _followup_pull_thread
     if config.MIRROR_REFRESH_SECONDS > 0 and _mirror_thread is None:
         _mirror_thread = threading.Thread(
             target=_mirror_refresh_loop, name="mirror-refresh", daemon=True
@@ -174,7 +177,14 @@ async def lifespan(app: FastAPI):
             target=reminder_scheduler_loop, name="reminder-scheduler", daemon=True
         )
         _reminder_thread.start()
+    if _followup_pull_thread is None:
+        # Idle until a hosted follow-up page address and FOLLOWUP_PULL_KEY are both set.
+        _followup_pull_thread = threading.Thread(
+            target=followup_pull_loop, name="followup-pull", daemon=True
+        )
+        _followup_pull_thread.start()
     yield
+    stop_followup_pull()
     stop_reminder_scheduler()
     stop_sender_loop()
 
@@ -212,6 +222,7 @@ app.include_router(email_router)
 app.include_router(notification_decision_router)
 app.include_router(inquiry_router)
 app.include_router(job_router)
+app.include_router(quote_response_router)
 
 
 class LayeredStaticFiles(StaticFiles):
@@ -1335,6 +1346,35 @@ def write_admin_url_setting(
     set_setting("admin_link_url", raw)
     log.info("admin email link address changed to %s", raw or "(cleared)")
     return {"admin_url": raw}
+
+
+@app.get("/api/settings/followup-url", response_model=None)
+def read_followup_url_setting(_auth: dict = Depends(dashboard_auth.require_dashboard)):
+    """Public address of the customer follow-up page ('' = use the admin email link address)."""
+    return {
+        "followup_url": (get_setting("followup_public_url") or "").strip(),
+        # Hosted page only: when the Hub last collected customer answers from it, and any problem.
+        "pull_configured": bool(config.FOLLOWUP_PULL_KEY and config.FOLLOWUP_SECRET),
+        "last_pull": followup_pull_last(),
+    }
+
+
+@app.put("/api/settings/followup-url", response_model=None)
+def write_followup_url_setting(
+    body: dict, _auth: dict = Depends(dashboard_auth.require_dashboard)
+):
+    """Address customers' browsers open from the follow-up email buttons (the tunnel/domain).
+    Blank clears it. Takes effect on the next email, no restart."""
+    raw = str((body or {}).get("followup_url", "")).strip().rstrip("/")
+    if raw:
+        try:
+            AppUrlSetting(app_url=raw)  # http(s)://, never localhost: a customer cannot reach that
+        except ValueError as e:
+            msgs = "; ".join(str(x.get("msg", x)).replace("Value error, ", "") for x in e.errors()) if hasattr(e, "errors") else str(e)
+            raise HTTPException(status_code=422, detail=msgs)
+    set_setting("followup_public_url", raw)
+    log.info("customer follow-up address changed to %s", raw or "(cleared)")
+    return {"followup_url": raw}
 
 
 @app.post("/api/sync-all")

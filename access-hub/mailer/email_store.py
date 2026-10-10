@@ -68,6 +68,13 @@ DEFAULT_RULES = [
         "mode": "instant",
     },
     {
+        "event": "customer_quote_response",
+        "description": "A customer answered a quote follow-up email (set the recipient, e.g. Sunil, on the Email page)",
+        "enabled": 1,
+        "recipients": "",
+        "mode": "instant",
+    },
+    {
         "event": "test_message",
         "description": "Diagnostic test message sent from Hub console",
         "enabled": 1,

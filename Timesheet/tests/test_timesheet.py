@@ -395,63 +395,6 @@ class TestClock:
         assert out["duration"] == round(expected, 2)
 
 
-# ── bank hours ──────────────────────────────────────────────────────────────
-
-class TestBank:
-    def test_balance_is_bank_minus_pay(self, db):
-        wk = weeks.week_start(date.today())
-        timesheets.save_week("Chris", wk, [
-            _row(job="Overhead", service_item="Shop Work", status="Bank", mon=6)])
-        assert timesheets.bank_hours("Chris") == 6
-
-    def test_recall_moves_hours_into_a_payable_row(self, db):
-        wk = weeks.week_start(date.today())
-        saved = timesheets.save_week("Chris", wk, [
-            _row(job="Overhead", service_item="Shop Work", status="Bank", mon=6)])
-        entry_id = saved["rows"][0]["id"]
-
-        timesheets.recall_bank_hours("Chris", entry_id, 2, "mon")
-        week = timesheets.load_week("Chris", wk)
-        by_status = {r["status"]: r for r in week["rows"]}
-        assert by_status["Bank"]["mon"] == 4
-        assert by_status["Pay"]["mon"] == 2
-        assert timesheets.bank_hours("Chris") == 2   # 4 banked less 2 paid
-
-    def test_the_week_is_still_saveable_after_a_recall(self, db):
-        # Regression: the Pay row the recall creates matched its Bank row on
-        # job/item/notes, so the very next save failed on "Duplicate entry".
-        wk = weeks.week_start(date.today())
-        saved = timesheets.save_week("Chris", wk, [
-            _row(job="Overhead", service_item="Shop Work", status="Bank", mon=6)])
-        timesheets.recall_bank_hours("Chris", saved["rows"][0]["id"], 2, "mon")
-
-        week = timesheets.load_week("Chris", wk)
-        again = timesheets.save_week("Chris", wk, week["rows"])
-        assert {r["status"] for r in again["rows"]} == {"Bank", "Pay"}
-        assert timesheets.bank_hours("Chris") == 2
-
-    def test_cannot_recall_more_than_is_banked(self, db):
-        wk = weeks.week_start(date.today())
-        saved = timesheets.save_week("Chris", wk, [
-            _row(job="Overhead", service_item="Shop Work", status="Bank", mon=6)])
-        with pytest.raises(timesheets.ValidationError):
-            timesheets.recall_bank_hours("Chris", saved["rows"][0]["id"], 9, "mon")
-
-    def test_cannot_recall_from_a_normal_row(self, db):
-        wk = weeks.week_start(date.today())
-        saved = timesheets.save_week("Chris", wk, [
-            _row(job="Overhead", service_item="Shop Work", mon=6)])
-        with pytest.raises(timesheets.ValidationError):
-            timesheets.recall_bank_hours("Chris", saved["rows"][0]["id"], 2, "mon")
-
-    def test_day_name_is_validated(self, db):
-        wk = weeks.week_start(date.today())
-        saved = timesheets.save_week("Chris", wk, [
-            _row(job="Overhead", service_item="Shop Work", status="Bank", mon=6)])
-        with pytest.raises(timesheets.ValidationError):
-            timesheets.recall_bank_hours("Chris", saved["rows"][0]["id"], 2, "funday")
-
-
 # ── reports ─────────────────────────────────────────────────────────────────
 
 class TestReports:
@@ -727,12 +670,6 @@ class TestWeekRoutes:
             assert isinstance(body["tasks"], list), url
             assert body["tasks"][0] == "Drawing Review", url
             assert len(body["tasks"]) == len(reports.TASK_COLUMNS), url
-
-    def test_recall_is_admin_only(self, client):
-        token = _login(client)
-        r = client.post("/api/timesheet/week/recall-bank", headers=_hdr(token), json={
-            "employee": "Chris", "entry_id": "x", "hours": 1, "day": "mon"})
-        assert r.status_code == 403
 
 
 class TestChangeRequests:
@@ -1057,11 +994,6 @@ class TestPage:
         ]
         for call in ("confirm(", "prompt(", "alert("):
             assert not any(call in line for line in code), call
-
-    def test_the_recall_form_replaced_its_prompts(self, client):
-        page = client.get("/timesheet").text
-        for element in ('id="recallModal"', 'id="recallDay"', 'id="recallHours"'):
-            assert element in page, element
 
     def test_the_page_carries_no_control_characters(self, client):
         # A literal NUL had once been written into the served HTML.
