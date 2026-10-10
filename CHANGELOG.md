@@ -4,7 +4,7 @@ All notable changes to the Chicago BiFold Access Hub. Format follows [Keep a Cha
 Entries are reconstructed from the git history (`git log`) and the release notes kept with the project; version numbers appear only
 where there is direct evidence tying a change to a build. The repository carries no release tags yet ([Roadmap R-12](docs/ROADMAP.md)).
 
-Shipped artefacts seen in `dist/`: installers **1.2.0, 1.3.0, 1.4.0, 1.4.1** · update modules **1.1.0, 1.3.0, 1.4.0, 1.4.1, 1.5.0**.
+Shipped artefacts seen in `dist/`: installers **1.2.0, 1.3.0, 1.4.0, 1.4.1** · update modules **1.1.0, 1.3.0, 1.4.0, 1.4.1, 1.5.0, 1.6.0**.
 
 ## [Unreleased]
 
@@ -20,6 +20,27 @@ Shipped artefacts seen in `dist/`: installers **1.2.0, 1.3.0, 1.4.0, 1.4.1** · 
 - Timesheet admin password in the bundled seed is the workbook default — [Security S-0](docs/security/SECURITY.md#7-known-gaps-and-accepted-risks).
 - Worker API writes are unauthenticated until `REQUIRE_WORKER_AUTH=1` — S-1.
 - `deploy/backup.ps1` omits `timesheet.db` and `hub.env` and targets the repo layout — S-11.
+
+## 2026-10-11 — Update module 1.6.0: quotes bulk actions, hosted follow-up page, live statuses
+
+Update module **1.6.0** (`exe` + `resources`, requires 1.5.0 or later). Backend logic changed, so it carries a whole new `access-hub.exe`.
+
+### Added
+- **Quotes:** row checkboxes in the Pipeline and Datasheet views, select-all and "select all N matching", and bulk enable / pause / resume / disable of follow-up reminders (`POST /api/inquiries/reminders/bulk-action`, `GET /api/inquiries/ids`).
+- **Live statuses:** `POST /api/inquiries/refresh` re-reads `T_Inquiry` from Access (throttled to once per 20 s); the Quotes page calls it on open and about every 30 s while it is showing.
+- **Customer answer alert:** a `customer_quote_response` email rule; set its recipient on the Email page.
+- **Hosted follow-up page** (`followup/site`, Netlify): customers answer on the hosted page and the Hub collects the answers outbound (`mailer/followup_pull.py`), so the Hub PC is never exposed to the internet. Links are signed with a dedicated `FOLLOWUP_SECRET`; collection needs `FOLLOWUP_PULL_KEY`. New Users-tab status line shows whether the link works.
+- **Timesheet console:** logged vs clocked hours per worker, with daily subtotals, in the multi-worker view.
+- `docs/GO-LIVE-CHECKLIST.md` for the client; `docs/CLIENT-MEETING-QUESTIONS.md`.
+
+### Changed
+- Unknown jobs / service items on a timesheet line are now **parked for review** instead of being created in Access. Set `TS_AUTO_PROVISION=1` to restore the old automatic creation.
+
+### Removed
+- Bank hours: the recall endpoint (`POST /api/timesheet/week/recall-bank`), the bank balance in the week data, and their tests. Bank/Pay status values still round-trip to Access.
+
+### After applying
+Add `FOLLOWUP_SECRET` and `FOLLOWUP_PULL_KEY` to `hub.env` and restart the service; set the follow-up page address on the Users tab. See the go-live checklist.
 
 ## 2026-10-08 — Job sync, inquiries, email and reminders
 

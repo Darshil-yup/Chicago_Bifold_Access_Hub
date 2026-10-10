@@ -12,6 +12,7 @@
   <meta name="apple-mobile-web-app-title" content="CBF Timesheet">
   <!-- Shared Hub shell: module bar + tokens. Page styles below still
        define their own copies, so this page renders standalone. -->
+  <link rel="stylesheet" href="/static/fonts.css">
   <link rel="stylesheet" href="/static/hub.css?v={{ hub_css_v }}">
   <style>
     /* Design tokens lifted from the Hub console (templates/dashboard.html) so
@@ -35,19 +36,20 @@
     [hidden] { display:none !important; }
     body {
       margin:0; background:var(--bg); color:var(--text);
-      font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
-      font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased;
+      font-family:"Inter","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+      font-size:14px; line-height:1.55; letter-spacing:-.003em; -webkit-font-smoothing:antialiased;
     }
+    button, input, select, textarea { font-family:inherit; }
     /* Every figure on this page is meant to be compared down a column. */
     input[type=number], .num, td.n, th.n { font-variant-numeric:tabular-nums; }
-    .wrap { max-width:1320px; margin:0 auto; padding:20px 24px 72px; }
+    .wrap { max-width:none; margin:0; padding:28px 36px 80px; }
     a { color:var(--brand); }
     h2 { font-size:1.05rem; margin:0 0 4px; letter-spacing:-.01em; }
 
     /* ── app bar ───────────────────────────────────────────────────────── */
     .appbar { background:var(--card); border-bottom:3px solid var(--brand-red);
               box-shadow:0 1px 3px rgba(16,24,40,.05); position:sticky; top:0; z-index:20; }
-    .appbar .inner { max-width:1320px; margin:0 auto; padding:0 24px; height:60px;
+    .appbar .inner { padding:0 36px; height:64px;
                      display:flex; align-items:center; gap:14px; }
     .appbar .logo { height:30px; width:auto; display:block; flex:none; }
     .appbar .logo-text { font-size:1.05rem; font-weight:800; color:var(--brand-red);
@@ -64,15 +66,15 @@
             padding:3px 8px; border-radius:6px; }
 
     /* ── tabs ──────────────────────────────────────────────────────────── */
-    .tabs { display:flex; gap:2px; border-bottom:1px solid var(--border); margin:18px 0 18px; }
+    .tabs { display:flex; gap:4px; border-bottom:1px solid var(--border); margin:0 0 24px; }
     .tabs button { background:none; border:0; border-bottom:2px solid transparent;
-                   padding:9px 15px; font:inherit; font-weight:600; font-size:13px;
+                   padding:12px 22px; font:inherit; font-weight:600; font-size:13.5px;
                    color:var(--muted); cursor:pointer; }
     .tabs button:hover { color:var(--text); }
     .tabs button[aria-selected=true] { color:var(--brand); border-bottom-color:var(--brand); }
 
     /* ── buttons ───────────────────────────────────────────────────────── */
-    .btn { font:inherit; font-weight:600; font-size:13px; padding:8px 14px;
+    .btn { font:inherit; font-weight:600; font-size:13px; padding:10px 18px;
            border-radius:8px; border:1px solid var(--border-strong); background:var(--card);
            color:var(--text); cursor:pointer;
            display:inline-flex; align-items:center; justify-content:center; gap:6px;
@@ -85,7 +87,7 @@
     .btn.primary:hover:not(:disabled) { background:var(--brand-hover); }
     .btn.ghost { border-color:transparent; color:var(--muted); }
     .btn.ghost:hover { background:var(--sunken); color:var(--text); }
-    .btn.sm { padding:5px 10px; font-size:12px; }
+    .btn.sm { padding:7px 14px; font-size:12.5px; }
     .btn.danger { color:var(--bad); border-color:var(--bad-bd); }
     .btn.danger:hover:not(:disabled) { background:var(--bad-bg); }
 
@@ -103,18 +105,18 @@
 
     /* ── cards ─────────────────────────────────────────────────────────── */
     .card { background:var(--card); border:1px solid var(--border); border-radius:var(--r);
-            box-shadow:var(--shadow); margin-bottom:16px; }
+            box-shadow:var(--shadow); margin-bottom:24px; }
     .card > header { display:flex; align-items:center; gap:14px; flex-wrap:wrap;
-                     padding:14px 18px; border-bottom:1px solid var(--border); }
+                     padding:20px 28px; border-bottom:1px solid var(--border); }
     .card > header .spacer { flex:1; }
-    .card .body { padding:16px 18px; }
+    .card .body { padding:24px 28px; }
     .card .body.flush { padding:0; }
 
     /* ── the week strip ────────────────────────────────────────────────── */
-    .weekbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+    .weekbar { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
     .weekbar .range { font-size:1.02rem; font-weight:700; letter-spacing:-.01em; }
     .weekbar .wk { font-size:12px; color:var(--muted); }
-    .facts { display:flex; gap:24px; flex-wrap:wrap; margin-left:auto; }
+    .facts { display:flex; gap:36px; flex-wrap:wrap; margin-left:auto; }
     .fact-k { font-size:11px; text-transform:uppercase; letter-spacing:.055em;
               color:var(--faint); font-weight:650; }
     .fact-v { font-size:15px; font-weight:700; margin-top:1px; font-variant-numeric:tabular-nums; }
@@ -123,7 +125,7 @@
     /* ── tables ────────────────────────────────────────────────────────── */
     .scroll { overflow-x:auto; }
     table { border-collapse:collapse; width:100%; font-size:13px; }
-    th, td { padding:7px 9px; text-align:left; border-bottom:1px solid var(--border);
+    th, td { padding:10px 12px; text-align:left; border-bottom:1px solid var(--border);
              white-space:nowrap; }
     thead th { background:var(--sunken); font-size:11px; text-transform:uppercase;
                letter-spacing:.05em; color:var(--faint); font-weight:700; }
@@ -187,7 +189,7 @@
        next to the button that was fixed to be visible. Folded into one
        pinned cell instead of pinning a second column, since the actions
        cell's width already varies row to row (a delete button alone vs.
-       a status label plus a Recall button), which made a fixed sticky
+       a status label plus a delete button), which made a fixed sticky
        offset for a second column unreliable. Pinned, not removed: the row
        still scrolls under it exactly as before. */
     #grid th:last-child, #grid td:last-child {
@@ -219,13 +221,6 @@
     .modal select, .modal input { font:inherit; width:100%; padding:10px 11px;
                    border:1px solid var(--border-strong); border-radius:8px;
                    background:var(--card); color:var(--text); }
-    .seg { display:flex; gap:2px; background:var(--sunken); border:1px solid var(--border);
-           border-radius:9px; padding:3px; width:100%; }
-    .seg button { flex:1; background:none; border:0; border-radius:7px; padding:7px 10px;
-                  font:inherit; font-weight:650; font-size:12.5px; color:var(--muted);
-                  cursor:pointer; }
-    .seg button[aria-selected=true] { background:var(--card); color:var(--brand);
-                                      box-shadow:var(--shadow); }
     .clock-btns { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
     /* `.signin label` is (0,1,1) and would beat a bare `.check` (0,1,0),
        which left this sentence shouting in small caps. */
@@ -343,9 +338,20 @@
     #grid thead th:last-child { background:var(--brand-dark); }
 
     /* Immersive sign-in / clock card: centred header, big colour-coded punch. */
-    .signin { max-width:420px; }
+    .signin { max-width:460px; margin-top:10vh; }
     .signin .card > header { justify-content:center; }
     .signin .card { border-top:3px solid var(--brand); }
+    .signin .card .body { padding:28px 32px 32px; }
+    .signin .field, .modal .field { margin-bottom:20px; }
+    .signin select, .signin input, .modal select, .modal input { padding:13px 14px; }
+    .kiosk-head { flex-direction:column; align-items:center; gap:4px; text-align:center; padding:28px 32px 22px !important; }
+    .card > header.kiosk-head h2 { margin:0; padding:0; font-size:1.35rem; font-weight:700;
+                                   text-transform:none; letter-spacing:-.015em; }
+    .card > header.kiosk-head h2::before { display:none; }
+    .kiosk-head p { margin:0; font-size:13px; color:var(--muted); }
+    .back-login { width:100%; margin-top:14px; color:var(--muted); }
+    /* The clock screen is a kiosk, not the timesheet app: just the logo up top. */
+    .kiosk .appbar .divider, .kiosk .appbar .app-title { display:none; }
     .clock-btns { display:flex; gap:12px; margin-top:4px; }
     .clock-btns .btn { flex:1; padding:16px 12px; font-size:15px; font-weight:800;
                        letter-spacing:.02em; border-radius:10px; }
@@ -355,7 +361,7 @@
     #btnClockOut.primary:hover:not(:disabled) { background:#a01318; }
   </style>
 </head>
-<body>
+<body class="{{ 'kiosk' if mode == 'clock' else '' }}">
 
 <div class="appbar">
   <div class="inner">
@@ -367,7 +373,7 @@
          onerror="this.remove();document.getElementById('logo-fallback').hidden=false;">
     <span class="logo-text" id="logo-fallback" hidden><b>CHICAGO</b> BIFOLD</span>
     <span class="divider"></span>
-    <div>
+    <div class="app-title">
       <h1>Timesheet</h1>
       <div class="sub">Weekly hours, clock and reports</div>
     </div>
@@ -383,11 +389,9 @@
 <!-- ── sign in ──────────────────────────────────────────────────────────── -->
 <div class="wrap signin" id="signinView">
   <div class="card">
-    <header>
-      <div class="seg" role="tablist">
-        <button role="tab" data-mode="timesheet" aria-selected="true">Timesheet</button>
-        <button role="tab" data-mode="clock" aria-selected="false">Clock in / out</button>
-      </div>
+    <header class="kiosk-head">
+      <h2>Clock in / out</h2>
+      <p>Pick your name and enter your PIN.</p>
     </header>
     <div class="body">
       <div class="note bad" id="signinError" hidden></div>
@@ -411,6 +415,7 @@
           <button class="btn primary" id="btnClockIn">Clock in</button>
           <button class="btn primary" id="btnClockOut">Clock out</button>
         </div>
+        <a class="btn back-login" href="/login">&larr; Back to login</a>
         <p class="hint">Your PIN is required for every punch. Nothing stays
            signed in on this screen.</p>
       </div>
@@ -452,8 +457,6 @@
                <div class="fact-v" id="factLogged">0</div></div>
           <div><div class="fact-k">Clocked</div>
                <div class="fact-v dim" id="factClocked">0</div></div>
-          <div><div class="fact-k">Bank hours</div>
-               <div class="fact-v dim" id="factBank">0</div></div>
         </div>
       </header>
 
@@ -627,31 +630,6 @@
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
         <button class="btn sm ghost" type="button" id="btnRangeExportCancel">Cancel</button>
         <button class="btn sm primary" type="button" id="btnRangeExportSubmit">Download CSV</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ── recall banked hours (admin) ──────────────────────────────────────── -->
-<div class="modal" id="recallModal" hidden>
-  <div class="card">
-    <header><h2>Recall banked hours</h2></header>
-    <div class="body">
-      <div class="note bad" id="recallError" hidden></div>
-      <p class="muted" style="margin:0 0 14px;font-size:12.5px" id="recallJob"></p>
-      <div class="field">
-        <label for="recallDay">Day to move them to</label>
-        <select id="recallDay"></select>
-      </div>
-      <div class="field">
-        <label for="recallHours">Hours</label>
-        <input id="recallHours" type="number" min="0" step="0.25"
-               style="letter-spacing:normal;font-size:14px;text-align:left">
-        <div class="hint" style="text-align:left;margin-top:5px" id="recallMax"></div>
-      </div>
-      <div style="display:flex;gap:8px;margin-top:14px">
-        <button class="btn primary" id="btnRecallGo" style="flex:1">Recall</button>
-        <button class="btn" id="btnRecallCancel">Cancel</button>
       </div>
     </div>
   </div>
@@ -858,7 +836,6 @@
 
   const state = {
     mode: INITIAL_MODE,
-    recall: null,        // {row, available} while the recall modal is open
     user: null,          // {name, role}
     ref: null,           // reference payload
     week: null,          // loaded week payload
@@ -1102,10 +1079,8 @@
   }
 
   // "Confirm and discard" for navigation that would blow away unsaved work.
-  // Not confirm() - the app already removed prompt()/confirm() from the
-  // recall flow because a suppressed dialog makes the feature silently do
-  // nothing (see recallBank above); a suppressed confirm() here would be
-  // worse; it would silently DISCARD instead of silently doing nothing.
+  // Not confirm() - a dialog a shared terminal has suppressed would silently
+  // DISCARD here instead of silently doing nothing, which is worse.
   function guardNavigation(proceed, onCancel) {
     if (!isDirty()) return proceed();
     state.pendingNav = proceed;
@@ -1151,7 +1126,6 @@
       $("#factEmployee").textContent = state.week.employee;
     }
 
-    $("#factBank").textContent = fmt(state.week.bank_hours);
     const jump = $("#jumpDate");
     if (jump) jump.value = state.weekStart;
 
@@ -1270,6 +1244,15 @@
           barDiv.append(el("span", {}, el("strong", { text: "👤 " + empName })));
           barDiv.append(el("span", { class: "muted", style: "font-size:12px;font-weight:normal" },
             "Logged: ", el("b", { style: "color:var(--text)", text: fmt(empData.logged_total) + " hrs" })));
+          // Logged vs. clocked only means something read side by side, per
+          // worker - a combined total at the bottom of the grid can't tell
+          // you which specific worker's hours don't match their punches.
+          const clockedHrs = empData.clocked_total || 0;
+          const loggedHrs = empData.logged_total || 0;
+          const mismatch = Math.abs(loggedHrs - clockedHrs) >= 0.5;
+          barDiv.append(el("span", { class: "muted", style: "font-size:12px;font-weight:normal" },
+            "Clocked: ", el("b", { style: "color:" + (mismatch ? "var(--warn)" : "var(--text)"),
+              text: fmt(clockedHrs) + " hrs" })));
           barDiv.append(el("span", { class: "spacer", style: "flex:1" }));
 
           const btnEdit = el("button", {
@@ -1305,11 +1288,25 @@
 
             const actions = el("td", { style: "white-space:normal" });
             if (row.status) actions.append(el("span", { class: "stat", text: row.status + " " }));
-            if (row.status === "Bank" && state.user && state.user.role === "admin") {
-              actions.append(el("button", { class: "btn sm", text: "Recall", onclick: () => recallBank(row) }));
-            }
             tr.append(actions);
 
+            body.append(tr);
+          });
+
+          // This worker's own day-by-day totals, so their logged hours can be
+          // checked against their own punches without reading the combined
+          // footer.
+          [["Logged", empData.logged_daily, empData.logged_total, false],
+           ["Clocked", empData.clocked_daily, empData.clocked_total, true]].forEach(([label, daily, total, soft]) => {
+            const tr = el("tr", { class: soft ? "soft" : "" });
+            tr.append(el("td", { colspan: "4", style: "text-align:right;font-size:12px;font-weight:600",
+              text: empName + " — " + label.toLowerCase() + " daily total" }));
+            for (const d of DAYS) {
+              const v = (daily || {})[d] || 0;
+              tr.append(el("td", { class: "n", style: "font-weight:600" }, v ? fmt(v) : el("span", { class: "dash", text: "—" })));
+            }
+            tr.append(el("td", { class: "n", style: "font-weight:700", text: fmt(total || 0) }));
+            tr.append(el("td"));
             body.append(tr);
           });
         });
@@ -1405,10 +1402,6 @@
       const problem = problems.get(i);
       if (problem) actions.append(el("div", { class: "msg", text: problem }));
       if (row.status) actions.append(el("span", { class: "stat", text: row.status + " " }));
-      if (row.status === "Bank" && state.user.role === "admin") {
-        actions.append(el("button", { class: "btn sm", text: "Recall",
-          onclick: () => recallBank(row) }));
-      }
       if (canType) {
         actions.append(el("button", { class: "btn sm ghost", title: "Delete this row", text: "✕",
           onclick: () => { state.rows.splice(i, 1); if (!state.rows.length) addRow(false); renderGrid(); } }));
@@ -1518,8 +1511,7 @@
       if (!state.rows.length) addRow(false);
       else ensureBlankRow();
       snapshotRows();
-      $("#factBank").textContent = fmt(state.week.bank_hours);
-      renderGrid();
+        renderGrid();
       note("Timesheet saved.", "ok");
     } catch (e) {
       if (e.detail && e.detail.rows) {
@@ -1770,70 +1762,6 @@
     $("#cListModal").hidden = false;
   }
 
-  // Recalling banked hours used two prompt() dialogs, the first asking the
-  // user to *type* a day name. Both blocked the page, and where dialogs are
-  // suppressed the whole feature silently did nothing. This is a real form:
-  // the day list offers only days that actually hold banked hours, and the
-  // hours box is bounded by what is there to recall.
-  function recallBank(row) {
-    const daySel = $("#recallDay");
-    daySel.innerHTML = "";
-    const available = DAYS
-      .map((d, i) => ({ day: d, label: DAY_LABELS[i], hours: +row[d] || 0 }))
-      .filter((d) => d.hours > 0);
-
-    if (!available.length) {
-      note("That banked row has no hours left to recall.", "warn");
-      return;
-    }
-    for (const d of available) {
-      daySel.append(el("option", { value: d.day, text: d.label + " — " + fmt(d.hours) + " h banked" }));
-    }
-
-    state.recall = { row: row, available: available };
-    $("#recallJob").textContent = row.job + " · " + row.service_item;
-    $("#recallError").hidden = true;
-    syncRecallMax();
-    $("#recallModal").hidden = false;
-    $("#recallHours").focus();
-  }
-
-  function syncRecallMax() {
-    if (!state.recall) return;
-    const day = $("#recallDay").value;
-    const max = (state.recall.available.find((d) => d.day === day) || {}).hours || 0;
-    const box = $("#recallHours");
-    box.max = String(max);
-    box.value = String(max);
-    $("#recallMax").textContent = "Up to " + fmt(max) + " hours";
-  }
-
-  async function submitRecall() {
-    if (!state.recall) return;
-    const err = $("#recallError");
-    const hours = +$("#recallHours").value;
-    const day = $("#recallDay").value;
-    const max = (state.recall.available.find((d) => d.day === day) || {}).hours || 0;
-    err.hidden = true;
-    if (!(hours > 0) || hours > max) {
-      err.textContent = "Enter a number between 0 and " + fmt(max) + ".";
-      err.hidden = false;
-      return;
-    }
-    try {
-      await call("/week/recall-bank", { method: "POST", body: JSON.stringify({
-        employee: state.viewing, entry_id: state.recall.row.id, hours: hours, day: day
-      })});
-      $("#recallModal").hidden = true;
-      state.recall = null;
-      await loadWeek();
-      note("Recalled " + fmt(hours) + " hours from the bank.", "ok");
-    } catch (e) {
-      err.textContent = e.message;
-      err.hidden = false;
-    }
-  }
-
   // ── clock ─────────────────────────────────────────────────────────────
   // Read-only here. Punching lives on the clock screen, which takes a name and
   // a PIN every time and opens no session — see doPunch below.
@@ -1891,8 +1819,6 @@
 
   function setMode(mode) {
     state.mode = mode;
-    document.querySelectorAll("[data-mode]").forEach((b) =>
-      b.setAttribute("aria-selected", String(b.dataset.mode === mode)));
     $("#clockActions").hidden = mode !== "clock";
     $("#signinError").hidden = true;
     $("#signinOk").hidden = true;
@@ -2169,12 +2095,6 @@
   $("#btnAdminGo").addEventListener("click", submitAdmin);
   $("#adminPw").addEventListener("keydown", (e) => { if (e.key === "Enter") submitAdmin(); });
   $("#btnAdminCancel").addEventListener("click", () => { $("#adminModal").hidden = true; });
-  $("#recallDay").addEventListener("change", syncRecallMax);
-  $("#btnRecallGo").addEventListener("click", submitRecall);
-  $("#btnRecallCancel").addEventListener("click", () => {
-    $("#recallModal").hidden = true; state.recall = null;
-  });
-  $("#recallHours").addEventListener("keydown", (e) => { if (e.key === "Enter") submitRecall(); });
   $("#btnPrev").addEventListener("click", () => shiftWeek(-7));
   $("#btnNext").addEventListener("click", () => shiftWeek(7));
   $("#btnToday").addEventListener("click", () => {
@@ -2294,14 +2214,6 @@
   $("#btnCListClose").addEventListener("click", () => { $("#cListModal").hidden = true; });
   $("#btnClockIn").addEventListener("click", () => doPunch("in"));
   $("#btnClockOut").addEventListener("click", () => doPunch("out"));
-  document.querySelectorAll("[data-mode]").forEach((b) =>
-    b.addEventListener("click", () => {
-      // "Timesheet" opens a full session, which now only ever starts at
-      // /login (see boot() below) -- "Clock in / out" stays inline since it
-      // never creates a session at all.
-      if (b.dataset.mode === "timesheet") location.href = "/login?next=/timesheet";
-      else setMode(b.dataset.mode);
-    }));
   $("#jobDrill").addEventListener("change",
     (e) => loadJobEmployees(e.target.value).catch((x) => reportError("jobs", x)));
   $("#weeksBack").addEventListener("change",

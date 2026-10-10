@@ -13,6 +13,7 @@
   <meta name="apple-mobile-web-app-title" content="CBF Hub">
   <!-- Shared Hub shell: module bar + tokens. Page styles below still
        define their own copies, so this page renders standalone. -->
+  <link rel="stylesheet" href="/static/fonts.css">
   <link rel="stylesheet" href="/static/hub.css?v={{ hub_css_v }}">
   <style>
     :root {
@@ -54,6 +55,7 @@
     :root[data-theme="dark"] .appbar .logo { background:#FFFFFF; border-radius:8px; padding:5px 10px; height:38px; }
     :root[data-theme="dark"] .hubnav { background:linear-gradient(165deg, #14305A 0%, #0A1B33 100%); }
     * { box-sizing:border-box; }
+    button, input, select, textarea { font-family:inherit; }
     /* [hidden] is only display:none in the UA stylesheet, so ANY author rule
        that sets display (e.g. .logo{display:block}) silently beats it and the
        element stays visible. Several things here toggle .hidden from JS. */
@@ -63,12 +65,12 @@
     }
     body {
       margin:0; background:var(--bg); color:var(--text);
-      font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
-      font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased;
+      font-family:"Inter","Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+      font-size:14px; line-height:1.55; letter-spacing:-.003em; font-feature-settings:"cv11","ss03"; -webkit-font-smoothing:antialiased;
     }
     /* Every figure on this page is meant to be compared down a column. */
     .num, .tile .n, td, .stat-v { font-variant-numeric:tabular-nums; }
-    .wrap { max-width:1240px; margin:0 auto; padding:22px 24px 72px; }
+    .wrap { max-width:none; margin:0; padding:28px 36px 80px; }
     a { color:var(--brand); }
 
     /* ── app bar ─────────────────────────────────────────────────────────
@@ -110,11 +112,6 @@
       to   { opacity:1; transform:translateY(0); }
     }
     .appbar .spacer { flex:1; }
-    .appbar .env {
-      font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
-      background:var(--bad-bg); border:1px solid var(--bad-bd); color:var(--bad);
-      padding:4px 9px; border-radius:6px;
-    }
     .updated { color:var(--faint); font-size:11.5px; }
 
     .linkbtn {
@@ -165,9 +162,9 @@
 
     /* ── status band: the "is anything wrong" answer ─────────────────── */
     .status {
-      display:flex; align-items:center; gap:18px; flex-wrap:wrap;
+      display:flex; align-items:center; gap:24px; flex-wrap:wrap;
       background:var(--card); border:1px solid var(--border); border-left:4px solid var(--faint);
-      border-radius:var(--r); padding:14px 18px; margin:18px 0 16px; box-shadow:var(--shadow);
+      border-radius:var(--r); padding:20px 26px; margin:0 0 20px; box-shadow:var(--shadow);
     }
     .status.ok   { border-left-color:var(--ok); }
     .status.warn { border-left-color:var(--warn); }
@@ -198,10 +195,10 @@
     .stat-v.dim { color:var(--muted); font-weight:500; }
 
     /* ── KPI tiles ───────────────────────────────────────────────────── */
-    .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:0 0 16px; }
+    .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:20px; margin:0 0 24px; }
     .tile {
       background:var(--card); border:1px solid var(--border); border-radius:var(--r);
-      padding:15px 17px 16px; box-shadow:var(--shadow); position:relative; overflow:hidden;
+      padding:20px 24px 22px 26px; box-shadow:var(--shadow); position:relative; overflow:hidden;
       transition:transform .25s cubic-bezier(.34,1.56,.64,1), box-shadow .2s ease, border-color .2s ease;
       animation:tileIn .32s cubic-bezier(.16,1,.3,1) both;
     }
@@ -273,17 +270,17 @@
     .as-pill.saving { opacity:.55; }
     .as-pill.saved  { box-shadow:0 0 0 2px var(--ok-bd); }
     .as-pill.error  { box-shadow:0 0 0 2px var(--bad-bd); }
-    .toolbar { display:flex; gap:9px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+    .toolbar { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }
     .chip {
       border:1px solid var(--border-strong); background:var(--card); color:var(--muted);
-      border-radius:7px; padding:7px 13px; font-size:12.5px; font-weight:600; cursor:pointer;
+      border-radius:8px; padding:9px 18px; font-size:13px; font-weight:600; cursor:pointer;
     }
     .chip:hover { color:var(--text); border-color:var(--faint); }
     .chip.active { background:var(--brand); border-color:var(--brand); color:#fff; }
     .chip .cnt { opacity:.65; margin-left:5px; font-variant-numeric:tabular-nums; }
     .toolbar input[type=search] {
-      flex:1; min-width:200px; padding:8px 12px; border:1px solid var(--border-strong);
-      border-radius:7px; font-size:13px; background:var(--card); color:inherit;
+      flex:1; min-width:200px; padding:10px 16px; border:1px solid var(--border-strong);
+      border-radius:8px; font-size:13.5px; background:var(--card); color:inherit;
     }
     .toolbar input[type=search]:focus { outline:2px solid var(--brand); outline-offset:-1px; }
     .btn {
@@ -291,7 +288,7 @@
          exactly like a <button>, and text-decoration:none kills the anchor
          underline that used to make those links read as raw hyperlinks. */
       display:inline-flex; align-items:center; justify-content:center; gap:6px;
-      border:1px solid var(--brand); border-radius:7px; padding:8px 15px; font-size:13px;
+      border:1px solid var(--brand); border-radius:8px; padding:10px 20px; font-size:13px;
       font-weight:600; cursor:pointer; color:#fff;
       background:linear-gradient(155deg, var(--brand) 0%, var(--brand-dark) 100%);
       text-decoration:none; white-space:nowrap; line-height:1.2;
@@ -305,7 +302,7 @@
     .btn:disabled { opacity:.5; cursor:default; }
     .btn.ghost { background:var(--card); color:var(--muted); border-color:var(--border-strong); }
     .btn.ghost:hover { color:var(--text); background:var(--sunken); border-color:var(--faint); }
-    .btn.sm { padding:5px 10px; font-size:12px; }
+    .btn.sm { padding:7px 14px; font-size:12.5px; }
     /* Row actions stay quiet until you reach for them: a table full of solid
        red buttons puts all the visual weight on the destructive path. */
     .btn.warn { background:var(--card); color:var(--warn); border-color:var(--warn-bd); }
@@ -315,7 +312,7 @@
 
     .panel { background:var(--card); border:1px solid var(--border); border-radius:var(--r);
              box-shadow:var(--shadow); overflow:hidden; }
-    .sec-head { display:flex; align-items:baseline; gap:10px; margin:22px 0 10px; flex-wrap:wrap; }
+    .sec-head { display:flex; align-items:baseline; gap:14px; margin:6px 0 18px; flex-wrap:wrap; }
     /* Industrial section marker: a short navy rule before each heading, and the
        heading itself in the console's uppercase label voice. */
     .sec-head h2 {
@@ -352,11 +349,11 @@
     .tablewrap { overflow-x:auto; }
     table { width:100%; border-collapse:collapse; font-size:13px; }
     thead th {
-      text-align:left; padding:9px 14px; background:var(--sunken); color:var(--faint);
+      text-align:left; padding:14px 22px; background:var(--sunken); color:var(--faint);
       font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; font-weight:700;
       border-bottom:1px solid var(--border); white-space:nowrap;
     }
-    tbody td { padding:11px 14px; border-bottom:1px solid var(--border); vertical-align:top; }
+    tbody td { padding:16px 22px; border-bottom:1px solid var(--border); vertical-align:top; line-height:1.5; }
     tbody tr:last-child td { border-bottom:0; }
     tbody tr:hover { background:var(--sunken); }
     td.who { font-weight:600; }
@@ -375,7 +372,7 @@
     .schip.synced { background:var(--ok-bg); color:var(--ok); border:1px solid var(--ok-bd); }
     .schip.discarded { background:var(--sunken); color:var(--muted); border:1px solid var(--border-strong); }
     .actions { display:flex; gap:6px; flex-wrap:wrap; }
-    .empty { padding:40px; text-align:center; color:var(--faint); }
+    .empty { padding:56px 40px; text-align:center; color:var(--faint); }
 
     /* ── overview vs. detail ─────────────────────────────────────────────
        Overview carries the status band, KPI tiles AND the transaction queue
@@ -387,7 +384,7 @@
        one .hub-detail section and toggles the [hidden] attribute rather than
        scrolling to an anchor that was always on-page. */
     .hub-detail { margin-top:4px; }
-    .queue-panel { margin-top:20px; }
+    .queue-panel { margin-top:8px; }
     /* [hidden] uses display:none (see the reset at the top of the file), so
        toggling it off restarts this animation every time -- a section eases
        in each time showDetail() reveals it, instead of just appearing. */
@@ -408,32 +405,89 @@
       opacity:1; transform:translateY(0);
       transition:opacity .5s cubic-bezier(.16,1,.3,1), transform .5s cubic-bezier(.16,1,.3,1);
     }
-    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }
+    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-top:24px; }
+
+    /* Quotes page: the panel holds its own heading + toolbar directly, so give
+       them the same gutter the table cells use instead of hugging the edge. */
+    #detail-inquiries .tile { display:flex; flex-direction:column; align-items:flex-start; gap:4px; }
+    #detail-inquiries .tile .n { display:block; font-size:2.4rem; font-weight:800; letter-spacing:-.03em; line-height:1.05; }
+    #detail-inquiries .tile .l { display:block; color:var(--muted); font-size:13px; font-weight:600; }
+    #detail-inquiries .tile .tile-chip { margin-top:6px; }
+    #detail-inquiries .panel > .sec-head { margin:0; padding:24px 26px 6px; }
+    #detail-inquiries .panel > .sec-head h2 { background:none; padding:0 0 0 12px; border:0; color:var(--text); font-size:.82rem; }
+    #detail-inquiries .panel > .toolbar { margin:0; padding:14px 26px 22px; }
+    #inq-rows .inq-open-btn, #inq-rows td.num { white-space:nowrap; }
+    #inq-rows .inq-open-btn { padding:7px 12px; }
+    #detail-inquiries .toolbar select {
+      padding:10px 14px !important; border-radius:8px !important; font-size:13px !important;
+    }
+
+    /* Two-way view switch (Quotes: Pipeline / Datasheet). */
+    .vseg { display:inline-flex; border:1px solid var(--border-strong); border-radius:8px; overflow:hidden; background:var(--card); }
+    .vseg button {
+      border:0; background:transparent; padding:9px 18px; font:inherit; font-size:13px; font-weight:600;
+      color:var(--muted); cursor:pointer; transition:background .15s ease, color .15s ease;
+    }
+    .vseg button + button { border-left:1px solid var(--border-strong); }
+    .vseg button:hover { color:var(--text); background:var(--sunken); }
+    .vseg button.active { background:var(--brand); color:#fff; }
+
+    /* Datasheet: the Access table look -- gridlines both ways, a narrow
+       record-selector column, sticky header, tight rows. */
+    .dsheet-wrap { overflow:auto; max-height:68vh; border-top:1px solid var(--border); }
+    table.dsheet { border-collapse:separate; border-spacing:0; font-size:12.5px; width:max-content; min-width:100%; }
+    table.dsheet th, table.dsheet td {
+      padding:8px 14px; white-space:nowrap; text-align:left; vertical-align:middle;
+      border-right:1px solid var(--border); border-bottom:1px solid var(--border);
+      max-width:340px; overflow:hidden; text-overflow:ellipsis;
+    }
+    table.dsheet thead th { position:sticky; top:0; z-index:2; background:var(--sunken); }
+    table.dsheet th.rs, table.dsheet td.rs {
+      position:sticky; left:0; z-index:1; width:38px; min-width:38px; padding:8px 0; text-align:center;
+      background:var(--sunken); color:var(--faint); font-size:11px; font-variant-numeric:tabular-nums;
+    }
+    table.dsheet thead th.rs { z-index:3; }
+    table.dsheet tbody tr:nth-child(even) td:not(.rs) { background:var(--sunken); }
+    table.dsheet tbody tr { cursor:default; }
+    table.dsheet tbody tr:hover td:not(.rs) { background:rgba(0,68,133,.07); }
+    table.dsheet tbody tr.sel td { background:rgba(0,68,133,.14) !important; }
+    table.dsheet tbody tr.sel td.rs { background:var(--brand) !important; color:#fff; }
+    table.dsheet tbody tr:last-child td { border-bottom:1px solid var(--border); }
+    table.dsheet td .mono { font-family:var(--mono); }
+    table.dsheet .inq-open-btn { border:0; background:none; padding:0; text-decoration:underline; cursor:pointer; }
     .panel h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--faint);
-                font-weight:700; margin:0; padding:12px 14px; border-bottom:1px solid var(--border);
+                font-weight:700; margin:0; padding:16px 22px; border-bottom:1px solid var(--border);
                 background:var(--sunken); }
-    .panel .body { padding:4px 0; }
+    .panel .body { padding:8px 0; }
+    /* Filter bars that live inside a panel body used to sit flush against the
+       panel's left edge; give them the same 26px gutter as the table cells. */
+    .panel > .body > .toolbar { padding:20px 26px 8px; margin:0 !important; }
+    .panel > .body > .toolbar select, .panel > .body > .toolbar input[type=date] {
+      padding:9px 12px !important; border-radius:8px !important; font-size:13px;
+    }
+    .panel > .body > .toolbar .note { font-size:13px; }
+    .panel > .body > .toolbar.ts-range-bar { padding:16px 22px !important; margin:6px 26px 22px !important; }
 
     /* App-users panel: header-anchored primary action, aligned body */
     .panel.panel--users > h2 {
       display:flex; align-items:center; justify-content:space-between; gap:12px;
-      padding-top:8px; padding-bottom:8px;
+      padding-top:14px; padding-bottom:14px;
     }
     .panel.panel--users > h2 > span { min-width:0; }
     .panel.panel--users > h2 .btn.sm {
       flex:none; text-transform:none; letter-spacing:0; font-weight:600;
     }
-    .panel.panel--users > .body { padding:14px; }
-    .panel.panel--users .intro { margin:0 0 12px; color:var(--muted); font-size:12.5px; line-height:1.5; }
-    .panel.panel--users .tablewrap { margin:0 -14px -14px; border-top:1px solid var(--border); }
+    .panel.panel--users > .body { padding:24px 26px 26px; }
+    .panel.panel--users .intro { margin:0 0 20px; color:var(--muted); font-size:13px; line-height:1.6; max-width:78ch; }
+    .panel.panel--users .tablewrap { margin:0 -26px -26px; border-top:1px solid var(--border); }
     .panel.panel--users thead th:first-child,
-    .panel.panel--users tbody td:first-child { padding-left:14px; }
+    .panel.panel--users tbody td:first-child { padding-left:26px; }
     .panel.panel--users thead th:last-child,
-    .panel.panel--users tbody td:last-child { padding-right:14px; }
-    .panel.panel--users .empty { margin:0 -14px -14px; border-top:1px solid var(--border); padding:28px; }
+    .panel.panel--users tbody td:last-child { padding-right:26px; }
+    .panel.panel--users .empty { margin:0 -26px -26px; border-top:1px solid var(--border); padding:40px; }
     /* ── Email tab ──────────────────────────────────────────────────── */
     .em-banner {
-      margin:0 0 14px; padding:10px 14px; border-radius:var(--r); font-size:12.5px; line-height:1.5;
+      margin:0 0 20px; padding:14px 20px; border-radius:var(--r); font-size:12.5px; line-height:1.5;
       border:1px solid var(--warn-bd); background:var(--warn-bg); color:var(--warn);
     }
     .em-banner.bad { border-color:var(--bad-bd); background:var(--bad-bg); color:var(--bad); }
@@ -445,18 +499,28 @@
     .em-switch .t { font-size:13px; font-weight:700; color:var(--text); }
     .em-switch .d { font-size:12px; color:var(--muted); }
     .em-sub {
-      font-size:10.5px; font-weight:700; letter-spacing:.07em; text-transform:uppercase;
-      color:var(--muted); margin:22px 0 10px;
+      font-size:11px; font-weight:700; letter-spacing:.07em; text-transform:uppercase;
+      color:var(--muted); margin:36px 0 16px; padding-top:28px; border-top:1px solid var(--border);
     }
-    .em-grid { display:grid; grid-template-columns:repeat(12, minmax(0,1fr)); gap:14px 16px; align-items:start; }
-    .em-f { display:flex; flex-direction:column; gap:5px; min-width:0; grid-column:span 6; }
+    .em-sub:first-of-type { margin-top:0; padding-top:0; border-top:0; }
+    .em-adv { margin-top:32px; padding-top:20px; border-top:1px solid var(--border); }
+    .em-adv > summary {
+      cursor:pointer; font-size:13px; font-weight:600; color:var(--brand); list-style:none;
+      display:inline-flex; align-items:center; gap:8px;
+    }
+    .em-adv > summary::-webkit-details-marker { display:none; }
+    .em-adv > summary::before { content:"\25B8"; font-size:11px; transition:transform .15s ease; }
+    .em-adv[open] > summary::before { transform:rotate(90deg); }
+    .em-tabs { margin:0 0 20px; }
+    .em-grid { display:grid; grid-template-columns:repeat(12, minmax(0,1fr)); gap:22px 24px; align-items:start; }
+    .em-f { display:flex; flex-direction:column; gap:8px; min-width:0; grid-column:span 6; }
     .em-f.w2 { grid-column:span 2; } .em-f.w3 { grid-column:span 3; }
     .em-f.w4 { grid-column:span 4; } .em-f.w6 { grid-column:span 6; }
     .em-f > label { font-size:12px; font-weight:600; color:var(--text); display:flex; align-items:baseline; gap:8px; }
     .em-tag { font-size:11px; font-weight:500; color:var(--faint); }
     .em-f input[type=text], .em-f input[type=email], .em-f input[type=number], .em-f input[type=password],
     .em-f select, .em-in {
-      width:100%; box-sizing:border-box; height:36px; padding:0 11px; font:inherit; font-size:13px;
+      width:100%; box-sizing:border-box; height:42px; padding:0 14px; font:inherit; font-size:13.5px;
       color:var(--text); background:var(--card); border:1px solid var(--border-strong); border-radius:7px;
     }
     .em-f input:focus, .em-f select:focus, .em-in:focus {
@@ -638,7 +702,6 @@
       .tiles { grid-template-columns:1fr 1fr; gap:10px; }
       .tile .n { font-size:1.55rem; }
       .tile .hint { display:none; }
-      .appbar .env { display:none; }
       .status .facts { gap:14px 20px; }
     }
   </style>
@@ -664,7 +727,6 @@
       <span class="page-sub" id="pageSub">Live status across the shop</span>
     </div>
     <span class="spacer"></span>
-    <span class="env" title="This console writes to the company Access database">Production</span>
     <span class="updated">Updated <span id="updated">—</span></span>
 
     <!-- Quick-access shortcut to the sidebar's own Notifications row -- kept
@@ -1169,6 +1231,17 @@
             <button id="admin-url-save" type="button" class="btn sm">Save email link address</button>
           </div>
           <div id="admin-url-msg" style="font-size:12px; min-height:16px;"></div>
+          <label style="font-size:12px; color:var(--muted, #5a6b84); margin-top:8px;">
+            Customer follow-up page address (where the buttons in quote follow-up emails open &mdash; your tunnel or domain)
+          </label>
+          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+            <input id="followup-url-input" type="text" placeholder="https://followup.example.com (blank = same as admin email address)"
+                   class="qr-url" style="flex:1; min-width:220px; padding:6px 8px;
+                   border:1px solid var(--border); border-radius:6px;">
+            <button id="followup-url-save" type="button" class="btn sm">Save follow-up address</button>
+          </div>
+          <div id="followup-url-msg" style="font-size:12px; min-height:16px;"></div>
+          <div id="followup-pull-msg" style="font-size:12px; min-height:16px; color:var(--muted, #5a6b84);"></div>
         </div>
       </div>
     </div>
@@ -1216,8 +1289,18 @@
     </div>
   </section>
 
+  <!-- One topic at a time: eight stacked panels of inputs read as a wall of
+       form fields, so the page is split into five groups and only one shows. -->
+  <div class="toolbar em-tabs" id="email-tabs" role="tablist" aria-label="Email settings">
+    <button class="chip active" type="button" role="tab" data-em-tab="log">Delivery log</button>
+    <button class="chip" type="button" role="tab" data-em-tab="server">Mail server</button>
+    <button class="chip" type="button" role="tab" data-em-tab="mailboxes">Mailboxes &amp; templates</button>
+    <button class="chip" type="button" role="tab" data-em-tab="rules">Alert rules</button>
+    <button class="chip" type="button" role="tab" data-em-tab="dnc">Do not contact</button>
+  </div>
+
   <!-- Mail server -->
-  <div class="panel panel--users" style="margin-bottom:16px;">
+  <div class="panel panel--users" data-em-group="server" hidden style="margin-bottom:16px;">
     <h2>
       <span>Mail server</span>
       <span style="display:flex; align-items:center; gap:12px;">
@@ -1284,7 +1367,9 @@
         </div>
       </div>
 
-      <div class="em-sub">Test mode</div>
+      <details class="em-adv">
+      <summary>Testing &amp; test mode</summary>
+      <div class="em-sub" style="margin-top:14px;">Test mode</div>
       <div class="em-grid">
         <div class="em-f w6">
           <label for="email-cfg-redirect">Send everything to <span class="em-tag">optional</span></label>
@@ -1300,11 +1385,12 @@
         <span class="em-msg" id="email-msg" role="status" aria-live="polite"></span>
       </div>
       <div class="em-hint" style="margin-top:6px;">Save your settings first. The test uses what is saved, not what is typed.</div>
+      </details>
     </div>
   </div>
 
   <!-- ── Sender Mailboxes (Multi-Mailbox) ────────────────────────────── -->
-  <div class="panel panel--users" style="margin-bottom:16px;">
+  <div class="panel panel--users" data-em-group="mailboxes" hidden style="margin-bottom:24px;">
     <h2>
       <span>Sender Mailboxes</span>
       <span style="display:flex; align-items:center; gap:8px;">
@@ -1337,7 +1423,7 @@
   </div>
 
   <!-- ── Quote Follow-up Templates ───────────────────────────────────── -->
-  <div class="panel panel--users" style="margin-bottom:16px;">
+  <div class="panel panel--users" data-em-group="mailboxes" hidden style="margin-bottom:24px;">
     <h2>
       <span>Quote Follow-up Templates</span>
       <span style="display:flex; align-items:center; gap:8px;">
@@ -1368,7 +1454,7 @@
   </div>
 
   <!-- ── Do Not Contact (DNC) List ───────────────────────────────────── -->
-  <div class="panel panel--users" style="margin-bottom:16px;">
+  <div class="panel panel--users" data-em-group="dnc" hidden style="margin-bottom:24px;">
     <h2>
       <span>Do Not Contact (DNC) List</span>
       <span style="display:flex; align-items:center; gap:8px;">
@@ -1398,7 +1484,7 @@
   </div>
 
   <!-- Event rules -->
-  <div class="panel panel--users" style="margin-bottom:16px;">
+  <div class="panel panel--users" data-em-group="rules" hidden style="margin-bottom:24px;">
     <h2><span>Who gets which alert</span></h2>
     <div class="body">
       <p class="intro">
@@ -1424,7 +1510,7 @@
   </div>
 
   <!-- Template preview -->
-  <div class="panel panel--users" style="margin-bottom:16px;">
+  <div class="panel panel--users" data-em-group="rules" hidden style="margin-bottom:24px;">
     <h2>
       <span>Email preview</span>
       <span style="display:flex; align-items:center; gap:8px;">
@@ -1441,7 +1527,7 @@
   </div>
 
   <!-- Delivery log -->
-  <div class="panel panel--users">
+  <div class="panel panel--users" data-em-group="log">
     <h2>
       <span>Delivery log</span>
       <span style="display:flex; gap:8px;">
@@ -1479,10 +1565,10 @@
   <!-- ── inquiries pipeline (Phase 1) ────────────────────────────────── -->
   <section class="hub-detail" data-anchor="inquiries" id="detail-inquiries" hidden>
     <!-- KPI Summary Tiles -->
-    <div class="tiles" style="margin-bottom:16px;">
+    <div class="tiles" style="margin-bottom:24px;">
       <div class="tile">
         <span class="n" id="inq-kpi-total">—</span>
-        <span class="l">Total inquiries</span>
+        <span class="l">Total quotes</span>
         <span class="tile-chip info">Mirrored</span>
       </div>
       <div class="tile">
@@ -1503,8 +1589,8 @@
     </div>
 
     <!-- ── Automated Quote Follow-up Engine Banner (Phase 2) ──────────── -->
-    <div class="panel" style="margin-bottom:16px; background:linear-gradient(180deg, var(--card) 0%, var(--sunken) 100%);">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:12px 16px;">
+    <div class="panel" style="margin-bottom:24px; background:linear-gradient(180deg, var(--card) 0%, var(--sunken) 100%);">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px 24px; padding:20px 26px;">
         <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
           <div>
             <div style="display:flex; align-items:center; gap:8px;">
@@ -1528,8 +1614,8 @@
     <!-- Inquiry List & Controls -->
     <div class="panel">
       <div class="sec-head" style="margin-bottom:14px;">
-        <h2>Sales inquiries pipeline</h2>
-        <span class="note">Inquiries mirrored from Access. Click any inquiry to inspect details.</span>
+        <h2>Sales quotes pipeline</h2>
+        <span class="note">Quotes mirrored from Access. Click a quote number to open it.</span>
         <span class="source-tag local" title="Refreshed from Access T_Inquiry on schedule">
           <span class="src-kind">Mirror</span>T_Inquiry
         </span>
@@ -1548,14 +1634,31 @@
           <option value="1">With email</option>
           <option value="0">Missing email</option>
         </select>
+        <div class="vseg" role="group" aria-label="View mode" id="inq-view-toggle">
+          <button type="button" class="active" data-inq-view="pipeline" title="Pipeline view">Pipeline</button>
+          <button type="button" data-inq-view="datasheet" title="Datasheet view, like the Access table">Datasheet</button>
+        </div>
         <button class="btn sm ghost" id="inq-export-btn" type="button" title="Download current filtered list as CSV">Export CSV</button>
-        <button class="btn sm ghost" id="inq-refresh-btn" type="button" title="Refresh mirror from Access database">Refresh</button>
+        <button class="btn sm ghost" id="inq-refresh-btn" type="button" title="Re-read quotes and statuses from Access now">Refresh</button>
+        <span id="inq-live" class="note" title="The list re-reads Access about every 30 seconds while this page is open">Live &middot; <span id="inq-live-at">&mdash;</span></span>
       </div>
 
-      <div class="tablewrap">
+      <div id="inq-selbar" hidden style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:10px 26px; background:var(--sunken); border-top:1px solid var(--border); border-bottom:1px solid var(--border); font-size:13px;">
+        <b><span id="inq-sel-count">0</span> selected</b>
+        <button class="btn sm ghost" id="inq-sel-matching" type="button" hidden></button>
+        <button class="btn sm" id="inq-sel-enable" type="button">Enable reminders</button>
+        <button class="btn sm ghost" id="inq-sel-pause" type="button">Pause</button>
+        <button class="btn sm ghost" id="inq-sel-resume" type="button">Resume</button>
+        <button class="btn sm bad" id="inq-sel-disable" type="button">Disable reminders</button>
+        <button class="btn sm ghost" id="inq-sel-clear" type="button">Clear selection</button>
+        <span id="inq-sel-result" style="color:var(--muted);"></span>
+      </div>
+
+      <div class="tablewrap" id="inq-pipeline">
         <table>
           <thead>
             <tr>
+              <th style="width:34px;"><input type="checkbox" id="inq-sel-all" title="Select all on this page" aria-label="Select all quotes on this page"></th>
               <th style="width:125px;">Inquiry #</th>
               <th style="width:100px;">Date</th>
               <th>Customer</th>
@@ -1563,16 +1666,32 @@
               <th>Project / Scope</th>
               <th style="width:140px;">Status</th>
               <th style="width:130px;">Source</th>
-              <th style="width:80px; text-align:right;">&nbsp;</th>
             </tr>
           </thead>
           <tbody id="inq-rows"></tbody>
         </table>
       </div>
-      <div class="empty" id="inq-empty" hidden>No inquiries found matching your filters.</div>
+
+      <!-- Datasheet view: every column of T_Inquiry the mirror carries, dense
+           gridlines and a record-selector column, the way the Access table
+           itself reads. Fed by the same rows as the pipeline view. -->
+      <div class="dsheet-wrap" id="inq-datasheet" hidden>
+        <table class="dsheet">
+          <thead>
+            <tr>
+              <th class="rs"><input type="checkbox" id="inq-ds-sel-all" title="Select all on this page" aria-label="Select all quotes on this page"></th><th class="rs"></th><th>Inquiry #</th><th>Date</th><th>Status</th><th>Source</th>
+              <th>Customer</th><th>Company</th><th>Email</th><th>Phone</th>
+              <th>Job site</th><th>Site address</th><th>Role</th><th>Project type</th>
+              <th>Project info</th><th>Recorded by</th>
+            </tr>
+          </thead>
+          <tbody id="inq-ds-rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="inq-empty" hidden>No quotes found matching your filters.</div>
 
       <!-- Pagination bar -->
-      <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border-top:1px solid var(--border); font-size:12.5px; color:var(--muted);">
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:16px 26px; border-top:1px solid var(--border); font-size:13px; color:var(--muted);">
         <span id="inq-page-info">Showing 0 of 0</span>
         <div style="display:flex; gap:8px;">
           <button class="btn sm ghost" id="inq-prev-btn" type="button" disabled>Previous</button>
@@ -1649,6 +1768,44 @@
 })();
 </script>
 
+<script>
+(function () {
+  var btn = document.getElementById('followup-url-save');
+  if (!btn) return;
+  var input = document.getElementById('followup-url-input');
+  var msg = document.getElementById('followup-url-msg');
+  fetch('/api/settings/followup-url').then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (d) {
+      if (!d) return;
+      input.value = d.followup_url || '';
+      var pm = document.getElementById('followup-pull-msg'), lp = d.last_pull || {};
+      if (!d.pull_configured) { pm.textContent = 'Hosted page link: not set up (FOLLOWUP_SECRET / FOLLOWUP_PULL_KEY missing).'; return; }
+      if (lp.error) { pm.style.color = 'var(--bad, #B42318)'; pm.textContent = 'Hosted page link problem: ' + lp.error; return; }
+      pm.textContent = lp.at ? 'Hosted page link OK. Last checked ' + new Date(lp.at).toLocaleTimeString() + '.' : 'Hosted page link waiting for its first check.';
+    }).catch(function () {});
+  btn.addEventListener('click', async function () {
+    msg.style.color = 'var(--muted, #5a6b84)'; msg.textContent = 'Saving…';
+    try {
+      var r = await fetch('/api/settings/followup-url', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ followup_url: (input.value || '').trim() })
+      });
+      var data = await r.json();
+      if (!r.ok) {
+        var detail = data && data.detail;
+        if (Array.isArray(detail)) detail = detail.map(function (d) { return d.msg; }).join('; ');
+        throw new Error(detail || ('HTTP ' + r.status));
+      }
+      input.value = data.followup_url;
+      msg.style.color = 'var(--ok, #046C4E)';
+      msg.textContent = data.followup_url ? 'Saved. Follow-up buttons will open ' + data.followup_url : 'Cleared. Follow-up buttons use the admin email address.';
+    } catch (e) {
+      msg.style.color = 'var(--bad, #B42318)'; msg.textContent = 'Could not save: ' + e.message;
+    }
+  });
+})();
+</script>
+
 <div class="modal-bg" id="user-modal-bg">
   <div class="modal">
     <h3 id="u-title">Add app user</h3>
@@ -1690,7 +1847,7 @@
         <option value="employee">Employee — Can only view and edit own week, clock in/out</option>
         <option value="manager">Manager — Can view all workers, reports, and clock activity</option>
         <option value="payroll">Payroll — Can view all hours, reports, and export timesheets/clock CSV</option>
-        <option value="admin">Admin — Full access (all weeks, edit past weeks, recall bank, settings)</option>
+        <option value="admin">Admin — Full access (all weeks, edit past weeks, settings)</option>
       </select>
       <label class="u-lab" id="w-pin-lab">Sign-in PIN (4 digits)</label>
       <input class="u-in" id="w-pin" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="4 digits">
@@ -1956,6 +2113,23 @@
             </table>
           </div>
         </div>
+        <div style="margin-top:14px;">
+          <div style="font-weight:700; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin-bottom:6px;">What the customer answered</div>
+          <div style="max-height:150px; overflow-y:auto; border:1px solid var(--border); border-radius:6px;">
+            <table style="width:100%; font-size:12px; border-collapse:collapse;">
+              <thead>
+                <tr style="background:var(--sunken); color:var(--muted); text-align:left; font-size:11px;">
+                  <th style="padding:6px 8px; width:120px;">Date/Time</th>
+                  <th style="padding:6px 8px;">Answer</th>
+                  <th style="padding:6px 8px;">Reason / note</th>
+                </tr>
+              </thead>
+              <tbody id="inq-rem-answers-rows">
+                <tr><td colspan="3" style="text-align:center; padding:10px; color:var(--muted);">No answer from the customer yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -2160,6 +2334,7 @@
         <div>
           <label class="u-lab">Target Selection</label>
           <select id="inq-bulk-target" class="u-in">
+            <option value="selected" id="inq-bulk-opt-selected">Selected quotes (checkboxes)</option>
             <option value="last90">Quote Submitted (Last 90 days)</option>
             <option value="all_submitted">All Quote Submitted in Mirror</option>
           </select>
@@ -3920,7 +4095,7 @@
   // by .page-id above for why this exists instead of a static label.
   var PAGE_META = {
     null:          ["Overview", "Live status across the shop"],
-    inquiries:     ["Inquiries", "Sales enquiries pipeline, quotes & follow-up tracking"],
+    inquiries:     ["Quotes", "Sales quotes pipeline & follow-up tracking"],
     timesheets:    ["Timesheets", "Hours logged against the clock, per employee"],
     clock:         ["Clock", "Who's punched in today"],
     inventory:     ["Inventory", "Parts and stock on hand"],
@@ -3984,6 +4159,8 @@
       loadedSections.inquiries = true;
       loadInquiries();
     }
+    // Statuses are read live from Access every time the Quotes view is opened.
+    if (key === "inquiries") setTimeout(inqLiveTick, 0);
   }
 
   window.addEventListener("hashchange", showDetail);
@@ -5198,6 +5375,7 @@
   }
 
   // ── inquiries pipeline (Phase 1) ────────────────────────────────────
+  var inqSelected = new Set();  // inquiry_id values; survives paging and filter changes
   var inqState = {
     page: 1,
     limit: 50,
@@ -5217,7 +5395,7 @@
       cls = 'style="background:rgba(0,68,133,0.1); color:var(--brand); border-color:rgba(0,68,133,0.25);"';
     } else if (sid === 4) {
       cls = 'style="background:var(--warn-bg); color:var(--warn); border-color:var(--warn-bd);"';
-    } else if (sid >= 6 && sid <= 8) {
+    } else if ((sid >= 6 && sid <= 8) || sid === 10) {
       cls = 'style="background:var(--ok-bg); color:var(--ok); border-color:var(--ok-bd);"';
     } else if (sid >= 9) {
       cls = 'style="background:var(--bad-bg); color:var(--bad); border-color:var(--bad-bd);"';
@@ -5341,7 +5519,9 @@
         .then(function (r) { return r.json(); })
         .then(function (data) {
           var items = data.items || [];
-          if (target === "last90") {
+          if (target === "selected") {
+            items = Array.from(inqSelected).map(function (id) { return { inquiry_id: id }; });
+          } else if (target === "last90") {
             var cutoff = new Date();
             cutoff.setDate(cutoff.getDate() - 90);
             var cutoffStr = cutoff.toISOString().slice(0, 10);
@@ -5443,7 +5623,7 @@
     var rowsEl = document.getElementById("inq-rows");
     var emptyEl = document.getElementById("inq-empty");
     if (rowsEl && inqState.items.length === 0) {
-      rowsEl.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:30px; color:var(--muted);">Loading inquiries from mirror…</td></tr>';
+      rowsEl.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:30px; color:var(--muted);">Loading quotes from mirror…</td></tr>';
     }
 
     fetch("/api/inquiries?" + params.toString())
@@ -5456,7 +5636,7 @@
       })
       .catch(function (err) {
         if (rowsEl) {
-          rowsEl.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:30px; color:var(--bad);">Failed to load inquiries: ' + esc(err.message) + '</td></tr>';
+          rowsEl.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:30px; color:var(--bad);">Failed to load quotes: ' + esc(err.message) + '</td></tr>';
         }
       });
   }
@@ -5466,13 +5646,33 @@
     var emptyEl = document.getElementById("inq-empty");
     if (!rowsEl) return;
 
+    var dsRows = document.getElementById("inq-ds-rows");
     if (!inqState.items.length) {
       rowsEl.innerHTML = "";
+      if (dsRows) dsRows.innerHTML = "";
       if (emptyEl) emptyEl.hidden = false;
+      updateSelectionBar();
       updateInquiryPagination();
       return;
     }
     if (emptyEl) emptyEl.hidden = true;
+
+    if (dsRows) {
+      var firstNo = (inqState.page - 1) * inqState.limit;
+      dsRows.innerHTML = inqState.items.map(function (r, i) {
+        var n = esc(r.inquiry_number || "");
+        var cell = function (v) { return "<td title=\"" + esc(v == null ? "" : v) + "\">" + esc(v == null || v === "" ? "—" : v) + "</td>"; };
+        return '<tr data-num="' + n + '">' +
+          '<td class="rs"><input type="checkbox" class="inq-sel" data-id="' + esc(r.inquiry_id) + '"' + (inqSelected.has(Number(r.inquiry_id)) ? ' checked' : '') + ' aria-label="Select quote ' + n + '"></td>' +
+          '<td class="rs">' + (firstNo + i + 1) + '</td>' +
+          '<td><button class="linkbtn inq-open-btn mono" data-num="' + n + '" style="font-weight:700; padding:0;">' + (n || "—") + '</button></td>' +
+          cell(r.inquiry_date) + cell(r.status_name) + cell(r.source_name) +
+          cell(r.customer_name) + cell(r.customer_company) + cell(r.customer_email) + cell(r.customer_phone) +
+          cell(r.job_site_name) + cell(r.job_site_address) + cell(r.role_name) + cell(r.project_type_name) +
+          cell(r.project_info) + cell(r.recorded_by) +
+        '</tr>';
+      }).join("");
+    }
 
     var html = [];
     inqState.items.forEach(function (row) {
@@ -5496,6 +5696,7 @@
 
       html.push(
         '<tr data-num="' + esc(row.inquiry_number) + '">' +
+          '<td><input type="checkbox" class="inq-sel" data-id="' + esc(row.inquiry_id) + '"' + (inqSelected.has(Number(row.inquiry_id)) ? ' checked' : '') + ' aria-label="Select quote ' + esc(row.inquiry_number) + '"></td>' +
           '<td><button class="linkbtn inq-open-btn mono" data-num="' + esc(row.inquiry_number) + '" style="font-weight:700;">' + num + '</button></td>' +
           '<td class="num" style="color:var(--muted); font-size:12.5px;">' + dt + '</td>' +
           '<td><b>' + cust + '</b></td>' +
@@ -5503,12 +5704,12 @@
           '<td style="max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="' + proj + '">' + proj + '</td>' +
           '<td>' + badge + '</td>' +
           '<td style="color:var(--muted); font-size:12px;">' + src + '</td>' +
-          '<td style="text-align:right;"><button class="btn sm ghost inq-open-btn" data-num="' + esc(row.inquiry_number) + '">View</button></td>' +
         '</tr>'
       );
     });
 
     rowsEl.innerHTML = html.join("");
+    updateSelectionBar();
     updateInquiryPagination();
   }
 
@@ -5520,7 +5721,7 @@
     var start = inqState.total === 0 ? 0 : (inqState.page - 1) * inqState.limit + 1;
     var end = Math.min(inqState.page * inqState.limit, inqState.total);
     if (pageInfo) {
-      pageInfo.textContent = "Showing " + start + "–" + end + " of " + Number(inqState.total).toLocaleString() + " inquiries";
+      pageInfo.textContent = "Showing " + start + "–" + end + " of " + Number(inqState.total).toLocaleString() + " quotes";
     }
     if (prevBtn) prevBtn.disabled = inqState.page <= 1;
     if (nextBtn) nextBtn.disabled = end >= inqState.total;
@@ -5709,6 +5910,22 @@
               logsTbody.appendChild(tr);
             });
           }
+        }
+
+        var ansTbody = document.getElementById("inq-rem-answers-rows");
+        if (ansTbody) {
+          var answers = data.responses || [];
+          ansTbody.innerHTML = answers.length ? "" :
+            '<tr><td colspan="3" style="text-align:center; padding:10px; color:var(--muted);">No answer from the customer yet.</td></tr>';
+          answers.forEach(function (a) {
+            var tr = document.createElement("tr");
+            var why = [a.reasons, a.note].filter(Boolean).join(" — ");
+            tr.innerHTML =
+              '<td style="padding:6px 8px; font-size:11px; color:var(--muted);">' + esc(remChicagoStamp(a.created_at || "")) + '</td>' +
+              '<td style="padding:6px 8px; font-weight:600;">' + esc(a.option_label) + '</td>' +
+              '<td style="padding:6px 8px; font-size:11.5px; color:var(--muted);">' + esc(why || "—") + '</td>';
+            ansTbody.appendChild(tr);
+          });
         }
       })
       .catch(function () {});
@@ -5935,9 +6152,10 @@
     inqRefreshBtn.addEventListener("click", function () {
       inqRefreshBtn.disabled = true;
       inqRefreshBtn.textContent = "Refreshing…";
-      fetch("/api/mirror/refresh", { method: "POST" })
+      fetch("/api/inquiries/refresh?force=true", { method: "POST" })
         .then(function () {
           loadInquiryFilters();
+          loadReminderSummary();
           return fetchInquiries();
         })
         .finally(function () {
@@ -5946,6 +6164,25 @@
         });
     });
   }
+
+  // Live statuses: while the Quotes view is open, re-read T_Inquiry from Access
+  // about every 30s (server-side throttled) and repaint only when it was
+  // actually refreshed. Selection and filters survive the repaint.
+  var inqLiveTimer = null;
+  function inqLiveTick() {
+    var sec = document.getElementById("detail-inquiries") || document.querySelector('.hub-detail[data-anchor="inquiries"]');
+    if (document.hidden || (sec && sec.hidden)) return;
+    fetch("/api/inquiries/refresh", { method: "POST" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        document.getElementById("inq-live-at").textContent = new Date().toLocaleTimeString();
+        if (d && d.refreshed) { loadInquiryFilters(); loadReminderSummary(); fetchInquiries(); }
+      })
+      .catch(function () {
+        document.getElementById("inq-live-at").textContent = "Access unreachable";
+      });
+  }
+  inqLiveTimer = setInterval(inqLiveTick, 30000);
 
   var inqExportBtn = document.getElementById("inq-export-btn");
   if (inqExportBtn) {
@@ -5960,6 +6197,42 @@
     });
   }
 
+  // Pipeline (the richer list) vs Datasheet (the Access-table look). The choice
+  // is a per-browser preference, so it lives in localStorage, not the Hub DB.
+  function setInqView(view) {
+    if (view !== "datasheet") view = "pipeline";
+    var pipe = document.getElementById("inq-pipeline");
+    var sheet = document.getElementById("inq-datasheet");
+    if (pipe) pipe.hidden = view !== "pipeline";
+    if (sheet) sheet.hidden = view !== "datasheet";
+    document.querySelectorAll("#inq-view-toggle button").forEach(function (b) {
+      b.classList.toggle("active", b.dataset.inqView === view);
+    });
+    try { localStorage.setItem("hubInqView", view); } catch (e) { /* private mode */ }
+    if (typeof updateSelectionBar === "function") updateSelectionBar();
+  }
+  document.querySelectorAll("#inq-view-toggle button").forEach(function (b) {
+    b.addEventListener("click", function () { setInqView(b.dataset.inqView); });
+  });
+  var savedInqView = "pipeline";
+  try { savedInqView = localStorage.getItem("hubInqView") || "pipeline"; } catch (e) { /* private mode */ }
+  setInqView(savedInqView);
+
+  var inqDsBody = document.getElementById("inq-ds-rows");
+  if (inqDsBody) {
+    inqDsBody.addEventListener("click", function (e) {
+      var tr = e.target.closest("tr");
+      if (!tr) return;
+      inqDsBody.querySelectorAll("tr.sel").forEach(function (x) { x.classList.remove("sel"); });
+      tr.classList.add("sel");
+      if (e.target.closest(".inq-open-btn") && tr.dataset.num) openInquiryModal(tr.dataset.num);
+    });
+    inqDsBody.addEventListener("dblclick", function (e) {
+      var tr = e.target.closest("tr");
+      if (tr && tr.dataset.num) openInquiryModal(tr.dataset.num);
+    });
+  }
+
   var inqRowsTbody = document.getElementById("inq-rows");
   if (inqRowsTbody) {
     inqRowsTbody.addEventListener("click", function (e) {
@@ -5969,6 +6242,107 @@
       if (num) openInquiryModal(num);
     });
   }
+
+  function updateSelectionBar() {
+    var bar = document.getElementById("inq-selbar");
+    if (!bar) return;
+    document.getElementById("inq-sel-count").textContent = inqSelected.size;
+    bar.hidden = inqSelected.size === 0;
+    // Header boxes reflect the rows on screen in whichever view is showing.
+    var pipe = !document.getElementById("inq-pipeline").hidden;
+    var scope = pipe ? "#inq-rows" : "#inq-ds-rows";
+    var boxes = document.querySelectorAll(scope + " .inq-sel");
+    var checked = document.querySelectorAll(scope + " .inq-sel:checked").length;
+    ["inq-sel-all", "inq-ds-sel-all"].forEach(function (id) {
+      var all = document.getElementById(id);
+      if (!all) return;
+      all.checked = boxes.length > 0 && checked === boxes.length;
+      all.indeterminate = checked > 0 && checked < boxes.length;
+    });
+    // Whole page ticked but more rows match the filters -> offer them all.
+    var more = document.getElementById("inq-sel-matching");
+    var pageFull = boxes.length > 0 && checked === boxes.length;
+    if (pageFull && inqState.total > inqSelected.size) {
+      more.hidden = false;
+      more.textContent = "Select all " + Number(inqState.total).toLocaleString() + " matching quotes";
+    } else {
+      more.hidden = true;
+    }
+  }
+  function syncCheckboxes() {
+    document.querySelectorAll(".inq-sel").forEach(function (b) {
+      b.checked = inqSelected.has(Number(b.dataset.id));
+    });
+  }
+  function onSelChange(e) {
+    var box = e.target.closest(".inq-sel");
+    if (!box) return;
+    var id = Number(box.dataset.id);
+    if (box.checked) inqSelected.add(id); else inqSelected.delete(id);
+    syncCheckboxes();  // the same quote is a row in both views
+    updateSelectionBar();
+  }
+  function onSelAll(headBox, scope) {
+    return function () {
+      document.querySelectorAll(scope + " .inq-sel").forEach(function (b) {
+        var id = Number(b.dataset.id);
+        if (headBox.checked) inqSelected.add(id); else inqSelected.delete(id);
+      });
+      syncCheckboxes();
+      updateSelectionBar();
+    };
+  }
+  if (inqRowsTbody) inqRowsTbody.addEventListener("change", onSelChange);
+  if (inqDsBody) inqDsBody.addEventListener("change", onSelChange);
+  var inqSelAll = document.getElementById("inq-sel-all");
+  if (inqSelAll) inqSelAll.addEventListener("change", onSelAll(inqSelAll, "#inq-rows"));
+  var inqDsSelAll = document.getElementById("inq-ds-sel-all");
+  if (inqDsSelAll) inqDsSelAll.addEventListener("change", onSelAll(inqDsSelAll, "#inq-ds-rows"));
+  document.getElementById("inq-sel-matching").addEventListener("click", function () {
+    var btn = this;
+    btn.disabled = true;
+    var qs = new URLSearchParams({ q: inqState.q, status: inqState.status,
+                                   source: inqState.source, has_email: inqState.has_email });
+    fetch("/api/inquiries/ids?" + qs.toString())
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) {
+        (d.ids || []).forEach(function (id) { inqSelected.add(Number(id)); });
+        syncCheckboxes();
+        updateSelectionBar();
+      })
+      .catch(function (err) { document.getElementById("inq-sel-result").textContent = "Failed: " + err.message; })
+      .finally(function () { btn.disabled = false; });
+  });
+  document.getElementById("inq-sel-clear").addEventListener("click", function () {
+    inqSelected.clear();
+    syncCheckboxes();
+    updateSelectionBar();
+  });
+  document.getElementById("inq-sel-enable").addEventListener("click", function () {
+    document.getElementById("inq-bulk-modal-open-btn").click();
+    document.getElementById("inq-bulk-target").value = "selected";
+  });
+  function bulkAction(action, label) {
+    var ids = Array.from(inqSelected);
+    if (!ids.length) return;
+    if (!confirm(label + " reminders for " + ids.length + " selected quote(s)?")) return;
+    var out = document.getElementById("inq-sel-result");
+    out.textContent = "Working…";
+    fetch("/api/inquiries/reminders/bulk-action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ inquiry_ids: ids, action: action })
+    })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (res) {
+        out.textContent = label + ": " + res.done_count + " done, " + res.skipped_count + " skipped (no schedule).";
+        loadReminderSummary();
+      })
+      .catch(function (err) { out.textContent = "Failed: " + err.message; });
+  }
+  document.getElementById("inq-sel-disable").addEventListener("click", function () { bulkAction("stop", "Disable"); });
+  document.getElementById("inq-sel-pause").addEventListener("click", function () { bulkAction("pause", "Pause"); });
+  document.getElementById("inq-sel-resume").addEventListener("click", function () { bulkAction("resume", "Resume"); });
 
   var inqModalDone = document.getElementById("inq-m-done");
   if (inqModalDone) inqModalDone.addEventListener("click", closeInquiryModal);
@@ -5990,6 +6364,21 @@
   setInterval(poll, 4000);
   // The badge is cheap (a SELECT COUNT); poll less often than the main dashboard.
   setInterval(pollNotifBadge, 15000);
+
+  // ── email page: one group of settings at a time ───────────────────────
+  (function emailTabs() {
+    var tabs = document.querySelectorAll("#email-tabs [data-em-tab]");
+    if (!tabs.length) return;
+    function show(name) {
+      document.querySelectorAll("[data-em-group]").forEach(function (g) { g.hidden = g.dataset.emGroup !== name; });
+      tabs.forEach(function (t) { t.classList.toggle("active", t.dataset.emTab === name); });
+      try { localStorage.setItem("hubEmailTab", name); } catch (e) { /* private mode */ }
+    }
+    tabs.forEach(function (t) { t.addEventListener("click", function () { show(t.dataset.emTab); }); });
+    var saved = "log";
+    try { saved = localStorage.getItem("hubEmailTab") || "log"; } catch (e) { /* private mode */ }
+    show(document.querySelector('[data-em-group="' + saved + '"]') ? saved : "log");
+  })();
 
   // ── scroll reveal ──────────────────────────────────────────────────────
   // See the .reveal/.reveal-ready CSS above for the fail-safe reasoning.

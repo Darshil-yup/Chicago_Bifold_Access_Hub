@@ -10,6 +10,7 @@
   <meta name="theme-color" content="#004485">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="CBF Timesheet">
+  <link rel="stylesheet" href="/static/fonts.css">
   <style>
     :root {
       --brand:#004485; --brand-dark:#00305E; --brand-hover:#003366; --brand-red:#BF161B;
@@ -17,10 +18,11 @@
       --bad:#B42318; --bad-bg:#FEF3F2; --bad-bd:#FECDCA;
     }
     * { box-sizing: border-box; }
+    button, input, select, textarea { font-family: inherit; }
     html, body { height: 100%; }
     body {
       margin: 0;
-      font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
       color: var(--text);
       display: flex; align-items: center; justify-content: center;
       padding: 24px;
