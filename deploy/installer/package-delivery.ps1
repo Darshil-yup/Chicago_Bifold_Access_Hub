@@ -16,7 +16,10 @@
         .\deploy\installer\package-delivery.ps1 -Version <ver>
 #>
 param(
-    [string]$Version = "1.2.0"
+    [string]$Version = "1.2.0",
+    # Leave the 270 MB database out of the folder and the zip (the client already has its own file;
+    # setup upgrades it in place). Use this for every normal update.
+    [switch]$NoBackend
 )
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $PSCommandPath
@@ -31,16 +34,18 @@ function Fail($m) { Write-Host "  [FAIL] $m" -ForegroundColor Red; exit 1 }
 
 $setup = Join-Path $dist "installer\AccessHub-Setup-$Version.exe"
 if (-not (Test-Path $setup)) { Fail "installer not built: $setup (run build.ps1 -Version $Version -RequireDriver)" }
-if (-not (Test-Path (Join-Path $backend "DBMS_be.accdb"))) { Fail "no backend at '$backend' (run make-seed.ps1 -OutBackend ...)" }
+if (-not $NoBackend -and -not (Test-Path (Join-Path $backend "DBMS_be.accdb"))) { Fail "no backend at '$backend' (run make-seed.ps1 -OutBackend ..., or pass -NoBackend)" }
 
 # Fresh folder, but keep the backend that make-seed produced (it is 270 MB).
-Get-ChildItem $root -Force | Where-Object { $_.Name -ne "Database Backend" } | Remove-Item -Recurse -Force
+Get-ChildItem $root -Force | Where-Object { $NoBackend -or $_.Name -ne "Database Backend" } | Remove-Item -Recurse -Force
 New-Item -ItemType Directory -Force $dbk | Out-Null
 
 # ── installer + docs ──────────────────────────────────────────────────────
 Copy-Item $setup (Join-Path $root "AccessHub-Setup-$Version.exe")
 Ok "installer"
-(Get-Content (Join-Path $here "delivery\README-START-HERE.md") -Raw).Replace("{{VERSION}}", $Version) |
+$startHere = (Get-Content (Join-Path $here "delivery\README-START-HERE.md") -Raw).Replace("{{VERSION}}", $Version)
+if ($NoBackend) { $startHere = ($startHere -split "`r?`n" | Where-Object { $_ -notmatch 'Database Backend' }) -join "`r`n" }
+$startHere |
     Set-Content (Join-Path $root "README-START-HERE.md") -Encoding UTF8
 (Get-Content (Join-Path $here "CLIENT-INSTALL.md") -Raw) -replace 'AccessHub-Setup-\d+\.\d+\.\d+\.exe', "AccessHub-Setup-$Version.exe" |
     Set-Content (Join-Path $root "INSTALL-GUIDE.md") -Encoding UTF8
@@ -50,7 +55,7 @@ foreach ($doc in "GO-LIVE-CHECKLIST.md", "CLIENT-MEETING-QUESTIONS.md") {
     $src = Join-Path $repo "docs\$doc"
     if (Test-Path $src) { Copy-Item $src (Join-Path $root $doc) }
 }
-Copy-Item (Join-Path $here "delivery\DATABASE-BACKEND-README.md") (Join-Path $backend "README.md")
+if (-not $NoBackend) { Copy-Item (Join-Path $here "delivery\DATABASE-BACKEND-README.md") (Join-Path $backend "README.md") }
 Copy-Item (Join-Path $here "delivery\DATABASE-CHANGES-README.md") (Join-Path $dbk "README.md")
 Copy-Item (Join-Path $repo "deploy\database-changes\CLIENT_DATABASE_CHANGES.md") $dbk
 Copy-Item (Join-Path $repo "deploy\database-changes\manual_changes.sql") $dbk

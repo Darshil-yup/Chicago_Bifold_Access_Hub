@@ -37,6 +37,9 @@ Full installer `AccessHub-Setup-1.6.1.exe` and update module **1.6.1** (`exe` + 
 - **Console job list:** jobs Access no longer lists and nobody ever booked hours to are hidden by default ("Show N unused retired" shows them); they are labelled "Retired: not in Access now".
 - Go-live checklist and client install guide describe the quote follow-up emails.
 
+### Packaging
+`package-delivery.ps1 -NoBackend` builds the delivery folder and zip without the 270 MB database (the client keeps its own file and setup upgrades it in place). 1.6.1 was packaged this way.
+
 ### Tests
 Every inline script in the console and timesheet page is now syntax-checked by the suite, and the reminder summary contract between API and page is covered.
 
