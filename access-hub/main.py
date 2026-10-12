@@ -276,8 +276,10 @@ templates = Jinja2Templates(directory=_template_dirs())
 # looked like it had not been applied. The mtime changes only when the file
 # does, so this keeps the long cache for everything else.
 try:
-    _hub_css = _resource_path("static") / "hub.css"
-    templates.env.globals["hub_css_v"] = str(int(_hub_css.stat().st_mtime))
+    _static = _resource_path("static")
+    templates.env.globals["hub_css_v"] = str(int(max(
+        (_static / n).stat().st_mtime for n in ("hub.css", "hub-polish.css", "hub-motion.js")
+    )))
 except OSError:
     templates.env.globals["hub_css_v"] = "0"
 

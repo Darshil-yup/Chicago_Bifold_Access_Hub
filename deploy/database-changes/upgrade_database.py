@@ -63,6 +63,12 @@ APP_USER_COLUMNS = (
     ("PinHash", "TEXT(255)"), ("PinSetAt", "DATETIME"),
     ("IsDisabled", "BIT"), ("MustChangePin", "BIT"),
 )
+INQUIRY_COLUMNS = (
+    ("Customer_Response_A", "TEXT(255)"),     # what the customer answered on the follow-up page
+    ("Customer_Response_B", "TEXT(255)"),     # their reasons / note
+    ("Customer_Response_Date", "DATETIME"),
+    ("Do_Not_Contact", "INTEGER"),            # 1 = off the working quotes list, 0 = normal
+)
 ACCESS_ROLE_WIDTH = 20
 DEFAULT_EMPLOYEES = ("Chris", "Douglas", "Jesse", "Jordon")
 
@@ -353,6 +359,34 @@ def step_worker_mapping(conn, apply: bool, ctx) -> int:
     return n
 
 
+def step_inquiry_columns(conn, apply: bool, ctx) -> int:
+    say("\n[5b] T_Inquiry columns (customer replies, do not contact)")
+    cols = col_info(conn, "T_Inquiry")
+    if not cols:
+        say("    T_Inquiry not found - skipped")
+        return 0
+    n, cur = 0, conn.cursor()
+    for col, ddl in INQUIRY_COLUMNS:
+        if col in cols:
+            say(f"    ok      {col}")
+            continue
+        say(f"    {'ADD    ' if apply else 'would add'} {col} {ddl}")
+        if apply:
+            cur.execute(f"ALTER TABLE T_Inquiry ADD COLUMN [{col}] {ddl}")
+        n += 1
+    # Do_Not_Contact is 1/0, never empty: existing quotes are all 0 (contactable).
+    if "Do_Not_Contact" in col_info(conn, "T_Inquiry"):
+        empty = cur.execute("SELECT COUNT(*) FROM T_Inquiry WHERE Do_Not_Contact IS NULL").fetchval()
+        if empty:
+            say(f"    {'SET    ' if apply else 'would set'} Do_Not_Contact = 0 on {empty} quote(s)")
+            if apply:
+                cur.execute("UPDATE T_Inquiry SET Do_Not_Contact = 0 WHERE Do_Not_Contact IS NULL")
+            n += 1
+    elif not apply:
+        say("    would set Do_Not_Contact = 0 on every existing quote")
+    return n
+
+
 def step_schema_version(conn, apply: bool, ctx) -> int:
     say("\n[6] Version marker")
     cur = conn.cursor()
@@ -375,7 +409,7 @@ def step_schema_version(conn, apply: bool, ctx) -> int:
 
 STEPS: List[Callable] = [
     step_app_users, step_timesheet_columns, step_timesheet_list,
-    step_employee_contacts, step_worker_mapping, step_schema_version,
+    step_employee_contacts, step_worker_mapping, step_inquiry_columns, step_schema_version,
 ]
 
 

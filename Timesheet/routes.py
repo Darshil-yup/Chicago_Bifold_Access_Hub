@@ -50,9 +50,10 @@ templates = Jinja2Templates(directory=_template_dirs)
 
 # Same cache-bust as the Hub console — see main.py.
 try:
-    templates.env.globals["hub_css_v"] = str(
-        int((_HUB_TEMPLATES.parent / "static" / "hub.css").stat().st_mtime)
-    )
+    _static = _HUB_TEMPLATES.parent / "static"
+    templates.env.globals["hub_css_v"] = str(int(max(
+        (_static / n).stat().st_mtime for n in ("hub.css", "hub-polish.css", "hub-motion.js")
+    )))
 except OSError:
     templates.env.globals["hub_css_v"] = "0"
 
@@ -852,6 +853,13 @@ def _ts_export_range(
     return current_wk, current_wk, False
 
 
+def _csv_hours(v):
+    """A CSV hours cell: nothing entered (empty or 0) is left blank, so a spreadsheet does not show 0s."""
+    if v is None or v == "" or v == 0:
+        return ""
+    return v
+
+
 @api.get("/export.csv")
 def export_timesheets_csv(
     request: Request,
@@ -933,7 +941,7 @@ def export_timesheets_csv(
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
     w.writerow([
-        "Week start", "Week end", "Week no", "Employee", "Access contact id",
+        "Week start", "Week end", "Week no", "Employee", "Employee ID",
         "Job", "Service item", "Notes", "Status",
         "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat",
         "Line total", "Employee clocked total (range)",
@@ -941,7 +949,7 @@ def export_timesheets_csv(
     seen = set()
     for e in entries:
         name = e["employee"]
-        clock_cell = "" if name in seen else clocked.get(name, 0)
+        clock_cell = "" if name in seen else _csv_hours(clocked.get(name))
         seen.add(name)
         ws = e["week_start"]
         try:
@@ -952,8 +960,8 @@ def export_timesheets_csv(
             ws, we, e["week_no"], name,
             contacts.get(name) or "",
             e["job"], e["service_item"], e["notes"] or "", e["status"] or "",
-            e["sun"], e["mon"], e["tue"], e["wed"], e["thu"], e["fri"], e["sat"],
-            e["total"], clock_cell,
+            *(_csv_hours(e[d]) for d in ("sun", "mon", "tue", "wed", "thu", "fri", "sat")),
+            _csv_hours(e["total"]), clock_cell,
         ])
 
     if is_range or first_week != last_week:

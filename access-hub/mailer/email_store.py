@@ -161,6 +161,12 @@ def init_email_db(db_path: Optional[str] = None) -> None:
                 except sqlite3.OperationalError:
                     pass
 
+            # View-only copy list per alert rule (e.g. a partner who may read replies but gets no Hub links)
+            try:
+                conn.execute("ALTER TABLE email_rules ADD COLUMN view_only_recipients TEXT NOT NULL DEFAULT ''")
+            except sqlite3.OperationalError:
+                pass
+
             # Seed default rules if not present
             for r in DEFAULT_RULES:
                 conn.execute(
@@ -272,7 +278,7 @@ def get_rules(db_path: Optional[str] = None) -> list[dict]:
     conn = get_connection(db_path)
     try:
         rows = conn.execute(
-            "SELECT event, enabled, recipients, mode, description FROM email_rules ORDER BY event"
+            "SELECT event, enabled, recipients, view_only_recipients, mode, description FROM email_rules ORDER BY event"
         ).fetchall()
         return [dict(r) for r in rows]
     finally:
@@ -283,7 +289,7 @@ def get_rule(event: str, db_path: Optional[str] = None) -> Optional[dict]:
     conn = get_connection(db_path)
     try:
         row = conn.execute(
-            "SELECT event, enabled, recipients, mode, description FROM email_rules WHERE event = ?",
+            "SELECT event, enabled, recipients, view_only_recipients, mode, description FROM email_rules WHERE event = ?",
             (event,),
         ).fetchone()
         return dict(row) if row else None
@@ -298,11 +304,18 @@ def set_rule(
     mode: str = "instant",
     description: Optional[str] = None,
     db_path: Optional[str] = None,
+    view_only_recipients: Optional[str] = None,
 ) -> None:
     conn = get_connection(db_path)
     try:
         cleaned_recipients = ", ".join(parse_recipients(recipients))
         with conn:
+            if view_only_recipients is not None:
+                conn.execute(
+                    "INSERT INTO email_rules (event, view_only_recipients) VALUES (?, ?) "
+                    "ON CONFLICT(event) DO UPDATE SET view_only_recipients = excluded.view_only_recipients",
+                    (event, ", ".join(parse_recipients(view_only_recipients))),
+                )
             if description is not None:
                 conn.execute(
                     """

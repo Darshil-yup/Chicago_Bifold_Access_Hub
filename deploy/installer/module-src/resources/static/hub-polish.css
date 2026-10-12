@@ -1,0 +1,78 @@
+/* Hub polish layer: theme depth on top of the page tokens. Loaded after each page's own
+   <style>, so it only adds surface treatment (gradients, glass, focus, motion states) and
+   never changes layout. Both themes run through the same tokens. */
+:root {
+  --accent-grad: linear-gradient(135deg, #0A5BB5 0%, #004485 55%, #00305E 100%);
+  --glow: 0 0 0 1px rgba(0,68,133,.10), 0 10px 30px rgba(0,68,133,.10);
+  --ring: 0 0 0 3px rgba(59,130,214,.32);
+  --ambient: radial-gradient(1100px 520px at 12% -8%, rgba(0,68,133,.075), transparent 62%),
+             radial-gradient(900px 480px at 100% 0%, rgba(191,22,27,.045), transparent 60%);
+}
+:root[data-theme="dark"] {
+  --accent-grad: linear-gradient(135deg, #3B82D6 0%, #2457A6 60%, #173B73 100%);
+  --glow: 0 0 0 1px rgba(91,160,240,.14), 0 14px 38px rgba(0,0,0,.45);
+  --ring: 0 0 0 3px rgba(91,160,240,.38);
+  --ambient: radial-gradient(1100px 560px at 10% -10%, rgba(59,130,214,.16), transparent 62%),
+             radial-gradient(900px 520px at 100% 0%, rgba(224,56,61,.09), transparent 60%);
+}
+
+/* Smooth theme switch: colours ease instead of snapping. */
+html.theme-fade, html.theme-fade * {
+  transition: background-color .35s ease, border-color .35s ease, color .25s ease, box-shadow .35s ease !important;
+}
+
+body { background-image:var(--ambient); background-attachment:fixed; background-repeat:no-repeat; }
+
+/* Surfaces: a hairline top highlight and softer depth instead of flat white slabs. */
+.panel, .card, .tile {
+  background-image:linear-gradient(180deg, rgba(255,255,255,.55) 0%, rgba(255,255,255,0) 38%);
+  border-radius:14px;
+}
+:root[data-theme="dark"] .panel, :root[data-theme="dark"] .card, :root[data-theme="dark"] .tile {
+  background-image:linear-gradient(180deg, rgba(255,255,255,.045) 0%, rgba(255,255,255,0) 40%);
+}
+.tile { transition:transform .25s cubic-bezier(.16,1,.3,1), box-shadow .25s ease, border-color .2s ease; }
+.tile:hover { box-shadow:var(--glow); }
+
+/* Primary actions: richer gradient + soft glow. Only buttons that are already solid-blue get it:
+   on the Hub that is every .btn except the outlined variants (ghost, warn, bad, danger); on the
+   Timesheet, whose plain .btn is a white outlined button, only .btn.primary. Applying it to the
+   outlined ones turned their dark text onto a dark fill. */
+body:not(.ts-app) .btn:not(.ghost):not(.warn):not(.bad):not(.danger):not(:disabled),
+.btn.primary:not(:disabled) {
+  background:var(--accent-grad); color:#fff;
+  box-shadow:0 1px 0 rgba(255,255,255,.18) inset, 0 4px 12px rgba(0,68,133,.18);
+}
+body:not(.ts-app) .btn:not(.ghost):not(.warn):not(.bad):not(.danger):not(:disabled):hover,
+.btn.primary:not(:disabled):hover {
+  box-shadow:0 1px 0 rgba(255,255,255,.22) inset, 0 8px 22px rgba(0,68,133,.32); filter:brightness(1.06); color:#fff;
+}
+
+/* Keyboard + field focus: one consistent ring. */
+:where(button, a, input, select, textarea, summary):focus-visible { outline:none; box-shadow:var(--ring); }
+input:focus, select:focus, textarea:focus { border-color:var(--brand); box-shadow:var(--ring); outline:none; }
+
+/* Tables: quiet row hover. */
+tbody tr { transition:background-color .15s ease; }
+tbody tr:hover { background:color-mix(in srgb, var(--brand) 5%, transparent); }
+
+/* Chips pick up a gentle lift. */
+.chip { transition:transform .18s cubic-bezier(.34,1.56,.64,1), background-color .15s ease, color .15s ease; }
+.chip:hover { transform:translateY(-1px); }
+
+/* Slim, themed scrollbars. */
+* { scrollbar-width:thin; scrollbar-color:var(--border-strong) transparent; }
+::selection { background:rgba(59,130,214,.28); }
+
+/* The stat tiles are rebuilt on every live refresh; once the first entrance has played the
+   rebuilt copies must not replay it, or they flash. hub-motion.js adds .settled. */
+#tiles.settled .tile { animation:none; }
+
+/* Entrance state for the motion layer (hub-motion.js). Content is only hidden once JS has
+   armed it, so a script error leaves everything visible. */
+[data-motion-armed] { opacity:0; }
+
+@media (prefers-reduced-motion: reduce) {
+  [data-motion-armed] { opacity:1 !important; }
+  html.theme-fade, html.theme-fade * { transition:none !important; }
+}

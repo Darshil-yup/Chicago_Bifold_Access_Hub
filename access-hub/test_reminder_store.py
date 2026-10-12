@@ -29,7 +29,7 @@ def test_init_seeds_defaults(test_db: str):
     # Default template seeded
     tmpl = reminder_store.get_default_template("quote_followup", db_path=test_db)
     assert tmpl is not None
-    assert "Quote" in tmpl["subject"]
+    assert "quote" in tmpl["subject"].lower()
 
     # Default sender profile seeded
     profile = reminder_store.get_default_sender_profile(db_path=test_db)

@@ -21,7 +21,7 @@ def test_clock_kiosk_has_back_to_login_and_no_mode_tabs():
     html = client.get("/timesheet/clock").text
     assert 'href="/login"' in html and "Back to login" in html
     assert 'data-mode="timesheet"' not in html
-    assert 'class="kiosk"' in html
+    assert 'class="ts-app kiosk"' in html
 
 
 def test_dashboard_header_has_no_production_badge_and_quotes_tab():
@@ -63,3 +63,14 @@ def test_every_inline_script_parses(path, tmp_path):
         f.write_text(code, encoding="utf-8")
         r = subprocess.run(["node", "--check", str(f)], capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, f"{path} inline script #{i}: {r.stderr[:400]}"
+
+
+def test_polish_layer_is_served_and_linked():
+    for path in ("/static/hub-polish.css", "/static/hub-motion.js"):
+        assert client.get(path).status_code == 200
+    assert "hub-polish.css" in client.get("/timesheet").text
+
+
+def test_table_csv_exports_blank_out_zero_and_dash_cells():
+    html = client.get("/timesheet").text
+    assert 'td.tagName === "TD"' in html and "in the file it is a blank cell" in html

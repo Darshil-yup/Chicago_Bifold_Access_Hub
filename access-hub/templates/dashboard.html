@@ -423,6 +423,10 @@
       transition:opacity .5s cubic-bezier(.16,1,.3,1), transform .5s cubic-bezier(.16,1,.3,1);
     }
     .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-top:24px; }
+    #inq-scope { padding:6px 26px 0; }
+    #inq-scope .chip-n { display:inline-block; min-width:20px; padding:0 6px; margin-left:6px; border-radius:999px;
+      background:var(--sunken); color:var(--muted); font-size:11px; font-weight:700; text-align:center; }
+    #inq-scope .chip.active .chip-n { background:rgba(255,255,255,.22); color:inherit; }
 
     /* Quotes page: the panel holds its own heading + toolbar directly, so give
        them the same gutter the table cells use instead of hugging the edge. */
@@ -722,6 +726,7 @@
       .status .facts { gap:14px 20px; }
     }
   </style>
+  <link rel="stylesheet" href="/static/hub-polish.css?v={{ hub_css_v }}">
 </head>
 <body class="has-hubnav">
 <div class="appbar">
@@ -1642,6 +1647,11 @@
         </span>
       </div>
 
+      <div class="toolbar" id="inq-scope" role="tablist" aria-label="Quotes list" style="gap:8px; padding-bottom:0;">
+        <button class="chip active" type="button" role="tab" data-inq-scope="exclude">Active quotes</button>
+        <button class="chip" type="button" role="tab" data-inq-scope="only" title="Quotes taken off the working list: no reminders are sent for them">Do not contact <span id="inq-dnc-count" class="chip-n">0</span></button>
+      </div>
+
       <div class="toolbar" style="flex-wrap:wrap; gap:10px;">
         <input type="search" id="inq-search" placeholder="Search inquiry #, customer, email, project…" style="min-width:240px; flex:1;">
         <select id="inq-status-filter" style="padding:6px 10px; border-radius:6px; border:1px solid var(--border-strong); background:var(--card); color:var(--text); font-size:13px;">
@@ -1649,6 +1659,9 @@
         </select>
         <select id="inq-source-filter" style="padding:6px 10px; border-radius:6px; border:1px solid var(--border-strong); background:var(--card); color:var(--text); font-size:13px;">
           <option value="">All sources</option>
+        </select>
+        <select id="inq-year-filter" style="padding:6px 10px; border-radius:6px; border:1px solid var(--border-strong); background:var(--card); color:var(--text); font-size:13px;">
+          <option value="">All years</option>
         </select>
         <select id="inq-email-filter" style="padding:6px 10px; border-radius:6px; border:1px solid var(--border-strong); background:var(--card); color:var(--text); font-size:13px;">
           <option value="">All email states</option>
@@ -1671,6 +1684,8 @@
         <button class="btn sm ghost" id="inq-sel-pause" type="button">Pause</button>
         <button class="btn sm ghost" id="inq-sel-resume" type="button">Resume</button>
         <button class="btn sm bad" id="inq-sel-disable" type="button">Disable reminders</button>
+        <button class="btn sm bad" id="inq-sel-dnc" type="button" title="Take the selected quotes off the list and stop their reminders">Do not contact</button>
+        <button class="btn sm" id="inq-sel-restore" type="button" hidden>Restore to quotes</button>
         <button class="btn sm ghost" id="inq-sel-clear" type="button">Clear selection</button>
         <span id="inq-sel-result" style="color:var(--muted);"></span>
       </div>
@@ -2036,6 +2051,13 @@
         <div>Recorded By: <b id="inq-m-recby" style="color:var(--text);">—</b></div>
         <div>Inquiry ID: <span id="inq-m-id" class="mono" style="color:var(--text);">—</span></div>
         <div>Data Link: <span id="inq-m-link-status">Valid</span></div>
+        <div style="grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+          <label for="inq-m-status-select" style="font-weight:700; text-transform:uppercase; letter-spacing:.04em;">Status</label>
+          <select id="inq-m-status-select" class="u-in" style="font-size:12.5px; padding:6px 10px; width:auto; min-width:200px;"></select>
+          <button class="btn sm" id="inq-m-status-save" type="button">Change status</button>
+          <span id="inq-m-status-msg" class="em-msg" style="font-size:12px;"></span>
+          <button class="btn sm bad" id="inq-m-dnc" type="button" style="margin-left:auto;" title="Take this quote off the list and stop its reminders">Do not contact</button>
+        </div>
       </div>
 
       <!-- Quote Follow-up Reminders Card -->
@@ -4676,6 +4698,10 @@
               '<div class="em-ev-d">' + esc(rule.description || "") + '</div></td>' +
             '<td style="text-align:center;"><input type="checkbox" class="em-cellchk rule-enable-check" aria-label="Alert on"' + (rule.enabled ? ' checked' : '') + '></td>' +
             '<td><input type="text" class="em-cellin rule-recipients-input" value="' + esc(rule.recipients || "") + '" placeholder="name@yourdomain.com, other@yourdomain.com" autocomplete="off" aria-label="Recipients">' +
+              (rule.event === "customer_quote_response"
+                ? '<div class="em-ev-d" style="margin-top:8px;"><b>View-only copy</b> (e.g. a partner): sees the quote, project, customer name, answer and note. No Hub link or button, no customer email address.</div>' +
+                  '<input type="text" class="em-cellin rule-viewonly-input" value="' + esc(rule.view_only_recipients || "") + '" placeholder="partner@theirdomain.com" autocomplete="off" aria-label="View-only recipients">'
+                : '') +
               '<div class="em-ev-d rule-err" style="color:var(--bad);" hidden></div></td>' +
             '<td><select class="em-cellin rule-mode-select" aria-label="Timing"><option value="instant"' + (rule.mode === 'instant' ? ' selected' : '') + '>Instant</option><option value="digest"' + (rule.mode === 'digest' ? ' selected' : '') + '>Digest</option></select></td>' +
             '<td style="text-align:right;"><button class="btn xs rule-save-btn" type="button" data-event="' + esc(rule.event) + '">Save</button></td>';
@@ -4880,13 +4906,16 @@
       var enabled = tr.querySelector(".rule-enable-check").checked;
       var recipients = tr.querySelector(".rule-recipients-input").value.trim();
       var mode = tr.querySelector(".rule-mode-select").value;
+      var viewOnlyEl = tr.querySelector(".rule-viewonly-input");
 
       btn.disabled = true;
       errEl.hidden = true;
       fetch("/api/email/rules/" + encodeURIComponent(eventName), {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: enabled, recipients: recipients, mode: mode })
+        body: JSON.stringify(viewOnlyEl
+          ? { enabled: enabled, recipients: recipients, mode: mode, view_only_recipients: viewOnlyEl.value.trim() }
+          : { enabled: enabled, recipients: recipients, mode: mode })
       })
       .then(emailJson)
       .then(function (res) {
@@ -5487,6 +5516,8 @@
     status: "",
     source: "",
     has_email: "",
+    year: "",
+    dnc: "exclude",   // exclude = the working list, only = the Do Not Contact page
     items: []
   };
 
@@ -5698,6 +5729,8 @@
           emailPctEl.textContent = pct + "%";
         }
         if (attEl) attEl.textContent = Number(missingEmail + brokenLinks).toLocaleString();
+        var dncCount = document.getElementById("inq-dnc-count");
+        if (dncCount) dncCount.textContent = Number(summary.do_not_contact || 0).toLocaleString();
 
         // Rebuilt on every load (not just the first) so counts follow the live refresh, and
         // listed in Access's own lookup order, including entries nobody uses yet.
@@ -5719,6 +5752,8 @@
         }
         fillFilter("inq-status-filter", data.statuses, "status_id", "status_name", "All statuses");
         fillFilter("inq-source-filter", data.sources, "source_id", "source_name", "All sources");
+        fillFilter("inq-year-filter", (data.years || []).map(function (y) { return { year: y.year, count: y.count, label: y.year }; }),
+                   "year", "label", "All years");
       })
       .catch(function () {});
   }
@@ -5731,7 +5766,9 @@
       q: inqState.q,
       status: inqState.status,
       source: inqState.source,
-      has_email: inqState.has_email
+      has_email: inqState.has_email,
+      year: inqState.year,
+      dnc: inqState.dnc
     });
 
     var rowsEl = document.getElementById("inq-rows");
@@ -5883,10 +5920,66 @@
           }
         }
 
+        fillInquiryStatusSelect(d.status_id);
+        var dncBtn = document.getElementById("inq-m-dnc");
+        if (dncBtn) {
+          dncBtn.dataset.id = d.inquiry_id;
+          dncBtn.dataset.flag = d.do_not_contact ? "1" : "0";
+          dncBtn.textContent = d.do_not_contact ? "Restore to quotes" : "Do not contact";
+          dncBtn.className = d.do_not_contact ? "btn sm" : "btn sm bad";
+        }
         fetchInquiryReminder(inquiryNum);
         modalBg.classList.add("open");
       })
       .catch(function () {});
+  }
+
+  // Status lives in Access; the Hub writes it there and reports only what Access accepted.
+  function fillInquiryStatusSelect(currentId) {
+    var sel = document.getElementById("inq-m-status-select");
+    var msg = document.getElementById("inq-m-status-msg");
+    if (msg) msg.textContent = "";
+    if (!sel) return;
+    fetch("/api/inquiries/filters")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (f) {
+        sel.innerHTML = "";
+        ((f && f.statuses) || []).forEach(function (s) {
+          if (typeof s.status_id !== "number") return;   // skip the "(No status)" entry
+          var o = document.createElement("option");
+          o.value = s.status_id; o.textContent = s.status_name;
+          sel.appendChild(o);
+        });
+        if (currentId != null) sel.value = String(currentId);
+      })
+      .catch(function () {});
+  }
+
+  var inqStatusSaveBtn = document.getElementById("inq-m-status-save");
+  if (inqStatusSaveBtn) {
+    inqStatusSaveBtn.addEventListener("click", function () {
+      var sel = document.getElementById("inq-m-status-select");
+      var msg = document.getElementById("inq-m-status-msg");
+      if (!sel || !sel.value || !currentInquiryNum) return;
+      var label = sel.options[sel.selectedIndex].textContent;
+      if (Number(sel.value) !== 5 && !window.confirm("Change this quote to \"" + label + "\"?\nIts follow-up reminders will stop.")) return;
+      inqStatusSaveBtn.disabled = true;
+      msg.className = "em-msg"; msg.textContent = "Saving to Access…";
+      fetch("/api/inquiries/" + encodeURIComponent(currentInquiryNum) + "/status", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status_id: Number(sel.value) })
+      })
+        .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
+        .then(function (res) {
+          if (!res.ok) throw new Error((res.body && res.body.detail) || "Could not change the status");
+          msg.className = "em-msg ok"; msg.textContent = res.body.changed ? "Saved to Access." : "No change.";
+          var n = currentInquiryNum;
+          openInquiryModal(n);
+          if (typeof fetchInquiries === "function") fetchInquiries();
+        })
+        .catch(function (err) { msg.className = "em-msg bad"; msg.textContent = err.message; })
+        .finally(function () { inqStatusSaveBtn.disabled = false; });
+    });
   }
 
   function closeInquiryModal() {
@@ -6233,6 +6326,77 @@
     });
   }
 
+  var inqYearSelect = document.getElementById("inq-year-filter");
+  if (inqYearSelect) {
+    inqYearSelect.addEventListener("change", function () {
+      inqState.year = inqYearSelect.value;
+      inqState.page = 1;
+      fetchInquiries();
+    });
+  }
+
+  // Active quotes vs the Do Not Contact page. A quote is in exactly one of them.
+  function setInqScope(scope) {
+    inqState.dnc = scope;
+    inqState.page = 1;
+    inqSelected.clear();
+    document.querySelectorAll("#inq-scope [data-inq-scope]").forEach(function (b) {
+      var on = b.dataset.inqScope === scope;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+    });
+    var dncPage = scope === "only";
+    ["inq-sel-enable", "inq-sel-pause", "inq-sel-resume", "inq-sel-disable", "inq-sel-dnc"].forEach(function (id) {
+      var el = document.getElementById(id); if (el) el.hidden = dncPage;
+    });
+    var restore = document.getElementById("inq-sel-restore"); if (restore) restore.hidden = !dncPage;
+    var empty = document.getElementById("inq-empty");
+    if (empty) empty.textContent = dncPage ? "No quotes are marked Do Not Contact." : "No quotes found matching your filters.";
+    updateSelectionBar();
+    fetchInquiries();
+  }
+  document.querySelectorAll("#inq-scope [data-inq-scope]").forEach(function (b) {
+    b.addEventListener("click", function () { setInqScope(b.dataset.inqScope); });
+  });
+
+  function setDnc(ids, flag, outEl, then) {
+    if (!ids.length) return;
+    var verb = flag ? "Mark " + ids.length + " quote(s) Do Not Contact?\nThey leave this list and their follow-up reminders stop."
+                    : "Restore " + ids.length + " quote(s) to the quotes list?";
+    if (!window.confirm(verb)) return;
+    if (outEl) { outEl.className = "em-msg"; outEl.textContent = "Saving to Access…"; }
+    fetch("/api/inquiries/dnc", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: ids, dnc: flag })
+    })
+      .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, body: b }; }); })
+      .then(function (res) {
+        if (!res.ok) throw new Error((res.body && res.body.detail) || "Could not save");
+        if (outEl) { outEl.className = "em-msg ok"; outEl.textContent = flag ? "Moved to Do Not Contact." : "Restored."; }
+        inqSelected.clear();
+        fetchInquiries();
+        loadInquiryFilters();
+        if (then) then();
+      })
+      .catch(function (err) { if (outEl) { outEl.className = "em-msg bad"; outEl.textContent = err.message; } });
+  }
+  var inqSelDnc = document.getElementById("inq-sel-dnc");
+  if (inqSelDnc) inqSelDnc.addEventListener("click", function () {
+    setDnc(Array.from(inqSelected), true, document.getElementById("inq-sel-result"));
+  });
+  var inqSelRestore = document.getElementById("inq-sel-restore");
+  if (inqSelRestore) inqSelRestore.addEventListener("click", function () {
+    setDnc(Array.from(inqSelected), false, document.getElementById("inq-sel-result"));
+  });
+  var inqModalDnc = document.getElementById("inq-m-dnc");
+  if (inqModalDnc) inqModalDnc.addEventListener("click", function () {
+    var id = Number(inqModalDnc.dataset.id || 0);
+    if (!id) return;
+    setDnc([id], inqModalDnc.dataset.flag !== "1", document.getElementById("inq-m-status-msg"), function () {
+      setTimeout(closeInquiryModal, 700);
+    });
+  });
+
   var inqEmailSelect = document.getElementById("inq-email-filter");
   if (inqEmailSelect) {
     inqEmailSelect.addEventListener("change", function () {
@@ -6306,7 +6470,9 @@
         q: inqState.q,
         status: inqState.status,
         source: inqState.source,
-        has_email: inqState.has_email
+        has_email: inqState.has_email,
+        year: inqState.year,
+        dnc: inqState.dnc
       });
       window.location.href = "/api/inquiries/export/csv?" + params.toString();
     });
@@ -6423,7 +6589,8 @@
     var btn = this;
     btn.disabled = true;
     var qs = new URLSearchParams({ q: inqState.q, status: inqState.status,
-                                   source: inqState.source, has_email: inqState.has_email });
+                                   source: inqState.source, has_email: inqState.has_email,
+                                   year: inqState.year, dnc: inqState.dnc });
     fetch("/api/inquiries/ids?" + qs.toString())
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (d) {
@@ -6526,5 +6693,7 @@
 </script>
   </div><!-- /.hub-content -->
 </div><!-- /.hub-body -->
+<script src="/static/vendor/motion.js" defer></script>
+<script src="/static/hub-motion.js?v={{ hub_css_v }}" defer></script>
 </body>
 </html>

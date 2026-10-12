@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+import dashboard_auth
 import mirror.store
 from main import app
 from mailer import email_store, followup_email, quote_response, reminder_scheduler, reminder_store
@@ -89,7 +90,7 @@ def test_email_has_a_link_per_answer_and_an_unsubscribe(env):
     assert "cid:cb-logo" in page
     assert "Unsubscribe from these follow-ups: " + BASE in text
     # the text around the marker keeps its order: greeting, options, closing
-    assert text.index("Hello.") < text.index("Where does your project stand") < text.index("Thanks.")
+    assert text.index("Hello.") < text.index("Choose one, it takes a second") < text.index("Thanks.")
 
 
 def test_email_without_a_public_address_has_no_dead_links(env):
@@ -555,3 +556,215 @@ def test_csv_export_honours_the_id_based_status_filter(env):
 def test_ids_endpoint_accepts_the_new_none_filters(env):
     mirror.store.mirror_store().replace_inquiries([_inquiry(), {**_inquiry(), "inquiry_id": 3322, "inquiry_number": "2026-1008-22", "status_id": 0, "status_name": ""}])
     assert client.get("/api/inquiries/ids", params={"status": "none"}).json()["ids"] == [3322]
+
+
+# ── partner's view-only copy ────────────────────────────────────────────────
+
+PARTNER = "partner@example.com"
+
+
+def test_partner_gets_a_copy_with_no_hub_link_and_no_customer_email(env):
+    email_store.set_rule("customer_quote_response", True, "sunil@example.com", db_path=env["db"],
+                         view_only_recipients=PARTNER)
+    _series(env["db"])
+    assert _post(5, reason=["Cost"], note="too pricey").status_code == 200
+    mails = _staff_mail(env["db"])
+    assert len(mails) == 2
+    full = next(m for m in mails if "sunil@example.com" in m["to_recipients"])
+    copy = next(m for m in mails if PARTNER in m["to_recipients"])
+    # the owner's mail is unchanged: customer email and the Hub button
+    assert EMAIL in full["body_text"] and BASE in full["body_html"]
+    # the partner sees the answer and the note, nothing that opens the Hub or identifies the contact
+    assert "Cost" in copy["body_text"] and "too pricey" in copy["body_text"] and "2026-1008-01" in copy["body_text"]
+    assert "Darshil Amalkar" in copy["body_text"]
+    for blob in (copy["body_text"], copy["body_html"]):
+        assert EMAIL not in blob and BASE not in blob and "Open Access Hub" not in blob and "href" not in blob
+    assert PARTNER not in full["to_recipients"]
+
+
+def test_someone_on_both_lists_gets_only_the_full_mail(env):
+    email_store.set_rule("customer_quote_response", True, "sunil@example.com", db_path=env["db"],
+                         view_only_recipients="Sunil@Example.com, " + PARTNER)
+    _post(5)
+    mails = _staff_mail(env["db"])
+    assert len(mails) == 2
+    copy = next(m for m in mails if PARTNER in m["to_recipients"])
+    assert "sunil@example.com" not in copy["to_recipients"].lower()
+
+
+def test_test_mode_sends_both_versions_to_the_test_address_only(env):
+    email_store.set_rule("customer_quote_response", True, "sunil@example.com", db_path=env["db"],
+                         view_only_recipients=PARTNER)
+    email_store.set_setting("dev_redirect", "me@example.com", db_path=env["db"])
+    _post(5)
+    mails = _staff_mail(env["db"])
+    assert len(mails) == 2 and all(m["to_recipients"] == "me@example.com" for m in mails)
+    assert sum(1 for m in mails if "href" not in m["body_html"]) == 1
+
+
+def test_view_only_list_is_rejected_for_alerts_that_carry_approval_links(env):
+    app.dependency_overrides[dashboard_auth.require_dashboard] = lambda: {"allowed": True}
+    try:
+        r = client.put("/api/email/rules/pin_reset_requested",
+                       json={"enabled": True, "recipients": "a@example.com", "view_only_recipients": PARTNER})
+        assert r.status_code == 422
+        ok = client.put("/api/email/rules/customer_quote_response",
+                        json={"enabled": True, "recipients": "a@example.com", "view_only_recipients": PARTNER})
+        assert ok.status_code == 200
+        rule = next(x for x in client.get("/api/email/rules").json() if x["event"] == "customer_quote_response")
+        assert rule["view_only_recipients"] == PARTNER
+        bad = client.put("/api/email/rules/customer_quote_response",
+                         json={"enabled": True, "recipients": "a@example.com", "view_only_recipients": "nope"})
+        assert bad.status_code == 422
+    finally:
+        app.dependency_overrides.pop(dashboard_auth.require_dashboard, None)
+
+
+# ── changing a quote's status from the Hub ──────────────────────────────────
+
+class _FakeAccess:
+    def __init__(self, fail=False):
+        self.sql, self.fail = [], fail
+
+    def cursor(self):
+        return self
+
+    def execute(self, sql, params=()):
+        if self.fail:
+            raise RuntimeError("database is locked")
+        self.sql.append((sql, params))
+
+    def commit(self):
+        pass
+
+    def close(self):
+        pass
+
+
+@pytest.fixture
+def status_env(env, monkeypatch):
+    import access_bridge_test
+    import config
+    mirror.store._singleton.set_meta("inquiry_status_lookup", [
+        {"id": 4, "name": "Quote Progressing"}, {"id": 5, "name": "Quote Submitted"},
+        {"id": 12, "name": "Project Lost"}])
+    monkeypatch.setattr(config, "ACCESS_DB_PATH", "x.accdb")
+    monkeypatch.setattr(config, "TS_WRITE_THROUGH", True)
+    fake = _FakeAccess()
+    monkeypatch.setattr(access_bridge_test, "get_connection", lambda: fake)
+    app.dependency_overrides[dashboard_auth.require_dashboard] = lambda: {"allowed": True}
+    yield {**env, "access": fake}
+    app.dependency_overrides.pop(dashboard_auth.require_dashboard, None)
+
+
+def test_status_change_writes_access_updates_the_list_and_stops_reminders(status_env):
+    _series(status_env["db"])
+    r = client.put("/api/inquiries/2026-1008-01/status", json={"status_id": 12})
+    assert r.status_code == 200 and r.json()["status_name"] == "Project Lost"
+    sql, params = status_env["access"].sql[0]
+    assert "UPDATE T_Inquiry SET Inquiry_Status" in sql and params[0] == 12 and params[-1] == 3314
+    assert client.get("/api/inquiries/2026-1008-01").json()["status_name"] == "Project Lost"
+    assert reminder_store.get_followup_series(3314, db_path=status_env["db"])["status"] == "stopped"
+
+
+def test_status_back_to_quote_submitted_leaves_reminders_alone(status_env):
+    client.put("/api/inquiries/2026-1008-01/status", json={"status_id": 4})
+    _series(status_env["db"])
+    assert client.put("/api/inquiries/2026-1008-01/status", json={"status_id": 5}).status_code == 200
+    assert reminder_store.get_followup_series(3314, db_path=status_env["db"])["status"] == "active"
+
+
+def test_status_must_exist_in_access_and_failures_change_nothing(status_env, monkeypatch):
+    assert client.put("/api/inquiries/2026-1008-01/status", json={"status_id": 999}).status_code == 422
+    assert client.put("/api/inquiries/nope/status", json={"status_id": 12}).status_code == 404
+    import access_bridge_test
+    monkeypatch.setattr(access_bridge_test, "get_connection", lambda: _FakeAccess(fail=True))
+    r = client.put("/api/inquiries/2026-1008-01/status", json={"status_id": 12})
+    assert r.status_code == 502 and "locked" in r.json()["detail"]
+    assert client.get("/api/inquiries/2026-1008-01").json()["status_name"] == "Quote Submitted"
+
+
+def test_new_wording_buttons_and_upgrade_of_untouched_previous_default(env, tmp_path):
+    text, page = followup_email.build(
+        reminder_store.DEFAULT_FOLLOWUP_TEMPLATE["body_text"].replace("{response_options}", "{response_options}"),
+        {}, base_url=BASE, inquiry_id=3314,
+    )
+    for label in ("Update my quote", "Still deciding", "On hold or cancelled", "Prefer to talk it through?"):
+        assert label in page
+    assert "Update my quote: " + BASE in text
+
+    db = str(tmp_path / "up.db")
+    reminder_store.init_reminder_db(db_path=db)
+    conn = reminder_store.get_connection(db)
+    with conn:
+        conn.execute("UPDATE message_templates SET body_text = ?, subject = ?",
+                     (reminder_store._PREVIOUS_DEFAULT_BODY, reminder_store._PREVIOUS_DEFAULT_SUBJECT))
+    conn.close()
+    reminder_store.init_reminder_db(db_path=db)
+    t = reminder_store.get_default_template(db_path=db)
+    assert t["body_text"] == reminder_store.DEFAULT_FOLLOWUP_TEMPLATE["body_text"]
+    assert t["subject"] == reminder_store.DEFAULT_FOLLOWUP_TEMPLATE["subject"]
+
+
+# ── year filter, Do Not Contact page, blank CSV cells ───────────────────────
+
+def _inq(i, number, date, **kw):
+    return {**_inquiry(), "inquiry_id": i, "inquiry_number": number, "inquiry_date": date, **kw}
+
+
+def test_year_filter_and_do_not_contact_scopes(status_env):
+    m = mirror.store._singleton
+    m.replace_inquiries([_inq(1, "2025-0101-01", "2025-01-01"), _inq(2, "2026-0101-01", "2026-01-01"),
+                         _inq(3, "2026-0202-01", "2026-02-02", do_not_contact=1)])
+    names = lambda **q: sorted(it["inquiry_number"] for it in m.get_inquiries(**q)["items"])  # noqa: E731
+    assert names() == ["2025-0101-01", "2026-0101-01"]                  # the DNC quote is off the list
+    assert names(year="2026") == ["2026-0101-01"]
+    assert names(dnc="only") == ["2026-0202-01"]
+    assert len(names(dnc="all")) == 3
+    f = m.get_inquiry_filters()
+    assert [(y["year"], y["count"]) for y in f["years"]] == [("2026", 1), ("2025", 1)]
+    assert f["summary"]["do_not_contact"] == 1 and f["summary"]["total"] == 2
+
+
+def test_do_not_contact_writes_access_hides_the_quote_and_stops_reminders(status_env):
+    _series(status_env["db"])
+    r = client.post("/api/inquiries/dnc", json={"ids": [3314], "dnc": True})
+    assert r.status_code == 200 and r.json()["changed"] == 1
+    sql, params = status_env["access"].sql[0]
+    assert "Do_Not_Contact = ?" in sql and params[0] == 1 and params[-1] == 3314
+    assert client.get("/api/inquiries").json()["total"] == 0
+    assert client.get("/api/inquiries?dnc=only").json()["total"] == 1
+    assert reminder_store.get_followup_series(3314, db_path=status_env["db"])["status"] == "stopped"
+    back = client.post("/api/inquiries/dnc", json={"ids": [3314], "dnc": False})
+    assert back.status_code == 200 and status_env["access"].sql[-1][1][0] == 0
+    assert client.get("/api/inquiries").json()["total"] == 1
+
+
+def test_do_not_contact_without_the_access_column_says_how_to_add_it(status_env, monkeypatch):
+    import access_bridge_test
+
+    class NoColumn(_FakeAccess):
+        def execute(self, sql, params=()):
+            raise RuntimeError("Too few parameters. Expected 4.")
+    monkeypatch.setattr(access_bridge_test, "get_connection", lambda: NoColumn())
+    r = client.post("/api/inquiries/dnc", json={"ids": [3314], "dnc": True})
+    assert r.status_code == 409 and "Database Changes" in r.json()["detail"]
+    assert client.get("/api/inquiries").json()["total"] == 1
+
+
+def test_inquiry_csv_leaves_empty_cells_blank(status_env):
+    mirror.store._singleton.replace_inquiries([_inq(5, "2026-0303-01", "2026-03-03", customer_phone=None, role_name=None)])
+    text = client.get("/api/inquiries/export/csv").text
+    assert "None" not in text and ",0," not in text.split("\n", 1)[1]
+    assert text.splitlines()[0].endswith("Do Not Contact")
+
+
+def test_customer_unsubscribe_flags_the_quote_in_access(env, monkeypatch):
+    import access_bridge_test
+    import config
+    fake = _FakeAccess()
+    monkeypatch.setattr(config, "ACCESS_DB_PATH", "x.accdb")
+    monkeypatch.setattr(config, "TS_WRITE_THROUGH", True)
+    monkeypatch.setattr(access_bridge_test, "get_connection", lambda: fake)
+    quote_response.record_response(3314, 7, db_path=env["db"])
+    assert any("Do_Not_Contact = 1" in sql for sql, _ in fake.sql)

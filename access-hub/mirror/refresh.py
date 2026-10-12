@@ -69,6 +69,9 @@ INQUIRIES_SQL = (
     "Inquiry_Status, Recorded_By, DateCreated, DateModified "
     "FROM T_Inquiry"
 )
+# Do_Not_Contact is a 1.6.3 column the client's database may not have yet: the refresh tries the
+# query with it and falls back to the old one, so an older database keeps working.
+INQUIRIES_SQL_DNC = INQUIRIES_SQL.replace("DateModified FROM", "DateModified, Do_Not_Contact FROM")
 INQUIRY_STATUS_SQL = "SELECT ID, Inquiry_Status FROM T_InquiryStatus"
 INQUIRY_SOURCE_SQL = "SELECT ID, Source FROM T_InquirySource"
 CUSTOMER_ROLE_SQL = "SELECT ID, Role FROM T_CustomerRole"
@@ -118,6 +121,18 @@ def _coerce_id(value: Any) -> Optional[int]:
 def _rows_as_dicts(cursor) -> list[dict]:
     cols = [d[0] for d in cursor.description]
     return [dict(zip(cols, row)) for row in cursor.fetchall()]
+
+
+def _truthy(v) -> int:
+    """Access flag as 1/0: accepts 1/0, Yes/No (-1/True) and text."""
+    if v is None:
+        return 0
+    if isinstance(v, str):
+        return 1 if v.strip().lower() in ("1", "-1", "true", "yes", "y") else 0
+    try:
+        return 1 if int(v) != 0 else 0
+    except (TypeError, ValueError):
+        return 0
 
 
 def _default_conn_factory():
@@ -353,7 +368,10 @@ def refresh_inquiries(
                 }
 
         # 3. Inquiries
-        cur.execute(INQUIRIES_SQL)
+        try:
+            cur.execute(INQUIRIES_SQL_DNC)
+        except Exception:  # noqa: BLE001 - column not added yet
+            cur.execute(INQUIRIES_SQL)
         inq_src = _rows_as_dicts(cur)
 
         rows = []
@@ -410,6 +428,7 @@ def refresh_inquiries(
                 "recorded_by": str(r.get("Recorded_By") or "").strip(),
                 "has_customer_email": bool(cust and cust.get("email")),
                 "is_broken_link": is_broken,
+                "do_not_contact": _truthy(r.get("Do_Not_Contact")),
             })
 
         count = store.replace_inquiries(rows)

@@ -68,6 +68,7 @@ _INQUIRY_COLUMNS = (
     "recorded_by",
     "has_customer_email",
     "is_broken_link",
+    "do_not_contact",
 )
 
 
@@ -161,11 +162,15 @@ class MirrorStore:
                     recorded_by        TEXT DEFAULT '',
                     has_customer_email INTEGER DEFAULT 0,
                     is_broken_link     INTEGER DEFAULT 0,
+                    do_not_contact     INTEGER DEFAULT 0,
                     extra_json         TEXT,
                     updated_at         TEXT NOT NULL
                 )
                 """
             )
+            have = {r["name"] for r in self._conn.execute("PRAGMA table_info(inquiries)")}
+            if "do_not_contact" not in have:  # mirror created before 1.6.3
+                self._conn.execute("ALTER TABLE inquiries ADD COLUMN do_not_contact INTEGER DEFAULT 0")
             self._conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_inquiries_num ON inquiries(inquiry_number)"
             )
@@ -334,6 +339,7 @@ class MirrorStore:
                 "recorded_by": (r.get("recorded_by") or r.get("Recorded_By") or "").strip(),
                 "has_customer_email": 1 if (r.get("customer_email") or "").strip() else 0,
                 "is_broken_link": 1 if r.get("is_broken_link") else 0,
+                "do_not_contact": 1 if r.get("do_not_contact") else 0,
             }
             extra = {
                 k: v for k, v in r.items()
@@ -353,14 +359,14 @@ class MirrorStore:
                     job_site_name, job_site_address, status_id, status_name,
                     source_id, source_name, role_id, role_name, project_type_id,
                     project_type_name, project_info, project_details, recorded_by,
-                    has_customer_email, is_broken_link, extra_json, updated_at
+                    has_customer_email, is_broken_link, do_not_contact, extra_json, updated_at
                 ) VALUES (
                     :inquiry_id, :inquiry_number, :inquiry_date, :customer_id, :customer_name,
                     :customer_company, :customer_email, :customer_phone, :project_id,
                     :job_site_name, :job_site_address, :status_id, :status_name,
                     :source_id, :source_name, :role_id, :role_name, :project_type_id,
                     :project_type_name, :project_info, :project_details, :recorded_by,
-                    :has_customer_email, :is_broken_link, :extra_json, :updated_at
+                    :has_customer_email, :is_broken_link, :do_not_contact, :extra_json, :updated_at
                 )
                 """,
                 [{**p, "updated_at": ts} for p in prepared],
@@ -403,9 +409,25 @@ class MirrorStore:
         has_email: str = "",
         limit: int = 50,
         offset: int = 0,
+        year: str = "",
+        dnc: str = "exclude",
     ) -> dict:
         where_clauses = []
         params = []
+
+        # Do-not-contact quotes are kept off the working list; "only" is the DNC page.
+        dnc_clean = (dnc or "exclude").strip().lower()
+        if dnc_clean == "only":
+            where_clauses.append("do_not_contact = 1")
+        elif dnc_clean != "all":
+            where_clauses.append("do_not_contact = 0")
+
+        yr_clean = (year or "").strip()
+        if yr_clean.isdigit() and len(yr_clean) == 4:
+            where_clauses.append("substr(inquiry_date, 1, 4) = ?")
+            params.append(yr_clean)
+        elif yr_clean.lower() == "none":
+            where_clauses.append("(inquiry_date IS NULL OR inquiry_date = '')")
 
         q_clean = (q or "").strip()
         if q_clean:
@@ -490,6 +512,25 @@ class MirrorStore:
         row = cur.fetchone()
         return dict(row) if row else None
 
+    def set_inquiry_status(self, inquiry_id: int, status_id: int, status_name: str) -> None:
+        """Show a status change at once; the next Access refresh re-reads the real value."""
+        with self._lock, self._conn:
+            self._conn.execute(
+                "UPDATE inquiries SET status_id = ?, status_name = ?, updated_at = ? WHERE inquiry_id = ?",
+                (int(status_id), status_name, _now_iso(), int(inquiry_id)),
+            )
+
+    def set_inquiry_dnc(self, inquiry_ids: Iterable[int], flag: bool) -> None:
+        """Move quotes on/off the do-not-contact page at once; the next refresh re-reads Access."""
+        ids = [int(i) for i in inquiry_ids]
+        if not ids:
+            return
+        with self._lock, self._conn:
+            self._conn.executemany(
+                "UPDATE inquiries SET do_not_contact = ?, updated_at = ? WHERE inquiry_id = ?",
+                [(1 if flag else 0, _now_iso(), i) for i in ids],
+            )
+
     def _filter_options(self, kind: str) -> list[dict]:
         """
         The status / source drop-down: EVERY entry of Access's lookup table in Access's own
@@ -503,11 +544,12 @@ class MirrorStore:
             r["k"]: r["n"]
             for r in self._conn.execute(
                 f"SELECT {id_col} AS k, COUNT(*) AS n FROM inquiries "
-                f"WHERE {name_col} != '' GROUP BY {id_col}"
+                f"WHERE {name_col} != '' AND do_not_contact = 0 GROUP BY {id_col}"
             )
         }
         none_count = self._conn.execute(
-            f"SELECT COUNT(*) FROM inquiries WHERE {id_col} IS NULL OR {id_col} = 0 OR {name_col} = ''"
+            f"SELECT COUNT(*) FROM inquiries WHERE do_not_contact = 0 AND "
+            f"({id_col} IS NULL OR {id_col} = 0 OR {name_col} = '')"
         ).fetchone()[0]
 
         lookup = self.get_meta(f"inquiry_{kind}_lookup") or []
@@ -542,13 +584,24 @@ class MirrorStore:
                 SUM(has_customer_email) AS with_email,
                 SUM(CASE WHEN has_customer_email = 0 THEN 1 ELSE 0 END) AS missing_email,
                 SUM(is_broken_link) AS broken_links
-            FROM inquiries
+            FROM inquiries WHERE do_not_contact = 0
             """
         )
         summary = dict(cur.fetchone() or {})
+        summary["do_not_contact"] = self._conn.execute(
+            "SELECT COUNT(*) FROM inquiries WHERE do_not_contact = 1").fetchone()[0]
+        years = [
+            {"year": r["y"], "count": r["n"]}
+            for r in self._conn.execute(
+                "SELECT substr(inquiry_date, 1, 4) AS y, COUNT(*) AS n FROM inquiries "
+                "WHERE do_not_contact = 0 AND inquiry_date GLOB '[0-9][0-9][0-9][0-9]*' "
+                "GROUP BY y ORDER BY y DESC"
+            )
+        ]
         return {
             "statuses": statuses,
             "sources": sources,
+            "years": years,
             "summary": summary,
         }
 

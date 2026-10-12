@@ -83,6 +83,8 @@ def list_inquiries(
     status: Optional[str] = Query(default="", description="Status name or status ID"),
     source: Optional[str] = Query(default="", description="Source name or source ID"),
     has_email: Optional[str] = Query(default="", description="1/with_email or 0/missing_email"),
+    year: Optional[str] = Query(default="", description="Four-digit year of the inquiry date"),
+    dnc: Optional[str] = Query(default="exclude", description="exclude (default) | only | all"),
     limit: int = Query(default=50, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
 ):
@@ -93,6 +95,8 @@ def list_inquiries(
         status=status or "",
         source=source or "",
         has_email=has_email or "",
+        year=year or "",
+        dnc=dnc or "exclude",
         limit=limit,
         offset=offset,
     )
@@ -104,11 +108,13 @@ def list_inquiry_ids(
     status: Optional[str] = "",
     source: Optional[str] = "",
     has_email: Optional[str] = "",
+    year: Optional[str] = "",
+    dnc: Optional[str] = "exclude",
 ):
     """Every inquiry id matching the filters (no paging) - backs "select all N matching" in the quotes table."""
     res = mirror_store().get_inquiries(
         q=q or "", status=status or "", source=source or "", has_email=has_email or "",
-        limit=5000, offset=0,
+        year=year or "", dnc=dnc or "exclude", limit=5000, offset=0,
     )
     return {"total": res.get("total", 0),
             "ids": [it["inquiry_id"] for it in res.get("items", []) if it.get("inquiry_id") is not None]}
@@ -157,8 +163,10 @@ def export_inquiries_csv(
     status: Optional[str] = Query(default=""),
     source: Optional[str] = Query(default=""),
     has_email: Optional[str] = Query(default=""),
+    year: Optional[str] = Query(default=""),
+    dnc: Optional[str] = Query(default="exclude"),
 ):
-    """Export filtered inquiries to CSV format."""
+    """Export filtered inquiries to CSV format. Empty values are left blank, never written as 0 or None."""
     store = mirror_store()
     # Fetch all matching rows up to 10,000 for export
     res = store.get_inquiries(
@@ -166,10 +174,15 @@ def export_inquiries_csv(
         status=status or "",
         source=source or "",
         has_email=has_email or "",
+        year=year or "",
+        dnc=dnc or "exclude",
         limit=10000,
         offset=0,
     )
     items = res.get("items", [])
+
+    def cell(v):
+        return "" if v is None else v
 
     output = io.StringIO()
     writer = csv.writer(output)
@@ -188,25 +201,27 @@ def export_inquiries_csv(
         "Project Type",
         "Project Info",
         "Recorded By",
+        "Do Not Contact",
     ])
 
     for row in items:
-        writer.writerow([
-            row.get("inquiry_number", ""),
-            row.get("inquiry_date", ""),
-            row.get("status_name", ""),
-            row.get("source_name", ""),
-            row.get("customer_name", ""),
-            row.get("customer_company", ""),
-            row.get("customer_email", ""),
-            row.get("customer_phone", ""),
-            row.get("job_site_name", ""),
-            row.get("job_site_address", ""),
-            row.get("role_name", ""),
-            row.get("project_type_name", ""),
-            row.get("project_info", ""),
-            row.get("recorded_by", ""),
-        ])
+        writer.writerow([cell(v) for v in (
+            row.get("inquiry_number"),
+            row.get("inquiry_date"),
+            row.get("status_name"),
+            row.get("source_name"),
+            row.get("customer_name"),
+            row.get("customer_company"),
+            row.get("customer_email"),
+            row.get("customer_phone"),
+            row.get("job_site_name"),
+            row.get("job_site_address"),
+            row.get("role_name"),
+            row.get("project_type_name"),
+            row.get("project_info"),
+            row.get("recorded_by"),
+            1 if row.get("do_not_contact") else None,
+        )])
 
     csv_content = output.getvalue()
     return Response(
@@ -404,6 +419,135 @@ def get_inquiry_detail(inquiry_ref: str):
             detail=f"Inquiry '{inquiry_ref}' not found.",
         )
     return item
+
+
+class InquiryDncRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ids: List[int] = Field(min_length=1, max_length=5000)
+    dnc: bool = True
+
+
+@router.post("/dnc")
+def set_inquiries_dnc(body: InquiryDncRequest):
+    """
+    Put quotes on, or take them off, the Do Not Contact page. The flag lives in Access
+    (T_Inquiry.Do_Not_Contact, 1 or 0), so it is written there first. Marking a quote also stops its
+    follow-up reminders, so nothing more is sent to that customer about it.
+    """
+    import datetime
+    import config
+
+    if not (config.ACCESS_DB_PATH and config.TS_WRITE_THROUGH):
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Writing to Access is turned off on this Hub, so Do Not Contact cannot be saved.")
+    store = mirror_store()
+    items = [store.get_inquiry(i) for i in dict.fromkeys(body.ids)]
+    items = [it for it in items if it]
+    if not items:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="None of those quotes were found.")
+
+    flag = 1 if body.dnc else 0
+    now = datetime.datetime.now().replace(microsecond=0)
+    try:
+        from access_bridge_test import get_connection
+        conn = get_connection()
+        try:
+            cur = conn.cursor()
+            for it in items:
+                cur.execute(
+                    "UPDATE T_Inquiry SET Do_Not_Contact = ?, DateModified = ?, ModifiedBy = ? WHERE Inquiry_ID = ?",
+                    (flag, now, "Hub dashboard", int(it["inquiry_id"])),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001 - tell the user, change nothing
+        logger.warning("could not write Do_Not_Contact: %s", exc)
+        text = str(exc)
+        if "Do_Not_Contact" in text or "Too few parameters" in text:
+            detail = ("T_Inquiry has no Do_Not_Contact column yet. Add it with the Database Changes tool "
+                      "(or in Access: a Number field named Do_Not_Contact), then try again.")
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=detail)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,
+                            detail=f"Could not write to Access (is the database busy?): {exc}")
+
+    store.set_inquiry_dnc([it["inquiry_id"] for it in items], body.dnc)
+    if body.dnc:
+        for it in items:
+            try:
+                reminder_store.stop_followup_series(
+                    it.get("inquiry_number") or str(it["inquiry_id"]), reason="Marked Do Not Contact")
+            except Exception:  # noqa: BLE001 - no schedule is fine
+                pass
+    logger.info("Do Not Contact %s for %d quote(s)", "set" if body.dnc else "cleared", len(items))
+    return {"success": True, "changed": len(items), "dnc": body.dnc}
+
+
+class InquiryStatusRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status_id: int = Field(ge=1)
+
+
+@router.put("/{inquiry_ref}/status")
+def set_inquiry_status(inquiry_ref: str, body: InquiryStatusRequest):
+    """
+    Change a quote's status. The status lives in Access (T_Inquiry.Inquiry_Status), so it is
+    written there first; the Hub only reports success once Access has the new value. Leaving
+    "Quote Submitted" stops the quote's follow-up reminders.
+    """
+    import datetime
+    import config
+
+    store = mirror_store()
+    item = store.get_inquiry(inquiry_ref)
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                            detail=f"Inquiry '{inquiry_ref}' not found.")
+
+    lookup = {e["id"]: e["name"] for e in (store.get_meta("inquiry_status_lookup") or [])}
+    if body.status_id not in lookup:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="That status is not in Access's status list.")
+    new_name = lookup[body.status_id]
+
+    old_id = item.get("status_id")
+    if old_id is not None and int(old_id) == body.status_id:
+        return {"success": True, "changed": False, "status_id": body.status_id, "status_name": new_name}
+
+    if not (config.ACCESS_DB_PATH and config.TS_WRITE_THROUGH):
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Writing to Access is turned off on this Hub, so the status cannot be changed.")
+    try:
+        from access_bridge_test import get_connection
+        conn = get_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                "UPDATE T_Inquiry SET Inquiry_Status = ?, DateModified = ?, ModifiedBy = ? WHERE Inquiry_ID = ?",
+                (body.status_id, datetime.datetime.now().replace(microsecond=0), "Hub dashboard",
+                 int(item["inquiry_id"])),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001 - tell the user, change nothing
+        logger.warning("could not write status for inquiry %s: %s", inquiry_ref, exc)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,
+                            detail=f"Could not write to Access (is the database busy?): {exc}")
+
+    store.set_inquiry_status(item["inquiry_id"], body.status_id, new_name)
+    if body.status_id != 5:
+        try:
+            reminder_store.stop_followup_series(
+                item.get("inquiry_number") or str(item["inquiry_id"]),
+                reason=f"Status changed to {new_name}",
+            )
+        except Exception:  # noqa: BLE001 - no schedule is fine
+            pass
+    logger.info("Inquiry %s status -> %s (%s)", item.get("inquiry_number"), new_name, body.status_id)
+    return {"success": True, "changed": True, "status_id": body.status_id, "status_name": new_name}
 
 
 @router.get("/{inquiry_ref}/reminder")

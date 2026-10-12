@@ -148,3 +148,75 @@ def test_pull_reports_a_wrong_key_and_network_failure(env, monkeypatch):
         raise OSError("timed out")
     monkeypatch.setattr(followup_pull, "_call", down)
     assert "could not reach" in followup_pull.pull_once(db_path=env)["error"]
+
+
+class FakeAccess:
+    """Records the SQL the Hub sends to Access; stands in for pyodbc."""
+
+    def __init__(self):
+        self.sql = []
+
+    def cursor(self):
+        return self
+
+    def execute(self, sql, params=()):
+        self.sql.append((sql, params))
+
+    def commit(self):
+        pass
+
+    def close(self):
+        pass
+
+
+@pytest.fixture
+def fake_access(monkeypatch):
+    fake = FakeAccess()
+    monkeypatch.setattr(config, "ACCESS_DB_PATH", "fake.accdb")
+    monkeypatch.setattr(config, "TS_WRITE_THROUGH", True)
+    monkeypatch.setattr("access_bridge_test.get_connection", lambda: fake)
+    return fake
+
+
+def test_lost_answer_is_written_to_access_and_moves_status(env, fake_access):
+    quote_response.record_response(3314, 6, reasons=["Cost"], note="went with X", db_path=env)
+    first, second = fake_access.sql
+    assert "Customer_Response_A" in first[0] and "Customer_Response_Date" in first[0]
+    assert first[1][0] == "Project was awarded to another contractor"
+    assert first[1][1] == "Cost; went with X"
+    assert first[1][3] == 3314
+    # Project Lost, but only while still "Quote Submitted"
+    assert "Inquiry_Status = ?" in second[0] and "Inquiry_Status = ?" in second[0].split("WHERE")[1]
+    assert second[1][0] == 12 and second[1][-1] == 5
+
+
+def test_remind_answer_records_reply_but_leaves_status(env, fake_access):
+    quote_response.record_response(3314, 2, db_path=env)
+    assert len(fake_access.sql) == 1
+
+
+def test_access_failure_never_loses_the_answer(env, monkeypatch):
+    monkeypatch.setattr(config, "ACCESS_DB_PATH", "fake.accdb")
+    monkeypatch.setattr(config, "TS_WRITE_THROUGH", True)
+
+    def boom():
+        raise RuntimeError("locked")
+    monkeypatch.setattr("access_bridge_test.get_connection", boom)
+    quote_response.record_response(3314, 5, db_path=env)
+    assert quote_response.list_responses(3314, db_path=env)
+
+
+def test_quote_reply_alert_names_customer_and_project():
+    from mailer.templates import render_event
+    subject, text, html = render_event("customer_quote_response", {
+        "inquiry_number": "2026-1010-92", "answer": "Quote needs to be revised",
+        "customer_email": "c@example.com", "customer_name": "Acme Builders",
+        "project_name": "Lakeview Tower",
+    })
+    for body in (text, html):
+        assert "Acme Builders" in body and "Lakeview Tower" in body
+
+
+def test_alert_names_come_from_the_mirror(env, fake_access):
+    names = quote_response._names(3314, None)
+    assert names == {"customer_name": "Test Customer", "project_name": ""}

@@ -3,9 +3,10 @@ Customer answers to a quote follow-up email.
 
 Each follow-up email carries one signed link per answer ("Remind me in 1 week", "Project is on
 hold", "Please do not follow up again", ...). The customer lands on a small page, optionally
-gives a reason, and this module records the answer and applies its effect to the reminder
-schedule. Nothing here writes to Access: the answer lives in the Hub's own `quote_responses`
-table (Access has no field for a rejection reason) and is shown on the dashboard.
+gives a reason, and this module records the answer, applies its effect to the reminder
+schedule and writes it back to the inquiry in Access (Customer_Response_A/B/Date, plus the
+inquiry status for answers that settle the quote). The full history stays in the Hub's own
+`quote_responses` table and is shown on the dashboard.
 """
 from __future__ import annotations
 
@@ -40,6 +41,21 @@ OPTIONS: dict[int, dict[str, Any]] = {
     7: {"label": "Please do not follow up again", "effect": "dnc", "note": True},
     8: {"label": "Quote needs to be revised", "effect": "pause", "note": True},
     9: {"label": "Still evaluating options / decision pending", "effect": "keep"},
+}
+
+# Inquiry_Status ids in T_InquiryStatus that an answer moves a quote to.
+DNC_OPTION = 7  # "Please do not follow up again"
+STATUS_QUOTE_SUBMITTED = 5
+STATUS_QUOTE_PROGRESSING = 4
+STATUS_PROJECT_CANCELLED = 11
+STATUS_PROJECT_LOST = 12
+# option -> new status. Only applied while the quote is still "Quote Submitted", so a late
+# answer can never drag an inquiry back from Deposit Received, Drawing Approved, etc.
+OPTION_STATUS = {
+    4: STATUS_PROJECT_CANCELLED,
+    5: STATUS_PROJECT_LOST,
+    6: STATUS_PROJECT_LOST,
+    8: STATUS_QUOTE_PROGRESSING,
 }
 
 THANKS = {
@@ -103,6 +119,65 @@ def _clip(text: Any, n: int) -> str:
 
 def _utc_str(dt: datetime.datetime) -> str:
     return dt.astimezone(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _names(inquiry_id: int, series: Optional[dict]) -> dict:
+    """Customer and project names for the staff alert (same sources the follow-up email uses)."""
+    inq: dict = {}
+    try:
+        from mirror.store import mirror_store
+        inq = mirror_store().get_inquiry(str(inquiry_id)) or {}
+    except Exception:  # noqa: BLE001 - names are a nicety, never block the alert
+        pass
+    return {
+        "customer_name": inq.get("customer_name") or (series or {}).get("customer_name") or "",
+        "project_name": inq.get("job_site_name") or inq.get("project_info") or "",
+    }
+
+
+def write_to_access(inquiry_id: int, option_key: int, label: str, detail: str,
+                    when: datetime.datetime) -> bool:
+    """Write the answer onto the inquiry row in Access. Fail-soft: never blocks the answer.
+
+    Customer_Response_A = what they chose, _B = their reasons/note, _Date = when. The status
+    moves only for answers that settle the quote (see OPTION_STATUS).
+    """
+    import config
+    if not (config.ACCESS_DB_PATH and config.TS_WRITE_THROUGH):
+        return False
+    try:
+        from access_bridge_test import get_connection
+        local = reminder_store.get_chicago_now(when).replace(tzinfo=None, microsecond=0)
+        conn = get_connection()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                "UPDATE T_Inquiry SET Customer_Response_A = ?, Customer_Response_B = ?, "
+                "Customer_Response_Date = ? WHERE Inquiry_ID = ?",
+                (_clip(label, 255), _clip(detail, 255), local, int(inquiry_id)),
+            )
+            new_status = OPTION_STATUS.get(int(option_key))
+            if new_status:
+                cur.execute(
+                    "UPDATE T_Inquiry SET Inquiry_Status = ?, DateModified = ?, ModifiedBy = ? "
+                    "WHERE Inquiry_ID = ? AND Inquiry_Status = ?",
+                    (new_status, local, "Customer reply", int(inquiry_id), STATUS_QUOTE_SUBMITTED),
+                )
+            conn.commit()
+            if int(option_key) == DNC_OPTION:
+                # "Please do not follow up again": take the quote off the working list. Separate
+                # statement, so a database without the Do_Not_Contact column still gets the answer.
+                try:
+                    cur.execute("UPDATE T_Inquiry SET Do_Not_Contact = 1 WHERE Inquiry_ID = ?", (int(inquiry_id),))
+                    conn.commit()
+                except Exception:  # noqa: BLE001
+                    logger.warning("T_Inquiry has no Do_Not_Contact column; answer saved without the flag")
+        finally:
+            conn.close()
+        return True
+    except Exception:  # noqa: BLE001 - Access busy/unreachable must not lose the answer
+        logger.exception("could not write customer answer to Access for inquiry %s", inquiry_id)
+        return False
 
 
 def list_responses(inquiry_id: int, limit: int = 20, db_path: Optional[str] = None) -> list[dict]:
@@ -193,11 +268,17 @@ def record_response(
         conn.close()
     logger.info("Quote response: inquiry %s -> %s", ref, detail)
 
+    b_text = ", ".join(clean_reasons)
+    if clean_note:
+        b_text = f"{b_text}; {clean_note}" if b_text else clean_note
+    write_to_access(int(inquiry_id), int(option_key), opt["label"], b_text, now)
+
     # Tell staff (recipient set on the Email page). notify() is fail-soft.
     from mailer.notify import notify
     notify(
         "customer_quote_response",
-        {"inquiry_number": ref, "answer": detail, "customer_email": email, "note": clean_note},
+        {"inquiry_number": ref, "answer": detail, "customer_email": email, "note": clean_note,
+         **_names(int(inquiry_id), series)},
         db_path=db_path,
     )
     return {"effect": kind, "message": THANKS[kind], "label": opt["label"]}

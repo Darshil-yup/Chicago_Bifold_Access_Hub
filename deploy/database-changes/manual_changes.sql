@@ -38,3 +38,10 @@ INSERT INTO T_Contacts ([Contact Type], Company, [First Name], Active) VALUES ('
 INSERT INTO T_Contacts ([Contact Type], Company, [First Name], Active) VALUES ('Employee', 'Chicago BiFold', 'Douglas', True);
 INSERT INTO T_Contacts ([Contact Type], Company, [First Name], Active) VALUES ('Employee', 'Chicago BiFold', 'Jesse', True);
 INSERT INTO T_Contacts ([Contact Type], Company, [First Name], Active) VALUES ('Employee', 'Chicago BiFold', 'Jordon', True);
+
+-- 6. T_Inquiry: customer replies and Do Not Contact (1 = do not contact, 0 = normal)
+ALTER TABLE T_Inquiry ADD COLUMN Customer_Response_A TEXT(255);
+ALTER TABLE T_Inquiry ADD COLUMN Customer_Response_B TEXT(255);
+ALTER TABLE T_Inquiry ADD COLUMN Customer_Response_Date DATETIME;
+ALTER TABLE T_Inquiry ADD COLUMN Do_Not_Contact INTEGER;
+UPDATE T_Inquiry SET Do_Not_Contact = 0 WHERE Do_Not_Contact IS NULL;

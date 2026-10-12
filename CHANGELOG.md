@@ -21,6 +21,35 @@ Shipped artefacts seen in `dist/`: installers **1.2.0, 1.3.0, 1.4.0, 1.4.1** · 
 - Worker API writes are unauthenticated until `REQUIRE_WORKER_AUTH=1` — S-1.
 - `deploy/backup.ps1` omits `timesheet.db` and `hub.env` and targets the repo layout — S-11.
 
+## 2026-10-12 — 1.6.3: Do Not Contact page, year filter, blank CSV cells, new follow-up wording (update module only)
+
+Update module **1.6.3** (`exe` + `resources`, requires 1.5.0 or later). Includes everything in 1.6.2.
+
+### Added
+- **Quotes: Do Not Contact.** New `Do_Not_Contact` column at the end of `T_Inquiry` (1 = do not contact, 0 = normal). A "Do not contact" button on the selection bar and in the quote window takes quotes off the working list and stops their reminders; the **Do not contact** tab lists them, and **Restore to quotes** puts them back. A customer who answers "Please do not follow up again" is flagged the same way. Active-list counts and the CSV export leave them out unless that tab is open.
+- **Quotes: Year filter** (by inquiry date, with counts).
+- The Database Changes tool adds the `T_Inquiry` columns (`Customer_Response_A/B/Date`, `Do_Not_Contact`) and sets `Do_Not_Contact` to 0 on existing quotes; `manual_changes.sql` has the same statements. Without the column the Hub keeps working: the Do Not Contact button explains what to add.
+- New default wording for the customer follow-up email (subject, body, buttons, footer). Only a template nobody has edited is replaced.
+
+### Changed
+- CSV exports leave nothing-entered cells blank instead of 0 (timesheet day columns, line total, clocked total; quotes export). The timesheet export column "Access contact id" is now **Employee ID**.
+
+### Fixed
+- Outlined buttons (Hub "Disable reminders", Timesheet "Export CSV" and similar) were drawn dark-on-dark by the 1.6.2 polish layer and could not be read. Only solid-blue buttons get the gradient now.
+
+## 2026-10-11 — 1.6.2: customer replies reach Access, UI polish (update module only)
+
+Update module **1.6.2** (`exe` + `resources`, requires 1.5.0 or later).
+
+### Added
+- **Customer answers are written to Access.** When a customer answers a follow-up email, the Hub fills `Customer_Response_A` (the answer), `Customer_Response_B` (reasons and note) and `Customer_Response_Date` on the inquiry. Answers that settle the quote also move `Inquiry_Status`, but only while it is still "Quote Submitted": cancelled → Project Cancelled, bought elsewhere / awarded to another contractor → Project Lost, revise → Quote Progressing. A locked or unreachable Access database never loses the answer.
+- The "Customer replied to quote" alert email now shows the project name and customer name.
+- UI polish layer (`hub-polish.css`) and motion layer (`hub-motion.js`, Framer Motion `motion` 11.18.2 vendored in `static/vendor/`) on the Hub dashboard and the Timesheet.
+
+### Fixed
+- Dashboard stat tiles flashed on every live refresh (their entrance animation replayed). They now animate once per page load.
+- Script and style links carry a version number, so UI edits show without a hard refresh.
+
 ## 2026-10-11 — 1.6.1: job list fixes, quotes page corrections (installer + update module)
 
 Full installer `AccessHub-Setup-1.6.1.exe` and update module **1.6.1** (`exe` + `resources`, requires 1.5.0 or later; it also applies over an installed 1.6.0 or an earlier 1.6.1 build). Everything in 1.6.0 is included.

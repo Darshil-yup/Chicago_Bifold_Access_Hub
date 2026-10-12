@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 import config
 import dashboard_auth
 from mailer import email_store, reminder_store, security
-from mailer.notify import active_dev_redirect
+from mailer.notify import VIEW_ONLY_EVENTS, active_dev_redirect
 from mailer.provider import EmailMessage
 from mailer.sender import get_active_provider
 from mailer.smtp_provider import SMTPEmailProvider
@@ -54,6 +54,7 @@ class RuleUpdate(BaseModel):
     enabled: bool
     recipients: str = Field(default="", max_length=1000)
     mode: str = Field(default="instant", pattern="^(instant|digest)$")
+    view_only_recipients: Optional[str] = Field(default=None, max_length=1000)
 
 
 class SendTestRequest(BaseModel):
@@ -255,22 +256,29 @@ def update_email_rule(event: str, body: RuleUpdate):
             detail=f"Unknown event rule: {event!r}",
         )
 
-    if body.recipients:
-        # Validate all provided addresses
-        parsed = security.parse_recipients(body.recipients)
-        raw_parts = [p.strip() for p in body.recipients.replace(";", ",").split(",") if p.strip()]
-        if len(parsed) != len(raw_parts):
-            invalid = [p for p in raw_parts if not security.is_valid_email(p)]
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail=f"Invalid email address(es) found: {', '.join(invalid)}",
-            )
+    if body.view_only_recipients and event not in VIEW_ONLY_EVENTS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A view-only copy is only available for customer quote answers.",
+        )
+    for field_value in (body.recipients, body.view_only_recipients):
+        if field_value:
+            # Validate all provided addresses
+            parsed = security.parse_recipients(field_value)
+            raw_parts = [p.strip() for p in field_value.replace(";", ",").split(",") if p.strip()]
+            if len(parsed) != len(raw_parts):
+                invalid = [p for p in raw_parts if not security.is_valid_email(p)]
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Invalid email address(es) found: {', '.join(invalid)}",
+                )
 
     email_store.set_rule(
         event=event,
         enabled=body.enabled,
         recipients=body.recipients,
         mode=body.mode,
+        view_only_recipients=body.view_only_recipients,
     )
     logger.info("Updated email rule for %r (enabled=%s, recipients=%s)", event, body.enabled, body.recipients)
     return {"success": True, "event": event}

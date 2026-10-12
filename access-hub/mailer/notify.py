@@ -55,6 +55,12 @@ def email_base_url() -> str:
     return (config.PUBLIC_APP_URL or "").rstrip("/")
 
 
+# Alerts that may be copied to a "view only" list. Only the customer's quote answer qualifies:
+# its view-only version carries no Hub link, and no approve/decline links exist in it. Alerts that
+# carry approval links (PIN reset, timesheet changes) must never be copied to anyone else.
+VIEW_ONLY_EVENTS = frozenset({"customer_quote_response"})
+
+
 def notify(
     event: str,
     payload: dict[str, Any],
@@ -112,6 +118,29 @@ def notify(
             dedupe_window_seconds=dedupe_window_seconds,
             db_path=db_path,
         )
+
+        # View-only copy (e.g. a partner): same answer, no Hub link, no customer contact details.
+        # Anyone already on the full list is left out so nobody gets two emails. In test mode the
+        # copy goes to the test address too, so the two versions can be compared.
+        if event in VIEW_ONLY_EVENTS and result.get("enqueued"):
+            if redirect:
+                copy_to = parse_recipients(redirect)
+            else:
+                full = {r.lower() for r in recipients}
+                copy_to = [r for r in parse_recipients(rule.get("view_only_recipients", ""))
+                           if r.lower() not in full]
+            if copy_to:
+                v_subject, v_text, v_html = render_event(event, {**payload, "view_only": True}, app_url="")
+                email_store.enqueue_email(
+                    event=event,
+                    to_recipients=copy_to,
+                    subject=v_subject,
+                    body_text=v_text,
+                    body_html=v_html,
+                    dedupe_key=f"{dedupe_key}:view" if dedupe_key else None,
+                    dedupe_window_seconds=dedupe_window_seconds,
+                    db_path=db_path,
+                )
 
         return bool(result.get("enqueued"))
 

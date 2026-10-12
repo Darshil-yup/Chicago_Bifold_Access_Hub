@@ -31,7 +31,15 @@ _FALLBACK_LAYOUT = (
 )
 
 _REMIND_KEYS = (1, 2, 3)
-_STATUS_KEYS = (9, 8, 4, 5, 6)
+_STATUS_KEYS = (8, 9, 4, 5, 6)
+# What the customer reads on each button. The stored answer keeps its own label (quote_response.OPTIONS).
+BUTTON_LABELS = {
+    8: "Update my quote",
+    9: "Still deciding",
+    4: "On hold or cancelled",
+    5: "Bought from another supplier",
+    6: "Chose another contractor",
+}
 
 
 def logo_path() -> Optional[Path]:
@@ -125,13 +133,13 @@ def _options_html(base_url: str, token: str) -> str:
     link = lambda k: quote_response.option_link(base_url, token, k)  # noqa: E731
     O = quote_response.OPTIONS
     pills = "".join(_pill(link(k), O[k]["label"].replace("Remind me in ", "In ")) for k in _REMIND_KEYS)
-    buttons = "".join(_button(link(k), O[k]["label"]) for k in _STATUS_KEYS)
+    buttons = "".join(_button(link(k), BUTTON_LABELS.get(k, O[k]["label"]), primary=(k == 8)) for k in _STATUS_KEYS)
     return f"""
       <tr><td style="padding:6px 32px 0;">
         <div style="background:#f4f7fb;border:1px solid #dbe4f0;border-radius:10px;padding:20px;">
-          <div style="font-size:16px;font-weight:700;color:{NAVY};margin:0 0 4px;">Where does your project stand?</div>
-          <div style="font-size:13px;color:#64748b;margin:0 0 16px;">One click is all it takes. No login needed.</div>
-          <div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:{RED};margin:0 0 8px;">Remind me</div>
+          <div style="font-size:16px;font-weight:700;color:{NAVY};margin:0 0 4px;">Choose one, it takes a second</div>
+          <div style="font-size:13px;color:#64748b;margin:0 0 16px;">Each choice is one click and tells us what to do next. No login needed.</div>
+          <div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:{RED};margin:0 0 8px;">Remind me later</div>
           <div style="margin:0 0 12px;">{pills}</div>
           <div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:{RED};margin:6px 0 8px;">Or tell us</div>
           {buttons}
@@ -162,8 +170,9 @@ def build(
     text = before
     if has_links:
         O = quote_response.OPTIONS
-        lines = ["", "Where does your project stand? Open the link that fits:"]
-        lines += [f"  {O[k]['label']}: {quote_response.option_link(base_url, token, k)}" for k in (1, 2, 3, 9, 8, 4, 5, 6)]
+        lines = ["", "Choose one, it takes a second. Open the link that fits:"]
+        lines += [f"  {BUTTON_LABELS.get(k) or O[k]['label']}: {quote_response.option_link(base_url, token, k)}"
+                  for k in (1, 2, 3, 8, 9, 4, 5, 6)]
         text += "\n" + "\n".join(lines)
     if after:
         text += "\n\n" + after

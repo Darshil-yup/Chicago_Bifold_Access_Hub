@@ -213,3 +213,13 @@ def test_a_fresh_punch_in_a_newer_week_than_any_entry_is_not_hidden():
     assert c.get("/api/dashboard/timesheets").json()["week_start"] == newer
     rows = c.get(f"/api/dashboard/clock?week={newer}").json()["rows"]
     assert any(r["employee"] == "Alpha" and r["open"] for r in rows)
+
+
+def test_csv_blank_not_zero_and_employee_id_header():
+    rows = _rows(_authed().get(f"/api/dashboard/timesheets.csv?from={_week_iso(-2)}&to={_week_iso(0)}").text)
+    header = rows[0]
+    assert "Employee ID" in header and "Access contact id" not in header
+    day_cols = [header.index(d) for d in ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")]
+    cells = [row[i] for row in rows[1:] for i in day_cols]
+    assert "0" not in cells and "0.0" not in cells        # nothing entered is blank, never 0
+    assert any(c for c in cells)                          # real hours are still there

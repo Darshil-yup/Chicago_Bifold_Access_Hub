@@ -360,8 +360,9 @@
     #btnClockOut.primary { background:var(--brand-red); border-color:var(--brand-red); }
     #btnClockOut.primary:hover:not(:disabled) { background:#a01318; }
   </style>
+  <link rel="stylesheet" href="/static/hub-polish.css?v={{ hub_css_v }}">
 </head>
-<body class="{{ 'kiosk' if mode == 'clock' else '' }}">
+<body class="ts-app {{ 'kiosk' if mode == 'clock' else '' }}">
 
 <div class="appbar">
   <div class="inner">
@@ -2241,7 +2242,10 @@
     table.querySelectorAll("tr").forEach((tr) => {
       const cells = [];
       tr.querySelectorAll("th, td").forEach((td) => {
-        let text = (td.innerText || td.textContent || "").replace(/"/g, '""').trim();
+        let text = (td.innerText || td.textContent || "").trim();
+        // Nothing entered shows as 0 or a dash on screen; in the file it is a blank cell.
+        if (td.tagName === "TD" && /^(0+(\.0+)?|[—–-])$/.test(text)) text = "";
+        text = text.replace(/"/g, '""');
         cells.push('"' + text + '"');
       });
       if (cells.length) lines.push(cells.join(","));
@@ -2469,5 +2473,7 @@
   })();
 })();
 </script>
+<script src="/static/vendor/motion.js" defer></script>
+<script src="/static/hub-motion.js?v={{ hub_css_v }}" defer></script>
 </body>
 </html>
