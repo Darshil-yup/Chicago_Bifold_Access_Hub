@@ -234,3 +234,34 @@ def test_update_and_set_active_whose_reread_is_empty_raise_not_found(monkeypatch
 
 def test_references_cover_purchasing_docs_project():
     assert ("T_PurchasingDocs", "Project_ID") in ca.REFERENCE_COLUMNS
+
+
+_NEW_REFS = [("T_PurchasingDocs", c) for c in ("Vendor_ID", "BillingAddrs_ID", "ShippingAddrs_ID", "CreatedBy_ID", "SubmittedBy_ID", "ApprovedBy_ID")] + [
+    ("T_MTODocDetails", "RequestedBy_ID"), ("T_MTODocDetails", "PulledBy_ID"), ("T_Followup_Schedules", "Customer_ID"),
+    ("T_Timeoff_Balances", "Employee_ID"), ("T_Timeoff_logs", "Employee_ID"), ("T_Timesheet_Weeks", "Employee_ID")]
+
+
+def test_reference_columns_include_purchase_followup_timeoff_and_weekly_links():
+    for pair in _NEW_REFS + [("T_PurchasingDocs", "Project_ID")]:
+        assert pair in ca.REFERENCE_COLUMNS, pair
+    norm = [(t, c.strip("[]")) for t, c in ca.REFERENCE_COLUMNS]
+    assert len(norm) == len(set(norm))
+
+
+def test_references_issues_one_count_query_per_pair(monkeypatch):
+    sqls = []
+
+    class Cur:
+        def execute(self, sql, *a):
+            sqls.append(sql)
+            return self
+
+        def fetchone(self):
+            return (0,)
+
+    be = ca.AccessBackend()
+    monkeypatch.setattr(be, "_conn", lambda: _Conn(Cur()))
+    assert be.references(5) == []
+    assert len(sqls) == len(ca.REFERENCE_COLUMNS)
+    for t, c in ca.REFERENCE_COLUMNS:
+        assert f"SELECT COUNT(*) FROM {t} WHERE {c} = ?" in sqls
