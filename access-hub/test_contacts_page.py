@@ -30,3 +30,10 @@ def test_script_never_asks_for_secret_fields():
     html = _page()
     block = html[html.index("/* contacts module */"):html.index("/* end contacts module */")]
     assert not re.search(r"password|profile_picture|documents", block, re.I)
+
+
+def test_failed_first_load_can_be_retried():
+    html = _page()
+    block = html[html.index("/* contacts module */"):html.index("/* end contacts module */")]
+    show = block[block.index("function show()"):]
+    assert ".catch(" in show and "st.loaded = false" in show.split(".catch(")[1]
