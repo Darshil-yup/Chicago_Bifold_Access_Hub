@@ -18,6 +18,7 @@ def env(tmp_path, monkeypatch):
     ca.set_backend(mem)
     monkeypatch.setattr(contact_routes, "mirror_store", lambda: store)
     monkeypatch.setattr(contact_routes, "active_worker_for", lambda cid: None)
+    monkeypatch.setattr(contact_routes, "hub_references", lambda cid: [])
     yield store, mem
     ca.set_backend(None)
 
@@ -158,3 +159,97 @@ def test_put_with_tax_status_succeeds_and_leaves_it_unchanged(env):
                                                 "values": {"city": "Joliet", "tax_status": "Exempt"}})
     assert r.status_code == 200, r.text
     assert mem.read_row(row["id"])["tax_status"] == "Taxable"
+
+
+# ── fix wave B ─────────────────────────────────────────────────────────────
+
+def test_conflict_refreshes_the_mirror_and_formats_the_time(env):
+    store, mem = env
+    row = _add(city="Chicago").json()
+    mem.rows[row["id"]].update(date_modified="2030-01-01T10:02:03", modified_by="Brian", city="Elsewhere")
+    r = client.put(f"{BASE}/{row['id']}", json={"expected_modified": row["date_modified"], "values": {"city": "X"}})
+    assert r.status_code == 409
+    msg = r.json()["detail"]["message"]
+    assert "2030-01-01 10:02:03" in msg and "T10" not in msg
+    assert client.get(f"{BASE}/{row['id']}").json()["city"] == "Elsewhere"        # mirror now matches Access
+
+
+def test_saved_but_not_reread_is_503_saved_unconfirmed(env, monkeypatch):
+    def boom(*a, **k):
+        raise ca.SavedNotReread(1)
+
+    monkeypatch.setattr(ca, "create_contact", boom)
+    r = _add()
+    d = r.json()["detail"]
+    assert r.status_code == 503 and d["code"] == "saved_unconfirmed"
+    assert d["message"] == "Saved in Access but could not be re-read; it will appear within a minute."
+
+
+def _ghost(store, cid=77):
+    store.upsert_contact({**{k: None for k in ca.rules.KEYS}, "id": cid, "contact_type": "Vendor", "company": "Ghost", "active": True,
+                          "date_created": "2026-01-01T00:00:00", "date_modified": "2026-01-01T00:00:00",
+                          "created_by": "x", "modified_by": "x"})
+    return cid
+
+
+def test_not_found_on_write_removes_the_ghost_from_the_mirror(env):
+    store, mem = env
+    for call in (lambda c: client.put(f"{BASE}/{c}", json={"expected_modified": None, "values": {"city": "X"}}),
+                 lambda c: client.post(f"{BASE}/{c}/deactivate", json={}),
+                 lambda c: client.post(f"{BASE}/{c}/restore"),
+                 lambda c: client.delete(f"{BASE}/{c}")):
+        cid = _ghost(store)
+        assert client.get(f"{BASE}/{cid}").status_code == 200
+        assert call(cid).status_code == 404
+        assert client.get(f"{BASE}/{cid}").status_code == 404
+
+
+def test_delete_refused_when_a_timesheet_worker_is_linked(env, monkeypatch):
+    store, mem = env
+    row = _add().json()
+    monkeypatch.setattr(contact_routes, "hub_references", lambda cid: [{"where": "Timesheet worker Pia Lee", "count": 1}])
+    r = client.delete(f"{BASE}/{row['id']}")
+    assert r.status_code == 409 and r.json()["detail"]["refs"][0]["where"] == "Timesheet worker Pia Lee"
+    assert row["id"] in mem.rows
+    assert {"where": "Timesheet worker Pia Lee", "count": 1} in client.get(f"{BASE}/{row['id']}/references").json()["refs"]
+
+
+def test_hub_references_finds_linked_worker_and_failure_counts_as_referenced(tmp_path, monkeypatch):
+    import sqlite3
+    from Timesheet import db as tdb
+    path = tmp_path / "ts.db"
+    c = sqlite3.connect(path)
+    c.execute("CREATE TABLE employees (id INTEGER PRIMARY KEY, name TEXT, active INTEGER, contact_id INTEGER)")
+    c.execute("INSERT INTO employees (name, active, contact_id) VALUES ('Pia Lee', 0, 5)")
+    c.commit()
+    c.close()
+    monkeypatch.setattr(tdb, "get_connection", lambda *a, **k: _rowconn(path))
+    assert contact_routes.hub_references(5) == [{"where": "Timesheet worker Pia Lee", "count": 1}]
+    assert contact_routes.hub_references(6) == []
+
+    def down(*a, **k):
+        raise RuntimeError("no timesheet db")
+
+    monkeypatch.setattr(tdb, "get_connection", down)
+    assert contact_routes.hub_references(6)[0]["count"] == 1
+
+
+def _rowconn(path):
+    import sqlite3
+    c = sqlite3.connect(path)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def test_csv_export_pages_through_every_row_and_starts_with_a_bom(env, monkeypatch):
+    store, mem = env
+    for i in range(5):
+        client.post(BASE, json={"values": {"contact_type": "Vendor", "company": f"Co {i}"}})
+    real = store.list_contacts
+    monkeypatch.setattr(store, "list_contacts",
+                        lambda q, t, s, a, so, d, page, size: real(q, t, s, a, so, d, page, min(size, 2)))
+    r = client.get(f"{BASE}/export/csv")
+    assert r.content.startswith(b"\xef\xbb\xbf")
+    assert "utf-8" in r.headers["content-type"].lower()
+    body = r.content.decode("utf-8-sig")
+    assert all(f"Co {i}" in body for i in range(5)) and len(body.strip().splitlines()) == 6

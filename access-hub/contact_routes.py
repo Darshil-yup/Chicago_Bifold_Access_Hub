@@ -60,6 +60,21 @@ def active_worker_for(contact_id: int) -> Optional[str]:
         conn.close()
 
 
+def hub_references(contact_id: int) -> list:
+    """Hub-side places that hold this contact: any timesheet employee row linked to it, active or not. Any error counts as referenced."""
+    try:
+        from Timesheet import db as tdb
+        conn = tdb.get_connection()
+        try:
+            rows = conn.execute("SELECT name FROM employees WHERE contact_id = ?", (int(contact_id),)).fetchall()
+        finally:
+            conn.close()
+        return [{"where": f"Timesheet worker {r['name']}", "count": 1} for r in rows]
+    except Exception as e:  # noqa: BLE001 - cannot prove it is unused, so treat it as in use
+        logger.warning("timesheet reference check for contact %s failed: %s", contact_id, e)
+        return [{"where": "timesheet check could not finish", "count": 1}]
+
+
 def _err(status: int, code: str, message: str, **extra) -> HTTPException:
     return HTTPException(status_code=status, detail={"code": code, "message": message, **extra})
 
@@ -70,8 +85,9 @@ def _shape(row: dict) -> dict:
     return out
 
 
-def _run(fn):
-    """Call a contacts_access function and turn its errors into the API's error shapes."""
+def _run(fn, cid: Optional[int] = None):
+    """Call a contacts_access function and turn its errors into the API's error shapes.
+    `cid`, when given, lets a NotFound drop the stale mirror row and a ConflictError refresh it from Access."""
     try:
         return fn()
     except rules.ContactError as e:
@@ -80,12 +96,19 @@ def _run(fn):
         raise _err(409, "duplicate", "A similar contact already exists.", matches=[_shape(m) for m in e.matches])
     except ca.ConflictError as e:
         who = e.modified_by or "someone else"
-        raise _err(409, "conflict", f"This contact was changed by {who} ({e.date_modified}). Reload it and try again.",
+        if e.current:
+            mirror_store().upsert_contact(e.current)
+        when = str(e.date_modified or "").replace("T", " ")
+        raise _err(409, "conflict", f"This contact was changed by {who} ({when}). Reload it and try again.",
                    modified_by=e.modified_by, date_modified=e.date_modified)
     except ca.ReferencedError as e:
         raise _err(409, "referenced", "This contact is in use and cannot be deleted. Deactivate it instead.", refs=e.refs)
     except ca.NotFound:
+        if cid is not None:
+            mirror_store().remove_contact(cid)
         raise _err(404, "not_found", "No such contact.")
+    except ca.SavedNotReread:
+        raise _err(503, "saved_unconfirmed", "Saved in Access but could not be re-read; it will appear within a minute.")
     except EmailConfigUnavailable as e:
         raise _err(503, "access_down", f"Access is not reachable, so nothing was saved. {e}")
     except Exception as e:  # noqa: BLE001
@@ -119,7 +142,13 @@ def zip_lookup(zip5: str):
 
 @router.get("/export/csv")
 def export_csv(q: str = "", contact_type: str = "", state: str = "", active: str = Query("active", pattern="^(active|inactive|all)$")):
-    rows = mirror_store().list_contacts(q, contact_type, state, active, "company", False, 1, 5000)["items"]
+    st, rows, page = mirror_store(), [], 1
+    while True:
+        res = st.list_contacts(q, contact_type, state, active, "company", False, page, 1000)
+        rows += res["items"]
+        if not res["items"] or len(rows) >= res["total"]:
+            break
+        page += 1
     cols = ["id", *rules.KEYS, "active", "date_created", "date_modified", "created_by", "modified_by"]
 
     def safe(v):
@@ -131,7 +160,7 @@ def export_csv(q: str = "", contact_type: str = "", state: str = "", active: str
     w.writerow(cols)
     for r in rows:
         w.writerow([safe(r.get(c)) for c in cols])
-    return StreamingResponse(iter([buf.getvalue()]), media_type="text/csv",
+    return StreamingResponse(iter([("﻿" + buf.getvalue()).encode("utf-8")]), media_type="text/csv; charset=utf-8",
                              headers={"Content-Disposition": 'attachment; filename="contacts.csv"'})
 
 
@@ -145,7 +174,7 @@ def get_contact(contact_id: int):
 
 @router.get("/{contact_id}/references")
 def contact_references(contact_id: int):
-    return {"refs": _run(lambda: ca.list_references(contact_id))}
+    return {"refs": _run(lambda: ca.list_references(contact_id), contact_id) + hub_references(contact_id)}
 
 
 @router.post("")
@@ -157,7 +186,8 @@ def add_contact(body: ContactCreate):
 
 @router.put("/{contact_id}")
 def edit_contact(contact_id: int, body: ContactUpdate):
-    row = _run(lambda: ca.update_contact(contact_id, body.values, expected_modified=body.expected_modified, force=body.force))
+    row = _run(lambda: ca.update_contact(contact_id, body.values, expected_modified=body.expected_modified, force=body.force),
+               contact_id)
     mirror_store().upsert_contact(row)
     return _shape(row)
 
@@ -169,20 +199,23 @@ def deactivate_contact(contact_id: int, body: DeactivateBody = DeactivateBody())
         raise _err(409, "worker_lockout",
                    f"{worker} is an active timesheet worker linked to this contact. Deactivating it will stop them signing in.",
                    worker=worker)
-    row = _run(lambda: ca.deactivate(contact_id))
+    row = _run(lambda: ca.deactivate(contact_id), contact_id)
     mirror_store().upsert_contact(row)
     return _shape(row)
 
 
 @router.post("/{contact_id}/restore")
 def restore_contact(contact_id: int):
-    row = _run(lambda: ca.restore(contact_id))
+    row = _run(lambda: ca.restore(contact_id), contact_id)
     mirror_store().upsert_contact(row)
     return _shape(row)
 
 
 @router.delete("/{contact_id}")
 def delete_contact(contact_id: int):
-    _run(lambda: ca.delete_contact(contact_id))
+    refs = _run(lambda: ca.list_references(contact_id), contact_id) + hub_references(contact_id)
+    if refs:
+        raise _err(409, "referenced", "This contact is in use and cannot be deleted. Deactivate it instead.", refs=refs)
+    _run(lambda: ca.delete_contact(contact_id), contact_id)
     mirror_store().remove_contact(contact_id)
     return {"deleted": contact_id}

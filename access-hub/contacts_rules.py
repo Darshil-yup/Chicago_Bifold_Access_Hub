@@ -4,6 +4,7 @@ duplicate. Used by contacts_access (writes) and contact_routes (messages). Nothi
 """
 from __future__ import annotations
 
+import math
 import re
 from typing import Optional
 
@@ -67,6 +68,9 @@ def clean(payload: dict) -> dict:
             try:
                 n = float(v)
             except (TypeError, ValueError):
+                errors[key] = "Must be a number"
+                continue
+            if not math.isfinite(n):
                 errors[key] = "Must be a number"
                 continue
             if n < 0:

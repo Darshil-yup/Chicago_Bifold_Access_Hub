@@ -40,10 +40,12 @@ def test_replace_drops_rows_gone_from_access(store):
 
 def test_replace_keeps_a_newer_local_row(store):
     store.replace_contacts([_row(1, city="Old")])
-    store.upsert_contact(_row(1, city="New", date_modified="2026-11-05T09:00:00"))
+    from datetime import datetime, timedelta
+    t = lambda s: (datetime.now() + timedelta(seconds=s)).replace(microsecond=0).isoformat()
+    store.upsert_contact(_row(1, city="New", date_modified=t(-5)))
     store.replace_contacts([_row(1, city="Old")])            # Access still shows the old value for a few seconds
     assert store.get_contact(1)["city"] == "New"
-    store.replace_contacts([_row(1, city="Newer", date_modified="2026-11-05T09:05:00")])
+    store.replace_contacts([_row(1, city="Newer", date_modified=t(60))])
     assert store.get_contact(1)["city"] == "Newer"
 
 
@@ -162,3 +164,51 @@ def test_unparseable_date_created_is_not_kept(store):
     store.replace_contacts([_row(1, date_created="garbage")])
     store.replace_contacts([])
     assert store.get_contact(1) is None
+
+
+def _stamp(seconds_ago):
+    from datetime import datetime, timedelta
+    return (datetime.now() - timedelta(seconds=seconds_ago)).replace(microsecond=0).isoformat()
+
+
+def test_locally_newer_row_older_than_a_minute_is_replaced_by_access(store):
+    store.replace_contacts([_row(1, city="Old")])
+    store.upsert_contact(_row(1, city="Local", date_modified=_stamp(300)))
+    store.replace_contacts([_row(1, city="Access")])
+    assert store.get_contact(1)["city"] == "Access"
+
+
+def test_locally_newer_row_saved_seconds_ago_is_kept(store):
+    store.replace_contacts([_row(1, city="Old")])
+    store.upsert_contact(_row(1, city="Local", date_modified=_stamp(10)))
+    store.replace_contacts([_row(1, city="Access")])
+    assert store.get_contact(1)["city"] == "Local"
+
+
+def test_unparseable_local_modified_stamp_does_not_crash_or_stick(store):
+    store.replace_contacts([_row(1, city="Old")])
+    store.upsert_contact(_row(1, city="Local", date_modified="zzz-garbage"))
+    store.replace_contacts([_row(1, city="Access")])
+    assert store.get_contact(1)["city"] == "Access"
+
+
+def test_a_failing_lookup_keeps_the_previous_list(store):
+    conn = FakeConn()
+    refresh.refresh_contacts(store, conn_factory=lambda: conn)
+    first = store.get_meta("contacts_lookups")
+    assert first["states"]
+
+    class Boom(FakeCursor):
+        def execute(self, sql, *a):
+            if "T_USStates" in sql:
+                raise RuntimeError("table locked")
+            return super().execute(sql, *a)
+
+    class BoomConn(FakeConn):
+        def cursor(self):
+            return Boom(self)
+
+    refresh.refresh_contacts(store, conn_factory=lambda: BoomConn())
+    look = store.get_meta("contacts_lookups")
+    assert look["states"] == first["states"]
+    assert look["types"] == ["Vendor", "Customer"]

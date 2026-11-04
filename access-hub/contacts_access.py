@@ -27,7 +27,7 @@ _META = {"id": "ID", "active": "Active", "date_created": "DateCreated", "date_mo
 REFERENCE_COLUMNS = [
     ("T_Inquiry", "Customer_ID"), ("T_Inquiry", "Project_ID"), ("T_Inquiry", "Shipping_ID"),
     ("T_MTODocs", "Project_ID"), ("T_MTODocs", "RequestedBy_ID"), ("T_MTODocs", "PulledBy_ID"),
-    ("T_PartsVendor", "Vendor_ID"),
+    ("T_PartsVendor", "Vendor_ID"), ("T_PurchasingDocs", "Project_ID"),
     ("T_TimeSheetDetails", "Employee_ID"), ("T_TimeSheetDetails", "Project_ID"), ("T_TimeSheetList", "Employee_ID"),
     ("T_TimeSheetClocking", "Employee_ID"), ("T_EmployeeClocking", "Employee_ID"), ("T_YouTube", "Project_ID"),
 ] + [("T_ProjectManagement", f"[{c}]") for c in (
@@ -45,10 +45,14 @@ class DuplicateError(Exception):
         self.matches = matches
 
 
+class SavedNotReread(Exception):
+    """The write went through but the row could not be read back (ACE can hide a fresh commit for a few seconds)."""
+
+
 class ConflictError(Exception):
-    def __init__(self, modified_by: Optional[str], date_modified: Optional[str]):
+    def __init__(self, modified_by: Optional[str], date_modified: Optional[str], current: Optional[dict] = None):
         super().__init__("changed by someone else")
-        self.modified_by, self.date_modified = modified_by, date_modified
+        self.modified_by, self.date_modified, self.current = modified_by, date_modified, current
 
 
 class ReferencedError(Exception):
@@ -127,7 +131,12 @@ class AccessBackend:
             conn.commit()
             # The ODBC driver does not return the new AutoNumber reliably, so find the row we just made (same pattern as resolvers.py).
             r = cur.execute("SELECT MAX(ID) FROM T_Contacts WHERE CreatedBy = ? AND DateCreated = ?", (user, now)).fetchone()
-            return self._read(cur, int(r[0]))
+            if r is None or r[0] is None:
+                raise SavedNotReread(user)
+            row = self._read(cur, int(r[0]))
+            if row is None:
+                raise SavedNotReread(r[0])
+            return row
         finally:
             conn.close()
 
@@ -139,7 +148,10 @@ class AccessBackend:
             args = list(values.values()) + [_now(), user]
             cur.execute(f"UPDATE T_Contacts SET {', '.join(sets)} WHERE ID = ?", (*args, int(cid)))
             conn.commit()
-            return self._read(cur, cid)
+            row = self._read(cur, cid)
+            if row is None:
+                raise NotFound(cid)
+            return row
         finally:
             conn.close()
 
@@ -150,7 +162,10 @@ class AccessBackend:
             cur.execute("UPDATE T_Contacts SET Active = ?, DateModified = ?, ModifiedBy = ? WHERE ID = ?",
                         (bool(active), _now(), user, int(cid)))
             conn.commit()
-            return self._read(cur, cid)
+            row = self._read(cur, cid)
+            if row is None:
+                raise NotFound(cid)
+            return row
         finally:
             conn.close()
 
@@ -293,14 +308,39 @@ def create_contact(payload: dict, *, force: bool = False, backend: Any = None) -
     return be.insert({k: v for k, v in values.items() if v is not None}, USER)
 
 
+def _norm_in(key: str, v: Any) -> Any:
+    """A payload or stored value in comparable form: strings stripped, blank -> None, numbers typed when they parse."""
+    if isinstance(v, str):
+        v = v.strip() or None
+    if v is None:
+        return None
+    try:
+        if key == "payment_terms":
+            return int(v)
+        if key == "credit_limit":
+            return float(v)
+    except (TypeError, ValueError):
+        return v
+    return v
+
+
+def _changed_only(payload: dict, current: dict) -> dict:
+    """The payload keys whose value differs from what Access holds. Unchanged legacy values are never re-validated or re-written."""
+    return {k: v for k, v in payload.items()
+            if k in rules.COLUMN_OF and k not in rules.READ_ONLY_KEYS and _norm_in(k, v) != _norm_in(k, current.get(k))}
+
+
 def update_contact(cid: int, payload: dict, *, expected_modified: Optional[str], force: bool = False, backend: Any = None) -> dict:
     be = _be(backend)
     current = be.read_row(cid)
     if current is None:
         raise NotFound(cid)
     if (current.get("date_modified") or None) != (expected_modified or None):
-        raise ConflictError(current.get("modified_by"), current.get("date_modified"))
-    values = rules.clean(payload)
+        raise ConflictError(current.get("modified_by"), current.get("date_modified"), current)
+    changed = _changed_only(payload, current)
+    if not changed:
+        return current
+    values = rules.clean(changed)
     merged = {**current, **values}
     missing = rules.check_required(merged, creating=False)
     if missing:

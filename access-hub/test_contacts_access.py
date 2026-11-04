@@ -129,3 +129,108 @@ def test_tax_status_is_never_written_on_create_or_update(mem):
     out = ca.update_contact(row["id"], {"city": "Joliet", "tax_status": "Exempt"}, expected_modified=row["date_modified"])
     assert out["city"] == "Joliet"
     assert mem.read_row(row["id"])["tax_status"] == "Taxable"
+
+
+# ── fix wave B ─────────────────────────────────────────────────────────────
+
+def test_unchanged_legacy_bad_email_does_not_block_editing_another_field(mem):
+    row = _new(city="Chicago")
+    mem.rows[row["id"]]["email"] = "legacy-not-an-email"
+    out = ca.update_contact(row["id"], {"email": "legacy-not-an-email", "city": "Joliet"}, expected_modified=row["date_modified"])
+    assert out["city"] == "Joliet" and out["email"] == "legacy-not-an-email"
+
+
+def test_existing_duplicate_edited_on_another_field_gets_no_duplicate_error(mem):
+    a = _new()
+    b = ca.create_contact({"contact_type": "Vendor", "company": "Acme Supply"}, force=True)
+    out = ca.update_contact(b["id"], {"company": "Acme Supply", "contact_type": "Vendor", "city": "Joliet"},
+                            expected_modified=b["date_modified"])
+    assert out["city"] == "Joliet" and a["id"] != b["id"]
+
+
+def test_changing_company_into_a_duplicate_is_still_flagged(mem):
+    _new()
+    other = ca.create_contact({"contact_type": "Vendor", "company": "Other Co"})
+    with pytest.raises(ca.DuplicateError):
+        ca.update_contact(other["id"], {"company": "Acme Supply"}, expected_modified=other["date_modified"])
+
+
+def test_update_sends_only_changed_columns(mem):
+    row = _new(city="Chicago", payment_terms=2, credit_limit=100.0)
+    calls = []
+    real = mem.update
+    mem.update = lambda cid, values, user: (calls.append(dict(values)), real(cid, values, user))[1]
+    ca.update_contact(row["id"], {"company": " Acme Supply ", "city": "Joliet", "payment_terms": "2", "credit_limit": "100",
+                                  "notes": ""}, expected_modified=row["date_modified"])
+    assert calls == [{"city": "Joliet"}]
+
+
+def test_update_with_nothing_changed_writes_nothing(mem):
+    row = _new(city="Chicago")
+    mem.update = lambda *a, **k: pytest.fail("must not write")
+    out = ca.update_contact(row["id"], {"city": "Chicago", "notes": None}, expected_modified=row["date_modified"])
+    assert out["id"] == row["id"]
+
+
+def test_conflict_error_carries_the_fresh_row(mem):
+    row = _new()
+    mem.rows[row["id"]].update(date_modified="2030-01-01T10:00:00", modified_by="Brian", city="Elsewhere")
+    with pytest.raises(ca.ConflictError) as e:
+        ca.update_contact(row["id"], {"city": "X"}, expected_modified=row["date_modified"])
+    assert e.value.current["city"] == "Elsewhere" and e.value.current["id"] == row["id"]
+
+
+class _Cur:
+    def __init__(self, max_id, row):
+        self.max_id, self.row = max_id, row
+
+    def execute(self, sql, *a):
+        self.sql = sql
+        return self
+
+    def fetchone(self):
+        if "MAX(ID)" in self.sql:
+            return (self.max_id,)
+        return self.row
+
+
+class _Conn:
+    def __init__(self, cur):
+        self.cur = cur
+
+    def cursor(self):
+        return self.cur
+
+    def commit(self):
+        pass
+
+    def close(self):
+        pass
+
+
+def _backend(monkeypatch, max_id=None, row=None):
+    be = ca.AccessBackend()
+    monkeypatch.setattr(be, "_conn", lambda: _Conn(_Cur(max_id, row)))
+    return be
+
+
+def test_insert_whose_new_id_cannot_be_found_raises_saved_not_reread(monkeypatch):
+    with pytest.raises(ca.SavedNotReread):
+        _backend(monkeypatch, max_id=None).insert({"company": "X", "contact_type": "Vendor"}, "u")
+
+
+def test_insert_whose_reread_is_empty_raises_saved_not_reread(monkeypatch):
+    with pytest.raises(ca.SavedNotReread):
+        _backend(monkeypatch, max_id=5, row=None).insert({"company": "X", "contact_type": "Vendor"}, "u")
+
+
+def test_update_and_set_active_whose_reread_is_empty_raise_not_found(monkeypatch):
+    be = _backend(monkeypatch, row=None)
+    with pytest.raises(ca.NotFound):
+        be.update(3, {"city": "X"}, "u")
+    with pytest.raises(ca.NotFound):
+        be.set_active(3, False, "u")
+
+
+def test_references_cover_purchasing_docs_project():
+    assert ("T_PurchasingDocs", "Project_ID") in ca.REFERENCE_COLUMNS

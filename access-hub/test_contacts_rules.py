@@ -82,3 +82,10 @@ def test_clean_silently_drops_read_only_keys():
     assert r.READ_ONLY_KEYS == ("tax_status",)
     assert r.clean({"company": "A", "tax_status": "Exempt"}) == {"company": "A"}
     assert "tax_status" in r.KEYS
+
+
+@pytest.mark.parametrize("bad", ["nan", "inf", "-inf", "Infinity", float("nan"), float("inf")])
+def test_clean_rejects_non_finite_credit_limit(bad):
+    with pytest.raises(r.ContactError) as e:
+        r.clean({"credit_limit": bad})
+    assert e.value.fields["credit_limit"] == "Must be a number"
