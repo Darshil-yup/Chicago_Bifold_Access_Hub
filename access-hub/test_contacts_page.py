@@ -37,3 +37,11 @@ def test_failed_first_load_can_be_retried():
     block = html[html.index("/* contacts module */"):html.index("/* end contacts module */")]
     show = block[block.index("function show()"):]
     assert ".catch(" in show and "st.loaded = false" in show.split(".catch(")[1]
+
+
+def test_tax_status_is_shown_but_read_only():
+    html = _page()
+    block = html[html.index("/* contacts module */"):html.index("/* end contacts module */")]
+    assert '["tax_status", "Tax status", "ro"]' in block
+    form = block[block.index("var form = el(\"form\""):block.index("function collect")]
+    assert 'f[2] === "ro"' in form

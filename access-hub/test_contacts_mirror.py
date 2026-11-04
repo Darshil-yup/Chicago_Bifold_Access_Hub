@@ -132,3 +132,33 @@ def test_refresh_contacts_never_selects_secret_columns_and_stores_lookups(store)
     assert look["types"] == ["Vendor", "Customer"] and look["states"] == [{"name": "Illinois", "abbr": "IL"}]
     assert look["payment_terms"] == [{"id": 1, "name": "Net 30"}]
     assert store.get_meta("contacts_synced_at")
+
+
+def _ago(seconds):
+    from datetime import datetime, timedelta
+    return (datetime.now() - timedelta(seconds=seconds)).replace(microsecond=0).isoformat()
+
+
+def test_just_created_row_absent_from_incoming_survives(store):
+    store.replace_contacts([_row(1, date_created=_ago(10))])
+    store.replace_contacts([_row(2)])
+    assert store.get_contact(1) is not None and store.get_contact(2) is not None
+
+
+def test_old_row_absent_from_incoming_is_removed(store):
+    store.replace_contacts([_row(1, date_created=_ago(300))])
+    store.replace_contacts([_row(2)])
+    assert store.get_contact(1) is None
+
+
+def test_empty_refresh_clears_old_rows_but_keeps_a_fresh_one(store):
+    store.replace_contacts([_row(1, date_created=_ago(300)), _row(2, date_created=_ago(10)), _row(3, date_created=None)])
+    store.replace_contacts([])
+    assert store.get_contact(1) is None and store.get_contact(3) is None
+    assert store.get_contact(2) is not None
+
+
+def test_unparseable_date_created_is_not_kept(store):
+    store.replace_contacts([_row(1, date_created="garbage")])
+    store.replace_contacts([])
+    assert store.get_contact(1) is None

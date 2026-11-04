@@ -120,3 +120,12 @@ def test_zip_lookup(mem):
     assert ca.lookup_zip("60601") == {"city": "Chicago", "state": "IL"}
     assert ca.lookup_zip("00000") is None
     assert ca.lookup_zip("abc") is None
+
+
+def test_tax_status_is_never_written_on_create_or_update(mem):
+    row = _new(tax_status="Exempt")
+    assert mem.read_row(row["id"])["tax_status"] is None
+    mem.rows[row["id"]]["tax_status"] = "Taxable"
+    out = ca.update_contact(row["id"], {"city": "Joliet", "tax_status": "Exempt"}, expected_modified=row["date_modified"])
+    assert out["city"] == "Joliet"
+    assert mem.read_row(row["id"])["tax_status"] == "Taxable"

@@ -22,6 +22,8 @@ FIELDS = [
     ("credit_limit", "Credit Limit", "money", None), ("notes", "Notes", "text", None),
 ]
 KEYS = [f[0] for f in FIELDS]
+# Shown and mirrored, never written: Access refuses any UPDATE/INSERT that names a multi-valued field (error -3209).
+READ_ONLY_KEYS = ("tax_status",)
 COLUMN_OF = {f[0]: f[1] for f in FIELDS}
 _KIND = {f[0]: f[2] for f in FIELDS}
 _MAX = {f[0]: f[3] for f in FIELDS}
@@ -46,7 +48,7 @@ def clean(payload: dict) -> dict:
     """Known fields only, strings stripped and blank -> None, numbers typed. Raises ContactError listing every bad field."""
     out, errors = {}, {}
     for key in KEYS:
-        if key not in payload:
+        if key not in payload or key in READ_ONLY_KEYS:
             continue
         v = payload[key]
         if isinstance(v, str):

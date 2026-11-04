@@ -148,3 +148,13 @@ def test_csv_export_has_filtered_rows_and_no_secrets(env):
     assert "'=cmd" in r.text                              # spreadsheet formula neutralised
     only = client.get(f"{BASE}/export/csv", params={"q": "chicago"}).text
     assert "Acme Supply" in only and "cmd" not in only
+
+
+def test_put_with_tax_status_succeeds_and_leaves_it_unchanged(env):
+    store, mem = env
+    row = _add().json()
+    mem.rows[row["id"]]["tax_status"] = "Taxable"
+    r = client.put(f"{BASE}/{row['id']}", json={"expected_modified": row["date_modified"],
+                                                "values": {"city": "Joliet", "tax_status": "Exempt"}})
+    assert r.status_code == 200, r.text
+    assert mem.read_row(row["id"])["tax_status"] == "Taxable"

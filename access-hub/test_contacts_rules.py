@@ -76,3 +76,9 @@ def test_duplicates_same_email_ignoring_case():
 def test_duplicates_exclude_self_and_ignore_blank_email():
     assert r.find_duplicates({"company": "Acme Glazing", "contact_type": "Vendor", "email": ""}, ROWS, exclude_id=2) == []
     assert r.find_duplicates({"company": "Zed", "contact_type": "Vendor", "email": ""}, ROWS) == []
+
+
+def test_clean_silently_drops_read_only_keys():
+    assert r.READ_ONLY_KEYS == ("tax_status",)
+    assert r.clean({"company": "A", "tax_status": "Exempt"}) == {"company": "A"}
+    assert "tax_status" in r.KEYS
