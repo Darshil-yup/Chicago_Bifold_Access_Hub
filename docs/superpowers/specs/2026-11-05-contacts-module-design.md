@@ -1,10 +1,10 @@
 # Contacts module — design
 
-Date: 2026-11-05. Status: approved in chat, awaiting written-spec review. Source-only; no update package until asked.
+Date: 2026-11-05. Status: approved in chat; access section corrected 2026-11-05. Source-only; no update package until asked.
 
 ## Goal
 
-Show the whole Access contact list (`T_Contacts`) in the Hub and let office staff add, edit, deactivate, restore and (when safe) delete contacts. Access stays the system of record.
+Show the whole Access contact list (`T_Contacts`) in the Hub and let the owner add, edit, deactivate, restore and (when safe) delete contacts. Access stays the system of record.
 
 ## What the scan of Access found (dev copy, read-only)
 
@@ -16,7 +16,7 @@ Show the whole Access contact list (`T_Contacts`) in the Hub and let office staf
 ## Decisions (made with the owner)
 
 1. **Delete** = set `Active` false. A real delete is allowed only when nothing references the contact, and asks for confirmation.
-2. **Access:** office and admin users only. Timesheet workers get 403. Credit limit and Employee contacts are admin-only.
+2. **Access:** owner only, as a tab on the owner dashboard (shared dashboard password, same as Inquiries, Jobs and PTO). The dashboard has no per-person accounts, so there is no office/admin split; the owner sees everything, including credit limit and Employee contacts. Timesheet workers and mobile-app tokens get 401. Corrected 2026-11-05 after finding the dashboard has only the owner login.
 3. **First version:** address checks (ZIP fills city/state), duplicate warning, required fields by type, CSV export. Left out: profile picture, documents, Google Maps lookup, links to quotes and jobs.
 4. **Storage:** Approach 1. Read from a mirror copy refreshed about every minute; write straight to Access, then re-read the row. If Access is unreachable the save fails; nothing is queued.
 
@@ -27,7 +27,7 @@ The mirror gets a `contacts` table with every `T_Contacts` column except `Passwo
 ## Files (all new unless noted, in `access-hub/`)
 
 - `contacts_access.py`: all Access work, in the style of `employees_access.py`: insert, update, deactivate, restore, referenced check, duplicate check, ZIP lookup.
-- `contact_routes.py`: endpoints under `/api/contacts`, behind the dashboard session and the office/admin gate.
+- `contact_routes.py`: endpoints under `/api/dashboard/contacts`, behind `dashboard_auth.require_dashboard`.
 - `mirror/` (modified): the new table and its refresh step.
 - Navigation and a Contacts tab in the dashboard (modified).
 - Nothing in the timesheet code changes.
@@ -36,31 +36,30 @@ The mirror gets a `contacts` table with every `T_Contacts` column except `Passwo
 
 | Method and path | Purpose |
 |---|---|
-| `GET /api/contacts` | List with search, type, state, active filter, paging, sorting |
-| `GET /api/contacts/{id}` | One contact, never the password |
-| `POST /api/contacts` | Add |
-| `PUT /api/contacts/{id}` | Edit |
-| `POST /api/contacts/{id}/deactivate`, `/restore` | Soft delete and undo |
-| `DELETE /api/contacts/{id}` | Real delete; 409 when referenced |
-| `GET /api/contacts/lookup/zip/{zip}` | City and state from `T_Zip` |
-| `GET /api/contacts/export/csv` | CSV of the current filters |
-| `GET /api/contacts/meta` | Types, states, payment terms for the form |
+| `GET /api/dashboard/contacts` | List with search, type, state, active filter, paging, sorting |
+| `GET /api/dashboard/contacts/{id}` | One contact, never the password |
+| `POST /api/dashboard/contacts` | Add |
+| `PUT /api/dashboard/contacts/{id}` | Edit |
+| `POST /api/dashboard/contacts/{id}/deactivate`, `/restore` | Soft delete and undo |
+| `DELETE /api/dashboard/contacts/{id}` | Real delete; 409 when referenced |
+| `GET /api/dashboard/contacts/lookup/zip/{zip}` | City and state from `T_Zip` |
+| `GET /api/dashboard/contacts/export/csv` | CSV of the current filters |
+| `GET /api/dashboard/contacts/meta` | Types, states, payment terms for the form |
 
 ## Server rules
 
 - **Required fields:** customer or vendor needs a company name; a person needs a first or last name. Job-Location rows may stay minimal.
 - **Duplicates:** same company name and type, or same email, returns 409 with the matches. `force=true` saves anyway.
 - **Conflicts:** an edit sends back the `DateModified` it loaded. The save is refused if the row changed since; the message names who changed it.
-- **Employee contacts:** admin only. The Hub never edits the PIN here. Deactivating an Employee contact that is an active timesheet worker needs a confirmation, because the existing sync will lock that worker out.
-- **Credit limit:** admin only; hidden from and not writable by office users.
-- **Stamping:** every write sets `DateModified` and `ModifiedBy` (the signed-in name); new rows also set `DateCreated` and `CreatedBy`.
+- **Employee contacts:** visible to the owner. The Hub never edits the PIN here. Deactivating an Employee contact that is an active timesheet worker needs a confirmation, because the existing sync will lock that worker out.
+- **Stamping:** every write sets `DateModified` and `ModifiedBy` ("Hub (owner)"); new rows also set `DateCreated` and `CreatedBy`.
 - **Referenced check:** looks at timesheet entries and job links, quotes and inquiries, purchase documents, vendor lists and Employee contacts. If any lookup fails or Access is unreachable, the answer is "referenced" and the hard delete is refused.
 - **Writes are narrow:** only `INSERT` and `UPDATE` on named columns of `T_Contacts`, plus the guarded `DELETE`. `Password`, `ProfilePicture` and `Documents` are never touched.
 - After a write the single writer connection re-reads the row (see memory: Access read-cache gotcha).
 
 ## Screen
 
-A Contacts tab in the top navigation, shown to office and admin users only.
+A Contacts tab on the owner dashboard.
 
 - List: search over company, name, email, phone and city; filters for type (grouped), state and Active/Inactive/All (default Active); columns Company, Name, Type, Phone, Email, City/State, Active; paging, sorting, "last synced" time, Export CSV, Add contact.
 - Clicking a row opens a side panel with groups: Identity, Phones, Email and web, Address, Business, Notes. Read first, Edit switches to a form. Deactivate and Restore buttons. "Delete permanently" appears only when nothing references the contact; otherwise a note says why.
@@ -70,7 +69,7 @@ A Contacts tab in the top navigation, shown to office and admin users only.
 ## Safety and testing
 
 - Tests never touch a real Access file: they follow the existing conftest rule (paths at `D:\HubDev`, write-through off). Unit tests use a fake Access backend; a few integration cases use the dev copy only.
-- Unit tests: required fields, duplicates, conflict check, ZIP lookup, CSV (no password column), role gate (worker 403, office user cannot see credit limit), referenced check failing safe.
+- Unit tests: required fields, duplicates, conflict check, ZIP lookup, CSV (no password column), dashboard gate (no session gets 401), referenced check failing safe.
 - Route tests go through the real FastAPI app. A refresh test checks the mirror copies the right columns and none of the excluded ones.
 - Full Hub and Timesheet suites run before reporting.
 - No writes to the live `Z:` database while building.
