@@ -36,3 +36,8 @@ def test_view_switch_shares_a_container_with_the_tab_strip():
     between = HTML[wrap:tabs]
     # the wrapper is still open at the tab strip: nothing closed it in between
     assert between.count("<div") - between.count("</div>") == 1
+
+
+def test_worker_picker_wraps_instead_of_widening_the_page():
+    rule = _rule(".emp-picker-wrap")
+    assert "flex-wrap:wrap" in rule and "min-width:0" in rule and "max-width:100%" in rule

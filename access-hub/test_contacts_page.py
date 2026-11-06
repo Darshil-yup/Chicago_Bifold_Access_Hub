@@ -99,3 +99,20 @@ def test_card_script_is_an_accessible_dialog_with_escape_and_backdrop_close():
     assert "aria-modal" in b and "aria-labelledby" in b and '"Escape"' in b
     assert "ct-modal-bg" in b and "e.target === bg" in b
     assert "Discard your changes?" in b and "Keep editing" in b
+
+
+def test_card_meta_line_omits_missing_parts_and_has_no_question_mark_fallbacks():
+    b = _block()
+    assert ': "?"' not in b and '|| "?"' not in b
+    assert "metaPart(" in b and "if (metaText)" in b
+
+
+def test_legacy_full_state_names_display_as_abbreviations():
+    b = _block()
+    assert "function stateAbbr" in b and "st.meta.states" in b and "stateAbbr(c.state)" in b
+
+
+def test_closing_the_card_restores_focus_to_the_opener():
+    b = _block()
+    close = b[b.index("function closeCard"):b.index("function dirty")]
+    assert "st.opener" in close and "back.focus()" in close and 'tabindex: "0"' in b

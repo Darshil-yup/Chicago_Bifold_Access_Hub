@@ -212,3 +212,24 @@ def test_a_failing_lookup_keeps_the_previous_list(store):
     look = store.get_meta("contacts_lookups")
     assert look["states"] == first["states"]
     assert look["types"] == ["Vendor", "Customer"]
+
+
+def test_removed_contact_is_not_resurrected_by_a_lagging_refresh(store):
+    from datetime import datetime, timedelta
+    t0 = datetime(2026, 11, 6, 12, 0, 0)
+    store.replace_contacts([_row(1), _row(2)], now=t0)
+    store.remove_contact(1, now=t0)
+    assert store.get_contact(1) is None
+    store.replace_contacts([_row(1), _row(2)], now=t0 + timedelta(seconds=30))
+    assert store.get_contact(1) is None
+    assert 1 not in [c["id"] for c in store.list_contacts()["items"]] if hasattr(store, "list_contacts") else True
+    assert store.get_contact(2) is not None
+
+
+def test_tombstone_expires_so_an_access_side_recreation_shows_up(store):
+    from datetime import datetime, timedelta
+    t0 = datetime(2026, 11, 6, 12, 0, 0)
+    store.replace_contacts([_row(1)], now=t0)
+    store.remove_contact(1, now=t0)
+    store.replace_contacts([_row(1)], now=t0 + timedelta(seconds=61))
+    assert store.get_contact(1) is not None

@@ -55,3 +55,40 @@ def test_contacts_toolbar_controls_use_the_shared_control_class():
         tag = re.search(r"<(?:input|select)[^>]*id=\"%s\"[^>]*>" % ident, HTML).group(0)
         assert 'class="ctl"' in tag, ident
     assert re.search(r"\.toolbar select, \.toolbar input\[type=date\], \.ctl \{", HTML)
+
+
+def _flat():
+    return re.sub(r"\s+", " ", HTML)
+
+
+def test_contacts_prompt_dialog_matches_the_modal_cards():
+    flat = _flat()
+    m = re.search(r"#ct-dialog \{([^}]*)\}", flat)
+    assert m
+    body = m.group(1)
+    for needle in ("border-radius:14px", "1px solid var(--border)", "background:var(--card)",
+                   "box-shadow:var(--shadow-lg)", "padding:16px 24px", "min(480px, 92vw)"):
+        assert needle in body, needle
+    assert "#ct-dialog::backdrop {" in flat and "rgba(15,23,42,.55)" in flat[flat.index("#ct-dialog::backdrop"):][:120]
+
+
+def test_timesheets_chip_bar_is_not_pinned_and_scrolls_on_phones():
+    flat = _flat()
+    assert 'class="toolbar ts-views"' in flat
+    start = flat.index("#detail-timesheets > .toolbar.ts-views.sticky-tools")
+    block = flat[start:start + 700]
+    assert "position:static !important" in block
+    assert "flex-wrap:nowrap" in block and "overflow-x:auto" in block and "scrollbar-width:none" in block
+
+
+def test_toolbar_controls_never_exceed_their_container():
+    flat = _flat()
+    m = re.search(r"\.toolbar select, \.toolbar input\[type=date\], \.ctl \{([^}]*)\}", flat)
+    assert m and "max-width:100%" in m.group(1) and "min-width:0" in m.group(1)
+    assert "min-width:min(330px,100%)" in flat and "min-width:330px" not in flat
+
+
+def test_users_actions_cell_wraps_in_tidy_rows():
+    flat = _flat()
+    m = re.search(r"\.panel\.panel--users td \.actions \{([^}]*)\}", flat)
+    assert m and "flex-wrap:wrap" in m.group(1) and "gap:8px" in m.group(1)
