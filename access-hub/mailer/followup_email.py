@@ -21,6 +21,8 @@ LOGO_CID = "cb-logo"
 NAVY = "#1f3b63"
 RED = "#b3202a"
 
+FONT = "font-family:'Segoe UI',Helvetica,Arial,sans-serif;"
+
 CONTACT_PHONE = "(708) 532-4365"
 CONTACT_EMAIL = "Info@chicagobifold.com"
 CONTACT_SITE = "https://www.chicagobifold.com/"
@@ -81,18 +83,35 @@ def load_layout() -> str:
     return _FALLBACK_LAYOUT
 
 
+def hosted_page_url() -> str:
+    """The hosted answer page address saved on the Users tab (blank when the Hub serves the page itself)."""
+    try:
+        from database import get_setting
+        return (get_setting("followup_public_url") or "").strip().rstrip("/")
+    except Exception:
+        return ""
+
+
+def link_setup_problem() -> Optional[str]:
+    """
+    Why a follow-up email must not go out right now, or None. With a hosted page the links are checked by the page
+    with FOLLOWUP_SECRET; links signed with the Hub's own key are refused there ("link not valid"), and the Hub could
+    not collect the answers either. Better to hold the email than send buttons that cannot work.
+    """
+    if hosted_page_url() and not config.FOLLOWUP_SECRET:
+        return ("The follow-up page address is set but FOLLOWUP_SECRET is missing from hub.env, so the buttons in the email "
+                "would show \"link not valid\". Add FOLLOWUP_SECRET and FOLLOWUP_PULL_KEY to hub.env and restart the Hub.")
+    return None
+
+
 def followup_base_url() -> str:
     """
     Where the buttons in a follow-up email point: the dashboard setting (the tunnel address),
     then FOLLOWUP_PUBLIC_URL, then the general email link address.
     """
-    try:
-        from database import get_setting
-        v = (get_setting("followup_public_url") or "").strip()
-        if v:
-            return v.rstrip("/")
-    except Exception:
-        pass
+    v = hosted_page_url()
+    if v:
+        return v
     env = (getattr(config, "FOLLOWUP_PUBLIC_URL", "") or "").strip()
     if env:
         return env.rstrip("/")
@@ -113,37 +132,46 @@ def _paragraphs(text: str) -> str:
 
 
 def _button(url: str, label: str, primary: bool = False) -> str:
+    """A full-width answer button. The colour and padding sit on the table cell, not the link: Outlook ignores
+    padding and background on a link, which squeezed the buttons into one line of text."""
     bg, fg, border = (NAVY, "#ffffff", NAVY) if primary else ("#ffffff", NAVY, "#c7d2e0")
+    text = f"{FONT}font-size:14px;font-weight:600;"
     return (
-        f'<a href="{html.escape(url)}" style="display:block;margin:0 0 8px;padding:11px 16px;'
-        f'background:{bg};color:{fg};border:1px solid {border};border-radius:6px;font-size:14px;'
-        f'font-weight:600;text-decoration:none;">{html.escape(label)}</a>'
+        '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px;">'
+        f'<tr><td bgcolor="{bg}" style="background:{bg};border:1px solid {border};border-radius:6px;padding:11px 16px;{text}">'
+        f'<a href="{html.escape(url)}" style="display:block;color:{fg};text-decoration:none;{text}">{html.escape(label)}</a>'
+        "</td></tr></table>"
     )
 
 
 def _pill(url: str, label: str) -> str:
+    """One 'remind me later' chip, as a table cell (see _button)."""
+    text = f"{FONT}font-size:13px;font-weight:600;"
     return (
-        f'<a href="{html.escape(url)}" style="display:inline-block;margin:0 6px 8px 0;padding:10px 16px;'
-        f'background:{NAVY};color:#ffffff;border-radius:999px;font-size:13px;font-weight:600;'
-        f'text-decoration:none;">{html.escape(label)}</a>'
+        f'<td bgcolor="{NAVY}" style="background:{NAVY};border-radius:999px;padding:10px 16px;{text}">'
+        f'<a href="{html.escape(url)}" style="color:#ffffff;text-decoration:none;{text}">{html.escape(label)}</a></td>'
     )
 
 
 def _options_html(base_url: str, token: str) -> str:
     link = lambda k: quote_response.option_link(base_url, token, k)  # noqa: E731
     O = quote_response.OPTIONS
-    pills = "".join(_pill(link(k), O[k]["label"].replace("Remind me in ", "In ")) for k in _REMIND_KEYS)
+    gap = '<td width="8" style="width:8px;font-size:1px;line-height:1px;">&nbsp;</td>'
+    pills = gap.join(_pill(link(k), O[k]["label"].replace("Remind me in ", "In ")) for k in _REMIND_KEYS)
     buttons = "".join(_button(link(k), BUTTON_LABELS.get(k, O[k]["label"]), primary=(k == 8)) for k in _STATUS_KEYS)
+    font = FONT
     return f"""
       <tr><td style="padding:6px 32px 0;">
-        <div style="background:#f4f7fb;border:1px solid #dbe4f0;border-radius:10px;padding:20px;">
-          <div style="font-size:16px;font-weight:700;color:{NAVY};margin:0 0 4px;">Choose one, it takes a second</div>
-          <div style="font-size:13px;color:#64748b;margin:0 0 16px;">Each choice is one click and tells us what to do next. No login needed.</div>
-          <div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:{RED};margin:0 0 8px;">Remind me later</div>
-          <div style="margin:0 0 12px;">{pills}</div>
-          <div style="font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:{RED};margin:6px 0 8px;">Or tell us</div>
-          {buttons}
-        </div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f7fb" style="background:#f4f7fb;border:1px solid #dbe4f0;border-radius:10px;">
+          <tr><td style="padding:20px;{font}">
+            <p style="margin:0 0 4px;{font}font-size:16px;font-weight:700;color:{NAVY};">Choose one, it takes a second</p>
+            <p style="margin:0 0 16px;{font}font-size:13px;color:#64748b;">Each choice is one click and tells us what to do next. No login needed.</p>
+            <p style="margin:0 0 8px;{font}font-size:12px;font-weight:700;letter-spacing:1px;color:{RED};">REMIND ME LATER</p>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 14px;"><tr>{pills}</tr></table>
+            <p style="margin:6px 0 8px;{font}font-size:12px;font-weight:700;letter-spacing:1px;color:{RED};">OR TELL US</p>
+            {buttons}
+          </td></tr>
+        </table>
       </td></tr>"""
 
 

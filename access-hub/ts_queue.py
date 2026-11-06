@@ -19,7 +19,15 @@ from datetime import date
 log = logging.getLogger("hub.tsqueue")
 
 
-def queue_clock_day(employee: str, work_date: str | date, tconn=None) -> bool:
+def _actor_fields(tconn, actor: str | None) -> dict:
+    """Who made this change, for Access's CreatedBy / ModifiedBy: the person's Access contact id, or their name when they have none."""
+    if not actor:
+        return {}
+    row = tconn.execute("SELECT contact_id FROM employees WHERE name = ? COLLATE NOCASE", (actor,)).fetchone()
+    return {"actor": actor, "actor_contact_id": row["contact_id"] if row else None}
+
+
+def queue_clock_day(employee: str, work_date: str | date, tconn=None, actor: str | None = None) -> bool:
     """Queue one employee-day of clock data (upserted in Access). True if queued."""
     from Timesheet import db as tdb
     from database import enqueue_transaction
@@ -46,6 +54,7 @@ def queue_clock_day(employee: str, work_date: str | date, tconn=None) -> bool:
             "clock_out": row["clock_out"],
             "no_lunch": bool(row["no_lunch"]),
             "duration": row["duration"],
+            **_actor_fields(tconn, actor),
         }
     except Exception:
         log.exception("could not read clock day for %s %s", employee, day)
@@ -65,8 +74,8 @@ def queue_clock_day(employee: str, work_date: str | date, tconn=None) -> bool:
     return True
 
 
-def queue_week(employee: str, week_start: str | date, tconn=None) -> bool:
-    """Queue one employee-week (replaced wholesale in Access). True if queued."""
+def queue_week(employee: str, week_start: str | date, tconn=None, actor: str | None = None) -> bool:
+    """Queue one employee-week (replaced wholesale in Access). True if queued. `actor` is who saved it (it can be a manager)."""
     from Timesheet import db as tdb
     from database import enqueue_transaction
     from sync_runner import flush_async
@@ -95,6 +104,7 @@ def queue_week(employee: str, week_start: str | date, tconn=None) -> bool:
                 }
                 for r in rows
             ],
+            **_actor_fields(tconn, actor),
         }
     except Exception:
         log.exception("could not read week for %s %s", employee, ws)

@@ -7,6 +7,7 @@ Brings the client's `DBMS_be.accdb` up to what the Hub needs. **Read this first.
 | `upgrade_database.bat` | Double-click launcher: asks for the database path, then Preview or Apply |
 | `upgrade_database.py` | The upgrade itself (what the launcher runs) |
 | `CLIENT_DATABASE_CHANGES.md` | Plain list of every change, for the client to read |
+| `link_timeoff_tables.ps1` | Links the new time-off tables into the Access front-end (`DBMS.accdb`) so they appear in its navigation pane (all the new time-off, email, settings and follow-up tables) |
 | `manual_changes.sql` | The same changes as SQL, only if the script cannot be run |
 | `reports/` | A report is saved here after every run |
 
@@ -44,7 +45,9 @@ customer or job site).
 2. Timesheet columns - hours become fractional; `Status` / `Paid_Hours` added
 3. `T_TimeSheetList` - missing keys rebuilt, empty rows and duplicates removed, unique index
 4. `T_Contacts` - Employee records for workers that have none (Chris, Douglas, Jesse, Jordon)
-5. `T_HubSchema` - records the version applied
+5. Time off - `T_Timeoff_logs` (+ `T_Timeoff_AbsenceType`, `T_Timeoff_Type`), `Joining Date` and
+   `Probation Days` on `T_Contacts`, and the PTO Tracker history imported once
+6. `T_HubSchema` - records the version applied
 
 Users and PINs are **not** touched: create them from the Hub's admin screen.
 
@@ -56,3 +59,18 @@ Users and PINs are **not** touched: create them from the Hub's admin screen.
 
 Python 3 with `pyodbc`, and the Microsoft Access Database Engine (the same
 driver the Hub uses). The database file needs about 1.5x its size free next to it, for the backup.
+
+## After the upgrade: show the new tables in the front-end
+
+The upgrade changes the **back-end** (`DBMS_be.accdb`). The front-end (`DBMS.accdb`) only shows tables it
+has *linked*, so `T_Timeoff_logs`, `T_Timeoff_AbsenceType`, `T_Timeoff_Type` and `T_Timeoff_ApprovalStatus` do not appear there by
+themselves (new columns on an already-linked table, such as `Joining Date`, do).
+
+Close Access on every PC, then either run (PowerShell):
+
+    .\link_timeoff_tables.ps1 -FrontEnd "Z:\Database\DBMS.accdb" -Preview     (look first)
+    .\link_timeoff_tables.ps1 -FrontEnd "Z:\Database\DBMS.accdb"             (link them)
+
+or do it by hand in Access: **External Data > New Data Source > From Database > Access**, browse to the
+back-end, choose **Link to the data source**, tick every new table (`T_Timeoff_...`, `T_Email_...`, `T_Hub_Settings`, `T_Followup_...`), OK.
+If every PC has its own copy of the front-end, repeat for each copy.

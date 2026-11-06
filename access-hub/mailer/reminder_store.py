@@ -197,6 +197,25 @@ def init_reminder_db(db_path: Optional[str] = None) -> None:
 
                 CREATE INDEX IF NOT EXISTS idx_dnc_email
                     ON do_not_contact (email);
+
+                -- Follow-up schedules live in Access (see followup_access.py): these remember which rows still have
+                -- to be written there, and keep a refresh from Access from marking its own writes as changes.
+                CREATE TABLE IF NOT EXISTS followup_dirty (inquiry_id INTEGER PRIMARY KEY);
+                CREATE TABLE IF NOT EXISTS followup_sync_guard (active INTEGER NOT NULL DEFAULT 0);
+                INSERT INTO followup_sync_guard (active) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM followup_sync_guard);
+                CREATE TABLE IF NOT EXISTS reminder_log_dirty (log_id INTEGER PRIMARY KEY);
+                CREATE TRIGGER IF NOT EXISTS trg_reminder_log_ins AFTER INSERT ON reminder_log
+                    WHEN (SELECT active FROM followup_sync_guard LIMIT 1) = 0
+                    BEGIN INSERT OR REPLACE INTO reminder_log_dirty (log_id) VALUES (NEW.id); END;
+                CREATE TRIGGER IF NOT EXISTS trg_reminder_log_upd AFTER UPDATE ON reminder_log
+                    WHEN (SELECT active FROM followup_sync_guard LIMIT 1) = 0
+                    BEGIN INSERT OR REPLACE INTO reminder_log_dirty (log_id) VALUES (NEW.id); END;
+                CREATE TRIGGER IF NOT EXISTS trg_followup_series_ins AFTER INSERT ON followup_series
+                    WHEN (SELECT active FROM followup_sync_guard LIMIT 1) = 0
+                    BEGIN INSERT OR REPLACE INTO followup_dirty (inquiry_id) VALUES (NEW.inquiry_id); END;
+                CREATE TRIGGER IF NOT EXISTS trg_followup_series_upd AFTER UPDATE ON followup_series
+                    WHEN (SELECT active FROM followup_sync_guard LIMIT 1) = 0
+                    BEGIN INSERT OR REPLACE INTO followup_dirty (inquiry_id) VALUES (NEW.inquiry_id); END;
                 """
             )
 
@@ -563,7 +582,7 @@ def get_default_template(kind: str = "quote_followup", db_path: Optional[str] = 
         conn.close()
 
 
-def save_template(data: dict[str, Any], db_path: Optional[str] = None) -> int:
+def _write_template(data: dict[str, Any], db_path: Optional[str] = None) -> int:
     conn = get_connection(db_path)
     try:
         tid = data.get("id")
@@ -602,12 +621,59 @@ def save_template(data: dict[str, Any], db_path: Optional[str] = None) -> int:
         conn.close()
 
 
-def delete_template(template_id: int, db_path: Optional[str] = None) -> bool:
+def _delete_template_row(template_id: int, db_path: Optional[str] = None) -> bool:
     conn = get_connection(db_path)
     try:
         with conn:
             cur = conn.execute("DELETE FROM message_templates WHERE id = ?", (template_id,))
             return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+def save_template(data: dict[str, Any], db_path: Optional[str] = None) -> int:
+    """Save a follow-up email template. Access is the record: the change is written there too (see email_access)."""
+    tid = _write_template(data, db_path)
+    if db_path is None:
+        import email_access
+        try:
+            email_access.push_template(tid)
+        except email_access.EmailConfigUnavailable:
+            email_access.restore_after_failure()
+            raise
+    return tid
+
+
+def delete_template(template_id: int, db_path: Optional[str] = None) -> bool:
+    ok = _delete_template_row(template_id, db_path)
+    if ok and db_path is None:
+        import email_access
+        try:
+            email_access.push_template_delete(template_id)
+        except email_access.EmailConfigUnavailable:
+            email_access.restore_after_failure()
+            raise
+    return ok
+
+
+def replace_templates_from_access(templates: list[dict], db_path: Optional[str] = None) -> None:
+    """Make the Hub's copy of the templates equal to what Access holds, keeping Access's numbers."""
+    conn = get_connection(db_path)
+    try:
+        with conn:
+            ids = [int(t["id"]) for t in templates]
+            conn.execute(f"DELETE FROM message_templates WHERE id NOT IN ({','.join('?' * len(ids))})", ids)
+            for t in templates:
+                conn.execute(
+                    """
+                    INSERT INTO message_templates (id, kind, name, subject, body_text, body_html, is_default)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, name = excluded.name, subject = excluded.subject,
+                        body_text = excluded.body_text, body_html = excluded.body_html, is_default = excluded.is_default,
+                        updated_at = CURRENT_TIMESTAMP
+                    """,
+                    (int(t["id"]), t["kind"], t["name"], t["subject"], t["body_text"], t["body_html"], 1 if t["is_default"] else 0),
+                )
     finally:
         conn.close()
 
@@ -734,6 +800,26 @@ def get_followup_series(inquiry_id: int, db_path: Optional[str] = None) -> Optio
         conn.close()
 
 
+def get_reminder_states(inquiry_ids: list[int], db_path: Optional[str] = None) -> dict[int, str]:
+    """inquiry_id -> 'on' (active) | 'paused'. A quote with no schedule, or a stopped one, is 'off' (absent)."""
+    ids = [int(i) for i in inquiry_ids if i is not None]
+    if not ids:
+        return {}
+    conn = get_connection(db_path)
+    try:
+        out: dict[int, str] = {}
+        for i in range(0, len(ids), 500):
+            chunk = ids[i:i + 500]
+            for r in conn.execute(
+                "SELECT inquiry_id, status FROM followup_series WHERE inquiry_id IN (%s)" % ",".join("?" * len(chunk)),
+                chunk,
+            ):
+                out[int(r["inquiry_id"])] = "on" if r["status"] == "active" else "paused" if r["status"] == "paused" else "off"
+        return out
+    finally:
+        conn.close()
+
+
 def get_followup_series_by_ref(inquiry_ref: str, db_path: Optional[str] = None) -> Optional[dict]:
     conn = get_connection(db_path)
     try:
@@ -760,10 +846,12 @@ def save_followup_series(
         inquiry_number = str(data.get("inquiry_number", "")).strip()
         customer_id = data.get("customer_id")
         customer_name = str(data.get("customer_name", "")).strip()
-        recipient_email = sanitize_header(data.get("recipient_email", "")).strip().lower()
+        from mailer.security import normalize_recipients
+        raw_recipient = sanitize_header(data.get("recipient_email", "")).strip().lower()
+        recipient_email = normalize_recipients(raw_recipient)           # one address, or several separated by commas
 
-        if not recipient_email or not is_valid_email(recipient_email):
-            raise ValueError(f"A valid customer recipient email address is required. Provided: {recipient_email!r}")
+        if not recipient_email:
+            raise ValueError(f"A valid customer recipient email address is required. Provided: {raw_recipient!r}")
 
         # Check Do Not Contact list
         if is_do_not_contact(recipient_email, customer_id=customer_id, db_path=db_path):
@@ -908,6 +996,39 @@ def resume_followup_series(inquiry_ref: str, db_path: Optional[str] = None) -> d
         conn.close()
 
 
+def active_series_by_address(exclude_inquiry_ids: Optional[set] = None, db_path: Optional[str] = None) -> dict[str, str]:
+    """Every customer e-mail address that already has an ACTIVE reminder schedule -> the number of the quote that owns it
+    (schedules of the excluded inquiry ids are not counted: they are the ones being changed)."""
+    from mailer.security import parse_recipients
+    skip = {int(i) for i in (exclude_inquiry_ids or set())}
+    conn = get_connection(db_path)
+    try:
+        rows = conn.execute("SELECT inquiry_id, inquiry_number, recipient_email FROM followup_series WHERE status = 'active'").fetchall()
+    finally:
+        conn.close()
+    out: dict[str, str] = {}
+    for r in rows:
+        if int(r["inquiry_id"]) in skip:
+            continue
+        for addr in parse_recipients(r["recipient_email"] or ""):
+            out.setdefault(addr, str(r["inquiry_number"]))
+    return out
+
+
+def set_series_template(inquiry_ref: str, template_id: Optional[int], db_path: Optional[str] = None) -> dict:
+    """Switch a quote's reminder schedule to another message template (None = the default one). Nothing else changes."""
+    conn = get_connection(db_path)
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE followup_series SET template_id = ?, updated_at = CURRENT_TIMESTAMP WHERE inquiry_number = ? OR inquiry_id = ?",
+                (template_id, inquiry_ref, inquiry_ref),
+            )
+        return get_followup_series_by_ref(inquiry_ref, db_path=db_path) or {}
+    finally:
+        conn.close()
+
+
 def stop_followup_series(inquiry_ref: str, reason: str = "Stopped by admin", db_path: Optional[str] = None) -> dict:
     conn = get_connection(db_path)
     try:
@@ -986,8 +1107,10 @@ def get_reminder_logs(
         if inquiry_id is not None:
             sql += " WHERE l.inquiry_id = ?"
             params.append(inquiry_id)
-        sql += " ORDER BY l.id DESC LIMIT ?"
-        params.append(limit)
+        sql += " ORDER BY l.id DESC"
+        if limit and limit > 0:
+            sql += " LIMIT ?"
+            params.append(limit)
 
         rows = conn.execute(sql, params).fetchall()
         return [dict(r) for r in rows]
@@ -1076,22 +1199,37 @@ def get_reminder_summary(db_path: Optional[str] = None) -> dict[str, Any]:
 # Do Not Contact
 # ─────────────────────────────────────────────────────────────
 
-def is_do_not_contact(email: str, customer_id: Optional[int] = None, db_path: Optional[str] = None) -> bool:
-    clean = sanitize_header(email).strip().lower()
-    if not clean:
-        return False
+def allowed_recipients(emails, customer_id: Optional[int] = None, db_path: Optional[str] = None) -> list[str]:
+    """
+    The addresses (one, or several separated by commas) that may be emailed: valid ones that are not on the Do Not Contact list.
+    A customer flagged as a whole has none.
+    """
+    from mailer.security import parse_recipients
+    wanted = parse_recipients(emails)
+    if not wanted:
+        return []
     conn = get_connection(db_path)
     try:
-        row = conn.execute("SELECT 1 FROM do_not_contact WHERE lower(email) = ?", (clean,)).fetchone()
-        if row:
-            return True
-        if customer_id:
-            row_c = conn.execute("SELECT 1 FROM do_not_contact WHERE customer_id = ?", (customer_id,)).fetchone()
-            if row_c:
-                return True
-        return False
+        if customer_id and conn.execute("SELECT 1 FROM do_not_contact WHERE customer_id = ?", (customer_id,)).fetchone():
+            return []
+        blocked = {r["email"].strip().lower() for r in conn.execute(
+            "SELECT email FROM do_not_contact WHERE email IS NOT NULL AND email != ''").fetchall()}
+        return [e for e in wanted if e not in blocked]
     finally:
         conn.close()
+
+
+def is_do_not_contact(email: str, customer_id: Optional[int] = None, db_path: Optional[str] = None) -> bool:
+    """
+    True when nobody at this address (or these addresses, separated by commas) may be emailed. With several addresses
+    only the ones on the list are left out, so it is True only when every one of them is blocked.
+    """
+    from mailer.security import parse_recipients
+    if not sanitize_header(email or "").strip():
+        return False
+    if not parse_recipients(email):
+        return False
+    return not allowed_recipients(email, customer_id=customer_id, db_path=db_path)
 
 
 def get_do_not_contact_list(db_path: Optional[str] = None) -> list[dict]:
@@ -1150,3 +1288,90 @@ def remove_do_not_contact(email: str, db_path: Optional[str] = None) -> bool:
             return cur.rowcount > 0
     finally:
         conn.close()
+
+
+# ── Access is the record for the schedules and settings (followup_access.py) ──
+
+def flushing(fn):
+    """Run fn, then write any schedule it changed to Access (never raises: unwritten rows are retried on the next refresh)."""
+    import functools
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        result = fn(*args, **kwargs)
+        if kwargs.get("db_path") is None:
+            try:
+                import followup_access
+                followup_access.flush()
+            except Exception:  # noqa: BLE001
+                logger.warning("could not write follow-up schedules to Access just now", exc_info=True)
+        return result
+    return wrapper
+
+
+for _name in ("save_followup_series", "pause_followup_series", "resume_followup_series", "stop_followup_series",
+              "set_series_note", "add_do_not_contact"):
+    globals()[_name] = flushing(globals()[_name])
+
+_write_reminder_setting = set_reminder_setting
+
+
+def set_reminder_setting(key: str, value: Any, db_path: Optional[str] = None) -> None:
+    """Save a reminder setting. Access is the record: the change is written there too (raises if that fails)."""
+    _write_reminder_setting(key, value, db_path=db_path)
+    if db_path is None:
+        import followup_access
+        from email_access import EmailConfigUnavailable
+        try:
+            followup_access.push_setting(key, str(value))
+        except EmailConfigUnavailable:
+            followup_access.sync_cache()
+            raise
+
+
+# ── Mailboxes: Access is the record (email_access.py); passwords stay encrypted in the Hub ──
+
+def replace_mailboxes_from_access(rows: list[dict], db_path: Optional[str] = None) -> None:
+    """Make the Hub's copy of the mailboxes equal to what Access holds. A mailbox added in Access has no password until one is set here."""
+    conn = get_connection(db_path)
+    try:
+        with conn:
+            ids = [int(r["id"]) for r in rows]
+            for stale in conn.execute(f"SELECT id FROM sender_profiles WHERE id NOT IN ({','.join('?' * len(ids))})", ids).fetchall():
+                conn.execute("DELETE FROM sender_profiles WHERE id = ?", (stale["id"],))
+            for r in rows:
+                have = conn.execute("SELECT 1 FROM sender_profiles WHERE id = ?", (r["id"],)).fetchone()
+                vals = (r["label"], r["display_name"] or r["label"], r["from_address"], r["reply_to"], r["smtp_host"], r["smtp_port"],
+                        r["smtp_security"] if r["smtp_security"] in ("starttls", "ssl", "none") else "starttls", r["smtp_username"],
+                        r["daily_cap"], 1 if r["is_default"] else 0, 1 if r["enabled"] else 0)
+                if have:
+                    conn.execute("UPDATE sender_profiles SET label = ?, display_name = ?, from_address = ?, reply_to = ?, smtp_host = ?, "
+                                 "smtp_port = ?, smtp_security = ?, smtp_username = ?, daily_cap = ?, is_default = ?, enabled = ? WHERE id = ?",
+                                 (*vals, r["id"]))
+                else:
+                    conn.execute("INSERT INTO sender_profiles (id, label, display_name, from_address, reply_to, smtp_host, smtp_port, "
+                                 "smtp_security, smtp_username, daily_cap, is_default, enabled, secret_key) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                                 (r["id"], *vals, f"sender_profile_{r['id']}_password"))
+    finally:
+        conn.close()
+
+
+def _mailbox_write_through(fn):
+    import functools
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        result = fn(*args, **kwargs)
+        if kwargs.get("db_path") is None:
+            import email_access
+            try:
+                email_access.push_mailboxes()
+            except email_access.EmailConfigUnavailable:
+                email_access.restore_after_failure()
+                raise
+        return result
+    return wrapper
+
+
+for _name in ("save_sender_profile", "delete_sender_profile", "set_default_sender_profile"):
+    globals()[_name] = _mailbox_write_through(globals()[_name])

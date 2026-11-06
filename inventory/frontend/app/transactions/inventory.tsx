@@ -72,7 +72,17 @@ export default function InventoryScreen() {
     const locationScanEntryIndexRef = useRef<number | null>(null);
     const [editingRowIndex, setEditingRowIndex] = useState<number | null>(null);
     const [entrySearchQuery, setEntrySearchQuery] = useState('');
-    const [successModal, setSuccessModal] = useState<{ visible: boolean; count: number }>({ visible: false, count: 0 });
+    const [successModal, setSuccessModal] = useState<{ visible: boolean; count: number; held?: boolean }>({ visible: false, count: 0 });
+    // Counts saved for review (not sent to Access yet): reviewed and submitted on the Review screen, here or on a computer.
+    const [draftCount, setDraftCount] = useState(0);
+    // A part's location is filled in from where it was last counted: the cache avoids asking the Hub twice, the ref gives async code the current list.
+    const lastLocationCache = useRef<Record<string, { rack: string; level: string; bin: string } | null>>({});
+    const entriesRef = useRef<InventoryEntry[]>([]);
+    const [autoFilled, setAutoFilled] = useState<Record<number, boolean>>({});
+    // With hundreds of counted lines the list scrolls inside its own box: a new entry must scroll into view by itself.
+    const tableScrollRef = useRef<ScrollView>(null);
+
+    entriesRef.current = entries;
 
     useEffect(() => {
         loadUserAndData();
@@ -93,6 +103,8 @@ export default function InventoryScreen() {
                 ensureDataLoaded(),
                 hubClient.get('/api/inventory/dates').catch(() => ({ data: [] }))
                     .then(res => setAvailableDates(res.data)),
+                hubClient.get(`/api/inventory/drafts?employee=${encodeURIComponent(parsedUser.name || '')}`).catch(() => ({ data: { count: 0 } }))
+                    .then(res => setDraftCount(res.data?.count ?? 0)),
             ]);
             setLoadingData(false);
         } catch (error) {
@@ -104,6 +116,7 @@ export default function InventoryScreen() {
 
     const addEntry = () => {
         setEntries([...entries, { cbf_part_number: '', rack: '', level: '', bin: '', quantity: 0 }]);
+        setTimeout(() => tableScrollRef.current?.scrollToEnd({ animated: true }), 150);
     };
 
     const removeEntry = (index: number) => {
@@ -129,6 +142,51 @@ export default function InventoryScreen() {
         const newEntries = [...entries];
         newEntries[index] = { ...newEntries[index], [field]: value };
         setEntries(newEntries);
+        if (field === 'rack' || field === 'level' || field === 'bin') {
+            setAutoFilled((m) => (m[index] ? { ...m, [index]: false } : m));
+        }
+    };
+
+    // A part picked for a line gets the location of its LAST count: the latest line of this list with that part, else the last count the
+    // Hub has in Access. Only an empty location is filled; anything already typed or scanned is never overwritten.
+    const fillLocationFor = async (index: number, partNo: string) => {
+        if (!partNo) return;
+        const hasLocation = (e: InventoryEntry) => !!(e.rack && e.level && e.bin);
+        const stillEmpty = () => {
+            const e = entriesRef.current[index];
+            return !!e && e.cbf_part_number === partNo && !e.rack && !e.level && !e.bin;
+        };
+        const apply = (loc: { rack: string; level: string; bin: string }) => {
+            if (!stillEmpty()) return;
+            updateEntryFields(index, { rack: loc.rack, level: loc.level, bin: loc.bin });
+            setAutoFilled((m) => ({ ...m, [index]: true }));
+        };
+        const here = [...entriesRef.current].reverse().find((e, i) => {
+            const originalIndex = entriesRef.current.length - 1 - i;
+            return originalIndex !== index && e.cbf_part_number === partNo && hasLocation(e);
+        });
+        if (here) {
+            apply({ rack: here.rack, level: here.level, bin: here.bin });
+            return;
+        }
+        if (partNo in lastLocationCache.current) {
+            const cached = lastLocationCache.current[partNo];
+            if (cached) apply(cached);
+            return;
+        }
+        try {
+            const res = await hubClient.get(`/api/inventory/last-location?part=${encodeURIComponent(partNo)}`);
+            const loc = res.data?.found ? { rack: String(res.data.rack || ''), level: String(res.data.level || ''), bin: String(res.data.bin || '') } : null;
+            lastLocationCache.current[partNo] = loc && loc.rack && loc.level && loc.bin ? loc : null;
+            if (lastLocationCache.current[partNo]) apply(lastLocationCache.current[partNo] as { rack: string; level: string; bin: string });
+        } catch {
+            // No connection or no record: the worker enters the location as before.
+        }
+    };
+
+    const selectPart = (index: number, partNo: string) => {
+        updateEntryFields(index, { cbf_part_number: partNo });
+        void fillLocationFor(index, partNo);
     };
 
     // Update multiple fields at once (avoids stale closure when setting rack+level+bin together)
@@ -151,7 +209,8 @@ export default function InventoryScreen() {
         }
     };
 
-    const handleSubmit = async () => {
+    // hold = true: keep the lines as drafts to look over first (the Review screen submits them); false: send them now.
+    const handleSubmit = async (hold: boolean = false) => {
         const validEntries = entries.filter(
             (e) => e.cbf_part_number && e.rack && e.level && e.bin && e.quantity > 0
         );
@@ -169,6 +228,7 @@ export default function InventoryScreen() {
                 validEntries.map((entry) =>
                     enqueue({
                         transaction_type: 'inventory',
+                        hold,
                         employee_name: user.name,
                         payload: {
                             part: entry.cbf_part_number,
@@ -183,7 +243,8 @@ export default function InventoryScreen() {
                 )
             );
 
-            setSuccessModal({ visible: true, count: validEntries.length });
+            if (hold) setDraftCount((n) => n + validEntries.length);
+            setSuccessModal({ visible: true, count: validEntries.length, held: hold });
         } catch (error: any) {
             console.error('Error queueing inventory:', error);
             showAlert('Error', 'Could not save inventory to the device queue.');
@@ -214,9 +275,11 @@ export default function InventoryScreen() {
                 <ScrollView style={styles.content}>
                     <SuccessModal
                         visible={successModal.visible}
-                        title="Inventory Saved!"
-                        message="Physical count has been recorded successfully."
-                        detail={`${successModal.count} item(s) logged`}
+                        title={successModal.held ? 'Saved for review' : 'Inventory Saved!'}
+                        message={successModal.held
+                            ? 'Your counts are saved and NOT sent yet. Open Review saved counts here, or sign in to this app on a computer, check them and submit.'
+                            : 'Physical count has been recorded successfully.'}
+                        detail={successModal.held ? `${successModal.count} item(s) waiting for review` : `${successModal.count} item(s) logged`}
                         color={TRANSACTION_COLORS.inventory}
                         icon="clipboard-check"
                         onClose={() => { setSuccessModal({ visible: false, count: 0 }); router.back(); }}
@@ -343,6 +406,7 @@ export default function InventoryScreen() {
 
                             {/* Sticky-header table */}
                             <ScrollView
+                                ref={tableScrollRef}
                                 style={[styles.tableScrollView, { borderColor: colors.border }]}
                                 stickyHeaderIndices={[0]}
                                 showsVerticalScrollIndicator={false}
@@ -402,7 +466,7 @@ export default function InventoryScreen() {
                                                         <SearchablePartSelector
                                                             parts={parts}
                                                             selectedPart={entry.cbf_part_number}
-                                                            onSelectPart={(partNo) => updateEntry(originalIndex, 'cbf_part_number', partNo)}
+                                                            onSelectPart={(partNo) => selectPart(originalIndex, partNo)}
                                                             label="CBF Part Number"
                                                             showExternalScanner={true}
                                                         />
@@ -430,6 +494,12 @@ export default function InventoryScreen() {
                                                                 <Input label="Bin *" placeholder="A" value={entry.bin} onChangeText={(t) => updateEntry(originalIndex, 'bin', t)} />
                                                             </View>
                                                         </View>
+
+                                                        {autoFilled[originalIndex] && (
+                                                            <Text style={{ fontSize: 12, color: colors.textSecondary, marginBottom: SPACING.sm }}>
+                                                                Location filled in from the last count of this part. Change it if the part has moved.
+                                                            </Text>
+                                                        )}
 
                                                         <Input
                                                             label="Quantity *"
@@ -479,29 +549,60 @@ export default function InventoryScreen() {
                                     }
                                 </View>
                             </ScrollView>
-
-                            <Button
-                                title="Add Another Entry"
-                                variant="secondary"
-                                onPress={() => { addEntry(); setEditingRowIndex(entries.length); }}
-                                icon={<MaterialCommunityIcons name="plus" size={20} color={colors.primary} />}
-                                style={styles.addButton}
-                            />
                         </Card>
                     )}
 
+                    <View style={{ height: 24 }} />
+                </ScrollView>
+
+                {/* The actions stay on screen however long the list is (hundreds of parts): nobody scrolls to the bottom to add, submit or review. */}
+                <View style={[styles.actionBar, { backgroundColor: colors.card, borderTopColor: colors.border }]}>
                     {!selectedViewDate && (
+                        <>
+                            <View style={styles.actionRow}>
+                                <Button
+                                    title="Add Entry"
+                                    variant="secondary"
+                                    onPress={() => { addEntry(); setEditingRowIndex(entries.length); }}
+                                    icon={<MaterialCommunityIcons name="plus" size={20} color={colors.primary} />}
+                                    style={styles.actionButton}
+                                />
+                                <Button
+                                    title="Submit Inventory"
+                                    onPress={() => handleSubmit(false)}
+                                    loading={loading}
+                                    style={styles.actionButton}
+                                    icon={<MaterialCommunityIcons name="check" size={20} color={colors.primary} />}
+                                />
+                            </View>
+                            <View style={styles.actionRow}>
+                                <Button
+                                    title="Save for Review"
+                                    onPress={() => handleSubmit(true)}
+                                    disabled={loading}
+                                    variant="secondary"
+                                    style={styles.actionButton}
+                                    icon={<MaterialCommunityIcons name="content-save-outline" size={20} color={colors.textInverse} />}
+                                />
+                                <Button
+                                    title={draftCount > 0 ? `Review (${draftCount})` : 'Review'}
+                                    onPress={() => router.push('/transactions/inventory-review' as any)}
+                                    variant="outline"
+                                    style={styles.actionButton}
+                                    icon={<MaterialCommunityIcons name="clipboard-check-outline" size={20} color={isDark ? colors.textPrimary : colors.primary} />}
+                                />
+                            </View>
+                        </>
+                    )}
+                    {!!selectedViewDate && (
                         <Button
-                            title="Submit Inventory"
-                            onPress={handleSubmit}
-                            loading={loading}
-                            style={styles.submitButton}
-                            icon={<MaterialCommunityIcons name="check" size={20} color={colors.primary} />}
+                            title={draftCount > 0 ? `Review Saved Counts (${draftCount})` : 'Review Saved Counts'}
+                            onPress={() => router.push('/transactions/inventory-review' as any)}
+                            variant="outline"
+                            icon={<MaterialCommunityIcons name="clipboard-check-outline" size={20} color={isDark ? colors.textPrimary : colors.primary} />}
                         />
                     )}
-
-                    <View style={{ height: 40 }} />
-                </ScrollView>
+                </View>
             </SafeAreaView>
 
             <QRScanner
@@ -614,6 +715,20 @@ const styles = StyleSheet.create({
     },
     submitButton: {
         marginBottom: SPACING.lg,
+    },
+    actionBar: {
+        paddingHorizontal: SPACING.md,
+        paddingTop: SPACING.sm,
+        paddingBottom: SPACING.sm,
+        borderTopWidth: 1,
+        gap: SPACING.sm,
+    },
+    actionRow: {
+        flexDirection: 'row',
+        gap: SPACING.sm,
+    },
+    actionButton: {
+        flex: 1,
     },
     viewSection: {
         marginBottom: SPACING.md,

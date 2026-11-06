@@ -7,6 +7,7 @@ export default function TransactionsLayout() {
             <Stack.Screen name="receiving" />
             <Stack.Screen name="mto" />
             <Stack.Screen name="inventory" />
+            <Stack.Screen name="inventory-review" />
         </Stack>
     );
 }

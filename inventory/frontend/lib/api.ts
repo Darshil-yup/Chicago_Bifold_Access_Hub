@@ -115,6 +115,8 @@ async function hubRequest(method: string, path: string, body?: any) {
 const hubClient = {
     get: (path: string) => hubRequest('GET', path),
     put: (path: string, body: any) => hubRequest('PUT', path, body),
+    patch: (path: string, body: any) => hubRequest('PATCH', path, body),
+    delete: (path: string) => hubRequest('DELETE', path),
     post: async (path: string, body: any) => {
         const result = await hubRequest('POST', path, body);
 

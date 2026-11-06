@@ -59,6 +59,13 @@ if (-not $NoBackend) { Copy-Item (Join-Path $here "delivery\DATABASE-BACKEND-REA
 Copy-Item (Join-Path $here "delivery\DATABASE-CHANGES-README.md") (Join-Path $dbk "README.md")
 Copy-Item (Join-Path $repo "deploy\database-changes\CLIENT_DATABASE_CHANGES.md") $dbk
 Copy-Item (Join-Path $repo "deploy\database-changes\manual_changes.sql") $dbk
+# Everything about moving to the main database: the link script, the complete change list, the runbook, and the one-document PDF of every
+# change since day 1 (built from the same statements the upgrade tool runs, so it cannot drift from it).
+Copy-Item (Join-Path $repo "deploy\database-changes\link_timeoff_tables.ps1") $dbk
+Copy-Item (Join-Path $repo "docs\ACCESS-DATABASE-CHANGES-LIST.md") $dbk
+Copy-Item (Join-Path $here "delivery\MOVE-TO-MAIN-DATABASE.md") (Join-Path $root "MOVE-TO-MAIN-DATABASE.md")
+& $py (Join-Path $repo "deploy\database-changes\make_changes_pdf.py") (Join-Path $root "Access-Database-Changes-Day1-to-Latest.pdf") | Out-Null
+if ($LASTEXITCODE -ne 0) { Fail "could not build the database-changes PDF" }
 Ok "documents"
 
 # ── standalone, no-Python database upgrade tool ───────────────────────────
@@ -69,7 +76,7 @@ if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
 # under 'Stop', so relax it for this one native call and judge by exit code.
 $ErrorActionPreference = "Continue"
 & $py -m PyInstaller --noconfirm --onefile --console --uac-admin --name "Upgrade-Database" `
-    --paths (Join-Path $repo "deploy\database-changes") --hidden-import pyodbc --hidden-import upgrade_database `
+    --paths (Join-Path $repo "deploy\database-changes") --hidden-import pyodbc --hidden-import upgrade_database --hidden-import timeoff_seed_data `
     --exclude-module tkinter `
     --distpath (Join-Path $tmp "out") --workpath (Join-Path $tmp "build") --specpath $tmp `
     (Join-Path $here "db_upgrade_cli.py") *> $null
@@ -78,6 +85,31 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $tmp "out\Upgrade-Databas
 Copy-Item (Join-Path $tmp "out\Upgrade-Database.exe") $tool
 Remove-Item $tmp -Recurse -Force
 Ok "Upgrade-Database.exe ($([math]::Round((Get-Item $tool).Length/1MB,1)) MB)"
+
+# ── Data Merge: copy rows from test databases into the main one ───────────
+$merge = Join-Path $root "Data Merge"
+New-Item -ItemType Directory -Force (Join-Path $merge "incoming"), (Join-Path $merge "destination"), (Join-Path $merge "reports") | Out-Null
+$tmp = Join-Path $dist "_mergetool"
+if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
+$ErrorActionPreference = "Continue"
+& $py -m PyInstaller --noconfirm --onefile --console --name "Merge-Databases" `
+    --paths (Join-Path $repo "deploy\database-changes") --paths $repo --paths (Join-Path $repo "access-hub") --hidden-import pyodbc `
+    --hidden-import merge_history --hidden-import sync_writer --hidden-import resolvers --hidden-import config --hidden-import Timesheet.weeks `
+    --hidden-import Timesheet.import_workbook --collect-submodules openpyxl --exclude-module tkinter `
+    --distpath (Join-Path $tmp "out") --workpath (Join-Path $tmp "build") --specpath $tmp `
+    (Join-Path $repo "deploy\database-changes\merge_databases.py") *> $null
+$ErrorActionPreference = "Stop"
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $tmp "out\Merge-Databases.exe"))) { Fail "could not build Merge-Databases.exe" }
+Copy-Item (Join-Path $tmp "out\Merge-Databases.exe") (Join-Path $merge "Merge-Databases.exe")
+Remove-Item $tmp -Recurse -Force
+Copy-Item (Join-Path $here "delivery\DATA-MERGE-README.md") (Join-Path $merge "README.md")
+Set-Content (Join-Path $merge "incoming\PUT-THE-FILES-TO-COPY-FROM-HERE.txt") -Encoding UTF8 -Value @(
+    "Put the database files to copy FROM in this folder: Access files (.accdb, .mdb) and/or SQLite files (.db).",
+    "Then run Merge-Databases.exe (one folder up). It shows a preview first and changes nothing until you say YES.")
+Set-Content (Join-Path $merge "destination\where-is-the-main-database.txt") -Encoding UTF8 -Value @(
+    "# Add ONE line below (without the #): the full path of the database to copy INTO. For the first run use a COPY of the main database.",
+    "# Example:  D:\Data Merge\main-copy.accdb")
+Ok "Data Merge\Merge-Databases.exe ($([math]::Round((Get-Item (Join-Path $merge 'Merge-Databases.exe')).Length/1MB,1)) MB)"
 
 # ── fingerprints ──────────────────────────────────────────────────────────
 $lines = Get-ChildItem $root -Recurse -File | Where-Object { $_.Name -ne "SHA256SUMS.txt" } | ForEach-Object {

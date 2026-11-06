@@ -25,6 +25,10 @@ os.environ.setdefault("AUTO_SYNC_ENABLED", "0")
 # tests that exercise the push do so explicitly with a fake connection.
 os.environ["TS_WRITE_THROUGH"] = "0"
 
+# The rule "logged hours cannot exceed clocked hours" refuses a save on a day with no punch. Many suites save hours to check
+# something else, so it is off for the run; Timesheet/tests/test_logged_vs_clocked.py switches it on for the cases that test it.
+os.environ["TS_LIMIT_LOGGED_TO_CLOCKED"] = "0"
+
 # The suite assumes an UNPROTECTED dashboard: test_dashboard_template fetches
 # /dashboard directly, and test_dashboard_auth monkeypatches the password in
 # for the cases that need it ("default config in tests has no

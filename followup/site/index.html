@@ -39,6 +39,10 @@
   .choice:focus-visible, button:focus-visible, textarea:focus-visible, input:focus-visible, a:focus-visible
     { outline:3px solid var(--focus); outline-offset:2px; }
   .choice .chev { color:var(--muted); flex:none; }
+  .pills { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 8px; }
+  .pill { font:inherit; font-weight:600; font-size:14.5px; color:#fff; background:#1f3b63; border:0; border-radius:999px;
+          padding:11px 20px; min-height:44px; cursor:pointer; transition:background .15s; }
+  .pill:hover { background:#16304f; }
   .choice.quiet { color:var(--muted); font-size:14px; }
   .back { display:inline-block; margin:0 0 16px; font:inherit; font-size:14px; color:var(--muted); background:none; border:0; padding:4px 0; cursor:pointer; }
   .back:hover { color:var(--navy); text-decoration:underline; }
@@ -89,10 +93,15 @@
   var OPT = {};
   var token = (location.pathname.split("/").filter(Boolean).pop() || "").trim();
   var GROUPS = [
-    { title: "Check back with me later", keys: [1, 2, 3] },
-    { title: "Where the project stands", keys: [9, 4, 5, 6] },
-    { title: "Something else", keys: [8, 7] }
+    { title: "Check back with me later", keys: [1, 2, 3], pills: true },
+    { title: "Where the project stands", keys: [8, 9, 4, 5, 6] },
+    { title: "Something else", keys: [7] }
   ];
+  // The same wording the email uses, so the page reads like the button the customer just clicked.
+  var SHORT = { 1: "In 1 week", 2: "In 1 month", 3: "In 3 months", 8: "Update my quote", 9: "Still deciding",
+                4: "On hold or cancelled", 5: "Bought from another supplier", 6: "Chose another contractor",
+                7: "Unsubscribe from these follow-ups" };
+  function name(k) { return SHORT[k] || (OPT[k] && OPT[k].label) || ""; }
 
   function el(tag, attrs, kids) {
     var n = document.createElement(tag);
@@ -132,11 +141,17 @@
                  el("p", { class: "sub", text: "Pick the answer that fits. It takes a few seconds." })];
     GROUPS.forEach(function (g) {
       nodes.push(el("div", { class: "group", text: g.title }));
+      var row = g.pills ? el("div", { class: "pills" }) : null;
       g.keys.forEach(function (k) {
         var o = OPT[k]; if (!o) return;
+        if (row) {
+          row.appendChild(el("button", { type: "button", class: "pill", onclick: function () { go(k, true); } }, [name(k)]));
+          return;
+        }
         nodes.push(el("button", { type: "button", class: "choice" + (o.kind === "dnc" ? " quiet" : ""), onclick: function () { go(k, true); } },
-          [el("span", { text: o.label }), el("span", { class: "chev", "aria-hidden": "true", text: "›" })]));
+          [el("span", { text: name(k) }), el("span", { class: "chev", "aria-hidden": "true", text: "›" })]));
       });
+      if (row) nodes.push(row);
     });
     show(nodes, "Your quote");
   }
@@ -147,7 +162,7 @@
     var nodes = [
       el("button", { type: "button", class: "back", onclick: function () { go(null, true); } }, ["‹ Choose a different answer"]),
       el("h1", { text: "Confirm your answer" }),
-      el("div", { class: "pick", text: o.label })
+      el("div", { class: "pick", text: o.kind === "remind" ? "Remind me " + name(key).toLowerCase() : name(key) })
     ];
     if (o.kind === "dnc") {
       nodes.push(el("div", { class: "warn", text: "This stops all follow-up emails to your address. You can still contact us any time." }));

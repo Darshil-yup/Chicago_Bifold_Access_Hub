@@ -7,6 +7,7 @@ and enqueues rendered emails to the outbox.
 from __future__ import annotations
 
 import datetime
+import json
 import logging
 import threading
 import time
@@ -24,6 +25,17 @@ _scheduler_stop_event = threading.Event()
 
 
 
+def greeting_name(inq: dict, fallback: str = "") -> str:
+    """Who the email greets: the contact person's first name, else the customer's name as saved."""
+    extra = {}
+    try:
+        extra = json.loads(inq.get("extra_json") or "{}")
+    except (TypeError, ValueError):
+        pass
+    first = (inq.get("contact_first_name") or extra.get("contact_first_name") or "").strip()
+    return first or (inq.get("customer_name") or "").strip() or fallback or "Valued Customer"
+
+
 def _compose_body(body_text_raw, body_html_raw, context, inquiry_id, subject):
     """Fill the template tokens and wrap the result in the branded layout with answer buttons."""
     from mailer import followup_email
@@ -36,6 +48,9 @@ def _compose_body(body_text_raw, body_html_raw, context, inquiry_id, subject):
         text, context, base_url=followup_email.followup_base_url(), inquiry_id=inquiry_id,
         subject=subject, custom_html=custom_html,
     )
+
+_held_logged: Optional[str] = None
+
 
 def is_sending_window_open(db_path: Optional[str] = None, test_dt: Optional[datetime.datetime] = None) -> bool:
     """
@@ -84,6 +99,17 @@ def dispatch_due_reminders(
 
     if not force and not is_sending_window_open(db_path=db_path, test_dt=now_dt):
         return {"checked": 0, "dispatched": 0, "stopped": 0, "skipped": 0, "reason": "Outside business hours sending window"}
+
+    # Buttons the hosted page would refuse: hold every schedule as it is until the key is in hub.env.
+    from mailer import followup_email
+    problem = followup_email.link_setup_problem()
+    global _held_logged
+    if problem:
+        if _held_logged != problem:                  # the loop ticks every minute: say it once, not forever
+            logger.warning("follow-up emails held: %s", problem)
+            _held_logged = problem
+        return {"checked": 0, "dispatched": 0, "stopped": 0, "skipped": 0, "reason": problem}
+    _held_logged = None
 
     conn = reminder_store.get_connection(db_path)
     dispatched = 0
@@ -221,7 +247,7 @@ def dispatch_due_reminders(
 
         # 5. Build template context tokens (Requirement B5)
         context = {
-            "customer_name": series.get("customer_name") or mirror_inq.get("customer_name") or "Valued Customer",
+            "customer_name": greeting_name(mirror_inq, series.get("customer_name") or ""),
             "contact_person": mirror_inq.get("customer_name") or series.get("customer_name") or "",
             "customer_company": mirror_inq.get("customer_company") or "",
             "inquiry_number": inquiry_num,
@@ -244,7 +270,18 @@ def dispatch_due_reminders(
 
         # Test mode override (Requirement F4)
         dev_redirect = active_dev_redirect(db_path=db_path)
-        target_to = dev_redirect if dev_redirect else recipient_email
+        # Several addresses may be stored (comma separated); any one on the Do Not Contact list is left out.
+        sendable = reminder_store.allowed_recipients(recipient_email, series.get("customer_id"), db_path=db_path)
+        if not sendable and not dev_redirect:
+            reason = "No valid recipient address is left to email"
+            reminder_store.stop_followup_series(str(inquiry_id), reason=reason, db_path=db_path)
+            reminder_store.record_reminder_log(
+                series_id, inquiry_id, inquiry_num, recipient_email, series.get("sender_profile_id"), None, series.get("next_due"),
+                status="stopped", notes=reason, db_path=db_path,
+            )
+            stopped += 1
+            continue
+        target_to = dev_redirect if dev_redirect else ", ".join(sendable)
 
         profile_id = profile["id"] if profile else None
         from_addr = profile.get("from_address") if profile else None
@@ -339,6 +376,11 @@ def send_now_reminder(inquiry_ref: str, db_path: Optional[str] = None) -> dict[s
     if not is_email_globally_enabled(db_path=db_path):
         raise ValueError("Email alerts are switched off. Turn them on in the Email tab first.")
 
+    from mailer import followup_email
+    problem = followup_email.link_setup_problem()
+    if problem:
+        raise ValueError(problem)
+
     m_store = mirror_store()
     inq = m_store.get_inquiry(inquiry_ref)
     if not inq:
@@ -388,7 +430,7 @@ def send_now_reminder(inquiry_ref: str, db_path: Optional[str] = None) -> dict[s
     default_cc = reminder_store.get_reminder_setting("default_cc", default="", db_path=db_path)
 
     context = {
-        "customer_name": inq.get("customer_name") or "Valued Customer",
+        "customer_name": greeting_name(inq),
         "contact_person": inq.get("customer_name") or "",
         "customer_company": inq.get("customer_company") or "",
         "inquiry_number": inquiry_num,
@@ -409,7 +451,10 @@ def send_now_reminder(inquiry_ref: str, db_path: Optional[str] = None) -> dict[s
     )
 
     dev_redirect = active_dev_redirect(db_path=db_path)
-    target_to = dev_redirect if dev_redirect else recipient_email
+    sendable_now = reminder_store.allowed_recipients(recipient_email, inq.get("customer_id"), db_path=db_path)
+    if not sendable_now and not dev_redirect:
+        raise ValueError("The customer has no valid email address to send to.")
+    target_to = dev_redirect if dev_redirect else ", ".join(sendable_now)
 
     profile_id = profile["id"] if profile else None
     from_addr = profile.get("from_address") if profile else None
@@ -491,6 +536,45 @@ def stop_reminder_scheduler() -> None:
     _scheduler_stop_event.set()
 
 
+def remind_pending_time_off(now: Optional[datetime.datetime] = None) -> int:
+    """
+    One email a day listing time-off requests that have waited more than a day for a decision, with
+    Approve / Decline links. Returns how many requests were listed (0 = nothing sent). Fail-soft.
+    """
+    import timeoff_requests
+    from Timesheet import db as tdb
+    from mailer.action_token import generate_action_token
+    from mailer.notify import email_base_url, notify
+    now = now or datetime.datetime.now()
+    conn = tdb.get_connection()
+    try:
+        pending = timeoff_requests.waiting(conn)       # from the Access time-off log (Status = Pending)
+    finally:
+        conn.close()
+    base = email_base_url().rstrip("/")
+    items = []
+    for g in pending:
+        try:
+            created = datetime.datetime.fromisoformat(str(g["created_at"])[:19])
+        except ValueError:
+            continue
+        waited = now - created
+        if waited < datetime.timedelta(hours=24):
+            continue
+        item = {"worker": g["employee"], "type": g["item"], "hours": g["total"], "date": g["first_day"],
+                "waiting_days": max(1, waited.days)}
+        if base:
+            tok = generate_action_token(int(g["request_id"]), purpose="time-off")
+            item["approve_url"] = f"{base}/notifications/time-off?id={g['request_id']}&action=approve&token={tok}"
+            item["decline_url"] = f"{base}/notifications/time-off?id={g['request_id']}&action=decline&token={tok}"
+        items.append(item)
+    if not items:
+        return 0
+    sent = notify("time_off_pending_reminder", {"items": items},
+                  dedupe_key=f"time_off_pending:{now.date().isoformat()}", dedupe_window_seconds=86400)
+    return len(items) if sent else 0
+
+
 def reminder_scheduler_loop() -> None:
     """
     Background worker loop started in FastAPI lifespan.
@@ -513,6 +597,51 @@ def reminder_scheduler_loop() -> None:
                 break
             logger.warning("reminder_scheduler_loop caught error (%s): %s", type(e).__name__, e)
 
+        try:
+            remind_pending_time_off()      # once a day at most (deduplicated), never blocks the quote reminders
+        except Exception as e:  # noqa: BLE001
+            logger.warning("time-off reminder failed (%s): %s", type(e).__name__, e)
+
+        try:
+            remind_missing_timesheets()    # the owner hears once a day who has not submitted their week
+        except Exception as e:  # noqa: BLE001
+            logger.warning("missing-timesheet reminder failed (%s): %s", type(e).__name__, e)
+
         _scheduler_stop_event.wait(timeout=interval)
 
     logger.info("Reminder scheduler loop stopped")
+
+
+# Sent reminders change the schedule (count, next due): write that to Access straight away (followup_access.py).
+dispatch_due_reminders = reminder_store.flushing(dispatch_due_reminders)
+send_now_reminder = reminder_store.flushing(send_now_reminder)
+
+
+def remind_missing_timesheets(now: Optional[datetime.datetime] = None) -> int:
+    """
+    Tell the owner which workers have hours on a week but have not submitted it. A week counts as late from
+    Saturday noon (Chicago) - the day after submissions open on Friday. The last two weeks are checked, and one
+    email goes out a day until each is submitted. Returns how many workers were listed (0 = nothing sent). Fail-soft.
+    """
+    from datetime import date, timedelta
+    from Timesheet import db as tdb, weekstatus, weeks
+    from mailer.notify import notify
+    now = now or datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    local = reminder_store.get_chicago_now(now)
+    this_week = weeks.week_start(local.date())
+    items = []
+    conn = tdb.get_connection()
+    try:
+        for week in (this_week, this_week - timedelta(days=7)):
+            due = datetime.datetime.combine(week + timedelta(days=6), datetime.time(12, 0))      # Saturday noon
+            if local.replace(tzinfo=None) < due:
+                continue
+            for r in weekstatus.missing(conn, week):
+                items.append({"worker": r["employee"], "week_start": week.isoformat(), "total_hours": r["total_hours"], "status": r["status"]})
+    finally:
+        conn.close()
+    if not items:
+        return 0
+    sent = notify("timesheet_missing_submission", {"items": items},
+                  dedupe_key=f"ts_missing:{local.date().isoformat()}", dedupe_window_seconds=20 * 3600)
+    return len(items) if sent else 0

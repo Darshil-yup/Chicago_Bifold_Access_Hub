@@ -100,48 +100,74 @@ def _log(layout: InstallLayout, line: str) -> None:
 def apply_module(package_path: Path, layout: InstallLayout,
                  service_name: str = "ChicagoAccessHub",
                  health_url: str = "http://localhost:8000/health",
-                 health_timeout: float = 30.0, hooks=None) -> UpdateResult:
+                 health_timeout: float = 30.0, hooks=None, progress=None) -> UpdateResult:
     hooks = hooks or _default_hooks()
+
+    def emit(step: str, state: str, detail: str = "") -> None:
+        if progress is not None:
+            try:
+                progress(step, state, detail)
+            except Exception:  # a broken display must never break an update
+                pass
+
     installed = read_installed(layout.version_file)
     nssm = layout.vendor("nssm.exe")
 
     with tempfile.TemporaryDirectory() as td:
         pkg_dir = Path(td)
         # 1. extract + verify — nothing on disk is touched on failure
+        emit("verify", "running")
         try:
             manifest = extract_package(package_path, pkg_dir)
             verify_package(pkg_dir, manifest, installed)
         except Exception as exc:
             _log(layout, f"REJECTED {package_path.name}: {exc}")
+            emit("verify", "error", str(exc))
             return UpdateResult(False, installed, installed, f"Update rejected: {exc}")
+        emit("verify", "ok")
 
         # 2. snapshot — abort if we cannot get a rollback point
+        emit("backup", "running")
         try:
             snap = Snapshot.create(layout, installed, _snapshot_targets(manifest, layout))
         except OSError as exc:
             _log(layout, f"ABORT no-snapshot {package_path.name}: {exc}")
+            emit("backup", "error", str(exc))
             return UpdateResult(False, installed, installed,
                                 f"Could not create backup, update aborted: {exc}")
+        emit("backup", "ok")
 
         applied: list[str] = []
         ledger = Ledger.load(layout.ledger_path)
         try:
             # 3. stop service and wait for it to release file locks (spec §6.3)
+            emit("stop", "running")
             hooks.stop(nssm, service_name)
             hooks.wait_stopped(nssm, service_name)
+            emit("stop", "ok")
             # 4. apply components in fixed order
+            emit("apply", "running")
             order = {"vendor": 0, "resources": 1, "webroot": 2, "exe": 3, "migrations": 4}
             for c in sorted(manifest.components, key=lambda c: order[c.type]):
                 apply_component(pkg_dir, c, layout)
+            emit("apply", "ok")
             # 5. migrations
             if any(c.type == "migrations" for c in manifest.components):
+                emit("migrate", "running")
                 applied = hooks.run_migrations(pkg_dir / "payload" / "migrations",
                                                ledger, _db_paths(layout))
+                emit("migrate", "ok")
             # 6. restart + health
+            emit("start", "running")
             hooks.start(nssm, service_name)
+            emit("start", "ok")
+            emit("health", "running")
             if not hooks.wait_healthy(health_url, health_timeout):
+                emit("health", "error", "The Hub did not report healthy after the update")
                 raise RuntimeError("Hub did not report healthy after update")
+            emit("health", "ok")
         except Exception as exc:
+            emit("rollback", "running", str(exc))
             # I-2: restore-and-restart must never let an exception escape apply_module.
             #
             # The new version has usually just been started and failed its health check, so
@@ -157,9 +183,11 @@ def apply_module(package_path: Path, layout: InstallLayout,
                     _log(layout, f"ROLLBACK stop failed: {stop_exc}")
                 snap.restore()
                 restored = True
+                emit("rollback", "ok")
                 hooks.start(nssm, service_name)
                 _log(layout, f"ROLLBACK {manifest.version}: {exc}")
             except Exception as restore_exc:
+                emit("rollback", "error", str(restore_exc))
                 _log(layout, f"ROLLBACK-FAILED {manifest.version}: {exc} "
                              f"(restore also failed: {restore_exc})")
                 if not restored:
@@ -182,5 +210,6 @@ def apply_module(package_path: Path, layout: InstallLayout,
         ledger.set_version(manifest.version)
         _prune_backups(layout)
         _log(layout, f"OK {installed} -> {manifest.version} migrations={applied}")
+        emit("done", "ok")
         return UpdateResult(True, installed, manifest.version,
                             f"Updated {installed} -> {manifest.version}", applied)

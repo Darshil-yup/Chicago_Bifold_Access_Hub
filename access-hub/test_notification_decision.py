@@ -107,7 +107,7 @@ def test_change_request_email_template_renders_diff_and_buttons():
     assert "notifications/decide?id=55&amp;action=approve" in html_out or "notifications/decide?id=55&action=approve" in html_out
     assert "notifications/decide?id=55&amp;action=decline" in html_out or "notifications/decide?id=55&action=decline" in html_out
     # Diff present
-    assert "+2.0h" in html_out
+    assert "+2.00 h" in html_out
     assert "Wednesday" in html_out
     # Text version
     assert "ACTIONS (Accept/Decline):" in text

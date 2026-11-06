@@ -127,6 +127,26 @@ def test_timesheet_overview_filters_by_employee():
     assert names == ["Alpha"]
 
 
+def test_the_week_view_opens_on_the_latest_week_that_has_happened_not_on_booked_future_time_off():
+    this_week = weeks.week_start(date.today())
+    last_week, future = this_week - timedelta(days=7), this_week + timedelta(days=14)
+    conn = tdb.get_connection()
+    try:
+        with conn:
+            conn.execute("DELETE FROM entries")
+            conn.execute("DELETE FROM clock_events")
+            for eid, start, job in (("W-PAST", last_week, "Some Job"), ("W-FUTURE", future, "Time Off")):
+                conn.execute(
+                    "INSERT INTO entries (id,employee,job,service_item,notes,sun,mon,tue,wed,thu,fri,sat,total,week_start,week_no,year,status,created_at,updated_at) "
+                    "VALUES (?,?,?,'Fab','',0,8,0,0,0,0,0,8,?,1,?, '','x','x')", (eid, "Alpha", job, start.isoformat(), start.year))
+    finally:
+        conn.close()
+    body = _authed().get("/api/dashboard/timesheets").json()
+    assert body["week_start"] == last_week.isoformat()
+    # a week the caller asks for is still honoured, future or not
+    assert _authed().get(f"/api/dashboard/timesheets?week={future.isoformat()}").json()["week_start"] == future.isoformat()
+
+
 def test_clock_filters_by_employee_case_insensitive():
     body = _authed().get("/api/dashboard/clock?employee=alpha").json()
     assert [r["employee"] for r in body["rows"]] == ["Alpha"]

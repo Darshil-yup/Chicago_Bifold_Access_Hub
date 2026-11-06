@@ -75,6 +75,48 @@ DEFAULT_RULES = [
         "mode": "instant",
     },
     {
+        "event": "time_off_pending_reminder",
+        "description": "Time-off requests still waiting for a decision after a day (one reminder a day until decided)",
+        "enabled": 1,
+        "recipients": "",
+        "mode": "instant",
+    },
+    {
+        "event": "time_off_revoked",
+        "description": "A worker revoked time off that was already approved (a notice: nothing to approve, the hours go back to their balance)",
+        "enabled": 1,
+        "recipients": "",
+        "mode": "instant",
+    },
+    {
+        "event": "time_off_changed",
+        "description": "A manager edited or revoked a worker's time-off request (the worker is e-mailed at the address on their contact in Access; these recipients get a copy)",
+        "enabled": 1,
+        "recipients": "",
+        "mode": "instant",
+    },
+    {
+        "event": "timesheet_week_submitted",
+        "description": "A worker (or someone for them) submitted a weekly timesheet - a notice to the owner (nothing to approve; submitting locks the week)",
+        "enabled": 1,
+        "recipients": "",
+        "mode": "instant",
+    },
+    {
+        "event": "timesheet_week_decided",
+        "description": "A weekly timesheet was reopened or locked again by a manager (a copy for the owner)",
+        "enabled": 1,
+        "recipients": "",
+        "mode": "instant",
+    },
+    {
+        "event": "timesheet_missing_submission",
+        "description": "Workers with hours who have not submitted their weekly timesheet (a reminder to the owner, once a day until submitted)",
+        "enabled": 1,
+        "recipients": "",
+        "mode": "instant",
+    },
+    {
         "event": "test_message",
         "description": "Diagnostic test message sent from Hub console",
         "enabled": 1,
@@ -146,6 +188,18 @@ def init_email_db(db_path: Optional[str] = None) -> None:
 
                 CREATE INDEX IF NOT EXISTS idx_email_outbox_dedupe
                     ON email_outbox (dedupe_key);
+
+                -- The outbox is recorded in Access (outbox_access.py): these remember which rows still have to be written
+                -- there, and keep a refresh from Access from marking its own writes as changes.
+                CREATE TABLE IF NOT EXISTS email_outbox_dirty (email_id INTEGER PRIMARY KEY);
+                CREATE TABLE IF NOT EXISTS email_outbox_sync_guard (active INTEGER NOT NULL DEFAULT 0);
+                INSERT INTO email_outbox_sync_guard (active) SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM email_outbox_sync_guard);
+                CREATE TRIGGER IF NOT EXISTS trg_email_outbox_ins AFTER INSERT ON email_outbox
+                    WHEN (SELECT active FROM email_outbox_sync_guard LIMIT 1) = 0
+                    BEGIN INSERT OR REPLACE INTO email_outbox_dirty (email_id) VALUES (NEW.id); END;
+                CREATE TRIGGER IF NOT EXISTS trg_email_outbox_upd AFTER UPDATE ON email_outbox
+                    WHEN (SELECT active FROM email_outbox_sync_guard LIMIT 1) = 0
+                    BEGIN INSERT OR REPLACE INTO email_outbox_dirty (email_id) VALUES (NEW.id); END;
                 """
             )
 
@@ -196,7 +250,7 @@ def get_setting(key: str, default: Optional[str] = None, db_path: Optional[str] 
         conn.close()
 
 
-def set_setting(key: str, value: Any, db_path: Optional[str] = None) -> None:
+def _write_setting(key: str, value: Any, db_path: Optional[str] = None) -> None:
     conn = get_connection(db_path)
     try:
         with conn:
@@ -209,6 +263,25 @@ def set_setting(key: str, value: Any, db_path: Optional[str] = None) -> None:
             )
     finally:
         conn.close()
+
+
+def set_setting(key: str, value: Any, db_path: Optional[str] = None) -> None:
+    """Save an email setting. The mail-server ones are kept in Access too (see email_access); the rest stay in the Hub."""
+    _write_setting(key, value, db_path)
+    if db_path is None:
+        import email_access
+        if key in email_access.CONFIG_KEYS:
+            try:
+                email_access.push_setting(key, str(value))
+            except email_access.EmailConfigUnavailable:
+                email_access.restore_after_failure()
+                raise
+
+
+def replace_config_settings_from_access(settings: dict, db_path: Optional[str] = None) -> None:
+    """Make the Hub's copy of the mail-server settings equal to what Access holds."""
+    for k, v in settings.items():
+        _write_setting(k, v, db_path)
 
 
 def get_all_settings(db_path: Optional[str] = None) -> dict[str, str]:
@@ -231,7 +304,7 @@ def get_secret(key: str, db_path: Optional[str] = None) -> Optional[str]:
         conn.close()
 
 
-def set_secret(key: str, plaintext: str, db_path: Optional[str] = None) -> None:
+def _write_secret(key: str, plaintext: str, db_path: Optional[str] = None) -> None:
     conn = get_connection(db_path)
     try:
         encrypted = encrypt_secret(plaintext) if plaintext else ""
@@ -248,6 +321,18 @@ def set_secret(key: str, plaintext: str, db_path: Optional[str] = None) -> None:
             )
     finally:
         conn.close()
+
+
+def set_secret(key: str, plaintext: str, db_path: Optional[str] = None) -> None:
+    """Save a password (encrypted). Its encrypted form is kept in Access too (see email_access); the plain password never is."""
+    _write_secret(key, plaintext, db_path)
+    if db_path is None:
+        import email_access
+        try:
+            email_access.push_secret(key)
+        except email_access.EmailConfigUnavailable:
+            email_access.restore_after_failure()
+            raise
 
 
 def secret_unreadable(key: str, db_path: Optional[str] = None) -> bool:
@@ -297,7 +382,7 @@ def get_rule(event: str, db_path: Optional[str] = None) -> Optional[dict]:
         conn.close()
 
 
-def set_rule(
+def _write_rule(
     event: str,
     enabled: bool,
     recipients: str,
@@ -340,6 +425,47 @@ def set_rule(
                         mode = excluded.mode
                     """,
                     (event, 1 if enabled else 0, cleaned_recipients, mode),
+                )
+    finally:
+        conn.close()
+
+
+def set_rule(
+    event: str,
+    enabled: bool,
+    recipients: str,
+    mode: str = "instant",
+    description: Optional[str] = None,
+    db_path: Optional[str] = None,
+    view_only_recipients: Optional[str] = None,
+) -> None:
+    """Save an alert rule. Access is the record: the change is written there too (see email_access)."""
+    _write_rule(event, enabled, recipients, mode, description, db_path, view_only_recipients)
+    if db_path is None:
+        import email_access
+        try:
+            email_access.push_rule(event)
+        except email_access.EmailConfigUnavailable:
+            email_access.restore_after_failure()
+            raise
+
+
+def replace_rules_from_access(rules: list[dict], db_path: Optional[str] = None) -> None:
+    """Make the Hub's copy of the alert rules equal to what Access holds (rules the Hub knows but Access lacks stay)."""
+    conn = get_connection(db_path)
+    try:
+        with conn:
+            for r in rules:
+                conn.execute(
+                    """
+                    INSERT INTO email_rules (event, enabled, recipients, view_only_recipients, mode, description)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(event) DO UPDATE SET enabled = excluded.enabled, recipients = excluded.recipients,
+                        view_only_recipients = excluded.view_only_recipients, mode = excluded.mode,
+                        description = excluded.description
+                    """,
+                    (r["event"], 1 if r.get("enabled") else 0, r.get("recipients") or "", r.get("view_only_recipients") or "",
+                     r.get("mode") or "instant", r.get("description") or ""),
                 )
     finally:
         conn.close()
@@ -579,7 +705,9 @@ def get_outbox(
     event: Optional[str] = None,
     limit: int = 50,
     db_path: Optional[str] = None,
+    offset: int = 0,
 ) -> list[dict]:
+    """Newest first. `limit` is a page size for the screen (0 = every row); `offset` starts a later page."""
     conn = get_connection(db_path)
     try:
         query = "SELECT * FROM email_outbox WHERE 1=1"
@@ -590,8 +718,10 @@ def get_outbox(
         if event:
             query += " AND event = ?"
             params.append(event)
-        query += " ORDER BY id DESC LIMIT ?"
-        params.append(limit)
+        query += " ORDER BY id DESC"
+        if limit and limit > 0:
+            query += " LIMIT ? OFFSET ?"
+            params += [limit, max(0, offset)]
 
         rows = conn.execute(query, params).fetchall()
         return [dict(r) for r in rows]
@@ -634,3 +764,26 @@ def get_email_status(db_path: Optional[str] = None) -> dict:
         }
     finally:
         conn.close()
+
+
+# ── The outbox is recorded in Access (outbox_access.py) ──
+
+def _flushing(fn):
+    """Run fn, then write any outbox row it changed to Access (never raises: unwritten rows are retried on the next refresh)."""
+    import functools
+
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        result = fn(*args, **kwargs)
+        if kwargs.get("db_path") is None:
+            try:
+                import outbox_access
+                outbox_access.flush()
+            except Exception:  # noqa: BLE001
+                logger.warning("could not write the outbox to Access just now", exc_info=True)
+        return result
+    return wrapper
+
+
+for _name in ("enqueue_email", "mark_sent", "mark_retry", "mark_failed", "requeue_message", "discard_message"):
+    globals()[_name] = _flushing(globals()[_name])

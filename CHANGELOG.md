@@ -8,6 +8,20 @@ Shipped artefacts seen in `dist/`: installers **1.2.0, 1.3.0, 1.4.0, 1.4.1** · 
 
 ## [Unreleased]
 
+### 1.6.22 (update module: `exe` + `resources`, requires 1.5.0 or later; no database changes)
+
+#### Added
+- **Contacts module on the owner dashboard** (Contacts tab, API `/api/dashboard/contacts`; `contacts_rules.py`, `contacts_access.py`, `contact_routes.py`, a `contacts` mirror table with refresh in `mirror/`). A Quotes-style card views, edits and creates contacts. Writes go straight to `T_Contacts` (Tax Status is read-only). A hard delete is refused while any of about 37 Access or Hub places still reference the contact.
+- **Timesheet Clock log tab shows a date range** with week and employee filters (`GET /api/timesheet/clock/log` returns `from`, `to`, `rows`, `week_totals`).
+- **Timesheet Admin view / Self view switch** for elevated roles.
+- **Time-off request history** on the dashboard (`GET /api/dashboard/pto/requests-history`).
+- **Quotes follow-up: "Customers' replies go to"** (Reply-To) shown and editable in the follow-up settings (`reply_to`, `sender_profile_id`; the settings reply also carries `replies_go_to`). `mailer/sender.py` falls back to the system `reply_to` setting.
+
+#### Changed
+- Paid hours are rounded to the nearest 15 minutes per day.
+- Logged hours can no longer exceed clocked hours; a save that would add hours beyond the clocked time is refused (422). `TS_LIMIT_LOGGED_TO_CLOCKED=0` in `hub.env` turns the rule off (default on).
+- Spacing, control-height and alignment polish across the dashboard, Timesheet and shared CSS (`hub.css` tokens); narrow-width layout fixes.
+
 ### Added
 - Documentation set under `docs/`: architecture (C4 + arc42), data architecture, 12 architecture decision records, security and threat model, generated API reference, configuration reference, backup and disaster recovery, monitoring and alerting, testing strategy, development guide, deployment and release, roadmap and technical-debt register, glossary.
 - `access-hub/tools/gen_api_reference.py` — generates `docs/api/API-REFERENCE.md` from the live route table; `--check` fails when the committed file is stale.
@@ -15,6 +29,15 @@ Shipped artefacts seen in `dist/`: installers **1.2.0, 1.3.0, 1.4.0, 1.4.1** · 
 
 ### Changed
 - `README.md`, `access-hub/README.md`, `Timesheet/README.md`, `deploy/installer/README.md`, `docs/RUNBOOK.md` and `docs/NETWORK_SETUP.md` updated to match the current system.
+
+### Fixed (test sweep, 2026-11-02; each has a test that failed before the fix)
+- **PTO: the manager's PTO tab and the worker's own page disagreed.** Timesheet hours are stored under the worker's login name, but the manager's tab looked the person up by their Access roster name, so any person whose two names differ showed fewer hours worked, and a lower Earned / Available figure. Hours are now summed over every name the person's timesheet can be under (`pto._timesheet_names`).
+- **PTO: the supervisor's list of time-off requests offered one person under two names** (the login and the roster name). Requests now carry the roster name for the worker filter.
+- **PTO: a request the worker revoked read "by <the approver>"** on both PTO screens, as if the manager had revoked it. It now reads "revoked by <who revoked it>".
+- PTO screens printed "÷ 2000" as fixed text; they now show the policy's real divisor (`PTO_Accrual_Base_Hours`). The manager's PTO tab no longer lets a slow reply for one person overwrite the person just picked, and shows the error instead of "undefined is not in the PTO tracker".
+- **Timesheets > Week opened on a week that has not happened yet.** Approved future time off creates timesheet rows in future weeks, and the console chose the newest week with any row. It now picks the latest week up to the current one (a week asked for by date is still honoured).
+- **Follow-up emails could go out with buttons that can never work.** When the hosted page address is set but `FOLLOWUP_SECRET` is missing from `hub.env`, the links were signed with the Hub's own key and the page showed "link not valid". Scheduled follow-ups are now held (schedules untouched, one log line) and "Send Now" explains why it refuses, until the key is added.
+- `tools/gen_api_reference.py` had a string split over two lines (a syntax error), so the API reference could not be regenerated or checked; the reference is regenerated (198 endpoints). `mailer/sender.py` used `Any` without importing it.
 
 ### Known issues recorded (not fixed here)
 - Timesheet admin password in the bundled seed is the workbook default — [Security S-0](docs/security/SECURITY.md#7-known-gaps-and-accepted-risks).

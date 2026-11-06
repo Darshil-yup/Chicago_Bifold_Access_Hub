@@ -31,14 +31,30 @@ _CONTENT_TYPES = {
     ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
     ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp",
 }
-_NEG_CACHE_TTL = 900  # seconds to remember "this part has no image"
+_NEG_CACHE_TTL = 120  # seconds to remember "this part has no image" (short: a picture just added to the share shows up within minutes)
+_INDEX_TTL = 300      # seconds to keep the listing of the pictures folder
+# Every picture type a person might have saved; upper case too, for a share that tells them apart.
+_CONVENTION_EXTS = tuple(dict.fromkeys(
+    [e for e in (".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp")] + [e.upper() for e in (".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp")]))
 _ATTACHMENTS_SQL = (
     "SELECT FileName, FilePath FROM T_PartDocAttachments WHERE CBFPartNumber = ?"
 )
 
 
 def _safe_key(cbf: str) -> str:
-    return re.sub(r"[^A-Za-z0-9_.-]", "_", cbf.strip()) or "_"
+    # The text is kept as it is (not squashed to "_") plus a short fingerprint, so "A/B" and "A_B" never share a cached picture.
+    plain = re.sub(r"[^A-Za-z0-9_.-]", "_", cbf.strip()) or "_"
+    return plain if plain == cbf.strip() else f"{plain}~{hashlib.sha1(cbf.strip().encode('utf-8')).hexdigest()[:8]}"
+
+
+def picture_names(ref: str) -> list[str]:
+    """T_Parts.PartPicture can name several pictures, separated by ';' ("Sleeve-1.jpg;Sleeve-2.jpg"). The first one is the main picture."""
+    return [n.strip() for n in re.split(r"[;|]", ref or "") if n.strip()]
+
+
+def norm_name(text: str) -> str:
+    """A file name to compare by: no spaces, dashes or underscores, any case. 'CBF 101-GL_DB' == 'cbf-101gl-db'."""
+    return re.sub(r"[\s_\-]+", "", text or "").lower()
 
 
 def _content_type(path: Path) -> str:
@@ -64,6 +80,22 @@ class ImageResolver:
         self.doc_base_dir = Path(doc_base_dir or config.PART_DOC_BASE_DIR)
         self.ttl = config.IMAGE_CACHE_TTL_SECONDS
         self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self._index: dict[str, list[Path]] = {}
+        self._index_at = 0.0
+
+    def _folder_index(self) -> dict[str, list[Path]]:
+        """{normalised file stem: [paths]} for the pictures folder, listed once every few minutes."""
+        if self._index and time.time() - self._index_at < _INDEX_TTL:
+            return self._index
+        idx: dict[str, list[Path]] = {}
+        try:
+            for entry in self.base_dir.iterdir():
+                if entry.suffix.lower() in _IMAGE_EXTS and entry.is_file():
+                    idx.setdefault(norm_name(entry.stem), []).append(entry)
+        except OSError as e:
+            log.debug("images: cannot list %s: %s", self.base_dir, e)
+        self._index, self._index_at = idx, time.time()
+        return idx
 
     # ── cache helpers ──────────────────────────────────────────────────────
     def _cached_hit(self, key: str) -> Optional[Path]:
@@ -95,7 +127,7 @@ class ImageResolver:
         cands: list[Path] = []
 
         # 1. Convention: "<CBFPartNumber>.jpg" in the flat Part Images folder.
-        for ext in (".jpg", ".jpeg", ".png", ".JPG"):
+        for ext in _CONVENTION_EXTS:
             cands.append(self.base_dir / f"{cbf}{ext}")
 
         part = mirror_store().get_part(cbf)
@@ -104,16 +136,15 @@ class ImageResolver:
         #    (measured against the client's folder: ~1.5% of real matches).
         vendor_part_no = (part or {}).get("vendor_part_no") or ""
         if vendor_part_no:
-            for ext in (".jpg", ".jpeg", ".png", ".JPG"):
+            for ext in _CONVENTION_EXTS:
                 cands.append(self.base_dir / f"{vendor_part_no}{ext}")
 
-        # 3. Whatever filename T_Parts.PartPicture recorded (usually "<CBF>.jpg").
+        # 3. Whatever filename(s) T_Parts.PartPicture recorded (usually "<CBF>.jpg"; several are separated by ';', first = main).
         ref = (part or {}).get("image_ref") or ""
-        if ref.startswith("partpicture:"):
-            fname = ref.split(":", 1)[1].strip()
-            if fname:
-                cands.append(self.base_dir / fname)
-                cands.append(self.base_dir / cbf / fname)
+        names = picture_names(ref.split(":", 1)[1]) if ref.startswith("partpicture:") else []
+        for fname in names:
+            cands.append(self.base_dir / fname)
+            cands.append(self.base_dir / cbf / fname)
 
         # 4. T_PartDocAttachments — secondary docs; Access may be unreachable
         try:
@@ -130,6 +161,12 @@ class ImageResolver:
                 conn.close()
         except Exception as e:  # noqa: BLE001
             log.debug("images: attachment lookup failed for %s: %s", cbf, e)
+
+        # 5. Last resort: the same name written a little differently (spaces, dashes, underscores, capitals).
+        index = self._folder_index()
+        for wanted in [cbf, vendor_part_no] + [Path(n).stem for n in names]:
+            for found in index.get(norm_name(wanted), []) if wanted else []:
+                cands.append(found)
 
         # de-dup, keep order
         seen, out = set(), []

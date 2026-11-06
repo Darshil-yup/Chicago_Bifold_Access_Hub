@@ -221,7 +221,7 @@ class TestValidation:
         problems = timesheets.validate_rows(rows)
         # Every contributing row is flagged, so it is clear which to correct.
         assert set(problems) == {0, 1, 2}
-        assert all("Monday totals 30 hours" == m for m in problems.values())
+        assert all(m.startswith("Monday totals 30") for m in problems.values())
 
     def test_a_day_at_24_across_rows_is_allowed(self):
         rows = self.clean([
@@ -356,13 +356,11 @@ class TestClock:
         assert timesheets.today_punch("Chris", on=date(2026, 7, 6))["clock_in"].endswith("09:00:00")
 
     def test_out_before_in_does_not_go_negative_beyond_the_lunch(self, db):
-        # The workbook's own formula floors the span at zero and then still
-        # subtracts lunch, giving -0.5. Reproduced rather than "fixed", so a
-        # migrated row and a new one agree.
+        # A clock-out before the clock-in never gives negative hours any more: the day counts zero.
         day = datetime(2026, 7, 6, 16, 0)
         timesheets.punch("Chris", "in", when=day)
         out = timesheets.punch("Chris", "out", when=day.replace(hour=8))
-        assert out["duration"] == -0.5
+        assert out["duration"] == 0.0
 
     def test_clock_shows_up_on_the_week(self, db):
         timesheets.punch("Chris", "in", when=datetime(2026, 7, 6, 8, 0))
@@ -621,13 +619,12 @@ class TestWeekRoutes:
         admin = client.post("/api/timesheet/auth/admin", json={"password": "CBF@2021"},
                             headers=_hdr(token)).json()["token"]
         last_week = date.fromordinal(weeks.week_start(date.today()).toordinal() - 7)
-        # Without direct=true, timesheet admin is blocked with change_request action
-        r_blocked = client.put("/api/timesheet/week", headers=_hdr(admin), json={
+        # The admin edits a past week straight away (no change request): the owner asked for it.
+        r0 = client.put("/api/timesheet/week", headers=_hdr(admin), json={
             "employee": "Chris", "week_start": last_week.isoformat(),
             "rows": [_row(job="Overhead", service_item="Shop Work", mon=8)],
         })
-        assert r_blocked.status_code == 403
-        assert r_blocked.json()["detail"]["action"] == "change_request"
+        assert r0.status_code == 200
 
         # With direct=true (internal fixtures / migration), save succeeds directly
         r = client.put("/api/timesheet/week?direct=true", headers=_hdr(admin), json={
@@ -1164,9 +1161,8 @@ class TestReportAuthorization:
     the tabs would have left the data one URL away.
     """
 
-    SHOP_WIDE = (
+    SHOP_WIDE = (       # Project status is a permission on the access-levels card (workers may view it by default), so it is not listed
         "/api/timesheet/reports/job-hours",
-        "/api/timesheet/reports/project-status",
         "/api/timesheet/reports/job-employee-hours?job=Men%20Of%20Nehemiah",
     )
 
@@ -1218,3 +1214,16 @@ class TestReportAuthorization:
         body = client.get("/api/timesheet/reports/employee-hours",
                           headers=_hdr(_login(client))).json()
         assert isinstance(body, dict) and "rows" in body
+
+
+def test_the_grid_centres_day_headers_hours_and_totals():
+    """Day and date in the header, the hours boxes and the daily/weekly totals all line up in the middle of their column."""
+    from pathlib import Path
+    html = (Path(__file__).resolve().parents[1] / "templates" / "timesheet.html").read_text(encoding="utf-8")
+    assert "#grid th.n, #grid td.n, #grid thead th.n, #grid tfoot td.n, #grid .rowtot { text-align:center; }" in html
+    assert "#grid input[type=number] { text-align:center;" in html
+    assert "#grid .rowtot { font-weight:700; font-variant-numeric:tabular-nums; text-align:center; }" in html
+    assert "#grid td.n input { text-align:center; }" in html                           # the hours boxes are type=text inputs
+    assert "text-align:right; width:64px" not in html
+    resources = Path(__file__).resolve().parents[2] / "deploy" / "installer" / "module-src" / "resources" / "templates" / "timesheet.html"
+    assert resources.read_text(encoding="utf-8") == html                              # the packaged copy matches

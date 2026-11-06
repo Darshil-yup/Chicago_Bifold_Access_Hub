@@ -29,6 +29,7 @@ Projects
 from __future__ import annotations
 
 import logging
+import os
 from datetime import datetime, timezone
 from typing import Any, Callable, Optional
 
@@ -72,6 +73,8 @@ INQUIRIES_SQL = (
 # Do_Not_Contact is a 1.6.3 column the client's database may not have yet: the refresh tries the
 # query with it and falls back to the old one, so an older database keeps working.
 INQUIRIES_SQL_DNC = INQUIRIES_SQL.replace("DateModified FROM", "DateModified, Do_Not_Contact FROM")
+# Recipient_Email / Duplicate_Of are the columns behind "copy this quote for another recipient"; an older database lacks them.
+INQUIRIES_SQL_DUP = INQUIRIES_SQL.replace("DateModified FROM", "DateModified, Do_Not_Contact, Recipient_Email, Duplicate_Of FROM")
 INQUIRY_STATUS_SQL = "SELECT ID, Inquiry_Status FROM T_InquiryStatus"
 INQUIRY_SOURCE_SQL = "SELECT ID, Source FROM T_InquirySource"
 CUSTOMER_ROLE_SQL = "SELECT ID, Role FROM T_CustomerRole"
@@ -82,6 +85,15 @@ ALL_CONTACTS_SQL = (
     "[Address-1], [Address-2], City, State, ZIP "
     "FROM T_Contacts"
 )
+CONTACTS_SQL = (
+    "SELECT ID, [Contact Type], Company, [First Name], [Middle Name], [Last Name], [Job Title], [Cert Contractor], [Business Phone], "
+    "Extension, [Direct Phone-1], [Direct Phone-2], [Mobile Phone-1], [Mobile Phone-2], [Fax Number], [E-mail Address], [Web Page], "
+    "[Address-1], [Address-2], City, State, ZIP, Country, [Tax Status], [Payment Terms], [Credit Limit], Notes, "
+    "Active, DateCreated, DateModified, CreatedBy, ModifiedBy FROM T_Contacts"
+)
+CONTACT_TYPES_SQL = "SELECT [Type] FROM T_ContactType ORDER BY [Type]"
+CONTACT_STATES_SQL = "SELECT [State Name], [USPS Abbreviation] FROM T_USStates ORDER BY [State Name]"
+CONTACT_TERMS_SQL = "SELECT ID, [Payment Term] FROM T_PaymentTerms ORDER BY ID"
 
 
 def _coerce_fk(value: Any) -> Optional[int]:
@@ -142,18 +154,21 @@ def _default_conn_factory():
 
 def _scan_image_folder() -> Optional[set[str]]:
     """
-    Lowercased filename stems of the flat Part Images folder (one SMB listdir).
+    Lowercased filename stems of the flat Part Images folder (one SMB listdir), and the same stems with spaces, dashes and
+    underscores taken out (so 'CBF 101-GL' finds 'cbf101gl.jpg').
     Returns None if the folder is unreachable — callers then fall back to the
     PartPicture column alone.
     """
     import os
+    from mirror.images import norm_name
     base = config.PART_IMAGE_BASE_DIR
     try:
         stems = set()
         for name in os.listdir(base):
             stem, ext = os.path.splitext(name)
-            if ext.lower() in (".jpg", ".jpeg", ".png"):
+            if ext.lower() in (".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp"):
                 stems.add(stem.lower())
+                stems.add(norm_name(stem))
         log.info("mirror: image folder scan — %d files in %s", len(stems), base)
         return stems
     except OSError as e:
@@ -209,12 +224,15 @@ def refresh_parts(
             # has_image: a file in the flat folder named after the CBF number or,
             # failing that, the vendor part number (covers ~1.5% more real matches
             # measured against the client's folder) — else a PartPicture value.
+            from mirror.images import norm_name, picture_names
             if image_stems is None:
                 has_image = bool(pic)
             else:
                 has_image = (
                     cbf.lower() in image_stems
-                    or (bool(vendor_part_no) and vendor_part_no.lower() in image_stems)
+                    or norm_name(cbf) in image_stems
+                    or (bool(vendor_part_no) and (vendor_part_no.lower() in image_stems or norm_name(vendor_part_no) in image_stems))
+                    or any(norm_name(os.path.splitext(n)[0]) in image_stems for n in picture_names(pic))
                     or bool(pic)
                 )
             rows.append({
@@ -361,6 +379,7 @@ def refresh_inquiries(
                 contacts_by_id[cid] = {
                     "company": company,
                     "contact_name": contact_name,
+                    "first_name": first,
                     "display_name": company or contact_name or f"Contact #{cid}",
                     "email": email,
                     "phone": phone,
@@ -368,10 +387,13 @@ def refresh_inquiries(
                 }
 
         # 3. Inquiries
-        try:
-            cur.execute(INQUIRIES_SQL_DNC)
-        except Exception:  # noqa: BLE001 - column not added yet
-            cur.execute(INQUIRIES_SQL)
+        for sql in (INQUIRIES_SQL_DUP, INQUIRIES_SQL_DNC, INQUIRIES_SQL):
+            try:
+                cur.execute(sql)
+                break
+            except Exception:  # noqa: BLE001 - those columns are not added yet: try the older shape
+                if sql is INQUIRIES_SQL:
+                    raise
         inq_src = _rows_as_dicts(cur)
 
         rows = []
@@ -403,6 +425,7 @@ def refresh_inquiries(
                 else:
                     date_str = str(inq_date)[:10]
 
+            override = str(r.get("Recipient_Email") or "").strip()      # a copy made for another recipient names who it goes to
             rows.append({
                 "inquiry_id": inq_id,
                 "inquiry_number": (r.get("Inquiry_Number") or "").strip(),
@@ -410,7 +433,9 @@ def refresh_inquiries(
                 "customer_id": cust_id,
                 "customer_name": cust["display_name"] if cust else "",
                 "customer_company": cust["company"] if cust else "",
-                "customer_email": cust["email"] if cust else "",
+                "contact_first_name": cust["first_name"] if cust else "",
+                "contact_name": cust["contact_name"] if cust else "",
+                "customer_email": override or (cust["email"] if cust else ""),
                 "customer_phone": cust["phone"] if cust else "",
                 "project_id": proj_site_id,
                 "job_site_name": site["display_name"] if site else "",
@@ -426,9 +451,11 @@ def refresh_inquiries(
                 "project_info": (r.get("Project_Info") or "").strip(),
                 "project_details": (r.get("Project_Details") or "").strip(),
                 "recorded_by": str(r.get("Recorded_By") or "").strip(),
-                "has_customer_email": bool(cust and cust.get("email")),
+                "has_customer_email": bool(override or (cust and cust.get("email"))),
                 "is_broken_link": is_broken,
                 "do_not_contact": _truthy(r.get("Do_Not_Contact")),
+                "duplicate_of": _coerce_id(r.get("Duplicate_Of")),
+                "recipient_override": override,
             })
 
         count = store.replace_inquiries(rows)
@@ -474,12 +501,126 @@ def refresh_jobs(
     return result
 
 
+def refresh_contacts(
+    store: Optional[MirrorStore] = None,
+    conn_factory: Optional[ConnFactory] = None,
+) -> dict:
+    """Copy every contact (never Password, ProfilePicture or Documents) and the lookup lists into the mirror for the Contacts screen."""
+    import contacts_rules
+    store = store or mirror_store()
+    conn = (conn_factory or _default_conn_factory)()
+    try:
+        cur = conn.cursor()
+        cur.execute(CONTACTS_SQL)
+        raw = _rows_as_dicts(cur)
+        prev = store.get_meta("contacts_lookups") or {}
+        look = {"types": [], "states": [], "payment_terms": []}
+        for key, sql, make in (("types", CONTACT_TYPES_SQL, lambda r: r[0]),
+                               ("states", CONTACT_STATES_SQL, lambda r: {"name": r[0], "abbr": r[1]}),
+                               ("payment_terms", CONTACT_TERMS_SQL, lambda r: {"id": int(r[0]), "name": r[1]})):
+            try:
+                cur.execute(sql)
+                look[key] = [make(r) for r in cur.fetchall()]
+            except Exception as e:  # noqa: BLE001 - a failing lookup keeps its last good list; it must not stop the contacts copy
+                look[key] = list(prev.get(key) or [])
+                log.info("mirror: contact lookup %s skipped, kept the previous list (%s)", key, e)
+    finally:
+        conn.close()
+    rows = []
+    for r in raw:
+        row = {k: r.get(contacts_rules.COLUMN_OF[k]) for k in contacts_rules.KEYS}
+        row["id"] = int(r["ID"])
+        row["active"] = bool(r["Active"]) if r.get("Active") is not None else True
+        for k, col in (("date_created", "DateCreated"), ("date_modified", "DateModified")):
+            v = r.get(col)
+            row[k] = v.replace(microsecond=0).isoformat() if hasattr(v, "isoformat") else (str(v) if v else None)
+        row["created_by"], row["modified_by"] = r.get("CreatedBy"), r.get("ModifiedBy")
+        for k in contacts_rules.KEYS:
+            if isinstance(row[k], str):
+                row[k] = row[k].strip() or None
+        if row.get("credit_limit") is not None:  # Access Currency arrives as Decimal, which sqlite cannot bind
+            row["credit_limit"] = float(row["credit_limit"])
+        rows.append(row)
+    n = store.replace_contacts(rows)
+    store.set_meta("contacts_lookups", look)
+    store.set_meta("contacts_synced_at", datetime.now(timezone.utc).isoformat())
+    return {"contacts": n}
+
+
+
+def refresh_board(store: Optional[MirrorStore] = None) -> Optional[dict]:
+    """Keep the Project Release Status board in step with Access (Q_JobList + every T_ProjectManagement row). None = no Access."""
+    import board_sync
+    return board_sync.sync()
+
+
+def refresh_service_items(store: Optional[MirrorStore] = None) -> Optional[dict]:
+    """Add to Access any service item the worker pick list offers that Access lacks, and requeue weeks parked on it."""
+    import service_items_access
+    return service_items_access.sync()
+
+
+def refresh_timeoff(store: Optional[MirrorStore] = None) -> Optional[dict]:
+    """Keep the Hub's time-off cache current with Access (T_Timeoff_logs / _Balances / _Policy). None = no Access."""
+    import timeoff_access
+    return timeoff_access.sync_cache()
+
+
+def refresh_email_settings(store: Optional[MirrorStore] = None) -> Optional[dict]:
+    """Keep the Hub's copy of the alert rules and follow-up templates current with Access (T_Email_*). None = no Access."""
+    import email_access
+    return email_access.sync_cache()
+
+
+def refresh_followups(store: Optional[MirrorStore] = None) -> Optional[dict]:
+    """Keep the Hub's copy of the follow-up schedules and settings current with Access (T_Followup_*). None = no Access."""
+    import followup_access
+    return followup_access.sync_cache()
+
+
+def refresh_outbox(store: Optional[MirrorStore] = None) -> Optional[dict]:
+    """Keep the Hub's outbox in step with Access (T_Email_Outbox). None = no Access."""
+    import outbox_access
+    return outbox_access.sync_cache()
+
+
+def refresh_weeks(store: Optional[MirrorStore] = None) -> Optional[dict]:
+    """Keep the Hub's copy of the weekly sign-off current with Access (T_Timesheet_Weeks). None = no Access."""
+    import weeks_access
+    return weeks_access.sync_cache()
+
+
+def refresh_clock(store: Optional[MirrorStore] = None) -> Optional[dict]:
+    """Bring clock punches made or changed in Access into the Hub's clock log (T_TimeSheetClocking / T_EmployeeClocking). None = no Access."""
+    import clock_access
+    return clock_access.sync_cache()
+
+
+def refresh_workers(store: Optional[MirrorStore] = None) -> Optional[dict]:
+    """Keep the timesheet workers' PIN and active flag in step with their contacts in Access, both ways. None = no Access."""
+    import employees_access
+    return employees_access.sync_cache()
+
+
+def refresh_entries(store: Optional[MirrorStore] = None) -> Optional[dict]:
+    """Bring timesheet lines typed or changed directly in Access (the last 10 weeks) into the Hub. None = no Access."""
+    import entries_access
+    return entries_access.sync_cache()
+
+
+def refresh_access_levels(store: Optional[MirrorStore] = None) -> Optional[dict]:
+    """Keep the Hub's copy of the timesheet access levels current with Access. None = no Access."""
+    import access_perms
+    return access_perms.sync_cache()
+
+
 def refresh_all(store: Optional[MirrorStore] = None) -> dict:
     """Refresh parts, projects, inquiries and the timesheet job list. Each stage is independent; one failing does not block the others."""
     store = store or mirror_store()
-    result: dict[str, Any] = {"parts": None, "projects": None, "inquiries": None, "jobs": None, "errors": []}
+    result: dict[str, Any] = {"parts": None, "projects": None, "inquiries": None, "jobs": None, "board": None, "service_items": None, "timeoff": None, "email": None, "followups": None, "outbox": None, "weeks": None, "access": None, "clock": None, "workers": None, "entries": None, "contacts": None, "errors": []}
     stages = (("parts", refresh_parts), ("projects", refresh_projects),
-              ("inquiries", refresh_inquiries), ("jobs", refresh_jobs))
+              ("inquiries", refresh_inquiries), ("jobs", refresh_jobs), ("board", refresh_board), ("service_items", refresh_service_items), ("timeoff", refresh_timeoff),
+              ("email", refresh_email_settings), ("followups", refresh_followups), ("outbox", refresh_outbox), ("weeks", refresh_weeks), ("access", refresh_access_levels), ("workers", refresh_workers), ("clock", refresh_clock), ("entries", refresh_entries), ("contacts", refresh_contacts))
     for stage, fn in stages:
         try:
             result[stage] = fn(store)

@@ -196,7 +196,7 @@ def _resync_week_to_access(conn: sqlite3.Connection, employee: str, week_start: 
     """
     try:
         from ts_queue import queue_week
-        return queue_week(employee, week_start, tconn=conn)
+        return queue_week(employee, week_start, tconn=conn, actor="Sunil")
     except Exception:
         logger.exception(
             "console edit saved but could not queue week %s for %s to Access",
@@ -220,7 +220,7 @@ class WorkerCreateRequest(BaseModel):
 
 
 @router.get("/employees")
-def employees_list():
+def employees_list(active_only: bool = Query(default=False, description="Leave out workers who are no longer active")):
     """
     Roster used by the filter dropdown on Timesheets and Clock, and the
     Timesheet Worker Access & PIN table on the Users tab.
@@ -245,6 +245,7 @@ def employees_list():
                     "contact_id": r["contact_id"],
                 }
                 for r in conn.execute(q)
+                if r["active"] or not active_only
             ]
         }
     finally:
@@ -304,7 +305,7 @@ def update_worker(emp_id: str, body: WorkerUpdateRequest):
 
         if body.role is not None:
             clean_role = body.role.strip().lower()
-            if clean_role not in ("employee", "manager", "payroll", "accountant", "admin"):
+            if clean_role not in ("employee", "supervisor", "manager", "payroll", "accountant", "sales", "dataentry", "admin"):
                 raise HTTPException(status_code=400, detail="Invalid access level/role.")
             sets.append("role = ?")
             params.append(clean_role)
@@ -364,6 +365,18 @@ def update_worker(emp_id: str, body: WorkerUpdateRequest):
         conn.close()
 
 
+@router.post("/timesheet-session")
+def timesheet_session():
+    """
+    The owner's way into the workers' own timesheet screen, from the dashboard (Timesheets > Edit timesheets): the same grid, clock log,
+    time off and reports a worker uses, with the admin's rights (any worker, any week). Returns a short-lived admin sign-in for that screen.
+    The dashboard login is what proves who is asking; no PIN or password is typed or stored.
+    """
+    from Timesheet import auth as ts_auth
+    token = ts_auth.make_token("Sunil (owner)", "admin", hours=8)
+    return {"token": token, "url": "/timesheet?embed=1&login_token=" + token}
+
+
 @router.post("/employees", status_code=201)
 def create_worker(body: WorkerCreateRequest):
     """Register a new Timesheet worker with role and PIN."""
@@ -376,7 +389,7 @@ def create_worker(body: WorkerCreateRequest):
         raise HTTPException(status_code=400, detail="Employee ID is required.")
     if not name:
         raise HTTPException(status_code=400, detail="Employee name is required.")
-    if role not in ("employee", "manager", "payroll", "accountant", "admin"):
+    if role not in ("employee", "supervisor", "manager", "payroll", "accountant", "sales", "dataentry", "admin"):
         raise HTTPException(status_code=400, detail="Invalid access level/role.")
     if not (len(pin) == 4 and pin.isdigit()):
         raise HTTPException(status_code=400, detail="PIN must be exactly 4 digits.")
@@ -456,11 +469,16 @@ def timesheet_overview(
         # client bug as a data bug; degrading it to real data cannot.
         start = _strict_week_start(week)
         if start is None:
-            latest = conn.execute("SELECT MAX(week_start) AS w FROM entries").fetchone()
+            # Only weeks up to the current one: approved time off books hours into weeks that
+            # have not happened yet, and landing on one of those hid the real latest week.
+            this_week = weeks.week_start(date.today()).isoformat()
+            latest = conn.execute("SELECT MAX(week_start) AS w FROM entries WHERE week_start <= ?",
+                                  (this_week,)).fetchone()
             # Punches count too: someone clocking in today creates a clock event
             # but no timesheet entry yet, and landing on an older week made the
             # Clock tab look as if the punch had not been recorded.
-            latest_punch = conn.execute("SELECT MAX(work_date) AS d FROM clock_events").fetchone()
+            latest_punch = conn.execute("SELECT MAX(work_date) AS d FROM clock_events WHERE work_date <= ?",
+                                        (date.today().isoformat(),)).fetchone()
             candidates = [
                 w for w in (
                     _strict_week_start(latest["w"] if latest else None),
@@ -786,7 +804,7 @@ def clock_patch(clock_id: int, body: ClockPatch):
             from ts_queue import queue_clock_day, queue_clock_delete
             if merged["work_date"] != row["work_date"]:
                 queue_clock_delete(row["employee"], row["work_date"])
-            queue_clock_day(row["employee"], merged["work_date"], tconn=conn)
+            queue_clock_day(row["employee"], merged["work_date"], tconn=conn, actor="Sunil")
         except Exception:
             logger.exception("clock edit saved but could not be queued for Access")
         return {
@@ -870,7 +888,8 @@ def entry_patch(entry_id: str, body: EntryPatch):
 
 
 @router.get("/inventory")
-def inventory_overview(date_str: str | None = Query(default=None, alias="date")):
+def inventory_overview(date_str: str | None = Query(default=None, alias="date"),
+                       limit: int = Query(default=0, ge=0, le=100000, description="0 = every line of that date")):
     """
     Physical counts for one date, newest date by default.
 
@@ -911,10 +930,15 @@ def inventory_overview(date_str: str | None = Query(default=None, alias="date"))
         # Employee_ID. Access reports an unknown identifier as "Too few
         # parameters" rather than "no such column", which is a confusing way to
         # learn you guessed a column name.
+        # Every line of the date. This used to be "TOP 400", which silently cut a busy count day (710 lines) short on the screen
+        # and in the CSV export; a caller that really wants fewer can still pass ?limit=.
+        limit = limit if isinstance(limit, int) else 0           # called directly (the CSV export) the default is a Query object
+        day = datetime.strptime(target, "%Y-%m-%d")
+        total = cur.execute("SELECT COUNT(*) FROM T_InventoryLog WHERE Inventory_Date = ?", (day,)).fetchone()[0]
         cur.execute(
-            "SELECT TOP 400 ID, Part_ID, Quantity, Location_ID, Length, Location_Status "
+            "SELECT " + (f"TOP {int(limit)} " if limit else "") + "ID, Part_ID, Quantity, Location_ID, Length, Location_Status "
             "FROM T_InventoryLog WHERE Inventory_Date = ? ORDER BY ID DESC",
-            (datetime.strptime(target, "%Y-%m-%d"),),
+            (day,),
         )
         raw = cur.fetchall()
 
@@ -945,8 +969,8 @@ def inventory_overview(date_str: str | None = Query(default=None, alias="date"))
                 "location_status": r[5],
             })
 
-        return {"available": True, "dates": dates[:60], "date": target,
-                "rows": rows, "truncated": len(raw) == 400}
+        return {"available": True, "dates": dates, "date": target,
+                "rows": rows, "total": int(total), "truncated": len(raw) < int(total)}
     finally:
         try:
             conn.close()
@@ -1339,6 +1363,32 @@ def approve_change_request(req_id: int, body: ChangeRequestDecision | None = Non
             year = ts_weeks.week_year(week_date)
             merged = {c: float(changes.get(c) or 0) for c in _DAY_COLS}
             total = round(sum(merged.values()), 2)
+            if (req["kind"] or "") == "time_off":
+                # The week may already have a line for this kind of time off; a second identical
+                # job/item line would be flagged as a duplicate on the worker's grid, so add to it.
+                same = conn.execute(
+                    "SELECT id, " + ", ".join(_DAY_COLS) + " FROM entries WHERE employee = ? AND week_start = ? "
+                    "AND job = ? AND service_item = ?",
+                    (target_emp, week_start_str, changes.get("job", ""), changes.get("service_item", "")),
+                ).fetchone()
+                if same is not None:
+                    new_cells = {c: round((same[c] or 0) + merged[c], 2) for c in _DAY_COLS}
+                    new_total = round(sum(new_cells.values()), 2)
+                    with conn:
+                        conn.execute(
+                            "UPDATE entries SET " + ", ".join(f"{c} = ?" for c in _DAY_COLS) +
+                            ", total = ?, updated_at = ? WHERE id = ?",
+                            (*[new_cells[c] for c in _DAY_COLS], new_total, iso_now, same["id"]),
+                        )
+                        conn.execute(
+                            "UPDATE change_requests SET status='approved', admin_note=?, "
+                            "decided_by='admin', decided_at=? WHERE id=?",
+                            ((body.admin_note if body else None) or None, iso_now, req_id),
+                        )
+                    queued = _resync_week_to_access(conn, target_emp, week_start_str)
+                    logger.info("Approved time-off request #%s (added to entry %s for %s)", req_id, same["id"], target_emp)
+                    return {"id": req_id, "status": "approved", "entry_id": same["id"],
+                            "total": new_total, "applied": changes, "queued": queued}
             with conn:
                 conn.execute(
                     """
@@ -1558,34 +1608,138 @@ def inventory_export(date_str: str | None = Query(default=None, alias="date")):
     return _stream_csv(f"inventory-{target}.csv", _iter())
 
 
+def _date_arg(value: Optional[str], name: str) -> Optional[date]:
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value[:10])
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"{name} must look like 2026-10-25.")
+
+
 @router.get("/job-hours")
-def job_hours():
-    """Shop-wide hours per job, task-by-task - the workbook's `Job Hours` sheet."""
+def job_hours(
+    date_from: Optional[str] = Query(default=None, alias="from", description="Count hours worked from this day (blank = all time)"),
+    date_to: Optional[str] = Query(default=None, alias="to"),
+    q: Optional[str] = Query(default=None, description="Job or customer contains"),
+    active_only: bool = Query(default=False, description="Only jobs on the Access job list"),
+):
+    """Shop-wide hours per job, task-by-task - the workbook's `Job Hours` sheet. Filter by dates, name and active jobs."""
     conn = _conn()
     try:
-        return {"tasks": list(tsreports.TASK_COLUMNS), "rows": tsreports.job_hours(conn=conn)}
+        return {"tasks": list(tsreports.TASK_COLUMNS),
+                "rows": tsreports.job_hours(conn=conn, since=_date_arg(date_from, "from"), until=_date_arg(date_to, "to"), q=q,
+                                            active_only=active_only)}
     finally:
         conn.close()
 
 
 @router.get("/employee-hours")
-def employee_hours(weeks_back: int = Query(default=12)):
-    """Weekly Project / Overhead / Training / PTO split, every employee."""
+def employee_hours(
+    weeks_back: int = Query(default=0, description="The latest N weeks that have hours; 0 = use the dates (last 90 days to start)"),
+    date_from: Optional[str] = Query(default=None, alias="from"),
+    date_to: Optional[str] = Query(default=None, alias="to"),
+    employee: Optional[str] = Query(default=None),
+    job: Optional[str] = Query(default=None),
+    active_only: bool = Query(default=False, description="Leave out workers who are no longer active"),
+    all_time: bool = Query(default=False, description="Ignore the 90-day default and use every week on file"),
+):
+    """Weekly Project / Overhead / Training / PTO split. Opens on the last 90 days; filter by dates, person, job and active workers."""
     conn = _conn()
     try:
-        return {"rows": tsreports.employee_hours(weeks_back=weeks_back, conn=conn)}
+        since, until = _date_arg(date_from, "from"), _date_arg(date_to, "to")
+        if not weeks_back and not all_time and not since and not until:
+            since, until = tsreports.default_range()
+        return {"rows": tsreports.employee_hours(weeks_back=weeks_back or None, conn=conn, since=since, until=until,
+                                                 employee=(employee or "").strip() or None, job=job, active_only=active_only),
+                "from": since.isoformat() if since else None, "to": until.isoformat() if until else None}
     finally:
         conn.close()
 
 
 @router.get("/project-status")
-def project_status():
+def project_status(active_only: bool = Query(default=False, description="Only jobs on the Access job list")):
     """The release board, highest priority first - the workbook's `Project Release Status`."""
     conn = _conn()
     try:
-        return {"rows": tsreports.project_status(conn=conn)}
+        return {"rows": tsreports.project_status(conn=conn, active_only=active_only)}
     finally:
         conn.close()
+
+
+@router.get("/timesheets/history")
+def timesheet_history(
+    date_from: Optional[str] = Query(default=None, alias="from"),
+    date_to: Optional[str] = Query(default=None, alias="to"),
+    employee: Optional[str] = Query(default=None),
+    job: Optional[str] = Query(default=None),
+    service_item: Optional[str] = Query(default=None),
+    q: Optional[str] = Query(default=None, description="Text in the notes, job, item or name"),
+    active_only: bool = Query(default=False),
+    all_time: bool = Query(default=False, description="Every week on file (5+ years), not just the last 90 days"),
+    limit: int = Query(default=500, ge=0, le=100000, description="Rows per page; 0 = every row"),
+    offset: int = Query(default=0, ge=0),
+):
+    """
+    Every timesheet line on file, years of it, with filters. Opens on the last 90 days. The page size only sets how much is sent to the
+    screen at a time; the counts and hours cover every matching line, and `/timesheets/history.csv` carries them all.
+    """
+    conn = _conn()
+    try:
+        since, until = _date_arg(date_from, "from"), _date_arg(date_to, "to")
+        if not all_time and not since and not until:
+            since, until = tsreports.default_range()
+        out = tsreports.history(since=since, until=until, employee=employee, job=job, service_item=service_item, q=q,
+                                active_only=active_only, limit=limit, offset=offset, conn=conn)
+        out["from"] = since.isoformat() if since else None
+        out["to"] = until.isoformat() if until else None
+        out["employee_list"] = [r["name"] for r in conn.execute("SELECT name FROM employees ORDER BY active DESC, name COLLATE NOCASE")]
+        out["job_list"] = [r["job"] for r in conn.execute("SELECT DISTINCT job FROM entries ORDER BY job COLLATE NOCASE")]
+        out["service_item_list"] = [r["service_item"] for r in conn.execute("SELECT DISTINCT service_item FROM entries ORDER BY service_item COLLATE NOCASE")]
+        return out
+    finally:
+        conn.close()
+
+
+@router.get("/timesheets/history.csv")
+def timesheet_history_csv(
+    date_from: Optional[str] = Query(default=None, alias="from"),
+    date_to: Optional[str] = Query(default=None, alias="to"),
+    employee: Optional[str] = Query(default=None),
+    job: Optional[str] = Query(default=None),
+    service_item: Optional[str] = Query(default=None),
+    q: Optional[str] = Query(default=None),
+    active_only: bool = Query(default=False),
+    all_time: bool = Query(default=False),
+):
+    """The same filtered lines as a spreadsheet file - every row, no page size."""
+    import csv
+    import io
+
+    conn = _conn()
+    try:
+        since, until = _date_arg(date_from, "from"), _date_arg(date_to, "to")
+        if not all_time and not since and not until:
+            since, until = tsreports.default_range()
+        data = tsreports.history(since=since, until=until, employee=employee, job=job, service_item=service_item, q=q,
+                                 active_only=active_only, conn=conn)
+    finally:
+        conn.close()
+
+    def lines():
+        buf = io.StringIO()
+        w = csv.writer(buf)
+        w.writerow(["Week starting", "Week", "Year", "Employee", "Job", "Service item", "Notes", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat",
+                    "Total", "Status", "Entered", "Last changed"])
+        yield buf.getvalue(); buf.seek(0); buf.truncate()
+        for r in data["rows"]:
+            w.writerow([r["week_start"], r["week_no"], r["year"], r["employee"], r["job"], r["service_item"], r["notes"] or "",
+                        *[("" if not r[d] else r[d]) for d in ("sun", "mon", "tue", "wed", "thu", "fri", "sat")],
+                        r["total"], r["status"] or "", r["created_at"] or "", r["updated_at"] or ""])
+            yield buf.getvalue(); buf.seek(0); buf.truncate()
+
+    name = "timesheet-history_" + (since.isoformat() if since else "all") + "_to_" + (until.isoformat() if until else "latest") + ".csv"
+    return StreamingResponse(lines(), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
 @router.get("/timesheets/reconcile")
@@ -1617,3 +1771,82 @@ def timesheet_reconcile(
         "last_mismatch": get_setting("ts_verify_last_mismatch"),
     }
     return report
+
+
+# ── timesheet access levels: role defaults, and the changes an admin makes for one worker ──────────────
+
+class AccessCell(BaseModel):
+    resource: str
+    permission: str
+    self_: bool = Field(alias="self")
+    others: bool
+    model_config = {"populate_by_name": True}
+
+
+class AccessSave(BaseModel):
+    cells: list[AccessCell]
+
+
+def _access_layout() -> list[dict]:
+    from Timesheet import access
+    return [{"key": k, "label": v[0], "perms": [{"key": p, "label": lbl} for p, lbl in v[1]]} for k, v in access.RESOURCES.items()]
+
+
+def _cells(d: dict) -> dict:
+    return {f"{r}|{p}": [int(v[0]), int(v[1])] for (r, p), v in d.items()}
+
+
+@router.get("/access-levels")
+def access_levels(role: str = Query(default="employee"), emp_id: Optional[str] = Query(default=None)):
+    """
+    The role's default access for each table (the client's Access Permission Level workbook, as kept in Access), and - when a
+    worker is named - the changes made for that worker and what they add up to.
+    """
+    from Timesheet import access
+    conn = _conn()
+    try:
+        name = None
+        if emp_id:
+            row = conn.execute("SELECT name, role FROM employees WHERE emp_id = ?", (emp_id.strip(),)).fetchone()
+            if row is None:
+                raise HTTPException(status_code=404, detail=f"Worker '{emp_id}' not found.")
+            name = row["name"]
+        defaults = access.role_defaults(conn, role)
+        overrides = access.overrides_for(conn, name) if name else {}
+        eff = dict(defaults)
+        eff.update(overrides)
+        return {"role": role, "role_name": access.role_name(role), "worker": name, "resources": _access_layout(),
+                "defaults": _cells(defaults), "overrides": _cells(overrides), "effective": _cells(eff)}
+    finally:
+        conn.close()
+
+
+@router.put("/access-levels/{emp_id}")
+def save_access_levels(emp_id: str, body: AccessSave):
+    """
+    Save what the admin ticked for one worker. Only the cells that differ from the worker's role defaults are kept, so
+    changing the role's defaults later still reaches everything the admin did not touch. Written to Access first.
+    """
+    from Timesheet import access
+    import access_perms
+    conn = _conn()
+    try:
+        row = conn.execute("SELECT name, role FROM employees WHERE emp_id = ?", (emp_id.strip(),)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail=f"Worker '{emp_id}' not found.")
+        defaults = access.role_defaults(conn, row["role"])
+        valid = {(r, p) for r, (_l, perms) in access.RESOURCES.items() for p, _x in perms}
+        diff = []
+        for c in body.cells:
+            key = (c.resource, c.permission)
+            if key not in valid:
+                raise HTTPException(status_code=400, detail=f"Unknown access cell {c.resource}/{c.permission}.")
+            if c.resource == access.STATUS:                 # project status is one yes/no
+                c.others = c.self_
+            want = (1 if c.self_ else 0, 1 if c.others else 0)
+            if tuple(defaults.get(key, (0, 0))) != want:
+                diff.append({"resource": c.resource, "permission": c.permission, "self": want[0], "others": want[1]})
+    finally:
+        conn.close()
+    access_perms.save_user_overrides(row["name"], diff)
+    return {"success": True, "worker": row["name"], "changed_cells": len(diff)}

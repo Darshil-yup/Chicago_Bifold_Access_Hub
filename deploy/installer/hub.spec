@@ -64,6 +64,7 @@ hiddenimports = [
     "uvicorn.lifespan.on",
     "email.mime.text",
     "pyodbc",
+    "olefile",
 ]
 hiddenimports += collect_submodules("access-hub")  # gathers every top-level
                                                     # module inside access-hub/
@@ -139,7 +140,7 @@ dbupgrade_a = Analysis(
     pathex=[str(ROOT / "deploy" / "database-changes")],
     binaries=[],
     datas=[],
-    hiddenimports=["pyodbc", "upgrade_database"],
+    hiddenimports=["pyodbc", "upgrade_database", "timeoff_seed_data"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

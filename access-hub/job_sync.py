@@ -71,13 +71,20 @@ def apply_access_jobs(rows: Iterable[Any], conn: Optional[sqlite3.Connection] = 
             for key, (customer, name) in wanted.items():
                 group = existing.get(key)
                 if group:
-                    for r in group:
-                        if not r["active"]:
-                            reactivated += 1
-                        conn.execute(
-                            "UPDATE jobs SET active = 1, customer = ?, customer_job = ? WHERE id = ?",
-                            (customer, f"{customer}: {r['job_name']}", r["id"]),
-                        )
+                    # One job, one row. The workbook import (and an old copy of the list) can leave the same job name twice; the first
+                    # row stays on the list and the repeats are switched off, so a worker never sees a job twice. Hours are filed
+                    # by the job's name, so nothing booked to it is affected.
+                    for i, r in enumerate(group):
+                        if i == 0:
+                            if not r["active"]:
+                                reactivated += 1
+                            conn.execute(
+                                "UPDATE jobs SET active = 1, customer = ?, customer_job = ? WHERE id = ?",
+                                (customer, f"{customer}: {r['job_name']}", r["id"]),
+                            )
+                        elif r["active"]:
+                            conn.execute("UPDATE jobs SET active = 0 WHERE id = ?", (r["id"],))
+                            retired += 1
                     continue
                 job_type = _BUCKET_TYPES.get(key, "FAB")
                 if job_type not in valid_types:

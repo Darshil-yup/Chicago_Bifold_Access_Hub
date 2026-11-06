@@ -342,6 +342,9 @@
               {% if job or service_item %}
                 <tr><td class="meta-label">Job / Service Item</td><td class="meta-val">{{ job or '—' }} {% if service_item %}— {{ service_item }}{% endif %}</td></tr>
               {% endif %}
+              {% for label, value in extra_rows or [] %}
+                <tr><td class="meta-label">{{ label }}</td><td class="meta-val"{% if label == 'Warning' %} style="color:#fbbf24;font-weight:700;"{% endif %}>{{ value }}</td></tr>
+              {% endfor %}
               <tr><td class="meta-label">Requested At</td><td class="meta-val">{{ created_at or 'Recently' }}</td></tr>
             </table>
 
@@ -374,18 +377,18 @@
             <div class="action-row">
               <button type="button" id="btn-primary" class="btn {% if initial_action == 'decline' %}decline{% else %}approve{% endif %}">
                 {% if initial_action == 'decline' %}
-                  &times; Confirm &amp; Decline Request
+                  {% if kind == 'week' %}&times; Confirm &amp; Return to worker{% else %}&times; Confirm &amp; Decline Request{% endif %}
                 {% else %}
-                  &#10003; Confirm &amp; Accept Request
+                  {% if kind == 'week' %}&#10003; Confirm &amp; Approve timesheet{% else %}&#10003; Confirm &amp; Accept Request{% endif %}
                 {% endif %}
               </button>
 
               <div class="alt-toggle">
                 <span id="alt-prompt">
                   {% if initial_action == 'decline' %}
-                    Want to approve instead? <a id="toggle-action">Switch to Accept</a>
+                    Want to approve instead? <a id="toggle-action">Switch to {% if kind == 'week' %}Approve{% else %}Accept{% endif %}</a>
                   {% else %}
-                    Want to decline instead? <a id="toggle-action">Switch to Decline</a>
+                    {% if kind == 'week' %}Want to send it back instead? <a id="toggle-action">Switch to Return{% else %}Want to decline instead? <a id="toggle-action">Switch to Decline{% endif %}</a>
                   {% endif %}
                 </span>
               </div>
@@ -422,6 +425,17 @@
       var reqId = {{ req_id or 0 }};
       var token = "{{ token or '' }}";
       var kind = "{{ kind or 'timesheet_edit' }}";
+      var L = kind === "week"
+        ? { decBtn: "&times; Confirm &amp; Return to worker", okBtn: "&#10003; Confirm &amp; Approve timesheet",
+            decWant: 'Want to approve instead? <a id="toggle-action">Switch to Approve</a>',
+            okWant: 'Want to send it back instead? <a id="toggle-action">Switch to Return</a>',
+            okTitle: "Timesheet Approved", okDesc: "The week is approved and locked. The owner has been sent a copy.",
+            decTitle: "Timesheet Returned", decDesc: "The week was sent back to the worker to correct and submit again.", okChip: "Approved", decChip: "Returned" }
+        : { decBtn: "&times; Confirm &amp; Decline Request", okBtn: "&#10003; Confirm &amp; Accept Request",
+            decWant: 'Want to accept instead? <a id="toggle-action">Switch to Accept</a>',
+            okWant: 'Want to decline instead? <a id="toggle-action">Switch to Decline</a>',
+            okTitle: "Request Approved", okDesc: "The changes have been applied to timesheets and queued for sync to MS Access.",
+            decTitle: "Request Declined", decDesc: "The request has been marked declined and the worker has been notified.", okChip: "Approved", decChip: "Declined" };
 
       var btnPrimary = document.getElementById("btn-primary");
       var toggleAction = document.getElementById("toggle-action");
@@ -436,13 +450,13 @@
           if (currentAction === "approve") {
             currentAction = "decline";
             btnPrimary.className = "btn decline";
-            btnPrimary.innerHTML = "&times; Confirm &amp; Decline Request";
-            altPrompt.innerHTML = 'Want to accept instead? <a id="toggle-action">Switch to Accept</a>';
+            btnPrimary.innerHTML = L.decBtn;
+            altPrompt.innerHTML = L.decWant;
           } else {
             currentAction = "approve";
             btnPrimary.className = "btn approve";
-            btnPrimary.innerHTML = "&#10003; Confirm &amp; Accept Request";
-            altPrompt.innerHTML = 'Want to decline instead? <a id="toggle-action">Switch to Decline</a>';
+            btnPrimary.innerHTML = L.okBtn;
+            altPrompt.innerHTML = L.okWant;
           }
           document.getElementById("toggle-action").addEventListener("click", arguments.callee);
         });
@@ -456,7 +470,7 @@
           var note = (document.getElementById("admin-note").value || "").trim();
 
           try {
-            var resp = await fetch("/api/notifications/decide", {
+            var resp = await fetch({{ (decide_url or "/api/notifications/decide")|tojson }}, {
               method: "POST",
               headers: { "Content-Type": "application/json", "Accept": "application/json" },
               body: JSON.stringify({
@@ -483,7 +497,7 @@
             resSec.hidden = false;
             if (statusChip) {
               statusChip.className = "chip " + (currentAction === "approve" ? "approved" : "declined");
-              statusChip.textContent = currentAction === "approve" ? "Approved" : "Declined";
+              statusChip.textContent = currentAction === "approve" ? L.okChip : L.decChip;
             }
 
             if (currentAction === "approve" && data.temp_pin) {
@@ -497,13 +511,13 @@
               if (currentAction === "approve") {
                 genBox.style.borderLeftColor = "#22c55e";
                 titleEl.style.color = "#4ade80";
-                titleEl.textContent = "Request Approved";
-                descEl.textContent = "The changes have been applied to timesheets and queued for sync to MS Access.";
+                titleEl.textContent = L.okTitle;
+                descEl.textContent = L.okDesc;
               } else {
                 genBox.style.borderLeftColor = "#ef4444";
                 titleEl.style.color = "#f87171";
-                titleEl.textContent = "Request Declined";
-                descEl.textContent = "The request has been marked declined and the worker has been notified.";
+                titleEl.textContent = L.decTitle;
+                descEl.textContent = L.decDesc;
               }
             }
 

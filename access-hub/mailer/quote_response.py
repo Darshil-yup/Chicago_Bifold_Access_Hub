@@ -46,16 +46,17 @@ OPTIONS: dict[int, dict[str, Any]] = {
 # Inquiry_Status ids in T_InquiryStatus that an answer moves a quote to.
 DNC_OPTION = 7  # "Please do not follow up again"
 STATUS_QUOTE_SUBMITTED = 5
-STATUS_QUOTE_PROGRESSING = 4
 STATUS_PROJECT_CANCELLED = 11
 STATUS_PROJECT_LOST = 12
 # option -> new status. Only applied while the quote is still "Quote Submitted", so a late
 # answer can never drag an inquiry back from Deposit Received, Drawing Approved, etc.
+# Agreed with the client: remind-later and revision requests leave the quote "Quote Submitted";
+# on hold / cancelled and unsubscribe -> Project Cancelled; bought elsewhere -> Project Lost.
 OPTION_STATUS = {
     4: STATUS_PROJECT_CANCELLED,
     5: STATUS_PROJECT_LOST,
     6: STATUS_PROJECT_LOST,
-    8: STATUS_QUOTE_PROGRESSING,
+    7: STATUS_PROJECT_CANCELLED,
 }
 
 THANKS = {
@@ -247,9 +248,12 @@ def record_response(
                 ref, reason="Customer asked for a revised quote", db_path=db_path
             )
     elif kind == "dnc":
-        if email:
+        # The customer may have several addresses on the quote (comma separated); the answer cannot say which one was used,
+        # so every one of them is taken off the list.
+        from mailer.security import parse_recipients
+        for addr in parse_recipients(email):
             reminder_store.add_do_not_contact(
-                email, customer_id=(series or {}).get("customer_id"),
+                addr, customer_id=(series or {}).get("customer_id"),
                 reason="Unsubscribed by customer" + (f": {clean_note}" if clean_note else ""),
                 added_by="customer", db_path=db_path,
             )

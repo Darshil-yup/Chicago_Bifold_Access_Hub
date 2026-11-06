@@ -33,6 +33,11 @@ REQUIRED_IDS = [
     "user-modal-bg", "u-title", "u-help", "u-name", "u-role", "u-pin",
     "u-err", "u-cancel", "u-save",
     "apiusers-rows", "apiusers-empty", "newuser-open",
+    "detail-contacts", "ct-search", "ct-type", "ct-state", "ct-active", "ct-add", "ct-export",
+    "ct-synced", "ct-rows", "ct-count", "ct-prev", "ct-next", "ct-page", "ct-modal-bg", "ct-modal", "ct-dialog",
+    "pto-history", "pto-hist-status", "pto-hist-emp", "pto-hist-year", "pto-hist-rows", "pto-hist-empty",
+    "pto-hist-prev", "pto-hist-next", "pto-hist-page",
+    "inq-reply-box", "inq-reply-goes-to", "inq-reply-from", "inq-reply-to", "inq-reply-save", "inq-reply-msg", "inq-reply-warn",
 ]
 
 
@@ -71,10 +76,11 @@ def test_email_nav_and_section_present(page):
     for el_id in (
         "email-save-btn", "email-test-btn", "email-rules-rows", "email-outbox-rows",
         "profile-add-btn", "profile-rows", "template-add-btn", "template-rows",
-        "dnc-add-btn", "dnc-rows", "profile-modal-bg", "template-modal-bg",
-        "template-preview-modal-bg", "dnc-modal-bg"
+        "profile-modal-bg", "template-modal-bg", "template-preview-modal-bg"
     ):
         assert f'id="{el_id}"' in page, f"Email element #{el_id} missing from page"
+    # The Do Not Contact list lives on the Quotes page now, not on the Email page.
+    assert 'data-em-tab="dnc"' not in page and 'data-em-group="dnc"' not in page
 
 
 def test_inquiries_nav_and_section_present(page):

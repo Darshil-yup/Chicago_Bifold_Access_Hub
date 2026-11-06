@@ -15,6 +15,7 @@ import { hubClient } from '../../lib/api';
 import { getThemeColors, SPACING, BORDER_RADIUS, SHADOWS, TRANSACTION_COLORS } from '../../constants/theme';
 import { useTheme } from '../../contexts/ThemeContext';
 import AppHeader from '../../components/ui/AppHeader';
+import useAutoRefresh from '../../hooks/useAutoRefresh';
 
 function greeting(): string {
     const h = new Date().getHours();
@@ -34,6 +35,9 @@ export default function HomeScreen() {
         loadUser();
         loadTodayCounts();
     }, []);
+
+    // Today's counts keep up with what the shop is doing, without leaving the page.
+    useAutoRefresh(() => loadTodayCounts(), 30000);
 
     const loadUser = async () => {
         try {

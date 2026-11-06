@@ -52,6 +52,22 @@ class SMTPEmailProvider(EmailProvider):
             path.read_bytes(), "image", "png", cid=f"<{LOGO_CID}>", disposition="inline", filename="logo.png"
         )
 
+    @staticmethod
+    def _attach_template_pictures(msg: PyEmailMessage, body_html: str) -> None:
+        """Embed the pictures of an uploaded mail template (cid:tplimg-<template>-<n>) so they show in the customer's mail program."""
+        import re as _re
+        try:
+            import oft_import
+        except ImportError:                      # pragma: no cover
+            return
+        for tid, k in sorted(set(_re.findall(r"cid:tplimg-(\d+)-(\d+)", body_html))):
+            path = oft_import.find_image(int(tid), int(k))
+            if path is None:
+                logger.warning("Email refers to template picture %s-%s but the file is gone; sending without it", tid, k)
+                continue
+            sub = "jpeg" if path.suffix.lower() in (".jpg", ".jpeg") else path.suffix.lower().lstrip(".") or "png"
+            msg.get_payload()[-1].add_related(path.read_bytes(), "image", sub, cid=f"<tplimg-{tid}-{k}>", disposition="inline", filename=path.name)
+
     def send(self, message: EmailMessage) -> SendResult:
         if not message.to:
             return SendResult(success=False, error="No recipient addresses provided")
@@ -83,6 +99,7 @@ class SMTPEmailProvider(EmailProvider):
         if message.body_html:
             msg.add_alternative(message.body_html, subtype="html")
             self._attach_inline_logo(msg, message.body_html)
+            self._attach_template_pictures(msg, message.body_html)
 
         try:
             # Port 465 is conventionally implicit SSL; port 587/25 use explicit STARTTLS

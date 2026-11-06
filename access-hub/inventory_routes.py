@@ -102,6 +102,41 @@ def get_inventory_by_date(date: str = Query(..., description="DD/MM/YYYY")):
     return items
 
 
+@router.get("/last-location")
+def get_last_location(part: str = Query(..., min_length=1, max_length=64, description="CBF part number")):
+    """
+    Where this part was last counted: the rack, level and bin of its newest line in T_InventoryLog. The phone app uses it to fill in
+    the location of a part a worker picks, so the same place is not typed or scanned again for every count.
+    """
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT TOP 1 sl.Rack, sl.[Level], sl.Bin, il.Inventory_Date
+            FROM (T_InventoryLog il
+                INNER JOIN T_StorageLocation sl ON il.Location_ID = sl.ID)
+                INNER JOIN T_Parts p ON il.Part_ID = p.ID
+            WHERE p.CBFPartNumber = ?
+            ORDER BY il.Inventory_Date DESC, il.ID DESC
+            """,
+            (part.strip(),),
+        )
+        row = cursor.fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return {"found": False}
+    rack, level, bin_, when = row
+    return {
+        "found": True,
+        "rack": str(rack).strip() if rack is not None else "",
+        "level": str(level).strip() if level is not None else "",
+        "bin": str(bin_).strip() if bin_ is not None else "",
+        "date": when.strftime("%d/%m/%Y") if when is not None else "",
+    }
+
+
 class UpdateInventoryRowRequest(BaseModel):
     employee_name: str
     inventory_log_id: Optional[int] = None

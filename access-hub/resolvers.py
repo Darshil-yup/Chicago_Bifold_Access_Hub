@@ -493,8 +493,9 @@ def resolve_employee_contact_id(display_name: str, conn=None) -> Optional[int]:
         finally:
             tconn.close()
     except Exception as e:  # noqa: BLE001
-        print(f"[DEBUG] employee mapping lookup failed for '{display_name}': {e}",
-              file=sys.stderr)
+        if _os.environ.get("HUB_QUIET_RESOLVE") != "1":      # the merge tool has no Hub database beside it and passes the contact id itself
+            print(f"[DEBUG] employee mapping lookup failed for '{display_name}': {e}",
+                  file=sys.stderr)
 
     if contact_id is None:
         return resolve_employee_id(display_name, conn=conn)

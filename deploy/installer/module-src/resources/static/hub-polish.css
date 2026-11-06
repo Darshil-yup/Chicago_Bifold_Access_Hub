@@ -38,12 +38,12 @@ body { background-image:var(--ambient); background-attachment:fixed; background-
    on the Hub that is every .btn except the outlined variants (ghost, warn, bad, danger); on the
    Timesheet, whose plain .btn is a white outlined button, only .btn.primary. Applying it to the
    outlined ones turned their dark text onto a dark fill. */
-body:not(.ts-app) .btn:not(.ghost):not(.warn):not(.bad):not(.danger):not(:disabled),
+body:not(.ts-app) .btn:not(.ghost):not(.warn):not(.bad):not(.danger):not(.enable):not(:disabled),
 .btn.primary:not(:disabled) {
   background:var(--accent-grad); color:#fff;
   box-shadow:0 1px 0 rgba(255,255,255,.18) inset, 0 4px 12px rgba(0,68,133,.18);
 }
-body:not(.ts-app) .btn:not(.ghost):not(.warn):not(.bad):not(.danger):not(:disabled):hover,
+body:not(.ts-app) .btn:not(.ghost):not(.warn):not(.bad):not(.danger):not(.enable):not(:disabled):hover,
 .btn.primary:not(:disabled):hover {
   box-shadow:0 1px 0 rgba(255,255,255,.22) inset, 0 8px 22px rgba(0,68,133,.32); filter:brightness(1.06); color:#fff;
 }

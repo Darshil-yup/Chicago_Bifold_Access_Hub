@@ -10,7 +10,9 @@ DB_PATH = os.getenv("DB_PATH", str(Path(__file__).parent / "pending_transactions
 #   needs_review  - permanent failure (bad data) or too many transient failures;
 #                   skipped by the auto-sync loop until an owner fixes/retries it
 #   discarded     - owner gave up on it; kept in the table, never synced
-QUEUE_STATUSES = ("pending", "synced", "needs_review", "discarded")
+#   draft         - an inventory count the worker saved to REVIEW before submitting (from the phone; reviewed and submitted from the
+#                   same app on a computer). Never synced until it is submitted, which turns it into `pending`.
+QUEUE_STATUSES = ("pending", "synced", "needs_review", "discarded", "draft")
 
 # New columns added after the original release, applied idempotently in init_db().
 _MIGRATION_COLUMNS = {
@@ -147,7 +149,7 @@ def get_setting(key: str, default: str | None = None) -> str | None:
         conn.close()
 
 
-def set_setting(key: str, value) -> None:
+def _write_setting(key: str, value) -> None:
     conn = get_db_connection()
     try:
         with conn:
@@ -158,6 +160,18 @@ def set_setting(key: str, value) -> None:
             )
     finally:
         conn.close()
+
+
+def set_setting(key: str, value) -> None:
+    """Save a Hub setting. The link addresses are kept in Access too (see email_access); the rest stay in the Hub."""
+    _write_setting(key, value)
+    import email_access
+    if key in email_access.HUB_KEYS:
+        try:
+            email_access.push_hub_setting(key, str(value))
+        except email_access.EmailConfigUnavailable:
+            email_access.restore_after_failure()
+            raise
 
 
 def enqueue_transaction(

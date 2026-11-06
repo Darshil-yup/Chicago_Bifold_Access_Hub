@@ -1,42 +1,52 @@
-# Questions for the client meeting
+# Questions for Chicago BiFold
 
-Ordered by how much they block the work. The first three groups decide what gets built next.
+What we still need from you before the quote follow-up emails go live. Answers can be short.
 
-## 1. Getting quotes into the Hub (BCC flow)
-1. Which mailbox should receive the BCC of every quote email (a new one such as quotes@, or an existing one)?
-2. Does the quote email always contain the inquiry number (subject or attachment name)? Show a real example. Without it the Hub cannot match a quote to an inquiry reliably.
-3. Who sends the quote today, and from which software or mailbox? Is it always the same sender?
-4. When a quote is sent, who sets the inquiry to "Quote Submitted" in Access today? Should the Hub do it automatically when the BCC arrives?
-5. What about a quote that is revised and re-sent: restart the follow-ups or continue the same ones?
+## Getting quotes into the Hub
+1. Which mailbox should receive a copy (BCC) of every quote email you send?
+2. Does every quote email contain the inquiry number (in the subject or the attachment name)? Please send one real example. Without it we cannot match a quote to its inquiry reliably.
+3. Who sends the quotes, and from which mailbox or software? Is it always the same sender?
+4. When a quote is sent, who sets the inquiry to "Quote Submitted" in Access today? Should the Hub do it automatically?
+5. If a quote is revised and sent again, should the follow-ups start over or carry on?
 
-## 2. Customer answers and where they are stored
-6. Access has no field for the reason a quote was lost. Is the client happy to add one (for example "Lost reason" and "Lost to"), or should the Hub keep the answers on its own screen?
-7. Should "Project is on hold / cancelled" change the inquiry status in Access (status 10, "Project Cancelled")?
-8. Who should be told when a customer answers, especially "Quote needs to be revised" and "Please do not follow up again"? Which email address?
-9. "Unsubscribe": stop only this inquiry's follow-ups, or never email this customer's address again for any quote? Can staff re-enable someone?
+## Customer answers
+6. When a customer picks "Update my quote" or "Unsubscribe", who should be told, and at which email address?
+7. "Unsubscribe": stop only this quote's follow-ups, or never email that address again for any quote? Can your staff turn someone back on?
 
-## 3. Making the link reachable from the internet
-10. Who manages the chicagobifold.com domain (SiteGround)? Can we add a subdomain such as followup.chicagobifold.com?
-11. Is the client OK with a small free tunnel program (Cloudflare Tunnel) running on the Hub PC? Alternative: a page hosted on the SiteGround site.
-12. Can the Hub PC be on and online all day (reminders and customer answers need it)?
+## The emails
+8. Please confirm the wording of the follow-up email and the answer buttons.
+9. The greeting: "Hi <contact person>" or the company name? Which field in Access do you trust to be right?
+10. Which mailbox should send them, and what reply-to address? How often should reminders go, and how many at most? Is Monday to Friday, 8:00 to 17:00 Chicago time right?
+11. What postal address should appear in the email footer? US law expects one on follow-up emails.
+12. Is the logo and colour scheme right? Do you have product photos you want in the email?
 
-## 4. The emails themselves
-13. Approve the wording of the follow-up (the 9 options in the company template).
-14. Greeting: "Hi <contact person>" or the company name? Which field does the client trust to be right?
-15. Who is the sender: the company mailbox, each salesperson's own mailbox, or both? Reply-to address?
-16. Reminder rhythm: weekly, bi-weekly, monthly? A maximum number of reminders? Sending window Monday to Friday, 8:00 to 17:00 Chicago: correct?
-17. The US law (CAN-SPAM) expects the company's postal address in the footer of marketing-style emails. What address should go there?
-18. Branding: is the logo and the red/navy colour scheme right? Any product photos for a banner? Any wording for the signature?
+## Going live
+13. Which mailbox will send in production, and about how many follow-ups a day do you expect? Your hosting plan limits emails per hour.
+14. May we start with a few inquiries, with test mode still on, and switch it off on a day we agree?
+15. Can the Hub PC stay switched on during the working day? Reminders are sent from it.
 
-## 5. Sending limits and go-live
-19. Which mailbox sends in production: hr@chicagobifold.com through mail.chicagobifold.com, or a Google account with an App Password? (SiteGround GrowBig has hourly sending limits; roughly how many follow-ups a day are expected?)
-20. Pilot first: start with a few inquiries, with test mode still redirecting to one person, then switch it off on an agreed day?
+## Later
+16. Invoice and payment reminders: where do invoices live today, who sends the reminders, and what is the rule for when?
 
-## 6. Hub setup and data
-21. Confirm the Hub reads the latest Access database, not the "Test Database" copy.
-22. "The Rustic Grandscape": is it released in Access (project status), so it reaches workers' timesheets? Who releases new projects, and is that the right moment for it to appear?
-23. Is `Q_JobList` really the list the workers should book time to (released projects plus Administrative, Overhead, Time Off)?
-24. Best day and time to install the update (v1.3.1), and who is on site to confirm it started?
+## Timesheet and time off (1.6.14)
+17. Paid holiday: is it 8 hours for each pair of months with no time off (Jan-Feb, Mar-Apr, ...)? Should the 40-hours-a-week condition also be checked, or is "no time off taken" enough?
+18. Do unused paid holiday hours carry into next year (the PTO page assumes yes, with no limit), or are they lost on 31 December?
+19. Holiday pay: managers enter it on the timesheet under the job Time Off, service item "Holiday pay" (paid, 8 hours). Is that right, or should a worker be able to ask for it?
+20. A week is submitted from Friday, or the last working day before it when Friday is a US federal holiday. Do you also close on other days (the day after Thanksgiving, Christmas Eve)? The owner can list them in the setting `company_holidays` (dates, comma separated).
+21. Submitting a week is now final (no approval). A manager can reopen it for a correction. Is that the behaviour you want, or should a worker be able to take a submission back?
+22. A worker can now **revoke approved time off** that has not been taken (only the days from today on; the hours go back to their balance and come off their timesheet; the owner gets a "Time off revoked" email). Is a notice enough, or should a manager have to agree to a revoke (for example when it is less than 48 hours before the day)?
+23. If the week that holds the revoked days is already submitted, the worker must ask a manager to reopen it first. Is that right?
+24. **Saved counts for review:** a worker counts on the phone with "Save for Review" and later signs in to the same app on a computer to review and submit. Should a **supervisor** also be able to review and submit another worker's saved counts, or only the worker who counted?
+25. **Employee Handbook:** the owner now uploads the latest PDF on the dashboard (Timesheets > Handbook) and every employee sees it from their menu. Who should be allowed to upload it: only the dashboard owner login, or also a manager?
+26. **Quote contacts with several emails:** every address on the contact gets every follow-up. Is that what you want, or should one address be the main one and the rest only copied?
 
-## 7. Later
-25. Invoice and payment reminders (Phase 3): where do invoices live today (Access table, accounting software)? Who sends them, and what is the rule for when?
+## Timesheet reports, quote copies and merging (1.6.18)
+27. **Active workers and projects:** people marked inactive and finished projects are now hidden from every list and report until someone ticks "Show inactive workers" / "Show all projects". A project counts as **active** when it is on the Access job list (`Q_JobList`). Is that the right meaning of active, or should it follow the project's status (for example "Complete")?
+28. **The 90-day opening:** Employee hours, History and the worker's clock log open on the last 90 days. Is 90 right, or would you rather open on the current quarter or year?
+29. **History:** the 5 years of timesheet lines come from the Hub's own timesheet file (the Excel workbook import), not from Access. Do you want those years written into Access too (so Access holds all of them), or is looking at them in the Hub enough?
+30. **Copying a quote for another recipient:** the copy is numbered like the original with -01, -02 ... on the end and carries the same details. It needs two new columns in `T_Inquiry` (the upgrade adds them). Access cannot copy the "Product type" list (a multi-value field) by a program, so that one is filled in Access. Should a copy start with follow-up reminders switched on, or off until someone enables them?
+31. **Possible duplicates:** a quote is flagged when another working quote goes to the same email address for the same job text. Is "same email + same job" the right test, or also the same company / domain?
+32. **Merging test databases:** when the test file and the main database both used the same new ID for different rows, the tool leaves the main row alone and lists the clash. Is that the right default, or should the test row win for some tables?
+33. **Clock log from Access:** the Hub now reads punches back from Access every minute, so a punch typed in Access shows in the Hub. If Access and the Hub disagree about a day, Access wins (a punch still waiting to be sent is left alone). Is that right?
+
+34. **Hours typed straight into Access:** the clock log now follows Access. Timesheet **lines** still travel one way (Hub to Access); a line typed or changed directly in the Access timesheet form does not come back to the Hub's screens. Do people still enter hours in Access, and if so should the Hub also read the last few weeks back from Access (Access wins), the way it now does for clock punches?

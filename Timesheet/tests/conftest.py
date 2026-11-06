@@ -27,6 +27,10 @@ os.environ["HUB_RESOURCES_DIR"] = ""
 # forced off for the whole run.
 os.environ["TS_WRITE_THROUGH"] = "0"
 
+# The rule "logged hours cannot exceed clocked hours" refuses a save on a day with no punch. Most of these tests save hours
+# to check something else, so it is off for the run; test_logged_vs_clocked.py switches it on for the cases that test it.
+os.environ["TS_LIMIT_LOGGED_TO_CLOCKED"] = "0"
+
 import pytest
 
 _HUB = Path(__file__).resolve().parents[2] / "access-hub"

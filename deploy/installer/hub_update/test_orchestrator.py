@@ -161,3 +161,36 @@ def test_prune_backups_keeps_only_two_most_recent(tmp_path):
     assert len(remaining) == 2
     # the oldest pre-existing backup must have been pruned
     assert "0.7.0" not in remaining
+
+
+def _events(tmp_path, healthy=True, pkg_fn=None):
+    lay = _install(tmp_path); pkg = (pkg_fn or _webroot_pkg)(tmp_path)
+    seen = []
+    res = apply_module(pkg, lay, hooks=_hooks(healthy=healthy), progress=lambda step, state, detail="": seen.append((step, state)))
+    return res, seen
+
+
+def test_progress_reports_every_step_in_order_on_success(tmp_path):
+    res, seen = _events(tmp_path)
+    assert res.ok
+    steps = [s for s, st in seen if st == "ok"]
+    assert steps == ["verify", "backup", "stop", "apply", "start", "health", "done"]
+    assert ("verify", "running") in seen and seen.index(("verify", "running")) < seen.index(("verify", "ok"))
+
+
+def test_progress_reports_the_rollback_when_the_health_check_fails(tmp_path):
+    res, seen = _events(tmp_path, healthy=False)
+    assert res.rolled_back
+    assert ("health", "error") in seen and ("rollback", "running") in seen and ("rollback", "ok") in seen
+    assert ("done", "ok") not in seen
+
+
+def test_progress_reports_a_rejected_package(tmp_path):
+    lay = _install(tmp_path); pkg = _webroot_pkg(tmp_path, version="0.9.0")      # older than installed 1.0.0
+    seen = []
+    res = apply_module(pkg, lay, hooks=_hooks(), progress=lambda s, st, d="": seen.append((s, st, d)))
+    assert not res.ok and seen[-1][:2] == ("verify", "error") and seen[-1][2]
+
+
+def test_apply_module_without_progress_still_works(tmp_path):
+    lay = _install(tmp_path); assert apply_module(_webroot_pkg(tmp_path), lay, hooks=_hooks()).ok

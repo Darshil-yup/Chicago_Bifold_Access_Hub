@@ -21,9 +21,14 @@ Two changes, both to messages rather than rules:
 """
 from __future__ import annotations
 
-from datetime import date, datetime
+import json
+import math
+import os
+from datetime import date, datetime, timedelta
 
-from . import db as tdb, weeks
+from .hoursfmt import hours_text
+
+from . import db as tdb, pto, weeks
 
 # The workbook's rule, from the `M` column: a full day is eight hours, and any
 # weekday short of that on a week already under way is flagged. Advisory only —
@@ -50,6 +55,76 @@ def _apply_shift_grace(hours: float | None) -> float | None:
     if hours >= _SHIFT_TARGET_HOURS - _SHIFT_GRACE_HOURS:
         return _SHIFT_ROUNDED_HOURS
     return hours
+
+
+def _round_quarter(hours: float | None) -> float:
+    """
+    The client's pay rule (meeting of 3 Nov 2026): a day's paid hours are rounded to the nearest 15 minutes, halves up
+    (1.39 -> 1.50, 7.96 -> 8.00, 7.39 -> 7.50). Never negative. The shift grace above gives the same result for 7:46-7:52
+    (7.75), so it stays where punches are stored without changing any paid figure.
+    """
+    if not hours or hours <= 0:
+        return 0.0
+    return math.floor(hours * 4 + 0.5 + 1e-9) / 4
+
+
+# Time-off service items under the "Time Off" job. The first four are paid time off and add to
+# paid hours; Unpaid is time away that is not paid and is shown on its own.
+HOLIDAY_PAY_ITEM = "holiday pay"
+PAID_TIME_OFF_ITEMS = ("p.t.o.", "sick", "auth. t.o.", HOLIDAY_PAY_ITEM)
+UNPAID_ITEM = "unpaid"
+
+
+def _exact_hours(clock_in: str | None, clock_out: str | None, no_lunch: int) -> float | None:
+    """Clock-out minus clock-in (less the 30-minute lunch unless waived), with no grace rule applied."""
+    if not (clock_in and clock_out):
+        return None
+    try:
+        span = (datetime.fromisoformat(clock_out) - datetime.fromisoformat(clock_in)).total_seconds() / 3600
+    except ValueError:
+        return None
+    return round(max(0.0, span - (0 if no_lunch else 0.5)), 2)
+
+
+def _time_off_daily(rows: list[dict]) -> tuple[dict, dict]:
+    """(paid time off, unpaid) hours per day column, from the "Time Off" lines of `rows`."""
+    paid = {col: 0.0 for col in tdb.DAY_COLUMNS}
+    unpaid = {col: 0.0 for col in tdb.DAY_COLUMNS}
+    for r in rows:
+        if (r.get("job") or "").strip().lower() != "time off":
+            continue
+        item = (r.get("service_item") or "").strip().lower()
+        target = paid if item in PAID_TIME_OFF_ITEMS else unpaid if item == UNPAID_ITEM else None
+        if target is None:
+            continue
+        for col in tdb.DAY_COLUMNS:
+            target[col] = round(target[col] + (r.get(col) or 0.0), 2)
+    return paid, unpaid
+
+
+def _time_off_all_daily(rows: list[dict]) -> dict:
+    """Every hour on a "Time Off" line per day column, paid or not (those hours are not work the clock covers)."""
+    out = {col: 0.0 for col in tdb.DAY_COLUMNS}
+    for r in rows:
+        if (r.get("job") or "").strip().lower() == "time off":
+            for col in tdb.DAY_COLUMNS:
+                out[col] = round(out[col] + (r.get(col) or 0.0), 2)
+    return out
+
+
+def _paid_daily(logged: dict, time_off_all: dict, counted: dict, paid_off: dict) -> dict:
+    """
+    Paid hours per day (the client's rule): the LESSER of the hours the worker logged on work lines and the hours the clock counted
+    (clocked time with the shift grace), plus paid time off. A day logged at 8.00 and clocked at 8.05 pays 8.00; logged 8.00 and
+    clocked 7.5 pays 7.5. Hours on Time Off lines are not work, so they are taken out of what was logged before the comparison.
+    Each day's total (work plus paid time off) is then rounded to the nearest 15 minutes, per day, so a week's paid total is the sum
+    of whole quarter hours.
+    """
+    out = {}
+    for col in tdb.DAY_COLUMNS:
+        work_logged = max(0.0, round((logged.get(col) or 0.0) - (time_off_all.get(col) or 0.0), 2))
+        out[col] = _round_quarter(min(work_logged, counted.get(col, 0.0)) + (paid_off.get(col) or 0.0))
+    return out
 
 
 def _trim(value: float) -> str:
@@ -134,7 +209,7 @@ def validate_rows(rows: list[dict]) -> dict[int, str]:
         if day_total > HOURS_IN_A_DAY:
             for i, row in enumerate(rows):
                 if row[col]:
-                    problems.setdefault(i, f"{label} totals {_trim(day_total)} hours")
+                    problems.setdefault(i, f"{label} totals {hours_text(day_total)} hours")
 
     return problems
 
@@ -173,6 +248,65 @@ def _catalogue_problems(conn, rows: list[dict], employee: str, week_start: date)
             problems[i] = f"Unknown job '{row['job']}'. Pick one from the list."
         elif row["service_item"] and not any((t, row["service_item"]) in items for t in types):
             problems[i] = f"'{row['service_item']}' is not a service item for {row['job']}."
+    return problems
+
+
+def limit_enabled() -> bool:
+    """The "logged hours cannot exceed clocked hours" rule is on unless TS_LIMIT_LOGGED_TO_CLOCKED is 0 / false / no / off in hub.env."""
+    return os.getenv("TS_LIMIT_LOGGED_TO_CLOCKED", "1").strip().lower() not in ("0", "false", "no", "off")
+
+
+def clock_limit_problems(conn, employee: str, week_start: date, rows: list[dict], today: date | None = None) -> dict[int, str]:
+    """
+    {row_index: message} for every row on a day where the job hours would exceed the clock (the client's rule, 3 Nov 2026).
+
+    Per day, the work lines (everything except the "Time Off" job, which has no punch) are added together and compared with the
+    clocked time for that day rounded to the nearest 15 minutes, the figure paid hours use. A day with no punch has nothing clocked;
+    a punch with no clock-out counts as nothing too, except today, while the worker is still clocked in. Days after today are not
+    checked. A save may keep or lower the hours a day already holds, so an old week that is over can still be re-saved, but it can
+    never add to them.
+    """
+    today = today or date.today()
+    cols = tdb.DAY_COLUMNS
+
+    def is_work(job: str) -> bool:
+        return (job or "").strip().lower() != "time off"
+
+    logged = {c: round(sum(r[c] for r in rows if is_work(r["job"])), 2) for c in cols}
+    if not any(logged.values()):
+        return {}
+    stored = {c: 0.0 for c in cols}
+    for r in conn.execute("SELECT job, sun, mon, tue, wed, thu, fri, sat FROM entries WHERE employee = ? AND week_start = ?",
+                          (employee, week_start.isoformat())):
+        if is_work(r["job"]):
+            for c in cols:
+                stored[c] = round(stored[c] + (r[c] or 0.0), 2)
+    days = [week_start + timedelta(days=i) for i in range(7)]
+    punches = {r["work_date"]: r for r in conn.execute(
+        "SELECT work_date, clock_in, clock_out, duration FROM clock_events WHERE employee = ? AND work_date BETWEEN ? AND ?",
+        (employee, days[0].isoformat(), days[6].isoformat()))}
+
+    problems: dict[int, str] = {}
+    for i, (col, day) in enumerate(zip(cols, days)):
+        hours = logged[col]
+        if hours <= 0 or day > today or hours <= stored[col] + 1e-6:
+            continue
+        p = punches.get(day.isoformat())
+        label, h = tdb.DAY_LABELS[i], hours_text(hours)
+        if p is None or not p["clock_in"]:
+            msg = f"{label}: {h} h logged but there is no clock record for this day"
+        elif not p["clock_out"]:
+            if day == today:
+                continue                                    # still clocked in: the day's total is not known yet
+            msg = f"{label}: {h} h logged but the clock-out is missing"
+        else:
+            cap = _round_quarter(p["duration"] or 0.0)
+            if hours <= cap + 1e-6:
+                continue
+            msg = f"{label}: {h} h logged, only {hours_text(cap)} h clocked"
+        for j, r in enumerate(rows):
+            if is_work(r["job"]) and r[col]:
+                problems.setdefault(j, msg)
     return problems
 
 
@@ -242,9 +376,11 @@ def load_week(employee: str, week_start: date, *, conn=None) -> dict:
 
         # Clocked hours
         clocked, punches = {}, {}
+        counted: dict[str, float] = {}                       # graced hours the pay is based on
+        counted_by_emp: dict[str, dict[str, float]] = {}
         clocked_by_emp: dict[str, dict[str, float]] = {}  # employee -> day column -> hours, multi-mode only
         clk_sql = (
-            "SELECT work_date, employee, clock_in, clock_out, duration FROM clock_events "
+            "SELECT work_date, employee, clock_in, clock_out, no_lunch, duration FROM clock_events "
             "WHERE work_date BETWEEN ? AND ?"
         )
         clk_params: list = [days[0].isoformat(), days[6].isoformat()]
@@ -260,8 +396,16 @@ def load_week(employee: str, week_start: date, *, conn=None) -> dict:
             i = (date.fromisoformat(c["work_date"]) - week_start).days
             if 0 <= i < 7:
                 col = tdb.DAY_COLUMNS[i]
-                dur = c["duration"] or 0.0
+                # Clocked shows the true punch-to-punch time; the stored duration (with the 7:46-7:52
+                # grace) is what paid hours are based on.
+                graced = c["duration"] or 0.0
+                exact = _exact_hours(c["clock_in"], c["clock_out"], c["no_lunch"])
+                dur = graced if exact is None else exact
                 clocked[col] = round(clocked.get(col, 0.0) + dur, 2)
+                counted[col] = round(counted.get(col, 0.0) + graced, 2)
+                counted_by_emp.setdefault(c["employee"] or "Unknown", {})
+                counted_by_emp[c["employee"] or "Unknown"][col] = round(
+                    counted_by_emp[c["employee"] or "Unknown"].get(col, 0.0) + graced, 2)
                 if not is_multi:
                     punches[col] = {
                         "clock_in": c["clock_in"],
@@ -303,9 +447,24 @@ def load_week(employee: str, week_start: date, *, conn=None) -> dict:
                 by_employee[emp]["clocked_daily"].update(per_day)
                 by_employee[emp]["clocked_total"] = round(sum(per_day.values()), 2)
 
+        paid_off, unpaid = _time_off_daily(rows)
+        paid_daily = _paid_daily(logged, _time_off_all_daily(rows), counted, paid_off)
+        for emp, info in by_employee.items():
+            e_off, e_unpaid = _time_off_daily(info["rows"])
+            e_counted = counted_by_emp.get(emp, {})
+            info["paid_time_off_daily"] = e_off
+            info["unpaid_daily"] = e_unpaid
+            info["paid_daily"] = _paid_daily(info["logged_daily"], _time_off_all_daily(info["rows"]), e_counted, e_off)
+            info["paid_total"] = round(sum(info["paid_daily"].values()), 2)
+
         return {
             "employee": emp_clean,
             "is_multi": is_multi,
+            "time_off_requests": ([] if is_multi else pto.week_requests(conn, raw_names[0] if raw_names else emp_clean, week_start)),
+            "paid_time_off_daily": paid_off,
+            "unpaid_daily": unpaid,
+            "paid_daily": paid_daily,
+            "paid_total": round(sum(paid_daily.values()), 2),
             "selected_employees": raw_names if raw_names else (["All active workers"] if is_all else [emp_clean]),
             "by_employee": by_employee,
             "week_start": week_start.isoformat(),
@@ -325,7 +484,8 @@ def load_week(employee: str, week_start: date, *, conn=None) -> dict:
             conn.close()
 
 
-def save_week(employee: str, week_start: date, rows: list[dict], *, conn=None) -> dict:
+def save_week(employee: str, week_start: date, rows: list[dict], *, conn=None, today: date | None = None,
+              limit_to_clock: bool = True) -> dict:
     """
     Replace one employee-week with `rows`.
 
@@ -349,6 +509,9 @@ def save_week(employee: str, week_start: date, rows: list[dict], *, conn=None) -
         problems = validate_rows(cleaned)
         for i, msg in _catalogue_problems(conn, cleaned, employee, week_start).items():
             problems.setdefault(i, msg)
+        if limit_to_clock and limit_enabled():
+            for i, msg in clock_limit_problems(conn, employee, week_start, cleaned, today).items():
+                problems.setdefault(i, msg)
         if problems:
             raise ValidationError(problems)
 
@@ -388,12 +551,16 @@ def save_week(employee: str, week_start: date, rows: list[dict], *, conn=None) -
                     ),
                 )
 
-            placeholders = ",".join("?" * len(kept)) or "NULL"
-            conn.execute(
-                f"DELETE FROM entries WHERE employee = ? AND week_start = ? "
-                f"AND id NOT IN ({placeholders})",
-                (employee, week_start.isoformat(), *kept),
-            )
+            if kept:
+                placeholders = ",".join("?" * len(kept))
+                conn.execute(
+                    f"DELETE FROM entries WHERE employee = ? AND week_start = ? "
+                    f"AND id NOT IN ({placeholders})",
+                    (employee, week_start.isoformat(), *kept),
+                )
+            else:
+                # An empty sheet clears the week. (`id NOT IN (NULL)` is never true, so deleting the last line did nothing.)
+                conn.execute("DELETE FROM entries WHERE employee = ? AND week_start = ?", (employee, week_start.isoformat()))
 
         return load_week(employee, week_start, conn=conn)
     finally:
@@ -453,7 +620,7 @@ def punch(employee: str, kind: str, *, no_lunch: bool = False, when: datetime | 
                 # decimal (7.8833...) does not survive a 2-decimal round
                 # cleanly (7.88 < 7.8833...), which falsely put an exact 7:53
                 # punch inside the grace window below it.
-                raw_duration = max(0.0, span) - (0 if no_lunch else 0.5)
+                raw_duration = max(0.0, max(0.0, span) - (0 if no_lunch else 0.5))     # a short punch pair is 0, never negative
                 duration = round(_apply_shift_grace(raw_duration), 2)
 
             if row:

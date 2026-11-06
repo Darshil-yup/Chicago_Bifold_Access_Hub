@@ -17,6 +17,8 @@ class TransactionCreate(BaseModel):
     employee_name: str = Field(..., min_length=1)
     payload: Union[Dict[str, Any], list, str]
     client_txn_id: Optional[str] = None
+    # Inventory counts only: keep it as a draft to review (and submit later) instead of sending it to Access now.
+    hold: bool = False
 
     @field_validator('payload')
     @classmethod

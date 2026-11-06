@@ -30,3 +30,14 @@ def test_wait_stopped_false_on_persistent_running():
         stdout = "SERVICE_RUNNING\r\n"
     assert service.wait_stopped(Path("nssm.exe"), "ChicagoAccessHub", timeout_s=0.2,
                                 runner=lambda *a, **k: Result(), sleep=lambda s: None) is False
+
+
+def test_service_commands_run_without_a_console_window(monkeypatch):
+    import subprocess, sys
+    seen = []
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kw: seen.append((cmd, kw)))
+    service.stop(Path("nssm.exe"), "ChicagoAccessHub")
+    service.start(Path("nssm.exe"), "ChicagoAccessHub")
+    assert [c[0][1] for c in seen] == ["stop", "start"]
+    if sys.platform == "win32":
+        assert all(kw.get("creationflags") == subprocess.CREATE_NO_WINDOW for _, kw in seen)

@@ -27,8 +27,19 @@ from datetime import datetime, timedelta, timezone
 
 from . import db as tdb
 
-MAX_FAILURES = 5
+MAX_FAILURES = 5          # the defaults; the owner can change both on the dashboard (Users > Worker timesheet lock-out)
 LOCKOUT_MINUTES = 10
+
+
+def limits() -> tuple[int, int]:
+    """(wrong tries that lock someone, minutes the lock lasts): the owner's setting if there is one, else the defaults."""
+    try:
+        import database                                # the Hub's settings (kept in Access); absent when the importer runs on its own
+        tries = int(database.get_setting("ts_lock_max_failures") or MAX_FAILURES)
+        minutes = int(database.get_setting("ts_lock_minutes") or LOCKOUT_MINUTES)
+        return max(1, min(tries, 50)), max(1, min(minutes, 1440))
+    except Exception:  # noqa: BLE001
+        return MAX_FAILURES, LOCKOUT_MINUTES
 
 try:  # pragma: no cover - depends on how the process was started
     import hub_auth as _hub_auth
@@ -144,9 +155,10 @@ def record_failure(name: str, *, conn=None) -> dict:
                 "SELECT failures FROM login_attempts WHERE name = ?", (name,)
             ).fetchone()
             failures = (row["failures"] if row else 0) + 1
+            max_tries, minutes = limits()
             locked_until = (
-                (_now() + timedelta(minutes=LOCKOUT_MINUTES)).isoformat()
-                if failures >= MAX_FAILURES
+                (_now() + timedelta(minutes=minutes)).isoformat()
+                if failures >= max_tries
                 else None
             )
             conn.execute(

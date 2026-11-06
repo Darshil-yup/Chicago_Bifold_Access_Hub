@@ -16,6 +16,8 @@ import Button from './ui/Button';
 import Input from './ui/Input';
 import SearchablePartSelector from './SearchablePartSelector';
 import QRScanner from './QRScanner';
+import RackTabs from './RackTabs';
+import { groupByRack } from '../utils/rackGroups';
 import { useMasterData } from '../contexts/MasterDataContext';
 import SuccessModal from './ui/SuccessModal';
 import { showAlert } from '../lib/alert';
@@ -52,6 +54,8 @@ export default function InventoryDateViewer({ selectedDate, parts: propParts, em
     const parts = contextParts.length > 0 ? contextParts : propParts;
     const [editingRowIndex, setEditingRowIndex] = useState<number | null>(null);
     const [searchQuery, setSearchQuery] = useState('');
+    // A count day can hold hundreds of lines, so they are shown one rack at a time ('ALL' shows everything).
+    const [activeRack, setActiveRack] = useState<string>('ALL');
     const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>([]);
     // Snapshot of items as loaded from backend — used to detect which rows were actually changed
     const [originalItems, setOriginalItems] = useState<InventoryItem[]>([]);
@@ -75,6 +79,7 @@ export default function InventoryDateViewer({ selectedDate, parts: propParts, em
     const loadInventoryForDate = async () => {
         try {
             setLoading(true);
+            setActiveRack('ALL');
             const response = await hubClient.get(`/api/inventory/by-date?date=${encodeURIComponent(selectedDate)}`);
             setInventoryItems(response.data);
             // Keep a deep snapshot so we know which rows changed
@@ -256,6 +261,16 @@ export default function InventoryDateViewer({ selectedDate, parts: propParts, em
         );
     });
 
+    // The lines grouped by rack (racks in natural order, "No rack" last). The line being edited always stays on screen, even
+    // while its rack is being retyped, so it never vanishes from under the worker's thumb.
+    const rackGroups = groupByRack(filteredItems.map((f) => f.item), inventoryItems);
+    const rackChips = rackGroups.map((g) => ({ rack: g.rack, count: g.entries.length }));
+    const activeGroup = rackGroups.find((g) => g.rack === activeRack);
+    let visibleEntries = activeRack === 'ALL' || !activeGroup ? rackGroups.flatMap((g) => g.entries) : activeGroup.entries;
+    if (editingRowIndex !== null && !visibleEntries.some((e) => e.originalIndex === editingRowIndex) && inventoryItems[editingRowIndex]) {
+        visibleEntries = [{ item: inventoryItems[editingRowIndex], originalIndex: editingRowIndex }, ...visibleEntries];
+    }
+
     if (loading) {
         return (
             <Card style={styles.card}>
@@ -321,6 +336,7 @@ export default function InventoryDateViewer({ selectedDate, parts: propParts, em
                         />
                     </View>
                 ) : (
+                    <RackTabs racks={rackChips} total={filteredItems.length} active={activeGroup ? activeRack : 'ALL'} onChange={setActiveRack}>
                     <View style={[styles.tableWrapper, { borderColor: colors.border }]}>
                         {/* Table Header */}
                         <View style={[styles.tableHeader, { backgroundColor: colors.background, borderBottomColor: colors.border }]}>
@@ -332,7 +348,7 @@ export default function InventoryDateViewer({ selectedDate, parts: propParts, em
                         </View>
 
                         <View>
-                            {filteredItems.map(({ item, originalIndex }) => {
+                            {visibleEntries.map(({ item, originalIndex }) => {
                                 const isEditing = editingRowIndex === originalIndex;
                                 const partDetails = parts.find(p => p.cbf_part_no === item.cbf_part_no);
 
@@ -449,11 +465,12 @@ export default function InventoryDateViewer({ selectedDate, parts: propParts, em
                             })}
                         </View>
                     </View>
+                    </RackTabs>
                 )}
 
                 <Button
                     title="Add Another Item"
-                    onPress={() => { addItem(); setEditingRowIndex(inventoryItems.length); }}
+                    onPress={() => { addItem(); setActiveRack('ALL'); setEditingRowIndex(inventoryItems.length); }}
                     style={styles.addAnotherButton}
                     variant="outline"
                     icon={<MaterialCommunityIcons name="plus" size={20} color={isDark ? colors.textPrimary : colors.primary} />}

@@ -8,6 +8,7 @@ from __future__ import annotations
 import csv
 import io
 import logging
+import re
 import threading
 import time
 from typing import Any, Dict, List, Optional
@@ -15,8 +16,9 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 
+import config
 import dashboard_auth
-from mailer import quote_response, reminder_scheduler, reminder_store, security
+from mailer import email_store, quote_response, reminder_scheduler, reminder_store, security
 from mirror.store import mirror_store
 
 logger = logging.getLogger("hub.inquiry_routes")
@@ -48,7 +50,9 @@ class BulkReminderEnableRequest(BaseModel):
     inquiry_ids: list[int] = Field(min_length=1)
     frequency: str = Field(default="bi-weekly", pattern="^(weekly|bi-weekly|monthly|quarterly)$")
     sender_profile_id: Optional[int] = None
+    template_id: Optional[int] = None                       # None = the default Quote Follow-up template
     max_count: int = Field(default=5, ge=0)
+    skip_duplicate_emails: bool = True                      # one reminder per customer e-mail address: the latest quote keeps it, the others are skipped
 
 
 class BulkReminderActionRequest(BaseModel):
@@ -56,6 +60,32 @@ class BulkReminderActionRequest(BaseModel):
 
     inquiry_ids: list[int] = Field(min_length=1, max_length=500)
     action: str = Field(pattern="^(stop|pause|resume)$")
+    change_template: bool = False                           # resume only: also switch these quotes to template_id (None = the default one)
+    template_id: Optional[int] = None
+    skip_duplicate_emails: bool = True                      # resume only: one reminder per customer e-mail address
+
+
+def _addresses(email: str) -> set:
+    """The individual lower-case addresses of a recipient field ("a@x.com, b@x.com")."""
+    return set(security.parse_recipients(email or ""))
+
+
+def _newest_first(items: list, key, first=lambda it: False) -> list:
+    """The order in which quotes claim a customer address: those for which `first` is true (they already send reminders), then the latest
+    quote (inquiry date, then id) first, so the newest quote keeps the reminder when several quotes share an address."""
+    def newest(group):
+        return sorted(group, key=lambda it: (str(key(it).get("inquiry_date") or ""), int(key(it).get("inquiry_id") or 0)), reverse=True)
+    return newest([it for it in items if first(it)]) + newest([it for it in items if not first(it)])
+
+
+def _check_template(template_id: Optional[int]) -> None:
+    """A template that was chosen must exist and be a quote follow-up one."""
+    if template_id is None:
+        return
+    tmpl = reminder_store.get_template(int(template_id))
+    if not tmpl or tmpl.get("kind") != "quote_followup":
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail=f"Template #{template_id} was not found among the quote follow-up templates.")
 
 
 class DoNotContactRequest(BaseModel):
@@ -75,6 +105,8 @@ class ReminderSettingsUpdateRequest(BaseModel):
     window_days: Optional[str] = None
     default_cc: Optional[str] = None
     subject_format: Optional[str] = None
+    sender_profile_id: Optional[int] = None                 # the mailbox reply_to applies to; None = the default mailbox
+    reply_to: Optional[str] = Field(default=None, max_length=255)   # "" clears it; None leaves it alone
 
 
 @router.get("")
@@ -85,12 +117,12 @@ def list_inquiries(
     has_email: Optional[str] = Query(default="", description="1/with_email or 0/missing_email"),
     year: Optional[str] = Query(default="", description="Four-digit year of the inquiry date"),
     dnc: Optional[str] = Query(default="exclude", description="exclude (default) | only | all"),
-    limit: int = Query(default=50, ge=1, le=500),
+    limit: int = Query(default=50, ge=0, le=100000, description="Page size; 0 = every matching quote"),
     offset: int = Query(default=0, ge=0),
 ):
     """Return paginated inquiries from the local mirror with search and filters."""
     store = mirror_store()
-    return store.get_inquiries(
+    result = store.get_inquiries(
         q=q or "",
         status=status or "",
         source=source or "",
@@ -100,6 +132,19 @@ def list_inquiries(
         limit=limit,
         offset=offset,
     )
+    # Each quote says whether its reminders are on, paused or off, so the list can show it.
+    items = result.get("items") or []
+    try:
+        states = reminder_store.get_reminder_states([it.get("inquiry_id") for it in items])
+    except Exception:  # noqa: BLE001 - the list must load even if the reminder tables are not there yet
+        states = {}
+    for it in items:
+        it["reminder"] = states.get(int(it["inquiry_id"]), "off") if it.get("inquiry_id") is not None else "off"
+    # A quote that looks like another one (same address, same job) says so, so nobody sends the same thing twice by mistake.
+    dups = store.duplicate_counts(items)
+    for it in items:
+        it["dup_count"] = dups.get(int(it["inquiry_id"]), 0) if it.get("inquiry_id") is not None else 0
+    return result
 
 
 @router.get("/ids")
@@ -114,7 +159,7 @@ def list_inquiry_ids(
     """Every inquiry id matching the filters (no paging) - backs "select all N matching" in the quotes table."""
     res = mirror_store().get_inquiries(
         q=q or "", status=status or "", source=source or "", has_email=has_email or "",
-        year=year or "", dnc=dnc or "exclude", limit=5000, offset=0,
+        year=year or "", dnc=dnc or "exclude", limit=0, offset=0,          # 0 = every matching quote, however many
     )
     return {"total": res.get("total", 0),
             "ids": [it["inquiry_id"] for it in res.get("items", []) if it.get("inquiry_id") is not None]}
@@ -168,7 +213,7 @@ def export_inquiries_csv(
 ):
     """Export filtered inquiries to CSV format. Empty values are left blank, never written as 0 or None."""
     store = mirror_store()
-    # Fetch all matching rows up to 10,000 for export
+    # Every matching row goes into the file (limit 0 = no cap)
     res = store.get_inquiries(
         q=q or "",
         status=status or "",
@@ -176,7 +221,7 @@ def export_inquiries_csv(
         has_email=has_email or "",
         year=year or "",
         dnc=dnc or "exclude",
-        limit=10000,
+        limit=0,
         offset=0,
     )
     items = res.get("items", [])
@@ -242,15 +287,41 @@ def get_reminders_summary():
     return reminder_store.get_reminder_summary()
 
 
+def _followup_reply_info(sender_profile_id: Optional[int] = None) -> dict:
+    """Where customers' replies to the follow-up emails go: the mailbox they are sent from (the chosen one, else the default)."""
+    profile = reminder_store.get_sender_profile(sender_profile_id) if sender_profile_id else None
+    profile = profile or reminder_store.get_default_sender_profile()
+    from_address = (profile or {}).get("from_address") or ""
+    reply_to = (profile or {}).get("reply_to") or ""
+    system_reply = email_store.get_setting("reply_to") or config.EMAIL_REPLY_TO or ""
+    effective = reply_to or system_reply or from_address
+    return {
+        "sender_profile_id": (profile or {}).get("id"),
+        "from_address": from_address,
+        "reply_to": reply_to,
+        "replies_go_to": effective,
+        "replies_go_to_from": not (reply_to or system_reply),
+    }
+
+
 @router.get("/reminders/settings")
-def get_reminder_settings_endpoint():
-    """Get global reminder engine settings including sending window and master switch."""
-    return reminder_store.get_all_reminder_settings()
+def get_reminder_settings_endpoint(sender_profile_id: Optional[int] = Query(default=None)):
+    """Get global reminder engine settings including sending window and master switch, plus where customers' replies go."""
+    return {**reminder_store.get_all_reminder_settings(), **_followup_reply_info(sender_profile_id)}
 
 
 @router.put("/reminders/settings")
 def update_reminder_settings_endpoint(body: ReminderSettingsUpdateRequest):
     """Update global reminder settings (Requirement F3, B11, B12)."""
+    reply_to = None if body.reply_to is None else body.reply_to.strip()
+    if reply_to and not security.is_valid_email(reply_to):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail=f"Invalid Reply-To address: {reply_to!r}")
+    if reply_to is not None:
+        profile = reminder_store.get_sender_profile(body.sender_profile_id) if body.sender_profile_id else reminder_store.get_default_sender_profile()
+        if not profile:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No sender mailbox to save the Reply-To on.")
+        reminder_store.save_sender_profile({**profile, "reply_to": reply_to})
     if body.master_enabled is not None:
         reminder_store.set_reminder_setting("master_enabled", "1" if body.master_enabled else "0")
     if body.window_start_hour is not None:
@@ -263,7 +334,7 @@ def update_reminder_settings_endpoint(body: ReminderSettingsUpdateRequest):
         reminder_store.set_reminder_setting("default_cc", body.default_cc.strip())
     if body.subject_format is not None:
         reminder_store.set_reminder_setting("subject_format", body.subject_format.strip())
-    return {"success": True, "settings": reminder_store.get_all_reminder_settings()}
+    return {"success": True, "settings": {**reminder_store.get_all_reminder_settings(), **_followup_reply_info(body.sender_profile_id)}}
 
 
 @router.post("/reminders/bulk")
@@ -272,11 +343,14 @@ def bulk_enable_reminders(body: BulkReminderEnableRequest):
     Bulk-enable follow-up reminders for a selected list of inquiry IDs (Requirement B9).
     Filters out inquiries missing emails, not in 'Quote Submitted' status, or on the DNC list.
     """
+    _check_template(body.template_id)
     store = mirror_store()
     enabled_count = 0
     skipped_count = 0
+    duplicate_count = 0
     errors: list[str] = []
 
+    eligible: list[tuple[dict, str]] = []
     for inq_id in body.inquiry_ids:
         inq = store.get_inquiry(str(inq_id))
         if not inq:
@@ -295,8 +369,8 @@ def bulk_enable_reminders(body: BulkReminderEnableRequest):
             errors.append(f"Inquiry #{inq_id} ({inq.get('inquiry_number')}) is not 'Quote Submitted'")
             continue
 
-        email = inq.get("customer_email")
-        if not email or not security.is_valid_email(email):
+        email = security.normalize_recipients(inq.get("customer_email") or "")      # one address, or several separated by commas
+        if not email:
             skipped_count += 1
             errors.append(f"Inquiry #{inq_id} customer has no email address")
             continue
@@ -305,7 +379,26 @@ def bulk_enable_reminders(body: BulkReminderEnableRequest):
             skipped_count += 1
             errors.append(f"Customer email for #{inq_id} is on the Do Not Contact list")
             continue
+        eligible.append((inq, email))
 
+    # One customer must not get a reminder for every one of their quotes: the latest quote of an address keeps it, and an address that
+    # already has an ACTIVE schedule on another quote is not given a second one.
+    taken: dict[str, str] = {}
+    if body.skip_duplicate_emails:
+        batch_ids = {int(i["inquiry_id"]) for i, _ in eligible}
+        for addr, owner in reminder_store.active_series_by_address(exclude_inquiry_ids=batch_ids).items():
+            taken[addr] = owner
+    def sends_already(t) -> bool:
+        return (reminder_store.get_followup_series(int(t[0]["inquiry_id"])) or {}).get("status") == "active"
+
+    for inq, email in (_newest_first(eligible, key=lambda t: t[0], first=sends_already) if body.skip_duplicate_emails else eligible):
+        addrs = _addresses(email)
+        if body.skip_duplicate_emails and addrs & set(taken):
+            clash = next(taken[a] for a in sorted(addrs) if a in taken)
+            skipped_count += 1
+            duplicate_count += 1
+            errors.append(f"Quote {inq.get('inquiry_number')}: {email} already gets reminders for quote {clash}")
+            continue
         try:
             reminder_store.save_followup_series(
                 inquiry_id=inq["inquiry_id"],
@@ -316,19 +409,23 @@ def bulk_enable_reminders(body: BulkReminderEnableRequest):
                     "recipient_email": email,
                     "frequency": body.frequency,
                     "sender_profile_id": body.sender_profile_id,
+                    "template_id": body.template_id,
                     "max_count": body.max_count,
                     "enabled": True,
                 },
             )
             enabled_count += 1
+            for a in addrs:
+                taken[a] = str(inq.get("inquiry_number"))
         except Exception as e:
             skipped_count += 1
-            errors.append(f"Inquiry #{inq_id} error: {e}")
+            errors.append(f"Inquiry #{inq.get('inquiry_id')} error: {e}")
 
     return {
         "success": True,
         "enabled_count": enabled_count,
         "skipped_count": skipped_count,
+        "duplicate_count": duplicate_count,
         "errors": errors,
     }
 
@@ -339,10 +436,38 @@ def bulk_reminder_action(body: BulkReminderActionRequest):
     Disable (stop), pause or resume follow-up reminders for many selected quotes at once.
     Quotes with no schedule are skipped rather than failing the batch.
     """
+    if body.change_template and body.action != "resume":
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="A template can only be changed when resuming.")
+    if body.change_template:
+        _check_template(body.template_id)
     store = mirror_store()
     done = 0
     skipped = 0
+    duplicates = 0
     errors: list[str] = []
+
+    # Resuming many quotes of one customer would send that customer a greeting for each: the latest quote of an address resumes, the
+    # others stay as they are, and an address that already has an ACTIVE schedule on a quote outside the selection is left alone too.
+    repeat_of: dict[str, str] = {}
+    if body.action == "resume" and body.skip_duplicate_emails:
+        chosen = []
+        for inq_id in body.inquiry_ids:
+            inq = store.get_inquiry(str(inq_id))
+            if not inq:
+                continue
+            series = reminder_store.get_followup_series_by_ref(inq.get("inquiry_number") or str(inq_id))
+            if series:
+                chosen.append((inq, series))
+        taken = dict(reminder_store.active_series_by_address(exclude_inquiry_ids={int(i["inquiry_id"]) for i, _ in chosen}))
+        for inq, series in _newest_first(chosen, key=lambda t: t[0], first=lambda t: t[1].get("status") == "active"):
+            addrs = _addresses(series.get("recipient_email") or inq.get("customer_email") or "")
+            hit = next((taken[a] for a in sorted(addrs) if a in taken), None)
+            if hit and series.get("status") != "active":
+                repeat_of[str(inq.get("inquiry_number") or inq.get("inquiry_id"))] = hit
+            else:
+                for a in addrs:
+                    taken[a] = str(inq.get("inquiry_number"))
+
     for inq_id in body.inquiry_ids:
         inq = store.get_inquiry(str(inq_id))
         if not inq:
@@ -350,6 +475,11 @@ def bulk_reminder_action(body: BulkReminderActionRequest):
             errors.append(f"Inquiry #{inq_id} not found in mirror")
             continue
         ref = inq.get("inquiry_number") or str(inq_id)
+        if str(ref) in repeat_of:
+            skipped += 1
+            duplicates += 1
+            errors.append(f"Quote {ref}: the same e-mail address already gets reminders for quote {repeat_of[str(ref)]}")
+            continue
         try:
             if body.action == "stop":
                 series = reminder_store.stop_followup_series(ref, reason="Disabled by admin (bulk)")
@@ -357,6 +487,8 @@ def bulk_reminder_action(body: BulkReminderActionRequest):
                 series = reminder_store.pause_followup_series(ref)
             else:
                 series = reminder_store.resume_followup_series(ref)
+                if series and body.change_template:
+                    series = reminder_store.set_series_template(ref, body.template_id) or series
         except Exception as e:
             skipped += 1
             errors.append(f"{ref}: {e}")
@@ -367,7 +499,7 @@ def bulk_reminder_action(body: BulkReminderActionRequest):
             skipped += 1
             errors.append(f"{ref} has no reminder schedule")
     return {"success": True, "action": body.action, "done_count": done,
-            "skipped_count": skipped, "errors": errors}
+            "skipped_count": skipped, "duplicate_count": duplicates, "errors": errors}
 
 
 # ── Do Not Contact Endpoints ─────────────────────────────────────────────────
@@ -484,6 +616,142 @@ def set_inquiries_dnc(body: InquiryDncRequest):
     return {"success": True, "changed": len(items), "dnc": body.dnc}
 
 
+# ── copy a quote for another recipient ───────────────────────────────────────
+
+# What a copy carries over from the quote it is made from: who, where, what and its status. It leaves behind the
+# attachments, the time stamp, the customer's answers and the do-not-contact flag, which belong to the original.
+DUPLICATE_COPIES = ("Customer_ID", "Project_ID", "Shipping_Address_Same", "Shipping_ID", "Source", "Inquiry_Date",
+                    "Contact_Persons_Role", "Project_Type", "Project_Info", "Project_Details", "Inquiry_Status", "Recorded_By",
+                    "ProductType")
+
+
+def insert_copy(cur, number: str, cols: List[str], values: list, recipient: str, root_id: int, now, created_by: str) -> List[str]:
+    """
+    File the copy. Access cannot insert into a multi-value field through a program (the product-type list is one), so if it says
+    so the likeliest such columns are left out and the rest is filed. Returns the columns that were not copied.
+    """
+    cols, values, left_out = list(cols), list(values), []
+    while True:
+        try:
+            cur.execute(
+                f"INSERT INTO T_Inquiry (Inquiry_Number, {', '.join(cols)}, Recipient_Email, Duplicate_Of, DateCreated, CreatedBy) "
+                f"VALUES (?, {', '.join('?' for _ in cols)}, ?, ?, ?, ?)",
+                (number, *values, recipient, root_id, now, created_by))
+            return left_out
+        except Exception as exc:  # noqa: BLE001
+            if "multi-valued" not in str(exc).lower():
+                raise
+            culprit = next((c for c in ("ProductType", "Project_Details", "Source") if c in cols), None)
+            if culprit is None:
+                raise
+            i = cols.index(culprit)
+            left_out.append(cols.pop(i))
+            values.pop(i)
+
+
+def next_duplicate_number(root_number: str, existing: List[str]) -> str:
+    """'2024-0820-03' with copies -01 and -02 already filed -> '2024-0820-03-03'. Two digits, then more if it ever needs them."""
+    top = 0
+    prefix = root_number + "-"
+    for number in existing:
+        number = (number or "").strip()
+        if number.startswith(prefix) and number[len(prefix):].isdigit():
+            top = max(top, int(number[len(prefix):]))
+    return f"{root_number}-{top + 1:02d}"
+
+
+class InquiryDuplicateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    recipient_email: str = Field(min_length=3, max_length=500)
+
+
+@router.post("/{inquiry_ref}/duplicate", status_code=status.HTTP_201_CREATED)
+def duplicate_inquiry(inquiry_ref: str, body: InquiryDuplicateRequest):
+    """
+    Copy a quote for another recipient. One job can go to several people, each at their own address: the copy has all the
+    details of the original, the same number with -01 on the end (then -02, -03 ... as more are added), and the address it goes to.
+    The copy is filed in Access first (T_Inquiry, with Recipient_Email and Duplicate_Of set); the Hub only reports success once Access has it.
+    """
+    import datetime
+    import config
+
+    store = mirror_store()
+    item = store.get_inquiry(inquiry_ref)
+    if not item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Inquiry '{inquiry_ref}' not found.")
+    recipient = security.normalize_recipients(body.recipient_email)
+    if not recipient:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="Enter a valid email address (several can be separated by commas).")
+    if not (config.ACCESS_DB_PATH and config.TS_WRITE_THROUGH):
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Writing to Access is turned off on this Hub, so the quote cannot be copied.")
+
+    now = datetime.datetime.now().replace(microsecond=0)
+    try:
+        from access_bridge_test import get_connection
+        conn = get_connection()
+        try:
+            cur = conn.cursor()
+            have = {c.column_name for c in cur.columns(table="T_Inquiry")}
+            missing = {"Recipient_Email", "Duplicate_Of"} - have
+            if missing:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=("T_Inquiry has no " + " / ".join(sorted(missing)) + " column yet. Run the Database Changes tool "
+                            "(Upgrade-Database.exe) once, then try again."))
+            cols = [c for c in DUPLICATE_COPIES if c in have]
+            row = cur.execute(f"SELECT {', '.join(cols)}, Inquiry_Number, Duplicate_Of FROM T_Inquiry WHERE Inquiry_ID = ?",
+                              (int(item["inquiry_id"]),)).fetchone()
+            if row is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="That quote is no longer in Access.")
+            values = list(row)[:len(cols)]
+            own_number, own_dup_of = (row[len(cols)] or "").strip(), row[len(cols) + 1]
+            # A copy of a copy is numbered from the quote it all started from.
+            root_id = int(own_dup_of) if own_dup_of else int(item["inquiry_id"])
+            root_number = own_number
+            if own_dup_of:
+                r2 = cur.execute("SELECT Inquiry_Number FROM T_Inquiry WHERE Inquiry_ID = ?", (root_id,)).fetchone()
+                if r2 and (r2[0] or "").strip():
+                    root_number = r2[0].strip()
+                else:
+                    root_number = re.sub(r"-\d+$", "", own_number)
+            existing = [r[0] for r in cur.execute("SELECT Inquiry_Number FROM T_Inquiry WHERE Inquiry_Number LIKE ?",
+                                                 (root_number + "-%",)).fetchall()]
+            new_number = next_duplicate_number(root_number, existing)
+            left_out = insert_copy(cur, new_number, cols, values, recipient, root_id, now, "Hub dashboard (copy of " + root_number + ")")
+            new_id = int(cur.execute("SELECT @@IDENTITY").fetchone()[0])
+            conn.commit()
+        finally:
+            conn.close()
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001 - tell the user, change nothing
+        logger.warning("could not copy quote %s: %s", inquiry_ref, exc)
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY,
+                            detail=f"Could not write to Access (is the database busy?): {exc}")
+
+    # Access has it. Show it at once (Access can take a few seconds to show a fresh row to a second reader);
+    # the next refresh re-reads the real thing.
+    copy = dict(item)
+    copy.update(inquiry_id=new_id, inquiry_number=new_number, customer_email=recipient, has_customer_email=1,
+                do_not_contact=0, duplicate_of=root_id, recipient_override=recipient)
+    store.add_inquiry(copy)
+    try:
+        blocked = [e for e in security.parse_recipients(recipient) if reminder_store.is_do_not_contact(e, item.get("customer_id"))]
+    except Exception:  # noqa: BLE001 - the warning is a courtesy; the copy is already filed
+        blocked = []
+    logger.info("Quote %s copied to %s for %s (Access id %s)", root_number, new_number, recipient, new_id)
+    out = {"success": True, "inquiry_id": new_id, "inquiry_number": new_number, "copied_from": root_number,
+           "recipient_email": recipient}
+    if left_out:
+        out["not_copied"] = left_out
+    if blocked:
+        out["warning"] = "On the Do Not Contact list: " + ", ".join(blocked) + ". No follow-up will be sent to them."
+    return out
+
+
 class InquiryStatusRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -562,7 +830,7 @@ def get_inquiry_reminder_status(inquiry_ref: str):
         )
 
     series = reminder_store.get_followup_series_by_ref(inquiry_ref)
-    logs = reminder_store.get_reminder_logs(inquiry_id=item["inquiry_id"], limit=30)
+    logs = reminder_store.get_reminder_logs(inquiry_id=item["inquiry_id"], limit=0)         # the quote's whole history
     profiles = reminder_store.get_sender_profiles(enabled_only=True)
     templates = reminder_store.get_templates(kind="quote_followup")
     is_dnc = False
@@ -592,8 +860,8 @@ def save_inquiry_reminder_schedule(inquiry_ref: str, body: ReminderSeriesUpdateR
         )
 
     # Recipient email validation
-    recipient = (body.recipient_email or item.get("customer_email") or "").strip().lower()
-    if not recipient or not security.is_valid_email(recipient):
+    recipient = security.normalize_recipients((body.recipient_email or item.get("customer_email") or "").strip().lower())
+    if not recipient:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Customer has no valid email address. Reminders cannot be enabled without a recipient address.",

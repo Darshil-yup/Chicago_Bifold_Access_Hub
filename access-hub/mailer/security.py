@@ -35,6 +35,11 @@ def is_valid_email(address: str) -> bool:
     return bool(EMAIL_REGEX.match(address.strip()))
 
 
+def normalize_recipients(raw: str | list[str]) -> str:
+    """'A@x.com; b@x.com,,A@x.com' -> 'a@x.com, b@x.com' (valid addresses only, no repeats). '' when none is valid."""
+    return ", ".join(parse_recipients(raw))
+
+
 def parse_recipients(raw: str | list[str]) -> list[str]:
     """
     Parse a comma- or semicolon-delimited string (or list) into a list of valid,

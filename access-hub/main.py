@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import logging
 import os
 import sys
@@ -10,6 +11,7 @@ from io import BytesIO
 from typing import List, Optional
 from pathlib import Path
 from urllib.parse import quote
+from urllib.parse import quote as _url_quote
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
@@ -41,6 +43,9 @@ from mirror.routes import router as mirror_router
 from mirror.refresh import refresh_all
 from mirror.store import mirror_store
 from inventory_routes import router as inventory_router
+from inventory_drafts import router as inventory_drafts_router
+from handbook_routes import router as handbook_router
+from admin_unlock_routes import router as admin_unlock_router
 from auth_routes import router as auth_router
 from stats_routes import router as stats_router
 from admin_user_routes import router as admin_user_router
@@ -56,6 +61,8 @@ from mailer.reminder_scheduler import reminder_scheduler_loop, stop_reminder_sch
 from mailer.followup_pull import followup_pull_loop, stop_followup_pull, last_result as followup_pull_last
 from email_routes import router as email_router
 from job_routes import router as job_router
+from contact_routes import router as contact_router
+from pto_routes import router as pto_router
 from quote_response_routes import router as quote_response_router
 from notification_decision_routes import router as notification_decision_router
 from inquiry_routes import router as inquiry_router
@@ -152,8 +159,38 @@ async def lifespan(app: FastAPI):
     init_db()
     # The timesheet module owns a separate SQLite file; same deal.
     init_timesheet_db()
+    try:
+        import timeoff_access
+        timeoff_access.sync_cache()          # PTO comes from Access (T_Timeoff_*); nothing is loaded from a file
+    except Exception:  # noqa: BLE001 - the PTO page is optional; never block startup
+        log.exception("time-off data not read from Access at startup")
     init_email_db()
     init_reminder_db()
+    try:
+        import email_access
+        email_access.sync_cache()            # alert rules and follow-up templates live in Access (T_Email_*)
+    except Exception:  # noqa: BLE001 - the Hub keeps working from its last copy
+        log.exception("email settings not read from Access at startup")
+    try:
+        import access_perms
+        access_perms.sync_cache()            # who may see / change what (T_Timesheet_AccessRoles / _AccessUsers)
+    except Exception:  # noqa: BLE001
+        log.exception("access levels not read from Access at startup")
+    try:
+        import weeks_access
+        weeks_access.sync_cache()            # weekly sign-off (submit / approve / lock) is recorded in Access (T_Timesheet_Weeks)
+    except Exception:  # noqa: BLE001
+        log.exception("weekly sign-off not read from Access at startup")
+    try:
+        import outbox_access
+        outbox_access.sync_cache()           # the email outbox is recorded in Access (T_Email_Outbox)
+    except Exception:  # noqa: BLE001
+        log.exception("email outbox not read from Access at startup")
+    try:
+        import followup_access
+        followup_access.sync_cache()         # follow-up schedules and settings live in Access (T_Followup_*)
+    except Exception:  # noqa: BLE001
+        log.exception("follow-up schedules not read from Access at startup")
     global _mirror_thread, _autosync_thread, _email_thread, _reminder_thread, _followup_pull_thread
     if config.MIRROR_REFRESH_SECONDS > 0 and _mirror_thread is None:
         _mirror_thread = threading.Thread(
@@ -196,6 +233,12 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+@app.exception_handler(__import__("email_access").EmailConfigUnavailable)
+async def _email_settings_unavailable(request: Request, exc):
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=503, content={"detail": f"The email setting was not saved because Access could not be updated: {exc}"})
+
+
 # CORS — defaults to "*" (LAN tool). Set CORS_ALLOW_ORIGINS to a comma list to
 # narrow it if the Hub is ever reachable beyond the LAN. Credentials stay off
 # (the app sends none), which keeps "*" a valid configuration.
@@ -211,6 +254,9 @@ app.add_middleware(
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 app.include_router(mirror_router)
+app.include_router(inventory_drafts_router)
+app.include_router(handbook_router)
+app.include_router(admin_unlock_router)
 app.include_router(inventory_router)
 app.include_router(auth_router)
 app.include_router(stats_router)
@@ -222,6 +268,8 @@ app.include_router(email_router)
 app.include_router(notification_decision_router)
 app.include_router(inquiry_router)
 app.include_router(job_router)
+app.include_router(contact_router)
+app.include_router(pto_router)
 app.include_router(quote_response_router)
 
 
@@ -269,6 +317,8 @@ STATIC_DIR = _resource_path("static")
 app.mount("/static", LayeredStaticFiles(_static_dirs()), name="static")
 
 templates = Jinja2Templates(directory=_template_dirs())
+from Timesheet import hoursfmt as _hoursfmt  # noqa: E402
+templates.env.globals["hours_display"] = _hoursfmt.mode      # 'decimal' or 'hhmm' (Access: T_Hub_Settings)
 
 # Cache-bust the shared stylesheet by its own modification time. /static is
 # served with a long cache because the brand assets never change, which meant
@@ -543,15 +593,18 @@ def enqueue_transaction(
 
         payload_str = item.payload if isinstance(item.payload, str) else json.dumps(item.payload)
         created_at = datetime.now(timezone.utc).isoformat()
+        if item.hold and str(getattr(item.transaction_type, "value", item.transaction_type)) != "inventory":
+            raise HTTPException(status_code=422, detail="Only an inventory count can be saved for review.")
+        start_status = "draft" if item.hold else "pending"
 
         with conn:
             cursor = conn.execute(
                 """
                 INSERT INTO pending_transactions (
-                    transaction_type, payload, employee_name, created_at, synced, client_txn_id
-                ) VALUES (?, ?, ?, ?, 0, ?)
+                    transaction_type, payload, employee_name, created_at, synced, client_txn_id, status
+                ) VALUES (?, ?, ?, ?, 0, ?, ?)
                 """,
-                (item.transaction_type, payload_str, item.employee_name, created_at, item.client_txn_id)
+                (item.transaction_type, payload_str, item.employee_name, created_at, item.client_txn_id, start_status)
             )
             row_id = cursor.lastrowid
             
@@ -1161,7 +1214,7 @@ def dashboard_logout():
 
 
 @app.get("/dashboard", response_class=HTMLResponse)
-def get_dashboard(request: Request):
+def get_dashboard(request: Request, quote: str | None = None):
     """
     Owner-facing operations console: pending + needs_review queue, per-row
     retry / discard / edit, sync history, mirror + lock health, one-click sync.
@@ -1169,7 +1222,11 @@ def get_dashboard(request: Request):
     global LAST_SYNC_RESULTS
     state = dashboard_auth.auth_state(request)
     if not state["allowed"]:
-        return RedirectResponse(url="/login?next=/dashboard", status_code=303)
+        # Keep a quote link (from the customer-reply email) alive through sign-in.
+        target = "/dashboard"
+        if quote and re.fullmatch(r"[0-9A-Za-z._-]{1,40}", quote):
+            target = f"/dashboard?quote={quote}"
+        return RedirectResponse(url=f"/login?next={_url_quote(target, safe='')}", status_code=303)
 
     data = fetch_dashboard_data_dict()
     data["sync_results"] = LAST_SYNC_RESULTS
@@ -1323,6 +1380,65 @@ def write_app_url_setting(
     set_setting("public_app_url", body.app_url)
     log.info("worker app URL changed to %s", body.app_url)
     return AppUrlSetting(app_url=body.app_url)
+
+
+def _check_app_address(raw: str, label: str) -> str:
+    """A worker-app address from the dashboard: http(s)://..., never localhost. Blank is allowed (the address is cleared)."""
+    raw = (raw or "").strip().rstrip("/")
+    if raw:
+        try:
+            AppUrlSetting(app_url=raw)
+        except ValueError as e:
+            msgs = "; ".join(str(x.get("msg", x)).replace("Value error, ", "") for x in e.errors()) \
+                if hasattr(e, "errors") else str(e)
+            raise HTTPException(status_code=422, detail=f"{label}: {msgs}")
+    return raw
+
+
+def _admin_addresses() -> dict:
+    """The office-Wi-Fi address and the Tailscale address used for the links in admin emails, which is switched on, and the one in use."""
+    local = (get_setting("admin_url_local") or "").strip().rstrip("/")
+    tail = (get_setting("admin_url_tailscale") or "").strip().rstrip("/")
+    mode = (get_setting("admin_url_mode") or "").strip().lower()
+    current = (get_setting("admin_link_url") or "").strip().rstrip("/")
+    if mode not in ("local", "tailscale"):
+        # Before this switch there was one admin link address, meant for the Tailscale one. Keep it that way.
+        if current:
+            tail, mode = tail or current, "tailscale"
+        else:
+            mode = "local"
+    return {"local": local, "tailscale": tail, "mode": mode, "active": tail if mode == "tailscale" else local}
+
+
+@app.get("/api/settings/admin-urls", response_model=None)
+def read_admin_urls(_auth: dict = Depends(dashboard_auth.require_dashboard)):
+    """Both admin-email link addresses (office Wi-Fi and Tailscale) and which one the links in emails use right now."""
+    return _admin_addresses()
+
+
+@app.put("/api/settings/admin-urls", response_model=None)
+def write_admin_urls(body: dict, _auth: dict = Depends(dashboard_auth.require_dashboard)):
+    """
+    Save the office address and/or the Tailscale address for the Approve / Decline links in admin emails, and/or switch between
+    them (at the office, or away). The one switched on is used from the next email, no restart. An empty office address means the
+    links use the worker app address. The worker app address itself does not change: workers use the app in the office.
+    Both addresses are kept in Access.
+    """
+    body = body or {}
+    cur = _admin_addresses()
+    local = _check_app_address(body["local"], "Office address") if "local" in body else cur["local"]
+    tail = _check_app_address(body["tailscale"], "Tailscale address") if "tailscale" in body else cur["tailscale"]
+    mode = str(body.get("mode") or cur["mode"]).strip().lower()
+    if mode not in ("local", "tailscale"):
+        raise HTTPException(status_code=422, detail="mode must be 'local' or 'tailscale'.")
+    if mode == "tailscale" and not tail:
+        raise HTTPException(status_code=422, detail="Add the Tailscale address first.")
+    set_setting("admin_url_local", local)
+    set_setting("admin_url_tailscale", tail)
+    set_setting("admin_url_mode", mode)
+    set_setting("admin_link_url", tail if mode == "tailscale" else local)
+    log.info("admin email link address is now %s (%s)", (tail if mode == "tailscale" else local) or "the worker app address", mode)
+    return _admin_addresses()
 
 
 @app.get("/api/settings/admin-url", response_model=None)

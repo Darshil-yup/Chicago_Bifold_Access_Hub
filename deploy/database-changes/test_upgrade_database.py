@@ -176,3 +176,154 @@ def test_end_to_end_upgrade_is_complete_and_idempotent(tmp_path):
         assert up.index_exists(conn, "T_TimeSheetList", "idx_tsl_key")
     finally:
         conn.close()
+
+
+# ── time off: names, seed, and the real thing ───────────────────────────────
+
+EMPLOYEES = {
+    8: ("Frank", "Trevino"), 2044: ("James", "Dick"), 2046: ("Joyce", "Mielcarek"),
+    4438: ("Emanuel", "Ivy"), 5074: ("Chris", ""), 5077: ("Jordon", ""),
+    2051: ("David", "Ledesma"), 2052: ("David", "Unzueta"), 9001: ("Dan", ""), 9002: ("Danny", ""),
+}
+
+
+def test_a_tracker_name_resolves_by_first_and_last_ignoring_the_middle_initial():
+    assert up.resolve_contact(EMPLOYEES, "Emanuel H Ivy") == 4438
+    assert up.resolve_contact(EMPLOYEES, "frank  TREVINO") == 8
+
+
+def test_a_contact_with_no_last_name_yet_matches_the_longer_tracker_first_name():
+    assert up.resolve_contact(EMPLOYEES, "Christopher Lentowski") == 5074
+
+
+def test_the_hubs_own_alias_maps_jordan_to_jordon():
+    assert up.resolve_contact(EMPLOYEES, "Jordan Ferrel") is None
+    assert up.resolve_contact(EMPLOYEES, "Jordan Ferrel", {"Jordon": "Jordan Ferrel"}) == 5077
+
+
+def test_nothing_is_guessed_when_a_name_is_ambiguous_or_unknown():
+    assert up.resolve_contact(EMPLOYEES, "David Smith") is None           # two Davids, neither Smith
+    two = {1: ("Chris", ""), 2: ("Christ", "")}                            # both are a prefix of Christopher
+    assert up.resolve_contact(two, "Christopher Lentowski") is None
+    assert up.resolve_contact(EMPLOYEES, "Nobody Here") is None
+    assert up.resolve_contact(EMPLOYEES, "") is None
+
+
+def test_the_bundled_seed_is_complete_and_uses_only_known_labels():
+    from timeoff_seed_data import SEED as seed
+    assert len(seed["staff"]) == 6 and len(seed["absences"]) == 61
+    assert {a["approval"] for a in seed["absences"]} <= set(up.TIMEOFF_ABSENCE_TYPES)
+    kinds = {(a["kind"] or "").strip().lower() for a in seed["absences"]}
+    assert kinds <= set(up._SEED_KIND), kinds - set(up._SEED_KIND)
+    assert all(float(a["hours"]) > 0 for a in seed["absences"])
+
+
+def test_the_schema_version_was_bumped_so_existing_installs_pick_up_the_time_off_tables():
+    assert up.SCHEMA_VERSION >= 2
+    assert up.step_timeoff_tables in up.STEPS and up.step_timeoff_history in up.STEPS
+    assert up.TIMEOFF_LOG == "T_Timeoff_logs"
+
+
+@pytest.mark.skipif(not REAL, reason="set HUB_TEST_ACCDB to a COPY of the client's DBMS_be.accdb")
+def test_end_to_end_time_off_tables_rows_and_integrity(tmp_path):
+    db = tmp_path / "client.accdb"
+    shutil.copy2(REAL, db)
+    rdir = str(tmp_path / "r")
+    assert up.main(["--db", str(db), "--apply", "--yes", "--report-dir", rdir]) == 0
+    assert up.main(["--db", str(db), "--report-dir", rdir]) == 0                 # idempotent
+    conn = up.connect(db)
+    try:
+        cur = conn.cursor()
+        assert {"Joining Date", "Probation Days"} <= set(up.col_info(conn, "T_Contacts"))
+        assert cur.execute("SELECT COUNT(*) FROM T_Timeoff_logs").fetchval() == 61
+        assert [r[0] for r in cur.execute("SELECT AbsenceType FROM T_Timeoff_AbsenceType ORDER BY ID")] == ["Approved", "Partial Day"]
+        assert [r[0] for r in cur.execute("SELECT TimeoffType FROM T_Timeoff_Type ORDER BY ID")] == ["PTO", "Sick", "Autho. Absence", "Unpaid"]
+        # every row belongs to a real Employee contact
+        assert cur.execute("SELECT COUNT(*) FROM T_Timeoff_logs AS l LEFT JOIN T_Contacts AS c ON l.Employee_ID = c.ID "
+                           "WHERE c.ID IS NULL").fetchval() == 0
+        # integrity is enforced: a log for a contact that does not exist is refused
+        with pytest.raises(up.pyodbc.Error):
+            cur.execute("INSERT INTO T_Timeoff_logs (Employee_ID, Timeoff_Date) VALUES (-1, ?)", (datetime(2026, 1, 1),))
+    finally:
+        conn.close()
+    # a second import does not duplicate the history (the tool refuses to run while the file is open,
+    # so the connection above is closed first)
+    assert up.main(["--db", str(db), "--apply", "--yes", "--report-dir", rdir]) == 0
+    conn = up.connect(db)
+    try:
+        assert conn.cursor().execute("SELECT COUNT(*) FROM T_Timeoff_logs").fetchval() == 61
+    finally:
+        conn.close()
+
+
+def test_the_approval_status_lookup_and_columns_are_part_of_the_time_off_schema():
+    assert up.SCHEMA_VERSION >= 5
+    assert up.TIMEOFF_STATUSES == ("Pending", "Approved", "Declined", "Revoked")
+    assert [c for c, _ in up.TIMEOFF_STATUS_COLUMNS] == ["ApprovalStatus_ID", "ApprovalDate", "Approved_by"]
+    assert up.step_timeoff_status in up.STEPS
+    assert up.STEPS.index(up.step_timeoff_status) > up.STEPS.index(up.step_timeoff_history)
+
+
+@pytest.mark.skipif(not REAL, reason="set HUB_TEST_ACCDB to a COPY of the client's DBMS_be.accdb")
+def test_end_to_end_approval_columns_backfill_and_upgrade_from_the_previous_version(tmp_path):
+    db = tmp_path / "client.accdb"
+    shutil.copy2(REAL, db)
+    rdir = str(tmp_path / "r")
+    assert up.main(["--db", str(db), "--apply", "--yes", "--report-dir", rdir]) == 0
+    conn = up.connect(db)
+    try:
+        cur = conn.cursor()
+        assert {"ApprovalStatus_ID", "ApprovalDate", "Approved_by"} <= set(up.col_info(conn, "T_Timeoff_logs"))
+        # fixed IDs: 1 Pending, 2 Approved, 3 Declined
+        assert [tuple(r) for r in cur.execute("SELECT ID, ApprovalStatus FROM T_Timeoff_ApprovalStatus ORDER BY ID")] == \
+            [(1, "Pending"), (2, "Approved"), (3, "Declined")]
+        assert cur.execute("SELECT COUNT(*) FROM T_Timeoff_logs WHERE ApprovalStatus_ID IS NULL").fetchval() == 0
+        assert cur.execute("SELECT COUNT(*) FROM T_Timeoff_logs AS l INNER JOIN T_Timeoff_ApprovalStatus AS s "
+                           "ON l.ApprovalStatus_ID = s.ID WHERE s.ApprovalStatus = 'Approved'").fetchval() == 61
+        assert cur.execute("SELECT COUNT(*) FROM T_Timeoff_logs WHERE ApprovalDate IS NOT NULL").fetchval() == 0
+        # a status that is not in the list is refused
+        with pytest.raises(up.pyodbc.Error):
+            cur.execute("INSERT INTO T_Timeoff_logs (Employee_ID, Timeoff_Date, ApprovalStatus_ID) "
+                        "SELECT TOP 1 ID, ?, 99 FROM T_Contacts", (datetime(2026, 1, 1),))
+    finally:
+        conn.close()
+
+
+def test_pto_balances_and_policy_live_in_access_and_are_seeded_from_the_tracker():
+    assert up.SCHEMA_VERSION >= 5 and up.step_timeoff_balances in up.STEPS
+    assert up.STEPS.index(up.step_timeoff_balances) > up.STEPS.index(up.step_timeoff_status)
+    names = [r[0] for r in up.TIMEOFF_POLICY_ROWS]
+    assert {"PTO_Hours_Per_Year_Of_Service", "PTO_Cap_Hours", "Sick_Hours_Per_Year", "Sick_Wait_Days",
+            "Carry_Forward_Cap_Hours", "Approver_Name"} <= set(names)
+    assert dict((r[0], r[1]) for r in up.TIMEOFF_POLICY_ROWS)["Carry_Forward_Cap_Hours"] is None     # no limit until set
+    import timeoff_seed_data
+    seed = timeoff_seed_data.SEED
+    assert len(seed["staff"]) == 6 and all({"carry_over", "hours_worked", "prior_years"} <= set(s) for s in seed["staff"])
+    assert {"Request_ID"} == {c for c, _ in up.TIMEOFF_LOG_EXTRA_COLUMNS}
+
+
+def test_email_alert_rules_and_templates_get_access_tables_created_empty():
+    assert up.SCHEMA_VERSION >= 6 and up.step_email_settings in up.STEPS
+    assert up.STEPS.index(up.step_email_settings) < up.STEPS.index(up.step_schema_version)
+    assert (up.EMAIL_RULES, up.EMAIL_TEMPLATES) == ("T_Email_AlertRules", "T_Email_Templates")
+    assert (up.EMAIL_MAILBOXES, up.EMAIL_SETTINGS) == ("T_Email_Mailboxes", "T_Email_Settings")
+    assert up.HUB_SETTINGS == "T_Hub_Settings" and up.EMAIL_OUTBOX == "T_Email_Outbox" and up.EMAIL_SECRETS == "T_Email_Secrets"
+
+
+def test_follow_up_schedules_and_settings_get_access_tables_created_empty():
+    assert up.SCHEMA_VERSION >= 7 and up.step_followup_schedules in up.STEPS
+    assert up.STEPS.index(up.step_followup_schedules) < up.STEPS.index(up.step_schema_version)
+    assert (up.FOLLOWUP_SCHEDULES, up.FOLLOWUP_SETTINGS, up.FOLLOWUP_LOG) == (
+        "T_Followup_Schedules", "T_Followup_Settings", "T_Followup_SendLog")
+
+
+def test_weekly_timesheet_signoff_gets_an_access_table():
+    assert up.SCHEMA_VERSION >= 8 and up.step_timesheet_weeks in up.STEPS
+    assert up.STEPS.index(up.step_timesheet_weeks) < up.STEPS.index(up.step_schema_version)
+    assert up.TIMESHEET_WEEKS == "T_Timesheet_Weeks"
+
+
+def test_timesheet_access_levels_get_access_tables():
+    assert up.SCHEMA_VERSION >= 9 and up.step_timesheet_access in up.STEPS
+    assert up.STEPS.index(up.step_timesheet_access) < up.STEPS.index(up.step_schema_version)
+    assert (up.ACCESS_ROLES, up.ACCESS_USERS) == ("T_Timesheet_AccessRoles", "T_Timesheet_AccessUsers")

@@ -168,7 +168,7 @@ def test_refresh_all_isolates_and_records(store):
 
     assert result["parts"] is None and result["projects"] is None and result["inquiries"] is None
     assert result["jobs"] is None
-    assert {e["stage"] for e in result["errors"]} == {"parts", "projects", "inquiries", "jobs"}
+    assert {e["stage"] for e in result["errors"]} == {"parts", "projects", "inquiries", "jobs", "board", "contacts"}
     assert store.get_meta("last_refresh_result") is not None
 
 

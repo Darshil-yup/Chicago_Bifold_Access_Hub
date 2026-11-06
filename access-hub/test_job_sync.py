@@ -296,3 +296,31 @@ def test_a_one_off_odd_read_never_repeats_so_it_never_switches_anything_off():
     assert job_sync.apply_access_jobs(healthy, state=state)["retired"] == 0   # next read is healthy: nothing to switch off
     assert job_sync.apply_access_jobs(odd, state=state)["retired"] == 0       # the odd read again is a FIRST read again
     assert len(_workers_see()) == 12
+
+
+def _count_rows(name):
+    conn = tdb.get_connection()
+    try:
+        return conn.execute("SELECT COUNT(*) FROM jobs WHERE job_name = ? AND active = 1", (name,)).fetchone()[0]
+    finally:
+        conn.close()
+
+
+def test_a_job_listed_twice_is_listed_once_and_the_sync_switches_the_repeat_off():
+    conn = tdb.get_connection()
+    try:
+        with conn:      # what an old workbook import left: the same job name under two rows
+            conn.execute("INSERT INTO jobs (sq, customer, job_name, customer_job, type, active) VALUES (90, 'Jim N Nicks Bar B Q', 'Holly Springs NC', 'x', 'FAB', 1)")
+            conn.execute("INSERT INTO jobs (sq, customer, job_name, customer_job, type, active) VALUES (91, 'Jim N Nicks Bar B Q', ' holly springs nc ', 'x', 'FAB', 1)")
+    finally:
+        conn.close()
+    names = [j["job_name"] for j in client.get("/api/timesheet/reference").json()["jobs"]]
+    assert sum(1 for n in names if n.strip().lower() == "holly springs nc") == 1          # workers see it once straight away
+    result = job_sync.apply_access_jobs([_row("Jim N Nicks Bar B Q", "Holly Springs NC"), _row("Strong Group Inc", "Velocity Sim Racing Lounge"),
+                                         _row("Jim N Nicks Bar B Q", "Fayetville-NC"), _row("D&M Fabrications, Inc.", "Overhead")])
+    conn = tdb.get_connection()
+    try:
+        assert conn.execute("SELECT COUNT(*) FROM jobs WHERE lower(trim(job_name)) = 'holly springs nc' AND active = 1").fetchone()[0] == 1
+    finally:
+        conn.close()
+    assert result["retired"] >= 1

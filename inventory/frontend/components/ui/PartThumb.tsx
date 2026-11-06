@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Image, StyleSheet } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { getThemeColors, BORDER_RADIUS } from '../../constants/theme';
@@ -18,19 +18,26 @@ interface PartThumbProps {
 /**
  * A part's photo, or a neutral placeholder tile when it has none — used
  * everywhere a part is shown (selectors, entry lists) so the layout never
- * jumps between parts that do and don't have a picture.
+ * jumps between parts that do and don't have a picture. A picture that cannot
+ * be loaded (the file moved, the share is unreachable) falls back to the same
+ * tile instead of leaving a blank box.
  */
 export default function PartThumb({ part, size = 44 }: PartThumbProps) {
     const { isDark } = useTheme();
     const colors = getThemeColors(isDark);
     const box = { width: size, height: size, borderRadius: BORDER_RADIUS.sm };
+    const [failed, setFailed] = useState(false);
 
-    if (part?.has_image) {
+    // A different part gets a fresh try.
+    useEffect(() => { setFailed(false); }, [part?.cbf_part_no]);
+
+    if (part?.has_image && !failed) {
         return (
             <Image
                 source={{ uri: partImageUrl(part.cbf_part_no) }}
                 style={[box, { backgroundColor: colors.cardSecondary }]}
                 resizeMode="cover"
+                onError={() => setFailed(true)}
             />
         );
     }

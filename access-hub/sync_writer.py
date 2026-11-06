@@ -56,6 +56,36 @@ def date_only(dt: datetime) -> datetime:
     return dt.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
+def is_duplicate_key_error(exc: Exception) -> bool:
+    """Access refused an insert because the new row's AutoNumber ID is already used (error -1605 / SQLSTATE 23000)."""
+    msg = str(exc)
+    return "23000" in msg or "-1605" in msg or "duplicate values in the index" in msg.lower()
+
+
+def reseed_autonumbers(conn, tables) -> None:
+    """
+    Move each table's AutoNumber counter past its highest ID. A table whose rows were copied in with their own IDs (a merge, an
+    import, a compact of an old copy) can have a counter BEHIND its rows: every insert then collides with a row that is already
+    there until the counter has climbed past them, and a worker's save fails for no visible reason.
+    """
+    for t in tables:
+        cur = conn.cursor()
+        try:
+            top = cur.execute(f"SELECT MAX(ID) FROM {t}").fetchone()[0] or 0
+            cur.execute(f"ALTER TABLE {t} ALTER COLUMN ID COUNTER({int(top) + 1}, 1)")
+            conn.commit()
+        except Exception:  # noqa: BLE001 - best effort; the caller retries once and reports if it still fails
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+        finally:
+            try:
+                cur.close()
+            except Exception:
+                pass
+
+
 def is_access_lock_error(exc: Exception) -> bool:
     """Checks whether an exception indicates an Access file or record locking/contention error."""
     msg = str(exc).lower()
@@ -894,9 +924,45 @@ def _timesheet_detail_optional_cols(conn) -> dict:
     return _ts_detail_optional_cols
 
 
+_audit_cols_cache: dict = {}
+
+
+def _audit_columns(conn, table: str) -> set:
+    """Which of DateModified / ModifiedBy / CreatedBy a table has. Missing ones are skipped, never written (an unknown field name parks the whole write)."""
+    if table in _audit_cols_cache:
+        return _audit_cols_cache[table]
+    try:
+        names = {r.column_name for r in conn.cursor().columns(table=table)}
+        found = {c for c in ("DateModified", "ModifiedBy", "CreatedBy", "DateCreated") if c in names}
+    except Exception:
+        found = set()
+    _audit_cols_cache[table] = found
+    return found
+
+
+def _actor_id(payload: Dict[str, Any], fallback: Optional[int], conn=None) -> Optional[int]:
+    """The Access contact id of whoever made the change; the employee themself when the payload does not say."""
+    raw = payload.get("actor_contact_id")
+    try:
+        if raw is not None:
+            return int(raw)
+    except (TypeError, ValueError):
+        pass
+    name = payload.get("actor")
+    if name and conn is not None:
+        try:
+            found = resolve_employee_contact_id(str(name), conn=conn)
+            if found is not None:
+                return int(found)
+        except Exception:
+            pass
+    return fallback if not name else None
+
+
 def reset_timesheet_schema_cache() -> None:
     """Tests / a post-migration restart re-probe T_TimeSheetDetails."""
     global _ts_detail_optional_cols
+    _audit_cols_cache.clear()
     _ts_detail_optional_cols = None
 
 
@@ -1099,9 +1165,14 @@ def write_timesheet_transaction(
 
         key = f"{employee_id}_{wk_start.strftime('%y')}_{wk_no}"
         header_notes = payload.get("notes") or ""
-        created_by = str(employee_input)
+        # CreatedBy / ModifiedBy hold the Access contact ID of the person, not a typed name: whoever first filed the week
+        # is its creator for good, and whoever saved it last (the worker, or a manager editing for them) is the modifier.
+        actor_id = _actor_id(payload, employee_id, conn=conn)
+        who = str(actor_id) if actor_id is not None else str(payload.get("actor") or employee_id)
+        detail_audit = _audit_columns(conn, "T_TimeSheetDetails")
 
         # -- Write phase ------------------------------------------------------
+        reseeded = False
         for attempt in range(1, MAX_LOCK_RETRIES + 1):
             now = datetime.now()
             conn.autocommit = False
@@ -1111,17 +1182,23 @@ def write_timesheet_transaction(
                 cursor = conn.cursor()
 
                 existing = cursor.execute(
-                    "SELECT ID FROM T_TimeSheetList WHERE EmpID_YY_WK = ?", (key,)
+                    "SELECT ID, CreatedBy, DateCreated FROM T_TimeSheetList WHERE EmpID_YY_WK = ?", (key,)
                 ).fetchone()
+                created_by, created_at = who, now
 
                 if existing:
                     header_id = int(existing[0])
+                    # The week keeps the creator and creation time it was first filed with.
+                    if existing[1] not in (None, ""):
+                        created_by = str(existing[1])
+                    if existing[2] is not None:
+                        created_at = existing[2]
                     cursor.execute(
                         "UPDATE T_TimeSheetList SET Employee_ID = ?, Wk_St_Date = ?, "
                         "Wk_End_Date = ?, Dt_Year = ?, Dt_Week = ?, Notes = ?, "
-                        "DateModified = ?, ModifiedBy = ? WHERE ID = ?",
+                        "DateModified = ?, ModifiedBy = ?, CreatedBy = ? WHERE ID = ?",
                         (employee_id, wk_start, wk_end, int(wk_start.strftime("%y")),
-                         wk_no, header_notes, now, created_by, header_id),
+                         wk_no, header_notes, now, who, created_by, header_id),
                     )
                 else:
                     cursor.execute(
@@ -1159,6 +1236,8 @@ def write_timesheet_transaction(
                 if has_paid:
                     detail_cols.append("Paid_Hours")
                 detail_cols += ["DateCreated", "CreatedBy"]
+                if "DateModified" in detail_audit and "ModifiedBy" in detail_audit:
+                    detail_cols += ["DateModified", "ModifiedBy"]
 
                 insert_detail_sql = (
                     "INSERT INTO T_TimeSheetDetails (" + ", ".join(detail_cols) + ") "
@@ -1178,7 +1257,9 @@ def write_timesheet_transaction(
                         values.append(e["status"])
                     if has_paid:
                         values.append(e["paid_hours"])
-                    values += [now, created_by]
+                    values += [created_at, created_by]
+                    if "DateModified" in detail_audit and "ModifiedBy" in detail_audit:
+                        values += [now, who] if existing else [None, None]       # "modified" is filled by an edit, not by the first save
                     cursor.execute(insert_detail_sql, values)
                     det_identity = cursor.execute("SELECT @@IDENTITY").fetchone()
                     if det_identity and det_identity[0] is not None:
@@ -1221,6 +1302,11 @@ def write_timesheet_transaction(
                     verify_cur.close()
                 except Exception:
                     rollback_verified = False
+
+                if is_duplicate_key_error(e) and not reseeded and attempt < MAX_LOCK_RETRIES:
+                    reseeded = True
+                    reseed_autonumbers(conn, ("T_TimeSheetList", "T_TimeSheetDetails"))
+                    continue
 
                 if is_access_lock_error(e) and attempt < MAX_LOCK_RETRIES:
                     if _own_conn:
@@ -1346,6 +1432,8 @@ def write_clock_transaction(
                                 f"contact list, so their clock cannot be filed yet"]}
 
         day = datetime(work_date.year, work_date.month, work_date.day)
+        actor_id = _actor_id(payload, employee_id, conn=conn)
+        clock_audit = _audit_columns(conn, "T_TimeSheetClocking")
         iso_year, wk = week_year(work_date), week_number(work_date)
         # T_EmployeeClocking.Time_Worked is days; the Hub's duration is hours.
         time_worked = None if duration is None else duration / 24.0
@@ -1377,16 +1465,20 @@ def write_clock_transaction(
                     clocking_id = int(row[0])
                     cur.execute(
                         "UPDATE T_TimeSheetClocking SET Dt_Year = ?, Dt_Week = ?, Clock_In = ?, "
-                        "Clock_Out = ?, Lunch = ?, Duration = ?, DateModified = ? WHERE ID = ?",
-                        (iso_year, wk, clock_in, clock_out, lunch, duration, now, clocking_id),
+                        "Clock_Out = ?, Lunch = ?, Duration = ?, DateModified = ?"
+                        + (", ModifiedBy = ?" if actor_id is not None and "ModifiedBy" in clock_audit else "") + " WHERE ID = ?",
+                        (iso_year, wk, clock_in, clock_out, lunch, duration, now)
+                        + ((actor_id,) if actor_id is not None and "ModifiedBy" in clock_audit else ()) + (clocking_id,),
                     )
                 else:
+                    with_ids = actor_id is not None and "CreatedBy" in clock_audit and "ModifiedBy" in clock_audit
                     cur.execute(
                         "INSERT INTO T_TimeSheetClocking (Employee_ID, Dt_Year, Dt_Week, Dt_Date, "
-                        "Clock_In, Clock_Out, Lunch, Duration, DateCreated, DateModified) "
-                        "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                        "Clock_In, Clock_Out, Lunch, Duration, DateCreated, DateModified"
+                        + (", CreatedBy, ModifiedBy" if with_ids else "") + ") "
+                        "VALUES (?,?,?,?,?,?,?,?,?,?" + (",?,?" if with_ids else "") + ")",
                         (employee_id, iso_year, wk, day, clock_in, clock_out, lunch,
-                         duration, now, now),
+                         duration, now, now) + ((actor_id, actor_id) if with_ids else ()),
                     )
                     clocking_id = int(cur.execute("SELECT @@IDENTITY").fetchone()[0])
 

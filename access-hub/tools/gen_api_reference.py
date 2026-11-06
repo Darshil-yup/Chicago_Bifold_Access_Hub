@@ -51,6 +51,7 @@ _AUTH = {
     "require_dashboard": ("Console session", 3),
     "require_admin": ("Timesheet admin", 4),
     "require_elevated": ("Timesheet elevated", 3),
+    "require_viewer": ("Timesheet viewer", 3),
     "current_user": ("Timesheet token", 2),
     "current_worker": ("Worker token*", 1),
 }
@@ -164,6 +165,7 @@ def render(rows: list[dict]) -> str:
     w("| Worker token* | `Authorization: Bearer <name>.<role>.<expiry>.<mac>` | `POST /api/auth/login` | 12 h |")
     w("| Timesheet token | `Authorization: Bearer <b64 payload>.<mac>` | `POST /api/timesheet/auth/login` | 12 h |")
     w("| Timesheet elevated | Timesheet token whose role is admin, manager, payroll or accountant | as above | 12 h |")
+    w("| Timesheet viewer | Timesheet token whose role is supervisor, admin, manager, payroll or accountant (may see everyone's hours) | as above | 12 h |")
     w("| Timesheet admin | Timesheet token whose role is admin | `POST /api/timesheet/auth/admin` or admin login | 12 h |")
     w("")
     w("\\* **Worker token is accepted, not required, by default.** While `REQUIRE_WORKER_AUTH` is off "

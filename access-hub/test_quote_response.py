@@ -421,6 +421,99 @@ def test_bulk_enable_pause_resume_disable_roundtrip(env):
     assert reminder_store.get_followup_series(3314, db_path=env["db"])["status"] == "stopped"
 
 
+def test_bulk_enable_and_resume_can_choose_the_message_template(env):
+    db = env["db"]
+    t1 = reminder_store.save_template({"kind": "quote_followup", "name": "Short note", "subject": "S", "body_text": "Hi {customer_name}", "is_default": False}, db_path=db)
+    t2 = reminder_store.save_template({"kind": "quote_followup", "name": "Long note", "subject": "L", "body_text": "Hello again", "is_default": False}, db_path=db)
+    other = reminder_store.save_template({"kind": "invoice_reminder", "name": "Invoice", "subject": "I", "body_text": "Pay", "is_default": False}, db_path=db)
+
+    r = client.post("/api/inquiries/reminders/bulk", json={"inquiry_ids": [3314], "frequency": "weekly", "template_id": t1})
+    assert r.status_code == 200 and r.json()["enabled_count"] == 1, r.text
+    assert reminder_store.get_followup_series(3314, db_path=db)["template_id"] == t1
+
+    # only quote follow-up templates can be chosen, and a missing one is refused before anything changes
+    assert client.post("/api/inquiries/reminders/bulk", json={"inquiry_ids": [3314], "template_id": other}).status_code == 422
+    assert client.post("/api/inquiries/reminders/bulk", json={"inquiry_ids": [3314], "template_id": 987654}).status_code == 422
+    assert reminder_store.get_followup_series(3314, db_path=db)["template_id"] == t1
+
+    act = lambda **kw: client.post("/api/inquiries/reminders/bulk-action", json={"inquiry_ids": [3314], **kw})  # noqa: E731
+    assert act(action="pause").status_code == 200
+    r = act(action="resume")                                           # no template field: each quote keeps its own
+    assert r.status_code == 200 and reminder_store.get_followup_series(3314, db_path=db)["template_id"] == t1
+    assert act(action="pause").status_code == 200
+    r = act(action="resume", change_template=True, template_id=t2)
+    assert r.status_code == 200 and r.json()["done_count"] == 1
+    s = reminder_store.get_followup_series(3314, db_path=db)
+    assert s["template_id"] == t2 and s["status"] == "active"
+    assert act(action="resume", change_template=True, template_id=None).status_code == 200      # back to the default template
+    assert reminder_store.get_followup_series(3314, db_path=db)["template_id"] is None
+    assert act(action="pause", change_template=True, template_id=t1).status_code == 422          # only resuming can change it
+    assert act(action="resume", change_template=True, template_id=other).status_code == 422
+
+
+def _more_quotes(env):
+    """Three more quotes: 4001 (newer, same customer address as 3314, written in capitals), 4002 (older, same address) and 4003 (another customer)."""
+    base = _inquiry()
+    mirror.store.mirror_store().replace_inquiries([
+        base,
+        {**base, "inquiry_id": 4001, "inquiry_number": "2026-1020-01", "inquiry_date": "2026-10-20", "customer_email": EMAIL.upper()},
+        {**base, "inquiry_id": 4002, "inquiry_number": "2026-0901-01", "inquiry_date": "2026-09-01"},
+        {**base, "inquiry_id": 4003, "inquiry_number": "2026-1015-01", "inquiry_date": "2026-10-15", "customer_email": "other@example.com", "customer_id": 6001},
+    ])
+
+
+def test_bulk_enable_gives_one_reminder_per_customer_address_to_the_latest_quote(env):
+    _more_quotes(env)
+    r = client.post("/api/inquiries/reminders/bulk", json={"inquiry_ids": [3314, 4001, 4002, 4003], "frequency": "weekly"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["enabled_count"] == 2 and body["duplicate_count"] == 2 and body["skipped_count"] == 2
+    assert reminder_store.get_followup_series(4001, db_path=env["db"])["status"] == "active"          # the latest quote of that address
+    assert reminder_store.get_followup_series(3314, db_path=env["db"]) is None
+    assert reminder_store.get_followup_series(4002, db_path=env["db"]) is None
+    assert reminder_store.get_followup_series(4003, db_path=env["db"])["status"] == "active"
+    assert any("2026-1020-01" in e for e in body["errors"])                                           # the message names the quote that owns the address
+
+
+def test_bulk_enable_can_keep_every_quote_when_the_switch_is_off(env):
+    _more_quotes(env)
+    r = client.post("/api/inquiries/reminders/bulk", json={"inquiry_ids": [3314, 4001, 4002], "skip_duplicate_emails": False})
+    assert r.json()["enabled_count"] == 3 and r.json()["duplicate_count"] == 0
+
+
+def test_bulk_enable_skips_an_address_that_already_has_an_active_schedule_on_another_quote(env):
+    _more_quotes(env)
+    reminder_store.save_followup_series(inquiry_id=4001, data={"inquiry_number": "2026-1020-01", "customer_id": 5063, "customer_name": "x",
+                                                                "recipient_email": EMAIL, "frequency": "weekly", "max_count": 0}, db_path=env["db"])
+    r = client.post("/api/inquiries/reminders/bulk", json={"inquiry_ids": [3314, 4002]})              # 4001 is not in the selection but already sends
+    assert r.json()["enabled_count"] == 0 and r.json()["duplicate_count"] == 2
+    assert reminder_store.get_followup_series(3314, db_path=env["db"]) is None
+
+
+def test_a_quote_that_already_sends_keeps_its_place_in_a_bulk_enable(env):
+    _more_quotes(env)
+    reminder_store.save_followup_series(inquiry_id=4002, data={"inquiry_number": "2026-0901-01", "customer_id": 5063, "customer_name": "x",
+                                                                "recipient_email": EMAIL, "frequency": "weekly", "max_count": 0}, db_path=env["db"])
+    r = client.post("/api/inquiries/reminders/bulk", json={"inquiry_ids": [4001, 4002]})              # the older one already sends: it keeps the address
+    assert r.json()["enabled_count"] == 1 and r.json()["duplicate_count"] == 1
+    assert reminder_store.get_followup_series(4001, db_path=env["db"]) is None
+
+
+def test_bulk_resume_resumes_only_the_latest_quote_of_an_address(env):
+    _more_quotes(env)
+    client.post("/api/inquiries/reminders/bulk", json={"inquiry_ids": [3314, 4001, 4002, 4003], "skip_duplicate_emails": False})
+    client.post("/api/inquiries/reminders/bulk-action", json={"inquiry_ids": [3314, 4001, 4002, 4003], "action": "pause"})
+    r = client.post("/api/inquiries/reminders/bulk-action", json={"inquiry_ids": [3314, 4001, 4002, 4003], "action": "resume"})
+    body = r.json()
+    assert body["done_count"] == 2 and body["duplicate_count"] == 2
+    status = lambda i: reminder_store.get_followup_series(i, db_path=env["db"])["status"]  # noqa: E731
+    assert (status(4001), status(4003), status(3314), status(4002)) == ("active", "active", "paused", "paused")
+    r = client.post("/api/inquiries/reminders/bulk-action", json={"inquiry_ids": [3314], "action": "resume"})          # 4001 now owns the address
+    assert r.json()["done_count"] == 0 and r.json()["duplicate_count"] == 1
+    r = client.post("/api/inquiries/reminders/bulk-action", json={"inquiry_ids": [3314], "action": "resume", "skip_duplicate_emails": False})
+    assert r.json()["done_count"] == 1 and status(3314) == "active"
+
+
 def test_bulk_action_rejects_unknown_action_and_empty_selection(env):
     assert client.post("/api/inquiries/reminders/bulk-action", json={"inquiry_ids": [3314], "action": "delete"}).status_code == 422
     assert client.post("/api/inquiries/reminders/bulk-action", json={"inquiry_ids": [], "action": "stop"}).status_code == 422
@@ -768,3 +861,117 @@ def test_customer_unsubscribe_flags_the_quote_in_access(env, monkeypatch):
     monkeypatch.setattr(access_bridge_test, "get_connection", lambda: fake)
     quote_response.record_response(3314, 7, db_path=env["db"])
     assert any("Do_Not_Contact = 1" in sql for sql, _ in fake.sql)
+
+
+# ── what each answer does to the inquiry status in Access (agreed with the client) ──
+
+class _StatusAccess:
+    def __init__(self):
+        self.statements = []
+
+    def cursor(self):
+        return self
+
+    def execute(self, sql, params=()):
+        self.statements.append((sql, params))
+
+    def commit(self):
+        pass
+
+    def close(self):
+        pass
+
+
+@pytest.mark.parametrize("option,new_status", [
+    (1, None), (2, None), (3, None),        # remind me later: stays Quote Submitted
+    (8, None),                              # revision request: stays Quote Submitted
+    (9, None),                              # still evaluating
+    (4, quote_response.STATUS_PROJECT_CANCELLED),
+    (7, quote_response.STATUS_PROJECT_CANCELLED),   # unsubscribe
+    (5, quote_response.STATUS_PROJECT_LOST),
+    (6, quote_response.STATUS_PROJECT_LOST),
+])
+def test_answer_sets_the_agreed_inquiry_status(monkeypatch, option, new_status):
+    import config
+    fake = _StatusAccess()
+    monkeypatch.setattr(config, "ACCESS_DB_PATH", "x.accdb")
+    monkeypatch.setattr(config, "TS_WRITE_THROUGH", True)
+    import access_bridge_test
+    monkeypatch.setattr(access_bridge_test, "get_connection", lambda: fake)
+    assert quote_response.write_to_access(3314, option, "label", "detail", dt.datetime.now(UTC))
+    status_updates = [p for sql, p in fake.statements if "SET Inquiry_Status" in sql]
+    if new_status is None:
+        assert status_updates == []
+    else:
+        assert len(status_updates) == 1
+        new, _when, who, inquiry_id, only_if = status_updates[0]
+        assert (new, who, inquiry_id) == (new_status, "Customer reply", 3314)
+        assert only_if == quote_response.STATUS_QUOTE_SUBMITTED   # never drags a later stage backwards
+
+
+# ── greeting uses the contact person ────────────────────────────────────────
+
+def test_greeting_uses_the_contacts_first_name_then_falls_back():
+    g = reminder_scheduler.greeting_name
+    assert g({"customer_name": "Steel City", "contact_first_name": "Dana"}) == "Dana"
+    assert g({"customer_name": "Steel City", "extra_json": '{"contact_first_name": "Lee"}'}) == "Lee"
+    assert g({"customer_name": "Steel City", "contact_first_name": "  "}) == "Steel City"
+    assert g({}, fallback="Acme") == "Acme"
+    assert g({}) == "Valued Customer"
+
+
+def test_a_reminder_greets_the_contact_not_the_company(env):
+    db = env["db"]
+    m = mirror.store.mirror_store()
+    row = _inquiry(); row.update(customer_name="Steel City", contact_first_name="Dana", contact_name="Dana Reyes")
+    m.replace_inquiries([row])
+    _series(db, customer_name="Steel City", first_due="2026-10-05")
+    reminder_scheduler.dispatch_due_reminders(db_path=db, now_dt=MONDAY_10AM_CHICAGO)
+    body = email_store.get_outbox(db_path=db)[0]["body_text"]
+    assert body.startswith("Hi Dana,") and "Steel City" not in body.split("\n")[0]
+
+
+def test_contact_first_name_survives_the_mirror(tmp_path):
+    m = MirrorStore(f"sqlite:///{(tmp_path / 'rt.db').as_posix()}")
+    row = _inquiry(); row.update(contact_first_name="Dana")
+    m.replace_inquiries([row])
+    assert reminder_scheduler.greeting_name(m.get_inquiry("2026-1008-01")) == "Dana"
+
+
+# ── reply email opens the quote ─────────────────────────────────────────────
+
+def test_reply_email_button_opens_that_quote_on_the_dashboard():
+    from mailer.templates import render_event
+    subject, text, html_ = render_event(
+        "customer_quote_response",
+        {"inquiry_number": "2026-1010-91", "answer": "On hold or cancelled", "customer_email": "a@b.com"},
+        app_url="https://hub.example.com",
+    )
+    link = "https://hub.example.com/dashboard?quote=2026-1010-91"
+    assert link in text and f'href="{link}"' in html_ and "Open this quote" in html_
+
+
+def test_partner_copy_has_no_link():
+    from mailer.templates import render_event
+    _, text, html_ = render_event(
+        "customer_quote_response",
+        {"inquiry_number": "2026-1010-91", "answer": "x", "view_only": True}, app_url="https://hub.example.com")
+    assert "/dashboard" not in text and "/dashboard" not in html_
+
+
+def test_quote_link_survives_sign_in(monkeypatch):
+    import dashboard_auth
+    monkeypatch.setattr(dashboard_auth, "auth_state", lambda request: {"allowed": False, "unprotected": False})
+    r = client.get("/dashboard?quote=2026-1010-91", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == "/login?next=%2Fdashboard%3Fquote%3D2026-1010-91"
+    r = client.get("/dashboard?quote=<script>", follow_redirects=False)
+    assert r.headers["location"] == "/login?next=%2Fdashboard"      # junk is dropped
+    # and the sign-in form accepts that destination
+    assert client.get("/login?next=/dashboard?quote=2026-1010-91").status_code == 200
+
+
+def test_dashboard_page_opens_the_quote_from_the_link(monkeypatch):
+    import dashboard_auth
+    monkeypatch.setattr(dashboard_auth, "auth_state", lambda request: {"allowed": True, "unprotected": False})
+    page = client.get("/dashboard?quote=2026-1010-91").text
+    assert 'get("quote")' in page and "openInquiryModal(q)" in page

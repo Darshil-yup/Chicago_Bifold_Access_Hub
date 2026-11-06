@@ -14,6 +14,7 @@
        define their own copies, so this page renders standalone. -->
   <link rel="stylesheet" href="/static/fonts.css">
   <link rel="stylesheet" href="/static/hub.css?v={{ hub_css_v }}">
+  <script>try{if(localStorage.getItem('hubTheme')==='dark')document.documentElement.setAttribute('data-theme','dark');}catch(e){}</script>
   <style>
     /* Design tokens lifted from the Hub console (templates/dashboard.html) so
        the two pages read as one product. Keep them in sync by copying, not by
@@ -29,6 +30,11 @@
       --shadow:0 1px 2px rgba(16,24,40,.04);
       --shadow-lg:0 1px 3px rgba(16,24,40,.06), 0 12px 32px rgba(16,24,40,.08);
       --r:10px;
+      /* Shared metrics (same scale as the Hub console): control heights,
+         the card gutter and the 4-based spacing steps. */
+      --ctl-h:36px; --ctl-h-sm:30px;
+      --gutter:24px;
+      --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-7:32px;
     }
     * { box-sizing:border-box; }
     /* [hidden] is only display:none in the UA stylesheet, so any author rule
@@ -65,16 +71,70 @@
             background:var(--ok-bg); border:1px solid var(--ok-bd); color:var(--ok);
             padding:3px 8px; border-radius:6px; }
 
+
+    /* ── dark theme (switch in the account menu; shared with the dashboard through localStorage hubTheme) ───────── */
+    :root[data-theme="dark"] {
+      --brand:#5BA0F0; --brand-dark:#12335E; --brand-hover:#3F86DB; --brand-red:#E0383D;
+      --bg:#0D1626; --card:#15233A; --sunken:#1A2B46;
+      --border:#25374F; --border-strong:#34496A;
+      --text:#E6EDF7; --muted:#A3B3CB; --faint:#7F92AE;
+      --ok:#4ADE9A; --ok-bg:rgba(74,222,154,.12); --ok-bd:rgba(74,222,154,.4);
+      --warn:#F5B35E; --warn-bg:rgba(245,179,94,.12); --warn-bd:rgba(245,179,94,.4);
+      --bad:#F87B72; --bad-bg:rgba(248,123,114,.12); --bad-bd:rgba(248,123,114,.4);
+      --shadow:0 1px 2px rgba(0,0,0,.4); --shadow-lg:0 12px 32px rgba(0,0,0,.5);
+      color-scheme:dark;
+    }
+    :root[data-theme="dark"] body { background:var(--bg); }
+    :root[data-theme="dark"] .appbar { background:var(--card); }
+    :root[data-theme="dark"] .btn.primary { background:#2F6FB8; border-color:#2F6FB8; color:#fff; }
+    :root[data-theme="dark"] .btn.primary:hover:not(:disabled) { background:#3F86DB; }
+    :root[data-theme="dark"] #grid input, :root[data-theme="dark"] #grid select, :root[data-theme="dark"] .toolbar select,
+    :root[data-theme="dark"] input[type=date] { background:var(--sunken); color:var(--text); border-color:var(--border-strong); }
+    :root[data-theme="dark"] #grid tr.to-approved td, :root[data-theme="dark"] #grid tr.to-approved td input, :root[data-theme="dark"] #grid tr.to-approved td select { background:rgba(74,222,154,.12); }
+    :root[data-theme="dark"] #grid tr.to-draft td, :root[data-theme="dark"] #grid tr.to-pending td { background:rgba(245,179,94,.10); color:var(--warn); }
+    :root[data-theme="dark"] .sochip.submitted { color:var(--warn); }
+    :root[data-theme="dark"] .note { background:var(--sunken); }
+    :root[data-theme="dark"] .tour-card { background:var(--card); }
+    :root[data-theme="dark"] .appbar .logo { background:#fff; padding:4px 10px; border-radius:6px; height:36px; }
+
+    /* ── account menu: a circle with the worker's initials; Tutorial, theme, PIN, admin unlock and sign out inside ── */
+    .usermenu { position:relative; flex:none; }
+    .avatar { width:40px; height:40px; border-radius:50%; border:2px solid var(--border-strong); background:var(--brand); color:#fff;
+              font:inherit; font-weight:800; font-size:14px; letter-spacing:.02em; cursor:pointer; display:flex; align-items:center; justify-content:center;
+              transition:box-shadow .15s ease, transform .1s ease; }
+    .avatar:hover { box-shadow:0 0 0 3px rgba(0,68,133,.18); }
+    .avatar[aria-expanded=true] { box-shadow:0 0 0 3px rgba(0,68,133,.3); }
+    .avatar:focus-visible { outline:3px solid var(--brand); outline-offset:2px; }
+    .usermenu-pop { position:absolute; right:0; top:calc(100% + 10px); width:264px; z-index:60; background:var(--card); color:var(--text);
+                    border:1px solid var(--border-strong); border-radius:12px; box-shadow:var(--shadow-lg); padding:6px; }
+    .um-head { padding:12px 12px 10px; border-bottom:1px solid var(--border); margin-bottom:6px; }
+    .um-name { font-weight:700; font-size:14px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .um-sub { font-size:12px; color:var(--muted); margin-top:2px; }
+    .um-item { display:flex; align-items:center; gap:10px; width:100%; text-align:left; background:none; border:0; border-radius:8px; padding:10px 12px;
+               font:inherit; font-size:13.5px; font-weight:600; color:var(--text); cursor:pointer; }
+    .um-item:hover, .um-item:focus-visible { background:var(--sunken); outline:0; }
+    .um-item svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none; color:var(--muted); }
+    .um-item.danger { color:var(--bad); }
+    .um-item.danger svg { color:var(--bad); }
+    .um-sep { height:1px; background:var(--border); margin:6px 4px; }
+    @media (max-width: 700px) { .usermenu-pop { position:fixed; right:10px; left:10px; width:auto; top:64px; } }
+
     /* ── tabs ──────────────────────────────────────────────────────────── */
-    .tabs { display:flex; gap:4px; border-bottom:1px solid var(--border); margin:0 0 24px; }
+    /* One row that scrolls sideways when the labels do not fit, so the page
+       itself never grows wider than the screen. */
+    .tabs { display:flex; gap:var(--sp-1); border-bottom:1px solid var(--border); margin:0 0 var(--sp-6);
+            overflow-x:auto; overflow-y:hidden; overscroll-behavior-x:contain;
+            scrollbar-width:none; -ms-overflow-style:none; scroll-padding-inline:var(--sp-4);
+            -webkit-overflow-scrolling:touch; }
+    .tabs::-webkit-scrollbar { display:none; }
     .tabs button { background:none; border:0; border-bottom:2px solid transparent;
-                   padding:12px 22px; font:inherit; font-weight:600; font-size:13.5px;
-                   color:var(--muted); cursor:pointer; }
+                   padding:12px var(--sp-4); font:inherit; font-weight:600; font-size:13.5px;
+                   color:var(--muted); cursor:pointer; flex:none; white-space:nowrap; }
     .tabs button:hover { color:var(--text); }
     .tabs button[aria-selected=true] { color:var(--brand); border-bottom-color:var(--brand); }
 
     /* ── buttons ───────────────────────────────────────────────────────── */
-    .btn { font:inherit; font-weight:600; font-size:13px; padding:10px 18px;
+    .btn { font:inherit; font-weight:600; font-size:13px; padding:10px 18px; min-height:var(--ctl-h);
            border-radius:8px; border:1px solid var(--border-strong); background:var(--card);
            color:var(--text); cursor:pointer;
            display:inline-flex; align-items:center; justify-content:center; gap:6px;
@@ -87,7 +147,9 @@
     .btn.primary:hover:not(:disabled) { background:var(--brand-hover); }
     .btn.ghost { border-color:transparent; color:var(--muted); }
     .btn.ghost:hover { background:var(--sunken); color:var(--text); }
-    .btn.sm { padding:7px 14px; font-size:12.5px; }
+    .btn.sm { padding:7px 14px; font-size:12.5px; min-height:var(--ctl-h-sm); }
+    .viewbar { display:flex; flex-wrap:wrap; gap:var(--sp-2); margin:0 0 var(--sp-3); }
+    .viewbar .btn[aria-pressed="true"] { background:var(--sunken); color:var(--text); border-color:var(--border-strong); font-weight:650; }
     .btn.danger { color:var(--bad); border-color:var(--bad-bd); }
     .btn.danger:hover:not(:disabled) { background:var(--bad-bg); }
 
@@ -107,10 +169,13 @@
     .card { background:var(--card); border:1px solid var(--border); border-radius:var(--r);
             box-shadow:var(--shadow); margin-bottom:24px; }
     .card > header { display:flex; align-items:center; gap:14px; flex-wrap:wrap;
-                     padding:20px 28px; border-bottom:1px solid var(--border); }
+                     padding:20px var(--gutter); border-bottom:1px solid var(--border); }
     .card > header .spacer { flex:1; }
-    .card .body { padding:24px 28px; }
+    .card .body { padding:var(--gutter); }
     .card .body.flush { padding:0; }
+    /* Tables that run edge to edge start their first column on the card gutter,
+       so it lines up with the card title above it. */
+    .card > .scroll table:not(#grid) th:first-child, .card > .scroll table:not(#grid) td:first-child { padding-left:var(--gutter); }
 
     /* ── the week strip ────────────────────────────────────────────────── */
     .weekbar { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
@@ -127,9 +192,16 @@
     table { border-collapse:collapse; width:100%; font-size:13px; }
     th, td { padding:10px 12px; text-align:left; border-bottom:1px solid var(--border);
              white-space:nowrap; }
+    .embedded .appbar, .embedded .tabs, .embedded #btnMultiWorker, .embedded #exportWrap,
+    .embedded #btnClockWidget, .embedded #clockState, .embedded #btnMyRequests { display:none !important; }
+    .embedded .wrap { padding-top:8px; }
     thead th { background:var(--sunken); font-size:11px; text-transform:uppercase;
                letter-spacing:.05em; color:var(--faint); font-weight:700; }
     th.n, td.n { text-align:right; }
+    /* The timesheet grid: every day/hours column is centred (day and date in the header, the hours boxes, the daily and weekly totals), so a column reads straight down. */
+    #grid th.n, #grid td.n, #grid thead th.n, #grid tfoot td.n, #grid .rowtot { text-align:center; }
+    #grid thead th .dh-date { display:block; font-size:10px; font-weight:500; text-transform:none; letter-spacing:0; opacity:.85; }
+    #grid thead th.dh-today { box-shadow:inset 0 -3px 0 var(--accent, #F2A900); }
     tbody tr:hover { background:var(--sunken); }
     tfoot td { font-weight:700; background:var(--sunken); border-top:2px solid var(--border-strong); }
     tfoot tr.soft td { font-weight:600; color:var(--muted); border-top:1px solid var(--border); }
@@ -137,8 +209,10 @@
     /* Worker picker & export menu styling */
     .emp-picker-wrap {
       display:inline-flex; align-items:center; gap:8px; background:var(--sunken);
+      flex-wrap:wrap; min-width:0; max-width:100%;
       padding:3px 9px; border-radius:8px; border:1px solid var(--border-strong);
     }
+    .emp-picker-wrap select { min-width:0; max-width:100%; }
     .picker-label {
       font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--muted);
       white-space:nowrap;
@@ -162,12 +236,13 @@
     #grid td { padding:4px 5px; vertical-align:middle; }
     #grid select, #grid input {
       font:inherit; font-size:13px; padding:6px 7px; border:1px solid var(--border);
-      border-radius:6px; background:var(--card); color:var(--text); width:100%;
+      border-radius:8px; background:var(--card); color:var(--text); width:100%;
     }
     #grid select:focus, #grid input:focus {
       outline:none; border-color:var(--brand); box-shadow:0 0 0 3px rgba(0,68,133,.12);
     }
-    #grid input[type=number] { text-align:right; width:64px; -moz-appearance:textfield; }
+    #grid input[type=number] { text-align:center; width:64px; -moz-appearance:textfield; }
+    #grid td.n input { text-align:center; }              /* the hours boxes are text inputs: centre what is typed in them too */
     #grid input[type=number]::-webkit-outer-spin-button,
     #grid input[type=number]::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
     #grid .job    { min-width:230px; }
@@ -175,8 +250,7 @@
     #grid .notes  { min-width:150px; }
     #grid tr.bad td { background:var(--bad-bg); }
     #grid tr.bad td:first-child { box-shadow:inset 3px 0 0 var(--bad); }
-    #grid .rowtot { font-weight:700; font-variant-numeric:tabular-nums; text-align:right;
-                    padding-right:10px; }
+    #grid .rowtot { font-weight:700; font-variant-numeric:tabular-nums; text-align:center; }
     #grid .msg { display:block; color:var(--bad); font-size:11.5px; font-weight:600;
                  white-space:normal; margin-bottom:3px; }
     /* The row's actions AND its validation reason both live in the last
@@ -204,6 +278,52 @@
     /* A weekday under a full 8 hours on a week already in progress. Advisory:
        the workbook flagged it too and never blocked a save on it. */
     td.short { color:var(--warn); }
+    /* Time-off requests on the worker's grid: waiting, approved (green until next sign-in), declined (struck out). */
+    .to-bar { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;
+              margin:14px 22px 18px; padding:12px 16px; border:1px dashed #d9a441; border-radius:10px; background:#fffaeb; color:#92400e; font-size:13.5px; }
+    #grid tr.to-draft td { background:repeating-linear-gradient(135deg,#fff,#fff 8px,#fffaf0 8px,#fffaf0 16px); }
+    #grid tr.to-draft td:first-child { box-shadow:inset 3px 0 0 #d9a441; }
+    #grid .to-draft-tag { font-size:10.5px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; color:#92400e; display:block; margin-bottom:4px; }
+    #grid tr.to-pending td { background:repeating-linear-gradient(135deg,#fffaeb,#fffaeb 8px,#fff4d6 8px,#fff4d6 16px); color:#92400e; }
+    #grid tr.to-declined td { background:var(--bad-bg); color:var(--bad); text-decoration:line-through; text-decoration-thickness:2px; }
+    #grid tr.to-declined td.to-note { text-decoration:none; }
+    #grid tr.to-approved td, #grid tr.to-approved td input, #grid tr.to-approved td select { background:#ecfdf3; }
+    #grid tr.to-approved td { box-shadow:inset 3px 0 0 var(--ok,#046C4E); }
+    .to-tag { font-size:10.5px; font-weight:700; letter-spacing:.05em; text-transform:uppercase; text-decoration:none; display:inline-block; }
+    td.off { color:var(--bad); font-weight:700; }
+    /* PTO page */
+    .pto-wrap { padding:var(--gutter); }
+    .pto-meta { display:flex; flex-wrap:wrap; gap:6px 28px; padding:12px 16px; margin:0 0 24px; background:var(--sunken,#f4f6f9);
+                border:1px solid var(--border); border-radius:8px; font-size:13px; }
+    .pto-meta b { color:var(--text); }
+    .pto-meta span { color:var(--muted); }
+    .pto-sec { margin:0 0 28px; }
+    #ptoBody > .pto-sec:last-child { margin-bottom:0; }
+    #toRequests .pto-sec { margin-bottom:28px; }
+    .pto-sec > h3 { margin:0 0 12px; font-size:12px; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--muted); }
+    .pto-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; }
+    @media (max-width: 720px) { .pto-grid { grid-template-columns:1fr; } }
+    .pto-tile { border:1px solid var(--border); border-radius:10px; padding:14px 16px; background:var(--card,#fff); min-width:0; }
+    .pto-tile .k { font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); }
+    .pto-tile .v { font-size:24px; font-weight:700; line-height:1.2; margin:6px 0 4px; color:var(--text); font-variant-numeric:tabular-nums; }
+    .pto-tile .v.bad { color:var(--bad); }
+    .pto-tile .v.good { color:var(--ok,#046C4E); }
+    .pto-tile .v.warn { color:#C28A00; }
+    :root[data-theme="dark"] .pto-tile .v.warn { color:#F5C542; }
+    .pto-tile .s { font-size:12px; color:var(--muted); line-height:1.4; }
+    .pto-tile .s.small { font-size:11px; margin-top:3px; opacity:.9; }
+    .pto-tile.main { border-color:#1f3b63; box-shadow:inset 0 3px 0 #1f3b63; }
+    .pto-sec .tablewrap { border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+    .pto-sec table { width:100%; border-collapse:collapse; }
+    .pto-sec th, .pto-sec td { padding:10px 14px; text-align:left; border-bottom:1px solid var(--border); font-size:13px; }
+    .pto-sec th { background:var(--sunken,#f4f6f9); color:var(--muted); font-size:11px; letter-spacing:.05em; text-transform:uppercase; }
+    .pto-sec tr:last-child td { border-bottom:0; }
+    .pto-sec th.n, .pto-sec td.n { text-align:right; font-variant-numeric:tabular-nums; }
+    .pto-empty { color:var(--muted); font-size:13px; padding:4px 0; }
+    .pto-confirm { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin:0 0 22px;
+                   padding:14px 16px; border:1px solid #fdd9a8; background:#fffaeb; color:#92400e; border-radius:10px; font-size:13.5px; }
+    .pto-confirm.done { border-color:#a9e5c3; background:#ecfdf3; color:#046c4e; }
+    .pto-confirm.late { border-color:#fecdca; background:#fef3f2; color:#b42318; }
 
     /* ── sign-in ───────────────────────────────────────────────────────── */
     .signin { max-width:380px; margin:8vh auto 0; }
@@ -288,17 +408,51 @@
     .bar > i { position:absolute; inset:0 auto 0 0; border-radius:3px; background:var(--ok); }
     .bar > i.over { background:var(--bad); }
     .bar > i.near { background:var(--warn); }
+    /* Guided tour: a dimmed page with the current control lit, and a small card beside it */
+    .tour-block { position:fixed; inset:0; z-index:8999; background:transparent; cursor:default; }
+    .tour-spot { position:fixed; z-index:9000; border-radius:8px; pointer-events:none; box-shadow:0 0 0 9999px rgba(8,20,40,.55), 0 0 0 3px #fff, 0 0 0 5px var(--brand,#004485);
+                 transition:all .2s ease; }
+    .tour-card { position:fixed; z-index:9001; width:min(340px, calc(100vw - 24px)); background:var(--card,#fff); color:var(--text);
+                 border:1px solid var(--border-strong); border-radius:12px; box-shadow:0 14px 40px rgba(0,0,0,.35); padding:16px 18px 14px; }
+    .tour-card h4 { margin:0 24px 6px 0; font-size:15px; }
+    .tour-card p { margin:0 0 12px; font-size:13.5px; line-height:1.5; color:var(--muted); }
+    .tour-card .tour-x { position:absolute; top:8px; right:10px; border:0; background:none; font-size:20px; line-height:1; cursor:pointer; color:var(--muted); }
+    .tour-card .tour-row { display:flex; align-items:center; gap:8px; }
+    .tour-card .tour-count { font-size:12px; color:var(--muted); margin-right:auto; }
+    .tour-card .tour-skip { border:0; background:none; color:var(--muted); text-decoration:underline; cursor:pointer; font-size:12.5px; padding:4px; }
+    /* Weekly sign-off bar */
+    .signoff { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding-top:0; }
+    .sochip { cursor:default; user-select:none; display:inline-block; padding:4px 11px; border-radius:999px; font-size:12px; font-weight:800; letter-spacing:.01em;
+              border:1px solid var(--border-strong); background:var(--card); }
+    .sochip.open { color:var(--muted); }
+    .sochip.submitted { color:#92400e; background:rgba(217,119,6,.12); border-color:rgba(217,119,6,.4); }
+    .sochip.approved { color:var(--ok); background:rgba(4,108,78,.10); border-color:rgba(4,108,78,.35); }
+    .sochip.returned { color:var(--bad); background:rgba(191,22,27,.08); border-color:rgba(191,22,27,.35); }
+    .sonote { font-size:12.5px; color:var(--muted); }
+    .btn.ok { background:var(--ok); border-color:var(--ok); color:#fff; }
+    .btn.warnbtn { border-color:#b45309; color:#b45309; }
+    .jobbar { position:relative; height:14px; border-radius:7px; background:var(--border); overflow:hidden; min-width:200px; }
+    .jobbar > i { position:absolute; inset:0 auto 0 0; background:var(--ok); }
+    .jobbar > i.amber { background:var(--warn); }
+    .jobbar > i.red { background:var(--bad); }
+    .jobbar > b { position:absolute; inset:0; font-size:10.5px; line-height:14px; text-align:right; padding-right:7px; color:var(--text);
+                  text-shadow:0 0 3px #fff, 0 0 3px #fff; }
+    .jobchip { font-weight:800; font-size:12px; }
+    .jobchip.green { color:var(--ok); } .jobchip.amber { color:var(--warn); } .jobchip.red { color:var(--bad); }
     .muted { color:var(--muted); }
     .dash { color:var(--faint); }
     td.ok-text  { color:var(--ok);  font-weight:700; }
     td.bad-text { color:var(--bad); font-weight:700; }
     .toolbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-    .toolbar select { font:inherit; font-size:13px; padding:7px 9px; border-radius:8px;
+    .toolbar select { font:inherit; font-size:13px; padding:7px 9px; border-radius:8px; min-height:var(--ctl-h);
                       border:1px solid var(--border-strong); background:var(--card); }
 
     @media (max-width:720px) {
       .wrap { padding:14px 12px 60px; }
       .appbar .inner { padding:0 12px; }
+      .card > header { padding:var(--sp-4); }
+      .card .body, .pto-wrap { padding:var(--sp-4); }
+      .card > .scroll table:not(#grid) th:first-child, .card > .scroll table:not(#grid) td:first-child { padding-left:var(--sp-4); }
       .facts { width:100%; margin-left:0; gap:18px; }
     }
 
@@ -355,10 +509,14 @@
     .clock-btns { display:flex; gap:12px; margin-top:4px; }
     .clock-btns .btn { flex:1; padding:16px 12px; font-size:15px; font-weight:800;
                        letter-spacing:.02em; border-radius:10px; }
-    #btnClockIn.primary { background:var(--ok); border-color:var(--ok); }
-    #btnClockIn.primary:hover:not(:disabled) { background:#035c42; }
-    #btnClockOut.primary { background:var(--brand-red); border-color:var(--brand-red); }
-    #btnClockOut.primary:hover:not(:disabled) { background:#a01318; }
+    /* Clock in is green and Clock out is red everywhere (the login page, the clock screen and this window use the same two colours). */
+    #btnClockIn.primary, #btnClockModalIn.primary { background:#0B7A4B; border-color:#0B7A4B; color:#fff; }
+    #btnClockIn.primary:hover:not(:disabled), #btnClockModalIn.primary:hover:not(:disabled) { background:#096540; border-color:#096540; }
+    #btnClockOut.primary, #btnClockModalOut.primary { background:#BF161B; border-color:#BF161B; color:#fff; }
+    #btnClockOut.primary:hover:not(:disabled), #btnClockModalOut.primary:hover:not(:disabled) { background:#9B1115; border-color:#9B1115; }
+    :root[data-theme="dark"] #btnClockIn.primary, :root[data-theme="dark"] #btnClockModalIn.primary { background:#0B7A4B; border-color:#0B7A4B; }
+    :root[data-theme="dark"] #btnClockOut.primary, :root[data-theme="dark"] #btnClockModalOut.primary { background:#BF161B; border-color:#BF161B; }
+
   </style>
   <link rel="stylesheet" href="/static/hub-polish.css?v={{ hub_css_v }}">
 </head>
@@ -379,11 +537,30 @@
       <div class="sub">Weekly hours, clock and reports</div>
     </div>
     <span class="spacer"></span>
-    <span class="who" id="who" hidden>Signed in as <b id="whoName"></b></span>
-    <span class="pill" id="adminPill" hidden>Admin</span>
-    <button class="btn sm ghost" id="btnChangePin" hidden>Change PIN</button>
-    <button class="btn sm ghost" id="btnAdmin" hidden>Unlock admin</button>
-    <button class="btn sm ghost" id="btnSignOut" hidden>Sign out</button>
+    <div class="usermenu" id="userMenuWrap" hidden>
+      <button type="button" class="avatar" id="userMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="userMenu" title="Account menu"><span id="avatarInit">?</span></button>
+      <div class="usermenu-pop" id="userMenu" role="menu" hidden>
+        <div class="um-head">
+          <div class="um-name"><span id="whoName"></span><span class="pill" id="adminPill" hidden>Admin</span></div>
+          <div class="um-sub" id="whoRole"></div>
+        </div>
+        <button type="button" class="um-item" role="menuitem" id="btnTour" hidden title="A short guided tour of this page">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 114 2c-.9.6-1.6 1.1-1.6 2.3M12 17h.01"/></svg>Tutorial</button>
+        <button type="button" class="um-item" role="menuitem" id="btnHandbook" hidden title="Read the Employee Handbook here">
+          <svg viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 016.5 3H19v15H6.5A1.5 1.5 0 005 19.5V4.5zM5 19.5A1.5 1.5 0 006.5 21H19v-3M9 7h6M9 11h6"/></svg>Employee Handbook</button>
+        <button type="button" class="um-item" role="menuitem" id="btnTheme" aria-pressed="false">
+          <svg class="ic-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 019.5 4 8.5 8.5 0 1020 14.5z"/></svg>
+          <svg class="ic-sun" viewBox="0 0 24 24" style="display:none"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/></svg>
+          <span id="themeLabel">Dark mode</span></button>
+        <button type="button" class="um-item" role="menuitem" id="btnChangePin" hidden>
+          <svg viewBox="0 0 24 24"><rect x="4" y="10.5" width="16" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 118 0v2.5"/></svg>Change PIN</button>
+        <button type="button" class="um-item" role="menuitem" id="btnAdmin" hidden>
+          <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z"/><path d="M9.5 12l1.8 1.8 3.2-3.6"/></svg>Unlock admin</button>
+        <div class="um-sep"></div>
+        <button type="button" class="um-item danger" role="menuitem" id="btnSignOut" hidden>
+          <svg viewBox="0 0 24 24"><path d="M9 4H6a2 2 0 00-2 2v12a2 2 0 002 2h3M16 8l4 4-4 4M20 12H9"/></svg>Sign out</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -427,6 +604,11 @@
 <!-- ── app ──────────────────────────────────────────────────────────────── -->
 <div class="wrap" id="appView" hidden>
 
+  <div class="viewbar" id="viewSwitch" role="group" aria-label="Which view" hidden>
+    <button type="button" class="btn sm" id="viewAdminBtn" aria-pressed="true" title="Everyone's timesheets and the shop-wide pages">Admin view</button>
+    <button type="button" class="btn sm ghost" id="viewSelfBtn" aria-pressed="false" title="Only your own timesheet and figures">Self view</button>
+  </div>
+
   <div class="tabs" role="tablist">
     <button role="tab" data-tab="week"    aria-selected="true">Timesheet</button>
     <!-- data-admin: shop-wide reporting. Job costing and project status
@@ -434,7 +616,13 @@
          never sees these. The matching endpoints are admin-gated too — this
          attribute tidies the UI, it is not the access control. -->
     <button role="tab" data-tab="jobs"    aria-selected="false" data-admin="1">Job hours</button>
+    <button role="tab" data-tab="approvals" aria-selected="false" data-admin="1">Submissions</button>
+    <button role="tab" data-tab="clocklog" aria-selected="false" data-admin="1">Clock log</button>
+    <button role="tab" data-tab="myclock" aria-selected="false">My clock log</button>
+    <button role="tab" data-tab="myjobs"  aria-selected="false">My job hours</button>
     <button role="tab" data-tab="people"  aria-selected="false">Employee hours</button>
+    <button role="tab" data-tab="pto"     aria-selected="false">PTO</button>
+    <button role="tab" data-tab="toreq"   aria-selected="false" data-admin="1">Time-off requests</button>
     <button role="tab" data-tab="status"  aria-selected="false" data-admin="1">Project status</button>
   </div>
 
@@ -456,6 +644,8 @@
                <div class="fact-v" id="factEmployee">—</div></div>
           <div><div class="fact-k">Logged</div>
                <div class="fact-v" id="factLogged">0</div></div>
+          <div><div class="fact-k">Paid hours</div>
+               <div class="fact-v" id="factPaid">{{ "0:00" if hours_display() == "hhmm" else "0.00" }}</div></div>
           <div><div class="fact-k">Clocked</div>
                <div class="fact-v dim" id="factClocked">0</div></div>
         </div>
@@ -487,6 +677,7 @@
       </div>
 
       <div class="body" style="padding-top:0" id="weekNotes"></div>
+      <div class="body signoff" id="signoffBar" hidden></div>
 
       <div class="scroll">
         <table id="grid">
@@ -511,6 +702,10 @@
           <tfoot id="gridFoot"></tfoot>
         </table>
       </div>
+      <div id="toSubmitBar" class="to-bar" hidden>
+        <span id="toSubmitText"></span>
+        <button class="btn primary" id="btnToSubmit" type="button">Submit time-off request</button>
+      </div>
     </div>
   </section>
 
@@ -522,6 +717,10 @@
           <div class="sub muted" style="font-size:12px">
             Target is seven hours per panel. Ratio over 1.00 is over budget.</div></div>
         <span class="spacer"></span>
+        <input type="search" id="jhQ" class="btn sm" placeholder="Search job or customer" style="padding:4px 8px;font-size:12.5px;border:1px solid var(--border-strong);border-radius:6px;background:var(--card);min-width:170px">
+        <label class="muted" style="font-size:12px">From <input type="date" id="jhFrom" class="btn sm" style="padding:4px 8px;font-size:12.5px;border:1px solid var(--border-strong);border-radius:6px;background:var(--card)"></label>
+        <label class="muted" style="font-size:12px">To <input type="date" id="jhTo" class="btn sm" style="padding:4px 8px;font-size:12.5px;border:1px solid var(--border-strong);border-radius:6px;background:var(--card)"></label>
+        <label class="muted" style="font-size:12.5px;white-space:nowrap" title="Untick to see every project, including finished ones"><input type="checkbox" id="jhActive" checked> Active jobs only</label>
         <label class="muted" style="font-size:12.5px" for="jobDrill">Break down</label>
         <select id="jobDrill" class="btn sm"><option value="">Choose a job…</option></select>
         <button class="btn sm" id="btnExportJobs" type="button" title="Export job hours table as CSV">Export CSV</button>
@@ -534,7 +733,113 @@
     </div>
   </section>
 
+  <!-- ── approvals tab: every worker's weekly sign-off ── -->
+  <section data-panel="approvals" hidden>
+    <div class="card">
+      <header>
+        <div><h2>Weekly timesheet submissions</h2>
+          <div class="sub muted" style="font-size:12px">Workers submit from Friday (or the last working day before a Friday holiday). Submitting locks the week; nothing needs approving. A manager can reopen a week for a correction or submit for someone who forgot.</div></div>
+        <span class="spacer"></span>
+        <button class="btn sm" id="apPrev" type="button">&larr;</button>
+        <b id="apWeek" style="min-width:150px;text-align:center">—</b>
+        <button class="btn sm" id="apNext" type="button">&rarr;</button>
+      </header>
+      <div class="scroll"><table id="approvalsTable"></table></div>
+    </div>
+  </section>
+
+  <!-- ── clock log: everyone's clock-in / clock-out for a day (supervisor and up) ── -->
+  <section data-panel="clocklog" hidden>
+    <div class="card">
+      <header>
+        <div><h2>Clock log</h2>
+          <div class="sub muted" style="font-size:12px">Everyone&rsquo;s clock-in and clock-out, filtered by date, week and employee. Opens on this week. Who sees this is set by the role the admin gives on the dashboard.</div></div>
+        <span class="spacer"></span>
+        <label class="muted" style="font-size:12px">From <input type="date" id="clFrom" class="btn sm" style="padding:4px 8px;font-size:12.5px;border:1px solid var(--border-strong);border-radius:6px;background:var(--card)"></label>
+        <label class="muted" style="font-size:12px">To <input type="date" id="clTo" class="btn sm" style="padding:4px 8px;font-size:12.5px;border:1px solid var(--border-strong);border-radius:6px;background:var(--card)"></label>
+        <button class="btn sm" id="clWeekPrev" type="button" title="Previous week">&larr;</button>
+        <span id="clWeekLabel" class="muted" style="font-size:12.5px;min-width:110px;text-align:center"></span>
+        <button class="btn sm" id="clWeekNext" type="button" title="Next week">&rarr;</button>
+        <button class="btn sm ghost" id="clThisWeek" type="button">This week</button>
+        <button class="btn sm ghost" id="cl90" type="button">Last 90 days</button>
+        <button class="btn sm ghost" id="clYear" type="button">This year</button>
+        <label class="muted" style="font-size:12px">Employee <select id="clEmployee" class="btn sm" style="padding:4px 8px;font-size:12.5px;border:1px solid var(--border-strong);border-radius:6px;background:var(--card)"></select></label>
+      </header>
+      <div class="row" style="display:flex;align-items:center;gap:10px;padding:2px 14px 8px">
+        <div id="clockLogSummary" class="muted" style="font-size:12.5px"></div>
+        <span class="spacer" style="flex:1"></span>
+        <button class="btn sm ghost" id="clPagePrev" type="button">Previous</button>
+        <span id="clPageInfo" class="muted" style="font-size:12.5px"></span>
+        <button class="btn sm ghost" id="clPageNext" type="button">Next</button>
+      </div>
+      <div class="scroll"><table id="clockLogTable"></table></div>
+    </div>
+  </section>
+
+  <!-- ── my clock log: my own clock-in / clock-out, a day per line ── -->
+  <section data-panel="myclock" hidden>
+    <div class="card">
+      <header>
+        <div><h2 id="myClockTitle">My clock log</h2>
+          <div class="sub muted" style="font-size:12px">Your clock-in and clock-out, one line a day, straight from the company database. Opens on the last 90 days.</div></div>
+        <span class="spacer"></span>
+        <label class="muted" style="font-size:12px">From <input type="date" id="mcFrom" class="btn sm" style="padding:4px 8px;font-size:12.5px;border:1px solid var(--border-strong);border-radius:6px;background:var(--card)"></label>
+        <label class="muted" style="font-size:12px">To <input type="date" id="mcTo" class="btn sm" style="padding:4px 8px;font-size:12.5px;border:1px solid var(--border-strong);border-radius:6px;background:var(--card)"></label>
+        <button class="btn sm ghost" id="mc90" type="button">Last 90 days</button>
+        <button class="btn sm ghost" id="mcYear" type="button">This year</button>
+      </header>
+      <div id="myClockSummary" class="muted" style="font-size:12.5px;padding:2px 14px 8px"></div>
+      <div class="scroll"><table id="myClockTable"></table></div>
+    </div>
+  </section>
+
+  <!-- ── my job hours: the jobs I have worked on, hours given against the hours allotted ── -->
+  <section data-panel="myjobs" hidden>
+    <div class="card">
+      <header>
+        <div><h2 id="myJobsTitle">My job hours</h2>
+          <div class="sub muted" style="font-size:12px">
+            Each bar is the whole job&rsquo;s hours so far against the hours allotted to it (7 hours per panel):
+            <b style="color:var(--ok)">green</b> within the allotted hours, <b style="color:var(--warn)">amber</b> above 85%,
+            <b style="color:var(--bad)">red</b> over.</div></div>
+      </header>
+      <div class="scroll"><table id="myJobsTable"></table></div>
+    </div>
+  </section>
+
   <!-- ── employee hours tab ── -->
+  <!-- ── PTO tab: balances, eligibility and time-off history for one worker ── -->
+  <section data-panel="pto" hidden>
+    <div class="card">
+      <header>
+        <div><h2>Paid time off</h2>
+          <div class="sub muted" style="font-size:12px" id="ptoSub">Your balances, eligibility and time-off history.</div></div>
+      </header>
+      <div id="ptoBody" class="pto-wrap"></div>
+    </div>
+  </section>
+
+  <!-- ── time-off requests: every worker's asks (days and hours) for a supervisor; balances stay private ── -->
+  <section data-panel="toreq" hidden>
+    <div class="card">
+      <header>
+        <div><h2>Time-off requests</h2>
+          <div class="sub muted" style="font-size:12px">Every worker's requests: which days and how many hours. PTO balances stay private to each worker.</div></div>
+      </header>
+      <div class="to-filters" style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;padding:14px 18px;border-bottom:1px solid var(--line,#e5e7eb)">
+        <label style="font-size:11.5px;font-weight:700;text-transform:uppercase;color:var(--muted)">Worker<br>
+          <select id="trName" class="btn sm" style="min-width:180px"><option value="">All workers</option></select></label>
+        <label style="font-size:11.5px;font-weight:700;text-transform:uppercase;color:var(--muted)">From<br><input type="date" id="trFrom" class="btn sm"></label>
+        <label style="font-size:11.5px;font-weight:700;text-transform:uppercase;color:var(--muted)">To<br><input type="date" id="trTo" class="btn sm"></label>
+        <label style="font-size:11.5px;font-weight:700;text-transform:uppercase;color:var(--muted)">Status<br>
+          <select id="trStatus" class="btn sm"><option value="">All</option><option value="pending">Pending</option>
+            <option value="approved">Approved</option><option value="declined">Declined</option><option value="revoked">Revoked</option></select></label>
+        <button class="btn sm" id="trClear" type="button">Clear filters</button>
+      </div>
+      <div class="scroll"><table id="trTable"></table></div>
+    </div>
+  </section>
+
   <section data-panel="people" hidden>
     <div class="card">
       <header>
@@ -542,12 +847,17 @@
           <div class="sub muted" style="font-size:12px">
             Weekly split. Project share is highlighted above 80% and below 20%.</div></div>
         <span class="spacer"></span>
-        <select id="weeksBack" class="btn sm">
-          <option value="4">Last 4 weeks</option>
-          <option value="12" selected>Last 12 weeks</option>
-          <option value="26">Last 26 weeks</option>
-          <option value="9999">All</option>
+        <label class="muted" style="font-size:12px">From <input type="date" id="ehFrom" class="btn sm" style="padding:4px 8px;font-size:12.5px;border:1px solid var(--border-strong);border-radius:6px;background:var(--card)"></label>
+        <label class="muted" style="font-size:12px">To <input type="date" id="ehTo" class="btn sm" style="padding:4px 8px;font-size:12.5px;border:1px solid var(--border-strong);border-radius:6px;background:var(--card)"></label>
+        <select id="weeksBack" class="btn sm" title="Quick ranges">
+          <option value="90" selected>Last 90 days</option>
+          <option value="28">Last 4 weeks</option>
+          <option value="182">Last 26 weeks</option>
+          <option value="ytd">This year</option>
+          <option value="all">All time</option>
         </select>
+        <select id="ehEmp" class="btn sm" data-admin="1" hidden title="One person"><option value="">All employees</option></select>
+        <label class="muted" style="font-size:12.5px;white-space:nowrap" data-admin="1" id="ehActiveWrap" hidden title="Untick to include people who no longer work here"><input type="checkbox" id="ehActive" checked> Active only</label>
         <button class="btn sm" id="btnExportPeople" type="button" title="Export employee hours table as CSV">Export CSV</button>
       </header>
       <div class="scroll"><table id="peopleTable"></table></div>
@@ -560,6 +870,7 @@
       <header>
         <h2>Project release status</h2>
         <span class="spacer"></span>
+        <label class="muted" style="font-size:12.5px;white-space:nowrap" title="Untick to see every project, including finished ones"><input type="checkbox" id="psActive" checked> Active projects only</label>
         <button class="btn sm" id="btnExportStatus" type="button" title="Export project status table as CSV">Export CSV</button>
       </header>
       <div class="scroll"><table id="statusTable"></table></div>
@@ -643,6 +954,78 @@
      a dialog a shared terminal has suppressed would silently DISCARD here
      instead of merely doing nothing, which is worse than the bug it would
      replace. -->
+<div class="modal" id="toRevokeModal" hidden>
+  <div class="card">
+    <header><h2 id="rvTitle">Revoke time off</h2></header>
+    <div class="body">
+      <p class="hint" id="rvHint" style="margin-top:0">You are giving back time off that was approved. The hours return to your balance, come off your timesheet,
+         and your manager is emailed. This cannot be undone: ask again if you change your mind.</p>
+      <p id="rvWhat" style="font-weight:700;margin:10px 0 4px"></p>
+      <p id="rvKept" class="hint" style="margin:0 0 10px" hidden></p>
+      <div class="field"><label for="rvReason">Reason (optional)</label><input id="rvReason" maxlength="200" autocomplete="off" placeholder="For example: plans changed"></div>
+      <div id="rvErr" class="note bad" hidden></div>
+      <div style="display:flex;gap:8px;margin-top:14px">
+        <button class="btn" id="rvClose" type="button" style="flex:1">Keep my time off</button>
+        <button class="btn danger" id="rvGo" type="button" style="flex:1">Revoke it</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="toEditModal" hidden>
+  <div class="card">
+    <header><h2 id="teTitle">Change time-off request</h2></header>
+    <div class="body">
+      <p class="hint" id="teHint" style="margin-top:0">Correct the request and send it again. The manager gets a new email, and the email about the old request stops working.</p>
+      <div class="field"><label for="teType">Type</label><select id="teType"></select></div>
+      <div class="field"><label>Days and hours</label><div id="teDays"></div>
+        <button class="btn sm" id="teAddDay" type="button" style="margin-top:6px">Add a day</button></div>
+      <div class="field"><label for="teReason">Reason (optional)</label><input id="teReason" maxlength="200" autocomplete="off"></div>
+      <div id="teErr" class="note bad" hidden></div>
+      <div style="display:flex;gap:8px;margin-top:14px">
+        <button class="btn" id="teClose" type="button" style="flex:1">Close</button>
+        <button class="btn primary" id="teSend" type="button" style="flex:1">Send again</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="clkEditModal" hidden>
+  <div class="card" style="width:min(460px,94vw)">
+    <header><h2 id="ceTitle" style="margin:0">Edit clock times</h2></header>
+    <div class="body" style="padding:14px 18px">
+      <p class="muted" id="ceWho" style="margin:0 0 12px;font-size:13px"></p>
+      <div class="field"><label for="ceIn">Clocked in</label><input type="time" id="ceIn"></div>
+      <div class="field"><label for="ceOut">Clocked out</label><input type="time" id="ceOut"></div>
+      <label style="display:flex;align-items:center;gap:8px;text-transform:none;letter-spacing:0;font-weight:500;font-size:13px">
+        <input type="checkbox" id="ceNoLunch" style="width:auto"> No lunch taken (do not take off 30 minutes)</label>
+      <p class="muted" style="margin:10px 0 0;font-size:12px">Leave a time empty to clear it. The hours are worked out again and the change goes to Access.</p>
+      <p id="ceErr" style="color:var(--bad);font-size:13px;margin:8px 0 0" hidden></p>
+    </div>
+    <footer style="display:flex;gap:8px;justify-content:flex-end;padding:0 18px 16px">
+      <button class="btn" id="ceCancel" type="button">Cancel</button>
+      <button class="btn primary" id="ceSave" type="button">Save</button>
+    </footer>
+  </div>
+</div>
+
+<div class="modal" id="handbookModal" hidden>
+  <div class="card" style="width:min(960px,96vw);max-width:96vw;height:92vh;display:flex;flex-direction:column">
+    <header style="display:flex;align-items:center;gap:10px">
+      <h2 style="margin:0">Employee Handbook</h2>
+      <span id="hbUpdated" class="muted" style="font-size:12px"></span>
+      <span class="spacer" style="flex:1"></span>
+      <a class="btn sm" id="hbOpen" href="#" target="_blank" rel="noopener" hidden>Open in a new tab</a>
+      <a class="btn sm" id="hbDownload" href="#" download="Employee Handbook.pdf" hidden>Download</a>
+      <button class="btn sm" id="hbClose" type="button">Close</button>
+    </header>
+    <div class="body" style="flex:1;min-height:0;padding:0;display:flex;flex-direction:column">
+      <p id="hbMsg" class="hint" style="margin:14px">Loading the handbook…</p>
+      <iframe id="hbFrame" title="Employee Handbook" style="flex:1;width:100%;border:0;display:none;background:#fff"></iframe>
+    </div>
+  </div>
+</div>
+
 <div class="modal" id="navGuardModal" hidden>
   <div class="card">
     <header><h2>Unsaved changes</h2></header>
@@ -819,7 +1202,7 @@
   const FULL_DAY = 8;
   const MAX_DAY_HOURS = 24;
   // Mirrors the server's _clean(): never negative, never more than a day.
-  const clampHours = (v) => Math.min(MAX_DAY_HOURS, Math.max(0, +v || 0));
+  const clampHours = (v) => Math.round(Math.min(MAX_DAY_HOURS, Math.max(0, parseHours(v))) * 100) / 100;
 
   // sessionStorage, not localStorage: this runs on a shared shop PC, so a
   // session must not outlive the browser tab it was opened in.
@@ -860,9 +1243,40 @@
     for (const kid of kids) if (kid !== null && kid !== undefined) n.append(kid);
     return n;
   };
-  const fmt = (n, dp = 2) =>
-    (n === null || n === undefined || n === "") ? "" : (+n).toFixed(dp).replace(/\.?0+$/, "") || "0";
+  // Every length of time on screen is hours:minutes (8.75 is shown as 8:45); fmt() is that, whatever it is called on.
+  const fmt = (n) => hrs(n);
+  // What a person types into an hours box: "8:45", "8.75", "8,75" or "8" (all read as hours).
+  const parseHours = (v) => {
+    const t = String(v === null || v === undefined ? "" : v).trim().replace(",", ".");
+    if (!t) return 0;
+    if (t.includes(":")) {
+      const [h, m] = t.split(":");
+      return (+h || 0) + Math.min(59, +m || 0) / 60;
+    }
+    return +t || 0;
+  };
   const pct = (v) => v === null || v === undefined ? "" : (v * 100).toFixed(1) + "%";
+  // Clocked time reads as hours:minutes (7.75 -> 7:45), the way the clock itself counts it.
+  // Durations show as decimal hours (8.27) - or as hours:minutes (8:16) when the Hub's hours_display setting says so.
+  // Times of day (clock-in / clock-out) are always HH:MM and are formatted elsewhere.
+  const HOURS_MODE = "{{ hours_display() }}";
+  const hhmmExact = (n) => {
+    if (n === null || n === undefined || n === "" || isNaN(+n)) return "";
+    const m = Math.round(Math.abs(+n) * 60);
+    return (+n < 0 && m ? "-" : "") + Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
+  };
+  const hrs = (n) => {
+    if (HOURS_MODE === "hhmm") return hhmmExact(n);
+    if (n === null || n === undefined || n === "" || isNaN(+n)) return "";
+    const v = Math.round(+n * 100) / 100;
+    return v === 0 ? "0.00" : v.toFixed(2);
+  };
+  // Logged hours running 15 minutes or more past the hours actually clocked: both totals show red.
+  // Only compared on a day with punches; a day nobody clocked (leave, holiday) is not a mismatch.
+  const OFF_MINUTES = 15;
+  const clockMismatch = (logged, clocked) =>
+    clocked !== null && clocked !== undefined && +clocked > 0 &&
+    Math.round(((+logged || 0) - (+clocked)) * 60) >= OFF_MINUTES;
 
   // Dates are handled as 'YYYY-MM-DD' in UTC throughout. Building a Date from
   // a bare local midnight and reading it back with toISOString() shifts the
@@ -938,43 +1352,129 @@
     $("#signinView").hidden = true;
     $("#appView").hidden = false;
     $("#whoName").textContent = state.user.name;
-    $("#who").hidden = false;
+    $("#avatarInit").textContent = initialsOf(state.user.name);
+    $("#whoRole").textContent = roleWords(state.user.role);
+    $("#userMenuWrap").hidden = false;
     $("#btnChangePin").hidden = false;
     $("#btnSignOut").hidden = false;
     state.viewing = state.viewing || state.user.name;
+    if (document.documentElement.classList.contains("embedded")) {      // the dashboard's editor shows ONE worker's card, like the worker sees it
+      const names = (state.ref.employees || []).filter(n => n !== state.user.name);
+      if (names.length && !names.includes(state.viewing)) state.viewing = names[0];
+    }
     state.weekStart = state.weekStart || state.ref.current_week;
+    if (!state.viewMode) state.viewMode = viewModeStored();
+    if (state.viewMode === "self" && !document.documentElement.classList.contains("embedded")) state.viewing = state.user.name;
     applyRole();
     await loadWeek();
+    maybeStartTour();
+  }
+
+  // The circle in the header: first letter of the first and last name ("Frank Trevino" -> FT, "Joyce" -> J).
+  function initialsOf(name) {
+    const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return "?";
+    return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+  }
+  const roleWords = (r) => ({ admin: "Admin", supervisor: "Supervisor", manager: "Manager", payroll: "Payroll", accountant: "Accountant",
+                              sales: "Sales", dataentry: "Data Entry", employee: "Employee" }[String(r || "").toLowerCase()] || "Employee");
+
+  // Which pages show for a role. An elevated person (supervisor, manager, payroll, accountant, admin) can flip between the
+  // shop-wide "admin" screen and a "self" screen with only her own pages; everyone else sees what they always saw.
+  // This tidies the screen only: the server still decides what anyone may read or change.
+  const ADMIN_ONLY_TABS = ["jobs", "approvals", "clocklog", "toreq", "status"];
+  const SELF_ONLY_TABS = ["myclock", "myjobs"];
+  const TAB_CAP = { jobs: "view_others_jobs", approvals: "view_others_time", clocklog: "view_others_clock", toreq: "view_others_timeoff", status: "view_project_status",
+                    myjobs: "view_self_jobs", myclock: "view_self_clock", pto: null };
+  function tabsFor(role, caps, mode) {
+    role = String(role || "").toLowerCase();
+    const admin = role === "admin";
+    const elevated = caps ? (!!caps.view_others_time || admin) : (admin || role === "manager" || role === "payroll" || role === "accountant" || role === "supervisor");
+    const adminMode = elevated && mode !== "self";
+    const tabs = {};
+    for (const name of ["week", "jobs", "approvals", "clocklog", "myclock", "myjobs", "people", "pto", "toreq", "status"]) {
+      const key = TAB_CAP[name];
+      let ok = true;
+      if (caps && key) ok = !!caps[key];
+      else if (!caps && ADMIN_ONLY_TABS.includes(name)) ok = elevated;
+      if (name === "pto" && caps) ok = !!(caps.view_self_timeoff || caps.view_others_timeoff);
+      if (elevated && adminMode && SELF_ONLY_TABS.includes(name)) ok = false;
+      if (elevated && !adminMode && ADMIN_ONLY_TABS.includes(name)) ok = false;
+      tabs[name] = ok;
+    }
+    return { tabs, elevated, adminMode };
+  }
+
+  function viewModeStored() { try { return sessionStorage.getItem("ts_view_mode") === "self" ? "self" : "admin"; } catch (e) { return "admin"; } }
+  function setViewMode(mode) {
+    state.viewMode = mode === "self" ? "self" : "admin";
+    try { sessionStorage.setItem("ts_view_mode", state.viewMode); } catch (e) { /* the page works without it */ }
+  }
+  function switchView(mode) {
+    if ((state.viewMode || "admin") === mode) return;
+    guardNavigation(() => {
+      setViewMode(mode);
+      const own = state.user && state.user.name;
+      const wasOwn = isOwnSheet();
+      if (mode === "self" && own) state.viewing = own;
+      applyRole();
+      if (mode === "self" && !wasOwn) loadWeek();
+      else {
+        const sel = document.querySelector('.tabs [role=tab][aria-selected=true]');
+        if (!sel || sel.hidden) showTab("week");
+        else showTab(sel.dataset.tab);
+      }
+    });
   }
 
   function applyRole() {
     const role = (state.user && state.user.role || "").toLowerCase();
     const admin = role === "admin";
-    const elevated = admin || role === "manager" || role === "payroll" || role === "accountant";
+    const caps = capsOf();
+    const embeddedPage = document.documentElement.classList.contains("embedded");
+    if (!state.viewMode) state.viewMode = viewModeStored();
+    const vis = tabsFor(role, caps, embeddedPage ? "admin" : state.viewMode);
+    const elevated = vis.elevated;
+    const adminMode = vis.adminMode;
+    const vs = $("#viewSwitch");
+    if (vs) {
+      vs.hidden = !(elevated && !embeddedPage);
+      $("#viewAdminBtn").setAttribute("aria-pressed", String(adminMode));
+      $("#viewSelfBtn").setAttribute("aria-pressed", String(!adminMode));
+      $("#viewAdminBtn").classList.toggle("ghost", !adminMode);
+      $("#viewSelfBtn").classList.toggle("ghost", adminMode);
+    }
 
-    // Shop-wide report tabs are for elevated users (admin, manager, payroll, accountant).
+    // Each page shows when the worker's access level allows it: the shop-wide ones need the "Others" permission on that table.
     let bounced = false;
-    for (const tab of document.querySelectorAll('.tabs [data-admin]')) {
-      tab.hidden = !elevated;
-      if (!elevated && tab.getAttribute("aria-selected") === "true") bounced = true;
+    for (const tab of document.querySelectorAll('.tabs [role=tab]')) {
+      const ok = vis.tabs[tab.dataset.tab] !== false;
+      tab.hidden = !ok;
+      if (!ok && tab.getAttribute("aria-selected") === "true") bounced = true;
     }
     // Workers only ever see their own figures here, so label it honestly.
     const people = document.querySelector('.tabs [data-tab="people"]');
-    if (people) people.textContent = elevated ? "Employee hours" : "My hours";
+    if (people) people.textContent = adminMode ? "Employee hours" : "My weekly hours";
+    const peopleTitle = document.querySelector('[data-panel="people"] h2');
+    if (peopleTitle) peopleTitle.textContent = adminMode ? "Employee hours" : "My weekly hours";
+    $("#ehEmp").hidden = !adminMode; $("#ehActiveWrap").hidden = !adminMode;
     if (bounced) showTab("week");
 
     const pill = $("#adminPill");
     pill.hidden = !elevated;
     if (elevated) {
-      pill.textContent = role === "admin" ? "Admin" : (role === "payroll" ? "Payroll" : (role === "manager" ? "Manager" : role.toUpperCase()));
+      pill.textContent = role === "admin" ? "Admin" : (role === "payroll" ? "Payroll" : (role === "manager" ? "Manager" : (role === "supervisor" ? "Supervisor" : role.toUpperCase())));
     }
     $("#btnAdmin").hidden = elevated;
+    $("#whoRole").textContent = roleWords(role);
+    $("#btnTour").hidden = false;
+    $("#btnHandbook").hidden = false;
 
     // CSV export is for the roles that actually handle payroll/reporting
     // data outside the app -- admin, payroll, accountant. Plain employees and
     // managers don't get it here.
     const exportWrap = $("#exportWrap");
-    if (exportWrap) exportWrap.hidden = !(role === "admin" || role === "payroll" || role === "accountant");
+    if (exportWrap) exportWrap.hidden = !adminMode || !(role === "admin" || role === "payroll" || role === "accountant");
 
     // Change requests: both workers and timesheet admins can view their submitted requests
     const myReq = $("#btnMyRequests");
@@ -984,11 +1484,11 @@
     }
     updateNavButtons();
     const pickerWrap = $("#empPickerWrap");
-    if (pickerWrap) pickerWrap.hidden = !elevated;
+    if (pickerWrap) pickerWrap.hidden = !adminMode;
     const picker = $("#empPicker");
     if (elevated) {
       if (!picker.options.length) {
-        picker.append(el("option", { value: "__all__", text: "All Workers (Combined)" }));
+        if (!document.documentElement.classList.contains("embedded")) picker.append(el("option", { value: "__all__", text: "All Workers (Combined)" }));
         for (const n of state.ref.employees) picker.append(el("option", { value: n, text: n }));
         picker.addEventListener("change", () => {
           const next = picker.value;
@@ -1000,9 +1500,9 @@
 
     // Export options configuration
     const optWeekAll = $("#optExportWeekAll");
-    if (optWeekAll) optWeekAll.hidden = !elevated;
+    if (optWeekAll) optWeekAll.hidden = !adminMode;
     const optCustom = $("#optExportCustom");
-    if (optCustom) optCustom.hidden = !elevated;
+    if (optCustom) optCustom.hidden = !adminMode;
     syncExportNames();
   }
 
@@ -1050,20 +1550,43 @@
   }
 
   // ── the week ──────────────────────────────────────────────────────────
+  // A supervisor may look at anyone's sheet but only changes their own.
+  function isReadOnlyForViewer() {
+    const role = ((state.user && state.user.role) || "").toLowerCase();
+    return role === "supervisor" && state.viewing && state.user &&
+      state.viewing.trim().toLowerCase() !== (state.user.name || "").trim().toLowerCase();
+  }
+
   function isEditableWeek() {
     if (state.week && state.week.is_multi) return false;
+    if (isReadOnlyForViewer()) return false;
+    const sh = state.week && state.week.sheet;
+    // The server decides: the current week (or an unlocked past week) that is not submitted or approved.
+    if (sh) return !!sh.can_edit;
     return !!(state.ref && state.weekStart === state.ref.current_week);
   }
 
+  // Past weeks are read-only for everyone: only a manager's Unlock makes one editable (then isEditableWeek() is true). There is no
+  // "type a correction and send it for review" mode any more.
   function isRequestMode() {
+    return false;
     if (state.week && state.week.is_multi) return false;
-    return !!(state.ref && state.weekStart !== state.ref.current_week);
+    if (isReadOnlyForViewer()) return false;
+    return !!(state.ref && state.weekStart < state.ref.current_week) && !isEditableWeek();
+  }
+
+  // A week that has not started: hours cannot be entered yet, but time off can be asked for.
+  // Time off for a week that has not started can only be PTO or Unpaid (sick leave and the like happen on the day).
+  const FUTURE_TIME_OFF = ["p.t.o.", "unpaid"];
+  function isFutureWeek() {
+    if (state.week && state.week.is_multi) return false;
+    return !!(state.ref && state.weekStart > state.ref.current_week);
   }
 
   function updateNavButtons() {
     $("#btnPrev").disabled = false;
-    $("#btnNext").disabled = (state.user && (state.user.role || "").toLowerCase() !== "admin") &&
-      state.weekStart >= state.ref.current_week;
+    // Everyone may look ahead (up to a year) to ask for time off on a future date.
+    $("#btnNext").disabled = state.weekStart >= shiftISO(state.ref.current_week, 7 * 52);
   }
 
   // A typed-but-unsaved week used to be discarded with no warning at all by
@@ -1102,6 +1625,19 @@
     });
   }
 
+  // Each day column says which day it is: "Mon" with the date under it, and today's column marked.
+  function renderDayHeaders() {
+    const today = new Date(); today.setMinutes(today.getMinutes() - today.getTimezoneOffset());
+    const todayISO = today.toISOString().slice(0, 10);
+    document.querySelectorAll("#grid thead th[data-day]").forEach((th, i) => {
+      const iso = shiftISO(state.weekStart, i);
+      const [, m, d] = iso.split("-");
+      th.innerHTML = DAY_LABELS[i] + '<span class="dh-date">' + Number(m) + "/" + Number(d) + "</span>";
+      th.classList.toggle("dh-today", iso === todayISO);
+      th.title = new Date(iso + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+    });
+  }
+
   async function loadWeek() {
     const qs = new URLSearchParams({ employee: state.viewing, week_start: state.weekStart });
     try {
@@ -1133,20 +1669,29 @@
     updateNavButtons();
     syncPickerValue();
     syncExportNames();
+    renderDayHeaders();
     renderGrid();
     renderClock();
-    note(
-      state.week.is_multi
-        ? "Viewing combined timesheets. To edit hours, select a worker or click 'Edit worker’s sheet →'."
-        : (isEditableWeek()
-            ? ""
-            : (isRequestMode()
-                 ? (state.user && (state.user.role || "").toLowerCase() === "admin"
-                     ? "Recent/past week: Any changes made will be submitted to the Access Hub Server Admin for review (Accept/Decline)."
-                     : "Changes to this past week will be submitted for Access Hub Server Admin review, not saved directly.")
-                 : "This week is read-only.")),
-      state.week.is_multi ? "info" : "warn"
-    );
+    let msg;
+    if (state.week.is_multi) {
+      msg = "Viewing combined timesheets. To edit hours, select a worker or click 'Edit worker’s sheet →'.";
+    } else if (isEditableWeek()) {
+      msg = "";
+    } else if (isFutureWeek()) {
+      msg = isOwnSheet()
+        ? "Future week: you can ask for PTO or Unpaid time off here (choose the job Time Off). Hours are entered in the week they are worked."
+        : "This week has not started yet.";
+    } else if (isRequestMode() && state.week.sheet && (state.week.sheet.status === "approved" || state.week.sheet.status === "submitted")) {
+      msg = state.week.sheet.locked_reason + " You can still send a change request for the admin to review.";
+    } else if (isRequestMode()) {
+      msg = (state.user && (state.user.role || "").toLowerCase() === "admin")
+        ? "Recent/past week: Any changes made will be submitted to the Access Hub Server Admin for review (Accept/Decline)."
+        : "Changes to this past week will be submitted for Access Hub Server Admin review, not saved directly.";
+    } else {
+      msg = (state.week.sheet && state.week.sheet.locked_reason) || "This week is read-only.";
+    }
+    note(msg, state.week.is_multi ? "info" : "warn");
+    renderSignoff();
   }
 
   function addRow(render = true) {
@@ -1164,7 +1709,7 @@
   // never in the read-only multi-worker review, and a blank trailing row is already ignored on save.
   function growIfLast(row) {
     if (state.week && state.week.is_multi) return;
-    if (!(isEditableWeek() || isRequestMode())) return;
+    if (!(isEditableWeek() || isRequestMode() || isFutureWeek())) return;
     if (state.rows[state.rows.length - 1] !== row) return;
     if (!(row.job || row.notes || DAYS.some((d) => (+row[d] || 0) > 0))) return;
     if (state.rows.length >= (state.ref.max_rows || 25)) return;
@@ -1175,7 +1720,7 @@
   // somewhere to type (the saved rows come back without the trailing blank the server drops).
   function ensureBlankRow() {
     if (state.week && state.week.is_multi) return;
-    if (!isEditableWeek()) return;
+    if (!(isEditableWeek() || isFutureWeek())) return;
     const last = state.rows[state.rows.length - 1];
     if (last && !(last.job || last.notes || DAYS.some((d) => (+last[d] || 0) > 0))) return;
     if (state.rows.length >= (state.ref.max_rows || 25)) return;
@@ -1191,6 +1736,7 @@
     const problems = new Map();
     const seen = new Map();
     state.rows.forEach((r, i) => {
+      if (isDraftTimeOff(r)) return;          // checked when it is submitted
       // Status included: a bank recall makes a "Pay" row that matches its
       // "Bank" source on every other field, and is not a duplicate.
       const key = JSON.stringify([r.job, r.service_item, r.notes, r.status || ""]);
@@ -1199,7 +1745,7 @@
       const total = rowTotal(r);
       if (!r.job) {
         if (total) problems.set(i, "Missing job selection");
-        else if (state.rows.slice(i + 1).some((x) => x.job)) problems.set(i, "Intermediate empty row");
+        else if (state.rows.slice(i + 1).some((x) => x.job && !isDraftTimeOff(x))) problems.set(i, "Intermediate empty row");
       } else if (!r.service_item) problems.set(i, "Select a service item");
       else if (!total) problems.set(i, "Enter time");
       else if (DAYS.some((d) => (+r[d] || 0) > MAX_DAY_HOURS))
@@ -1208,10 +1754,10 @@
 
     // The same impossibility spread over several rows.
     DAYS.forEach((d, di) => {
-      const dayTotal = state.rows.reduce((s, r) => s + (+r[d] || 0), 0);
+      const dayTotal = state.rows.reduce((s, r) => s + (isDraftTimeOff(r) ? 0 : (+r[d] || 0)), 0);
       if (dayTotal <= MAX_DAY_HOURS) return;
       state.rows.forEach((r, i) => {
-        if ((+r[d] || 0) && !problems.has(i)) {
+        if ((+r[d] || 0) && !problems.has(i) && !isDraftTimeOff(r)) {
           problems.set(i, DAY_NAMES[di] + " totals " + fmt(dayTotal) + " hours");
         }
       });
@@ -1225,6 +1771,7 @@
 
     const isMulti = !!(state.week && state.week.is_multi);
     if (isMulti) {
+      $("#toSubmitBar").hidden = true;
       $("#btnAddRow").disabled = true;
       $("#btnSave").disabled = true;
       $("#btnSave").textContent = "Review mode (Multi-worker)";
@@ -1298,15 +1845,19 @@
           // checked against their own punches without reading the combined
           // footer.
           [["Logged", empData.logged_daily, empData.logged_total, false],
-           ["Clocked", empData.clocked_daily, empData.clocked_total, true]].forEach(([label, daily, total, soft]) => {
+           ["Clocked", empData.clocked_daily, empData.clocked_total, true],
+           ["Paid hours", empData.paid_daily, empData.paid_total, true]].forEach(([label, daily, total, soft]) => {
             const tr = el("tr", { class: soft ? "soft" : "" });
             tr.append(el("td", { colspan: "4", style: "text-align:right;font-size:12px;font-weight:600",
               text: empName + " — " + label.toLowerCase() + " daily total" }));
             for (const d of DAYS) {
               const v = (daily || {})[d] || 0;
-              tr.append(el("td", { class: "n", style: "font-weight:600" }, v ? fmt(v) : el("span", { class: "dash", text: "—" })));
+              const off = clockMismatch((empData.logged_daily || {})[d], (empData.clocked_daily || {})[d]);
+              const shown = soft ? hrs(v) : fmt(v);
+              tr.append(el("td", { class: "n" + (off ? " off" : ""), style: "font-weight:600", title: soft && v ? fmt(v) + " h" : "" },
+                v ? shown : el("span", { class: "dash", text: "—" })));
             }
-            tr.append(el("td", { class: "n", style: "font-weight:700", text: fmt(total || 0) }));
+            tr.append(el("td", { class: "n", style: "font-weight:700", text: soft ? hrs(total || 0) : fmt(total || 0) }));
             tr.append(el("td"));
             body.append(tr);
           });
@@ -1323,21 +1874,32 @@
     const editable = isEditableWeek();
     const requestMode = isRequestMode();
     const canType = editable || requestMode;
+    // A future week: only time-off lines (and the blank line to start one) can be typed, for a worker whose time off is approved.
+    const futureMode = isFutureWeek() && isOwnSheet();
     // In request mode or editable mode, rows can be added and edited.
-    $("#btnAddRow").disabled = !canType;
+    $("#btnAddRow").disabled = !(canType || futureMode);
     $("#btnSave").disabled = !canType;
     $("#btnSave").textContent = requestMode ? "Submit changes for review" : "Save timesheet";
 
+    renderTimeOffBar();
+    const toReqs = (state.week && state.week.time_off_requests) || [];
+    const approvedItems = new Set(toReqs.filter((r) => r.status === "approved").map((r) => r.service_item));
     state.rows.forEach((row, i) => {
-      const tr = el("tr", { class: problems.has(i) ? "bad" : null });
+      const isApproved = (row.job || "").toLowerCase() === "time off" && approvedItems.has(row.service_item);
+      const draft = isDraftTimeOff(row);
+      const locked = isLockedTimeOff(row);
+      const rowCan = canType || (futureMode && (isTimeOffRow(row) || !row.job));
+      const tr = el("tr", { class: problems.has(i) ? "bad" : draft ? "to-draft" : isApproved ? "to-approved" : null,
+                            title: draft ? "Not submitted yet" : isApproved ? "Approved by your manager" : null });
       tr.append(el("td", { class: "muted", style: "font-size:11px;text-align:right", text: String(i + 1) }));
+      const R = String(i);
 
       // Job — one flat list, as the workbook's CustomerJob[Jobs] validation was.
       // Job / service item / notes / day cells stay editable in request mode
       // so the worker can type the correction directly on the row instead of
       // filling out a separate form. The Save button routing (below) is what
       // sends those edits to admin approval rather than writing them.
-      const job = el("select", { class: "job", disabled: !canType, onchange: (e) => {
+      const job = el("select", { class: "job", "data-r": R, "data-c": "0", disabled: !rowCan || locked, onchange: (e) => {
         row.job = e.target.value;
         const known = state.jobsByName.get(row.job);
         const items = known ? (state.ref.service_items[known.type] || []) : [];
@@ -1348,6 +1910,7 @@
       }});
       job.append(el("option", { value: "", text: "— select job —" }));
       for (const j of state.ref.jobs) {
+        if (futureMode && (j.job_name || "").trim().toLowerCase() !== "time off") continue;
         job.append(el("option", { value: j.job_name, selected: j.job_name === row.job,
                                   text: j.job_name }));
       }
@@ -1361,8 +1924,9 @@
 
       // Service item — cascades off the selected job's type.
       const known = state.jobsByName.get(row.job);
-      const items = known ? (state.ref.service_items[known.type] || []) : [];
-      const item = el("select", { class: "item", disabled: !canType || !row.job,
+      let items = known ? (state.ref.service_items[known.type] || []) : [];
+      if (futureMode) items = items.filter((it) => FUTURE_TIME_OFF.includes((it || "").trim().toLowerCase()));
+      const item = el("select", { class: "item", "data-r": R, "data-c": "1", disabled: !rowCan || !row.job || locked,
         onchange: (e) => { row.service_item = e.target.value; renderGrid(); } });
       item.append(el("option", { value: "", text: row.job ? "— select item —" : "—" }));
       for (const it of items) item.append(el("option", { value: it, selected: it === row.service_item, text: it }));
@@ -1374,22 +1938,23 @@
       // Both handlers commit. `input` alone would drop a value that arrives
       // without one — autofill and programmatic fills fire only `change`, and
       // the re-render would then paint the old value back over it.
-      tr.append(el("td", {}, el("input", { class: "notes", type: "text", value: row.notes,
-        placeholder: "optional", maxlength: "120", disabled: !canType,
+      tr.append(el("td", {}, el("input", { class: "notes", type: "text", value: row.notes, "data-r": R, "data-c": "2",
+        placeholder: draft ? "reason (optional)" : "optional", maxlength: "120", disabled: !rowCan || locked,
         oninput: (e) => { row.notes = e.target.value; },
         onchange: (e) => { row.notes = e.target.value; growIfLast(row); renderGrid(); } })));
 
-      for (const d of DAYS) {
+      DAYS.forEach((d, di) => {
         tr.append(el("td", { class: "n" }, el("input", {
-          type: "number", min: "0", max: String(MAX_DAY_HOURS), step: "0.25",
-          value: row[d] || "", disabled: !canType,
+          type: "text", inputmode: "decimal", placeholder: "", autocomplete: "off", title: "Hours, for example 4.5 (4:30 also works)",
+          "data-r": R, "data-c": String(3 + di),
+          value: row[d] ? hrs(row[d]) : "", disabled: !rowCan || locked,
           // `min`/`max` do not constrain a typed value, and the server floors
           // negatives on save — so the grid would have shown a total the saved
           // week did not have. Clamp here so the two always agree.
           oninput: (e) => { row[d] = clampHours(e.target.value); liveTotals(); },
           onchange: (e) => { row[d] = clampHours(e.target.value); growIfLast(row); renderGrid(); }
         })));
-      }
+      });
 
       tr.append(el("td", { class: "rowtot", text: fmt(rowTotal(row)) }));
 
@@ -1403,7 +1968,8 @@
       const problem = problems.get(i);
       if (problem) actions.append(el("div", { class: "msg", text: problem }));
       if (row.status) actions.append(el("span", { class: "stat", text: row.status + " " }));
-      if (canType) {
+      if (draft) actions.append(el("span", { class: "to-draft-tag", text: "Not submitted" }));
+      if (rowCan) {
         actions.append(el("button", { class: "btn sm ghost", title: "Delete this row", text: "✕",
           onclick: () => { state.rows.splice(i, 1); if (!state.rows.length) addRow(false); renderGrid(); } }));
       }
@@ -1412,7 +1978,398 @@
       body.append(tr);
     });
 
+    // Time off asked for but not yet decided (hatched) or declined (struck through until the next sign-in).
+    // These are not part of the saved week, so they never count in the totals.
+    toReqs.filter((r) => r.status !== "approved").forEach((r) => {
+      const declined = r.status === "declined";
+      const tr = el("tr", { class: declined ? "to-declined" : "to-pending",
+                            title: declined ? "Declined" + (r.admin_note ? ": " + r.admin_note : "") : "Waiting for your manager" });
+      tr.append(el("td", { class: "muted", text: declined ? "✕" : "…" }));
+      tr.append(el("td", { text: "Time Off" }));
+      tr.append(el("td", { text: r.service_item }));
+      tr.append(el("td", { class: "to-note" }, el("span", { class: "to-tag", style: "color:" + (declined ? "var(--bad)" : "#92400e"),
+        text: declined ? "Declined" + (r.admin_note ? " — " + r.admin_note : "") : "Awaiting approval" })));
+      DAYS.forEach((d) => tr.append(el("td", { class: "n", text: r.days[d] ? fmt(r.days[d]) : "" })));
+      tr.append(el("td", { class: "rowtot", text: fmt(r.total) }));
+      tr.append(el("td", {}));
+      body.append(tr);
+    });
+
     renderFoot();
+    if (state.focusAfterRender) {
+      const f = state.focusAfterRender;
+      state.focusAfterRender = null;
+      const t = body.querySelector('[data-r="' + f.r + '"][data-c="' + f.c + '"]');
+      if (t && !t.disabled) { t.focus(); if (t.select && t.tagName === "INPUT") t.select(); }
+    }
+  }
+
+  // ── guided tour: a small card beside each control with Previous / Next / Skip / Close ──────────────
+  const TOUR_STEPS = [
+    { sel: ".weekbar", title: "Choose the week", text: "Use the arrows to move between weeks, This week to come back, or the date box to jump to any day. Click the date (or the calendar icon) to open the calendar. You can go forward up to a year, to ask for time off." },
+    { sel: ".facts", title: "Your totals", text: "Logged is the hours you typed. Clocked is what the clock recorded. Paid hours is, for each day, the lesser of the hours you logged and the hours the clock counted, plus paid time off. Hours show as decimals: 8.50 means eight and a half hours." },
+    { sel: "#btnClockWidget", title: "Clock in and out", text: "Punch in and out here (you are already signed in, so no PIN is asked). The clock-in and clock-out times show at the bottom of the grid (HH:MM)." },
+    { sel: "#gridBody tr:first-child select.job", title: "Fill in a line", text: "Pick the job, then the service item, then type your hours under each day. 4.5 and 4:30 both mean four and a half hours. Arrow keys move between cells, and a new empty line appears when you fill the last one." },
+    { sel: "#btnAddRow", title: "Add row", text: "Adds another line if you need one. Use the x at the end of a line to remove it." },
+    { sel: "#btnSave", title: "Save timesheet", text: "Save as often as you like during the week. Saving does not send it to anyone: you submit the week on Friday." },
+    { sel: "#signoffBar", title: "Submit your week", text: "From Friday (Thursday if Friday is a holiday) the Submit week button turns on. Press it twice to confirm. Submitting is final: the sheet locks and nobody has to approve it. If something is wrong afterwards, ask a manager to reopen the week." },
+    { sel: "#btnNext", title: "Time off", text: "To ask for PTO, sick leave or unpaid time, go to the week you want with this arrow, choose the job Time Off, pick the type, enter the hours and press Submit time-off request. A manager approves it and you see the answer here." },
+    { sel: ".tabs", title: "More pages", text: "My job hours shows each job you worked on against the hours allotted to it (green is fine, amber is close, red is over). My weekly hours splits each week by project, overhead and training. PTO shows your balances." },
+    { sel: "#userMenuBtn", title: "Your account menu", text: "Click your initials for the Tutorial (this tour, any time), dark or light mode, Change PIN, Unlock admin and Sign out." },
+    { sel: "#empPickerWrap", viewer: true, title: "View anyone's sheet", text: "Pick a worker to see their timesheet, or All Workers for everyone combined. A supervisor can look at everyone's hours but only changes their own." },
+    { sel: '.tabs [data-tab="approvals"]', viewer: true, title: "Submissions", text: "Every worker's week with its hours and whether it has been submitted. Open shows the sheet, Submit for them submits for someone who forgot, and Reopen (managers) lets a submitted week be corrected." },
+    { sel: '.tabs [data-tab="clocklog"]', viewer: true, title: "Clock log", text: "Everyone's clock-in and clock-out for any day, and who is still clocked in." },
+    { sel: '.tabs [data-tab="jobs"]', viewer: true, title: "Job hours", text: "All jobs with their allotted hours, the hours used and a break-down by employee." },
+  ];
+  const tour = { i: 0, steps: [], spot: null, card: null };
+
+  function tourVisible(el0) { return !!(el0 && el0.getClientRects().length && getComputedStyle(el0).visibility !== "hidden" && !el0.closest("[hidden]")); }
+
+  function tourEnd(markSeen) {
+    if (tour.block) tour.block.remove();
+    tour.block = null;
+    if (tour.spot) tour.spot.remove();
+    if (tour.card) tour.card.remove();
+    tour.spot = tour.card = null;
+    document.removeEventListener("keydown", tourKey, true);
+    window.removeEventListener("resize", tourPlace);
+    window.removeEventListener("scroll", tourPlace, true);
+    if (markSeen) { try { localStorage.setItem("cbf_ts_tour_" + ((state.user && state.user.name) || ""), "1"); } catch (e) { /* private mode */ } }
+  }
+
+  function tourKey(e) {
+    if (!tour.card) return;
+    if ((e.key === "Enter" || e.key === " ") && !tour.card.contains(e.target)) { e.preventDefault(); e.stopPropagation(); return; }
+    if (e.key === "Escape") { e.preventDefault(); tourEnd(true); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); tourGo(1); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); tourGo(-1); }
+  }
+
+  function tourPlace() {
+    if (!tour.card) return;
+    const st = tour.steps[tour.i];
+    const t = document.querySelector(st.sel);
+    if (!tourVisible(t)) return;
+    const r = t.getBoundingClientRect(), pad = 6;
+    Object.assign(tour.spot.style, { left: (r.left - pad) + "px", top: (r.top - pad) + "px", width: (r.width + pad * 2) + "px", height: (r.height + pad * 2) + "px" });
+    const cw = tour.card.offsetWidth, ch = tour.card.offsetHeight, vw = innerWidth, vh = innerHeight;
+    let top = r.bottom + 14;
+    if (top + ch > vh - 8) top = r.top - ch - 14;                  // not enough room below: above
+    if (top < 8) top = Math.max(8, Math.min(vh - ch - 8, r.top + 12));   // a tall target: beside/over it
+    let left = Math.min(Math.max(8, r.left), vw - cw - 8);
+    Object.assign(tour.card.style, { top: top + "px", left: left + "px" });
+  }
+
+  function tourShow() {
+    const st = tour.steps[tour.i];
+    const t = document.querySelector(st.sel);
+    t.scrollIntoView({ block: "center", behavior: "instant" });
+    tour.card.innerHTML = "";
+    const x = el("button", { class: "tour-x", type: "button", title: "Close", "aria-label": "Close the tour", text: "×" });
+    x.addEventListener("click", () => tourEnd(true));
+    const last = tour.i === tour.steps.length - 1;
+    const prev = el("button", { class: "btn sm", type: "button", text: "Previous" });
+    prev.disabled = tour.i === 0;
+    prev.addEventListener("click", () => tourGo(-1));
+    const next = el("button", { class: "btn sm primary", type: "button", text: last ? "Done" : "Next" });
+    next.addEventListener("click", () => (last ? tourEnd(true) : tourGo(1)));
+    const skip = el("button", { class: "tour-skip", type: "button", text: "Skip tour" });
+    skip.addEventListener("click", () => tourEnd(true));
+    tour.card.append(x, el("h4", { text: st.title }), el("p", { text: st.text }),
+      el("div", { class: "tour-row" }, el("span", { class: "tour-count", text: (tour.i + 1) + " of " + tour.steps.length }), skip, prev, next));
+    tourPlace();
+    next.focus({ preventScroll: true });
+  }
+
+  function tourGo(d) {
+    let i = tour.i + d;
+    while (i >= 0 && i < tour.steps.length && !tourVisible(document.querySelector(tour.steps[i].sel))) i += d;   // skip what is not on screen
+    if (i < 0) return;
+    if (i >= tour.steps.length) return tourEnd(true);
+    tour.i = i;
+    tourShow();
+  }
+
+  function startTour() {
+    if (tour.card) tourEnd(false);
+    if (!$("#appView") || $("#appView").hidden) return;
+    showTab("week");
+    const viewer = isViewerRole();
+    tour.steps = TOUR_STEPS.filter((s0) => !s0.viewer || viewer);
+    closeUserMenu();                                              // an open account menu would stay open under the tour
+    tour.block = el("div", { class: "tour-block", "aria-hidden": "true" });
+    tour.spot = el("div", { class: "tour-spot" });
+    tour.card = el("div", { class: "tour-card", role: "dialog", "aria-label": "Guided tour" });
+    document.body.append(tour.block, tour.spot, tour.card);
+    document.addEventListener("keydown", tourKey, true);
+    window.addEventListener("resize", tourPlace);
+    window.addEventListener("scroll", tourPlace, true);
+    tour.i = -1;
+    tourGo(1);
+  }
+
+  // The first time someone signs in, offer the tour once; "Tutorial" in the account menu starts it any time.
+  function maybeStartTour() {
+    if (document.documentElement.classList.contains("embedded")) return;          // the owner's Edit timesheets view needs no tour
+    let seen = true;
+    try { seen = !!localStorage.getItem("cbf_ts_tour_" + ((state.user && state.user.name) || "")); } catch (e) { seen = true; }
+    if (!seen) setTimeout(startTour, 700);
+  }
+
+  // ── weekly sign-off: submit on Friday, an approver signs it off and that locks the week ──
+  // What this worker may do comes from their access level (the server sends it as caps); the role names are only a fallback.
+  const capsOf = () => (state.user && state.user.caps) || null;
+  const isViewerRole = () => capsOf() ? !!capsOf().view_others_time
+    : ["admin", "manager", "payroll", "accountant", "supervisor"].includes(((state.user && state.user.role) || "").toLowerCase());
+  const isOwnSheet = () => !state.viewing || (state.user && state.viewing.trim().toLowerCase() === (state.user.name || "").trim().toLowerCase());
+  const SO_TEXT = { open: "Open", submitted: "Submitted — locked", approved: "Submitted — locked", returned: "Reopened for corrections" };
+
+  function renderSignoff() {
+    const bar = $("#signoffBar");
+    const sh = state.week && state.week.sheet;
+    bar.innerHTML = "";
+    if (!sh || (state.week && state.week.is_multi) || !state.ref || state.weekStart > state.ref.current_week) { bar.hidden = true; return; }
+    bar.hidden = false;
+    const own = isOwnSheet();
+    const name = own ? "" : " for " + (state.viewing || "");
+    // A label, not a button: "Status: <state>", then who did it and when, in words.
+    bar.append(el("span", { class: "sonote", style: "font-weight:700", text: "Status:" }));
+    bar.append(el("span", { class: "sochip " + sh.status, text: SO_TEXT[sh.status] || sh.status }));
+    const dayOf = (ts) => ts ? new Date(ts.replace(" ", "T").slice(0, 19) + "Z").toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
+    const verb = { submitted: "Submitted", approved: "Submitted", returned: "Reopened" }[sh.status];
+    const who = sh.status === "returned" ? sh.decided_by : sh.submitted_by;
+    const at = sh.status === "returned" ? sh.decided_at : sh.submitted_at;
+    if (verb && who) bar.append(el("span", { class: "sonote", text: verb + " by " + who + (at ? " on " + dayOf(at) : "") }));
+    if (sh.unlocked) bar.append(el("span", { class: "sonote", text: "· This week is unlocked, so it can be edited." }));
+
+    const btn = (label, cls, fn, title, disabled) => {
+      const b = el("button", { class: "btn sm " + (cls || ""), type: "button", text: label, title: title || "" });
+      if (disabled) b.disabled = true;
+      b.addEventListener("click", fn);
+      bar.append(b);
+    };
+    const open = sh.status === "open" || sh.status === "returned";
+    if (open && (own || isViewerRole())) {
+      // Final: submitting locks the week, so the button asks twice (the second press within a few seconds submits).
+      const b = el("button", { class: "btn sm primary", type: "button", text: "Submit week" + name,
+        title: sh.can_submit ? "Submit this week. This is final: it locks the sheet." : (sh.submit_hint || "Not open yet") });
+      if (!sh.can_submit) b.disabled = true;
+      let armed = null;
+      b.addEventListener("click", () => {
+        if (armed) { clearTimeout(armed); armed = null; return soAct("submit"); }
+        b.textContent = "Press again to submit — this locks the week";
+        armed = setTimeout(() => { armed = null; b.textContent = "Submit week" + name; }, 5000);
+      });
+      bar.append(b);
+    }
+    if (isElevatedUser()) {
+      if (sh.status === "submitted" || sh.status === "approved") btn("Reopen", "ghost", () => soAct("unlock"), "Let this week be corrected, then submitted again");
+      else if (sh.unlocked) btn("Lock", "ghost", () => soAct("lock"), "Close this past week again");
+      else if (state.weekStart < state.ref.current_week) btn("Unlock", "ghost", () => soAct("unlock"), "Let this week be edited directly again");
+    }
+    if (open && !sh.can_submit && sh.submit_hint) bar.append(el("span", { class: "sonote", text: sh.submit_hint }));
+  }
+
+  async function soAct(action, noteText) {
+    try {
+      await call("/week/" + action, { method: "POST", body: JSON.stringify({ employee: state.viewing, week_start: state.weekStart, note: noteText || null }) });
+      await loadWeek();
+      note({ submit: "Week submitted and locked. Nothing more to do.", unlock: "Week reopened for editing.", lock: "Week locked." }[action] || "Done.", "ok");
+    } catch (e) { note(e.message, "bad"); }
+  }
+
+  // Submissions tab: every worker's state for the week (nothing to approve), with Open, Submit for them and Reopen.
+  async function loadApprovals() {
+    const data = await call("/approvals?week_start=" + encodeURIComponent(state.weekStart));
+    $("#apWeek").textContent = data.label;
+    // Workers with hours first - those are the ones to sign off - then everyone else.
+    const rows = data.rows.slice().sort((a, b) => ((b.total_hours > 0) - (a.total_hours > 0)) || a.employee.localeCompare(b.employee));
+    const t = el("table", {});
+    t.append(el("thead", {}, el("tr", {}, ...["Worker", "Hours", "State", "By", ""].map((h, i) => el("th", { text: h, class: i === 1 ? "n" : "" })))));
+    const tb = el("tbody", {});
+    const me = (state.user.name || "").trim().toLowerCase();
+    for (const r of rows) {
+      const tr = el("tr", {});
+      tr.append(el("td", {}, el("b", { text: r.employee })), el("td", { class: "n", text: hrs(r.total_hours) }),
+                el("td", {}, el("span", { class: "sochip " + r.status, text: SO_TEXT[r.status] || r.status })),
+                el("td", { class: "muted", text: (r.status === "returned" ? r.decided_by : r.submitted_by) || "" }));
+      const act = el("td", { style: "white-space:nowrap;text-align:right" });
+      const mk = (label, cls, fn) => { const b = el("button", { class: "btn xs " + cls, type: "button", text: label }); b.addEventListener("click", fn); act.append(b, " "); };
+      const doIt = async (path, extra) => {
+        try { await call("/week/" + path, { method: "POST", body: JSON.stringify(Object.assign({ employee: r.employee, week_start: state.weekStart }, extra || {})) }); await loadApprovals(); }
+        catch (e) { reportError("approvals", e); }
+      };
+      if ((r.status === "open" || r.status === "returned") && r.total_hours > 0) mk("Submit for them", "", () => doIt("submit"));
+      if ((r.status === "submitted" || r.status === "approved") && isElevatedUser()) mk("Reopen", "ghost", () => doIt("unlock"));
+      mk("Open", "ghost", () => { state.viewing = r.employee; showTab("week"); loadWeek(); const pk = $("#empPicker"); if (pk) pk.value = r.employee; });
+      tr.append(act);
+      tb.append(tr);
+    }
+    t.append(tb);
+    $("#approvalsTable").replaceWith(Object.assign(t, { id: "approvalsTable" }));
+  }
+
+  // Editing a clock-in / clock-out: the admin (or anyone whose access level allows it), for themself or others, this week or an earlier one.
+  const canEditClock = (employee) => {
+    const c = capsOf();
+    if (!c) return false;
+    const mine = !employee || employee.trim().toLowerCase() === state.user.name.trim().toLowerCase();
+    return !!(mine ? c.edit_self_clock : c.edit_others_clock);
+  };
+  const ceState = { employee: null, date: null, after: null };
+  const hhmm = (iso) => { if (!iso) return ""; const d = new Date(iso); return isNaN(d) ? "" : String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+  function openClockEdit(p) {
+    ceState.employee = p.employee; ceState.date = p.date;
+    $("#ceTitle").textContent = (p.clock_in || p.clock_out ? "Edit" : "Add") + " clock times";
+    $("#ceWho").textContent = p.employee + " · " + new Date(p.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+    $("#ceIn").value = hhmm(p.clock_in); $("#ceOut").value = hhmm(p.clock_out); $("#ceNoLunch").checked = !!p.no_lunch;
+    $("#ceErr").hidden = true; $("#clkEditModal").hidden = false; $("#ceIn").focus();
+  }
+  $("#ceCancel").addEventListener("click", () => { $("#clkEditModal").hidden = true; });
+  $("#ceSave").addEventListener("click", async () => {
+    const btn = $("#ceSave"); btn.disabled = true; $("#ceErr").hidden = true;
+    try {
+      await call("/clock/day", { method: "PUT", body: JSON.stringify({ employee: ceState.employee, work_date: ceState.date,
+        clock_in: $("#ceIn").value, clock_out: $("#ceOut").value, no_lunch: $("#ceNoLunch").checked }) });
+      $("#clkEditModal").hidden = true;
+      const sel = document.querySelector("[role=tab][aria-selected=true]");
+      if (sel && loaders[sel.dataset.tab]) await loaders[sel.dataset.tab]();
+      else await loadWeek();
+    } catch (e) { $("#ceErr").textContent = e.message; $("#ceErr").hidden = false; }
+    btn.disabled = false;
+  });
+
+  // Clock log: everyone's punches over a range (this week to start with), filtered by date, week and employee, a page at a time.
+  // (/clock/daily still serves a single day; this tab uses /clock/log, which also lists who did not clock in when one day is shown.)
+  const clLog = { from: "", to: "", employee: "", page: 1 };
+  const clWeekStart = (iso) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() - d.getDay()); return d; };
+  const clAddDays = (d, n) => { const x = new Date(d.getTime()); x.setDate(x.getDate() + n); return x; };
+  async function loadClockLog() {
+    const sel = $("#clEmployee");
+    if (!sel.options.length) {
+      sel.append(el("option", { value: "", text: "All employees" }));
+      for (const n of ((state.ref && state.ref.employees) || [])) sel.append(el("option", { value: n, text: n }));
+    }
+    const qs = new URLSearchParams();
+    if (clLog.from) qs.set("from", clLog.from);
+    if (clLog.to) qs.set("to", clLog.to);
+    if (clLog.employee) qs.set("employee", clLog.employee);
+    qs.set("page", String(clLog.page));
+    const data = await call("/clock/log?" + qs);
+    clLog.from = data.from; clLog.to = data.to; clLog.page = data.page;
+    $("#clFrom").value = data.from; $("#clTo").value = data.to; sel.value = clLog.employee;
+    const dd = (iso, y) => new Date(iso + "T12:00:00").toLocaleDateString("en-US", y ? { month: "short", day: "numeric", year: "numeric" } : { month: "short", day: "numeric" });
+    const w0 = clWeekStart(data.from), w1 = clAddDays(w0, 6);
+    $("#clWeekLabel").textContent = dd(isoLocal(w0)) + " – " + dd(isoLocal(w1));
+    const tm = (iso) => { if (!iso) return "—"; const d = new Date(iso); return isNaN(d) ? "—" : String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+    $("#clockLogSummary").textContent = data.days + " day" + (data.days === 1 ? "" : "s") + " · " + data.workers + " worker" + (data.workers === 1 ? "" : "s") +
+      " · " + hrs(data.total_hours) + " h" + (data.clamped ? " · earlier weeks need the 'View previous weeks' permission, so the log starts at this week." : "");
+    $("#clPageInfo").textContent = "Page " + data.page + " of " + data.pages;
+    $("#clPagePrev").disabled = data.page <= 1; $("#clPageNext").disabled = data.page >= data.pages;
+    const head = [
+      { label: "Date", cell: (r) => el("b", { text: dd(r.date, true) }) },
+      { label: "Day", cell: (r) => r.weekday },
+      { label: "Worker", cell: (r) => el("b", { text: r.employee }) },
+      { label: "Clocked in", cell: (r) => tm(r.clock_in) },
+      { label: "Clocked out", cell: (r) => r.state === "in" ? el("span", { class: "sochip submitted", text: "Still in" }) : tm(r.clock_out) },
+      { label: "Lunch", cell: (r) => r.state === "none" ? el("span", { class: "muted", text: "No punch" }) : (r.lunch_taken ? "30 min" : "none taken") },
+      { label: "Hours", n: true, cell: (r) => r.hours === null || r.hours === undefined ? "—" : hrs(r.hours) },
+    ];
+    if (clLog.employee) head.push({ label: "Week total", n: true, cell: (r) => hrs(data.week_totals[r.week_start] || 0) });
+    head.push({ label: "", cell: (r) => canEditClock(r.employee) ? el("button", { class: "btn sm ghost", type: "button", text: r.state === "none" ? "Add" : "Edit",
+        onclick: () => openClockEdit({ employee: r.employee, date: r.date, clock_in: r.clock_in, clock_out: r.clock_out, no_lunch: !r.lunch_taken && r.state !== "none" }) }) : "" });
+    $("#clockLogTable").replaceWith(Object.assign(tableFrom(head, data.rows, { empty: "No clock punches in this range." }), { id: "clockLogTable" }));
+  }
+  const reloadClockLog = (resetPage = true) => { if (resetPage) clLog.page = 1; loadClockLog().catch((e) => reportError("clocklog", e)); };
+  const setClockWeek = (start) => { clLog.from = isoLocal(start); clLog.to = isoLocal(clAddDays(start, 6)); reloadClockLog(); };
+
+  // My clock log: one worker's punches over a range (the last 90 days to start with).
+  const myClock = { from: "", to: "" };
+  const isoLocal = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  async function loadMyClock() {
+    const who = state.viewing && !/,|^(__all__|all|\*)$/i.test(state.viewing) && !isOwnSheet() ? state.viewing : "";
+    const qs = new URLSearchParams();
+    if (who) qs.set("employee", who);
+    if (myClock.from) qs.set("from", myClock.from);
+    if (myClock.to) qs.set("to", myClock.to);
+    const data = await call("/clock/mine?" + qs);
+    myClock.from = data.from; myClock.to = data.to;
+    $("#mcFrom").value = data.from; $("#mcTo").value = data.to;
+    $("#myClockTitle").textContent = (who ? data.employee + "’s" : "My") + " clock log";
+    const tm = (iso) => { if (!iso) return "—"; const d = new Date(iso); return isNaN(d) ? "—" : String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+    const dd = (iso) => { const d = new Date(iso + "T12:00:00"); return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); };
+    $("#myClockSummary").textContent = data.days + " day" + (data.days === 1 ? "" : "s") + " clocked · " + hrs(data.total_hours) + " h" +
+      (data.clamped ? " · earlier weeks need the 'View previous weeks' permission, so the log starts at this week." : "");
+    const head = [
+      { label: "Date", cell: (r) => el("b", { text: dd(r.date) }) },
+      { label: "Day", cell: (r) => r.weekday },
+      { label: "Clocked in", cell: (r) => tm(r.clock_in) },
+      { label: "Clocked out", cell: (r) => r.open ? el("span", { class: "sochip submitted", text: "Still in" }) : tm(r.clock_out) },
+      { label: "Lunch", cell: (r) => r.lunch_taken ? "30 min" : "none taken" },
+      { label: "Hours", n: true, cell: (r) => r.hours === null || r.hours === undefined ? "—" : hrs(r.hours) },
+      { label: "Week total", n: true, cell: (r) => hrs(data.week_totals[r.week_start] || 0) },
+      { label: "", cell: (r) => canEditClock(data.employee) ? el("button", { class: "btn sm ghost", type: "button", text: "Edit",
+          onclick: () => openClockEdit({ employee: data.employee, date: r.date, clock_in: r.clock_in, clock_out: r.clock_out, no_lunch: !r.lunch_taken }) }) : "" },
+    ];
+    $("#myClockTable").replaceWith(Object.assign(tableFrom(head, data.rows, { empty: "No clock punches in this range." }), { id: "myClockTable" }));
+  }
+  const reloadMyClock = () => loadMyClock().catch((e) => reportError("myclock", e));
+  $("#mcFrom").addEventListener("change", (e) => { myClock.from = e.target.value; reloadMyClock(); });
+  $("#mcTo").addEventListener("change", (e) => { myClock.to = e.target.value; reloadMyClock(); });
+  $("#mc90").addEventListener("click", () => { myClock.from = ""; myClock.to = ""; reloadMyClock(); });
+  $("#mcYear").addEventListener("click", () => { const n = new Date(); myClock.from = n.getFullYear() + "-01-01"; myClock.to = isoLocal(n); reloadMyClock(); });
+
+  // My job hours: the jobs I have worked on, the whole job's hours against the hours allotted.
+  async function loadMyJobs() {
+    const data = await call("/reports/my-job-hours" + (state.viewing && !/,|^(__all__|all|\*)$/i.test(state.viewing) && !isOwnSheet() ? "?employee=" + encodeURIComponent(state.viewing) : ""));
+    $("#myJobsTitle").textContent = (isOwnSheet() ? "My" : data.employee + "’s") + " job hours";
+    const head = [
+      { label: "Job", cell: (r) => el("b", { text: r.job_name }) },
+      { label: "Customer", cell: (r) => r.customer || "" },
+      { label: isOwnSheet() ? "My hours" : "Hours given", n: true, cell: (r) => el("b", { text: hrs(r.my_hours) }) },
+      { label: "Job total", n: true, cell: (r) => hrs(r.used_hours) },
+      { label: "Allotted", n: true, cell: (r) => r.allotted_hours === null ? "—" : hrs(r.allotted_hours) },
+      { label: "Used of allotted", cell: (r) => {
+          if (r.ratio === null) return el("span", { class: "muted", text: "no allotted hours" });
+          const wrap = el("div", { class: "jobbar", title: hrs(r.used_hours) + " of " + hrs(r.allotted_hours) + " h" });
+          wrap.append(el("i", { class: r.state, style: "width:" + Math.min(100, r.ratio * 100).toFixed(0) + "%" }), el("b", { text: Math.round(r.ratio * 100) + "%" }));
+          return wrap;
+        } },
+      { label: "", cell: (r) => r.state ? el("span", { class: "jobchip " + r.state, text: r.state === "red" ? "Over" : r.state === "amber" ? "Near limit" : "On track" }) : "" },
+    ];
+    $("#myJobsTable").replaceWith(Object.assign(tableFrom(head, data.rows, { empty: "No hours logged against a job yet." }), { id: "myJobsTable" }));
+  }
+
+  // Arrow keys move between cells, like a spreadsheet. Up/Down: same column, previous/next row. Left/Right: previous/next
+  // cell - in a text box only once the cursor is at that end of the text, so typing and editing still work. In a drop-down
+  // the arrows move too; open the list with Space, Enter or Alt+Down and pick with the arrows as usual.
+  function gridArrowKeys(e) {
+    const t = e.target;
+    if (!t || t.getAttribute("data-c") === null) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const key = e.key;
+    if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(key)) return;
+    let r = +t.getAttribute("data-r"), c = +t.getAttribute("data-c");
+    const isText = t.tagName === "INPUT";
+    if (isText && key === "ArrowLeft" && !(t.selectionStart === 0 && (t.selectionEnd === 0 || t.selectionEnd === t.value.length))) return;
+    if (isText && key === "ArrowRight" && !(t.selectionEnd === t.value.length && (t.selectionStart === t.value.length || t.selectionStart === 0))) return;
+    const dr = key === "ArrowUp" ? -1 : key === "ArrowDown" ? 1 : 0;
+    const dc = key === "ArrowLeft" ? -1 : key === "ArrowRight" ? 1 : 0;
+    const body = $("#grid tbody");
+    const last = state.rows.length - 1;
+    let next = null;
+    for (let step = 1; step < 40 && !next; step++) {
+      const nr = r + dr * step, nc = c + dc * step;
+      if (nr < 0 || nr > last || nc < 0 || nc > 9) break;
+      const cand = body.querySelector('[data-r="' + nr + '"][data-c="' + nc + '"]');
+      if (cand && !cand.disabled) next = cand;
+    }
+    e.preventDefault();
+    if (!next) return;
+    state.focusAfterRender = { r: +next.getAttribute("data-r"), c: +next.getAttribute("data-c") };
+    next.focus();
+    if (next.select && next.tagName === "INPUT") next.select();
+    setTimeout(() => { state.focusAfterRender = null; }, 0);
   }
 
   // Called on every keystroke in an hours box. Repainting the whole grid there
@@ -1429,7 +2386,7 @@
     const foot = $("#gridFoot");
     foot.innerHTML = "";
     const isMulti = !!(state.week && state.week.is_multi);
-    const logged = DAYS.map((d) => state.rows.reduce((s, r) => s + (+r[d] || 0), 0));
+    const logged = DAYS.map((d) => state.rows.reduce((s, r) => s + (isDraftTimeOff(r) ? 0 : (+r[d] || 0)), 0));
     const grand = logged.reduce((a, b) => a + b, 0);
     const clocked = state.week ? (state.week.clocked_daily || {}) : {};
     const punches = state.week ? (state.week.punches || {}) : {};
@@ -1441,25 +2398,71 @@
       // Only flag days that have already happened in the week on screen.
       const past = todayIdx === -1 ? true : i < todayIdx;
       const short = !isMulti && past && i >= 1 && i <= 5 && v !== FULL_DAY;
-      r1.append(el("td", { class: "n" + (short ? " short" : ""), text: fmt(v) }));
+      const off = !isMulti && clockMismatch(v, clocked[DAYS[i]]);
+      r1.append(el("td", { class: "n" + (short ? " short" : "") + (off ? " off" : ""), text: fmt(v) }));
     });
     r1.append(el("td", { class: "n", text: fmt(grand) }));
     r1.append(el("td", { colspan: "2" }));
     foot.append(r1);
 
+    const hideClock = !!(state.week && state.week.clock_hidden);     // this worker may not see clock figures for this sheet
     const r2 = el("tr", { class: "soft" });
     r2.append(el("td", { colspan: "4", text: isMulti ? "Clocked — all selected workers daily total" : "Clocked — daily total" }));
     let clockSum = 0;
-    for (const d of DAYS) {
+    DAYS.forEach((d, i) => {
       const v = clocked[d];
       if (v) clockSum += v;
-      r2.append(el("td", { class: "n", text: v === null || v === undefined ? "—" : fmt(v) }));
-    }
-    r2.append(el("td", { class: "n", text: fmt(clockSum) }));
+      const off = !isMulti && clockMismatch(logged[i], v);
+      r2.append(el("td", {
+        class: "n" + (off ? " off" : ""),
+        title: v === null || v === undefined ? "" : fmt(v) + " h",
+        text: v === null || v === undefined ? "—" : hrs(v),
+      }));
+    });
+    r2.append(el("td", { class: "n", title: fmt(clockSum) + " h", text: hrs(clockSum) }));
     r2.append(el("td", { colspan: "2" }));
-    foot.append(r2);
+    if (!hideClock) foot.append(r2);
 
-    if (!isMulti) {
+    // Time off and paid hours. Paid = the lesser of logged and clocked time each day (clocked with the shift grace) + PTO + Sick + Auth. T.O. + Holiday pay;
+    // Unpaid is time away that is not paid, so it is shown on its own and never added.
+    if (state.week) {
+      const addRow = (label, daily, opts) => {
+        const tr = el("tr", { class: opts.strong ? "" : "soft" });
+        tr.append(el("td", { colspan: "4", text: label, style: opts.strong ? "font-weight:700" : "" }));
+        let sum = 0;
+        for (const d of DAYS) {
+          const v = (daily || {})[d] || 0;
+          sum += v;
+          tr.append(el("td", { class: "n", style: opts.strong ? "font-weight:700" : "", text: v ? hrs(v) : "—" }));
+        }
+        tr.append(el("td", { class: "n", style: opts.strong ? "font-weight:700" : "", text: sum ? hrs(sum) : "—" }));
+        tr.append(el("td", { colspan: "2" }));
+        foot.append(tr);
+        return sum;
+      };
+      addRow(isMulti ? "Paid time off (PTO + Sick + Auth. T.O. + Holiday pay) — all selected" : "Paid time off (PTO + Sick + Auth. T.O. + Holiday pay)",
+             state.week.paid_time_off_daily, {});
+      addRow(isMulti ? "Unpaid time off — not paid, all selected" : "Unpaid time off (not paid)",
+             state.week.unpaid_daily, {});
+      const paidSum = addRow(isMulti ? "Paid hours — all selected workers" : "Paid hours",
+             state.week.paid_daily, { strong: true });
+      $("#factPaid").textContent = hrs(paidSum) || hrs(0);
+    }
+
+    // The same clocked total again as hours:minutes, beside the punch times it is made from (the decimal row above is
+    // the figure to calculate with; this one reads against the clock-in and clock-out below). Only needed in decimal mode.
+    if (HOURS_MODE !== "hhmm" && !hideClock) {
+      const r3 = el("tr", { class: "soft" });
+      r3.append(el("td", { colspan: "4", text: isMulti ? "Clocked — all selected workers daily total (HH:MM)" : "Clocked daily total (HH:MM)" }));
+      DAYS.forEach((d) => {
+        const v = clocked[d];
+        r3.append(el("td", { class: "n", text: v === null || v === undefined ? "—" : hhmmExact(v) }));
+      });
+      r3.append(el("td", { class: "n", text: hhmmExact(clockSum) }), el("td", { colspan: "2" }));
+      foot.append(r3);
+    }
+
+    if (!isMulti && !hideClock) {
       for (const [label, key] of [["Clock-in", "clock_in"], ["Clock-out", "clock_out"]]) {
         const tr = el("tr", { class: "soft" });
         tr.append(el("td", { colspan: "4", text: label }));
@@ -1472,8 +2475,8 @@
       }
     }
 
-    $("#factLogged").textContent = fmt(grand);
-    $("#factClocked").textContent = fmt(clockSum);
+    $("#factLogged").textContent = hrs(grand) || hrs(0);
+    $("#factClocked").textContent = hrs(clockSum);
   }
 
   function note(msg, kind) {
@@ -1500,7 +2503,7 @@
         body: JSON.stringify({
           employee: state.viewing,
           week_start: state.weekStart,
-          rows: state.rows.map((r) => ({
+          rows: state.rows.filter((r) => !isDraftTimeOff(r)).map((r) => ({
             id: r.id, job: r.job, service_item: r.service_item, notes: r.notes,
             status: r.status || "",
             sun: +r.sun || 0, mon: +r.mon || 0, tue: +r.tue || 0, wed: +r.wed || 0,
@@ -1508,12 +2511,13 @@
           }))
         })
       });
-      state.rows = state.week.rows.map((r) => Object.assign({}, r));
+      const keepDrafts = draftRows();         // time off typed but not yet submitted survives a save
+      state.rows = state.week.rows.map((r) => Object.assign({}, r)).concat(keepDrafts);
       if (!state.rows.length) addRow(false);
       else ensureBlankRow();
       snapshotRows();
-        renderGrid();
-      note("Timesheet saved.", "ok");
+      renderGrid();
+      note(keepDrafts.length ? "Timesheet saved. Your time-off line is not submitted yet." : "Timesheet saved.", keepDrafts.length ? "warn" : "ok");
     } catch (e) {
       if (e.detail && e.detail.rows) {
         // Server-side row numbers, in case the client check missed something.
@@ -1889,6 +2893,7 @@
         body: JSON.stringify({ password: $("#adminPw").value }) });
       store.token = res.token;
       state.user.role = "admin";
+      if (res.caps) state.user.caps = res.caps;
       $("#adminModal").hidden = true;
       applyRole();
       renderGrid();
@@ -1932,7 +2937,12 @@
   }
 
   async function loadJobs() {
-    const data = await call("/reports/job-hours");
+    const qs = new URLSearchParams();
+    if ($("#jhQ").value.trim()) qs.set("q", $("#jhQ").value.trim());
+    if ($("#jhFrom").value) qs.set("from", $("#jhFrom").value);
+    if ($("#jhTo").value) qs.set("to", $("#jhTo").value);
+    if ($("#jhActive").checked) qs.set("active_only", "true");
+    const data = await call("/reports/job-hours?" + qs);
     const head = [
       { label: "Pri", cell: (r) => r.priority, n: true },
       { label: "Customer", cell: (r) => r.customer },
@@ -1951,9 +2961,10 @@
     host.replaceWith(Object.assign(tableFrom(head, data.rows), { id: "jobTable" }));
 
     const drill = $("#jobDrill");
-    if (drill.options.length <= 1) {
-      for (const r of data.rows) drill.append(el("option", { value: r.job_name, text: r.job_name }));
-    }
+    const picked = drill.value;
+    while (drill.options.length > 1) drill.remove(1);
+    for (const r of data.rows) drill.append(el("option", { value: r.job_name, text: r.job_name }));
+    if (picked && [...drill.options].some((o) => o.value === picked)) drill.value = picked;
   }
 
   async function loadJobEmployees(job) {
@@ -1986,9 +2997,422 @@
     card.hidden = false;
   }
 
+  // ── PTO ───────────────────────────────────────────────────────────────
+  async function loadPto() {
+    // PTO details are private: this page is always the signed-in worker's own, whoever they are viewing on the timesheet.
+    const who = state.user.name;
+    const data = await call("/pto");
+    const box = $("#ptoBody");
+    box.innerHTML = "";
+    if (!data.tracked) {
+      box.append(el("p", { class: "pto-empty", text: who + " is not in the PTO tracker yet. Ask your manager to add you." }));
+      return;
+    }
+    const h = (n) => hrs(n) + " h";
+    const dateText = (iso) => iso ? new Date(iso + "T00:00:00").toLocaleDateString("en-US",
+      { year: "numeric", month: "short", day: "numeric" }) : "—";
+    // Colour the figure: green while there is some, red when it is gone (or negative). cls may combine "main" with a tone.
+    const tone = (n, redAtZero) => (+n < 0 || (redAtZero && +n <= 0.005)) ? "bad" : (+n > 0.005 ? "good" : "");
+    const tile = (label, value, sub, cls, small) => el("div", { class: "pto-tile" + ((cls || "").includes("main") ? " main" : "") },
+      el("div", { class: "k", text: label }),
+      el("div", { class: "v" + ((cls || "").includes("bad") ? " bad" : (cls || "").includes("warn") ? " warn" : (cls || "").includes("good") ? " good" : ""), text: value }),
+      sub ? el("div", { class: "s", text: sub }) : null,
+      small ? el("div", { class: "s small", text: small }) : null);
+    // Sick leave left: red under 5 h, yellow from 5 up to 12 h, green from 12 h.
+    const sickTone = (n) => (+n < 5 ? "bad" : +n < 12 ? "warn" : "good");
+    const section = (title, ...kids) => el("div", { class: "pto-sec" }, el("h3", { text: title }), ...kids);
+    const grid = (tiles) => el("div", { class: "pto-grid" }, ...tiles);
+
+    box.append(el("div", { class: "pto-meta" },
+      el("span", {}, "Employee ", el("b", { text: data.employee })),
+      el("span", {}, "Joined ", el("b", { text: dateText(data.joining_date) })),
+      el("span", {}, "Service ", el("b", { text: (data.years_of_service ?? "—") + " years" })),
+      el("span", { text: "Figures as of " + dateText(data.data_as_of) + ", plus time booked since" })));
+
+    // January: the worker checks and confirms the beginning balance (open 1-15 January).
+    const cf = data.confirmation;
+    if (cf && (cf.open || cf.confirmed_at || cf.overdue)) {
+      const banner = el("div", { class: "pto-confirm" + (cf.confirmed_at ? " done" : cf.overdue ? " late" : "") });
+      if (cf.confirmed_at) {
+        banner.append(el("span", { text: "You confirmed your " + cf.year + " beginning balance of " + h(cf.confirmed_balance) +
+          " on " + dateText(cf.confirmed_at.slice(0, 10)) + "." }));
+      } else if (cf.open) {
+        banner.append(el("span", { text: "Please check your " + cf.year + " beginning balance: " + h(cf.balance) +
+          " (your " + (cf.year - 1) + " ending balance). Confirm it by " + dateText(cf.deadline) + "; if it looks wrong, tell your manager." }));
+        const btn = el("button", { class: "btn sm primary", type: "button", text: "Confirm my balance" });
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          try { await call("/pto/confirm", { method: "POST", body: "{}" }); await loadPto(); }
+          catch (e) { btn.disabled = false; note(e.message, "bad"); }
+        });
+        banner.append(btn);
+      } else {
+        banner.append(el("span", { text: "The window to confirm your " + cf.year + " beginning balance (" + h(cf.balance) +
+          ") closed on " + dateText(cf.deadline) + ". If it is wrong, please tell your manager." }));
+      }
+      box.append(banner);
+    }
+
+    // The order the client asked for: carried forward, yearly eligibility, hours worked, earned, used, available.
+    const left = data.pto.remaining;
+    box.append(section("PTO " + data.year, grid([
+      tile("Carried forward from " + (data.year - 1), h(data.pto.carry_over), "Unused PTO brought into " + data.year, tone(data.pto.carry_over)),
+      tile("Yearly eligibility", h(data.pto.yearly_entitlement), "For every " + Number(data.policy.pto_base).toLocaleString("en-US") + " hours worked in " + data.year),
+      tile("Hours worked in " + data.year, h(data.pto.hours_worked)),
+      tile("Earned", h(data.pto.accrued), "Hours worked \u00d7 yearly eligibility \u00f7 " + Number(data.policy.pto_base).toLocaleString("en-US"), tone(data.pto.accrued)),
+      tile("Used", h(data.pto.used), "Used in " + data.year),
+      tile("Available", h(left), "Carried Forward + Earned \u2212 Used", "main " + tone(left, true)),
+    ])));
+
+    const hol = data.holiday;
+    if (hol) {
+      const stLabel = { earned: "Earned", missed: "Not earned", in_progress: "In progress", not_eligible: "Not eligible yet" };
+      const stColor = { earned: "var(--ok,#046C4E)", missed: "var(--bad)", in_progress: "var(--muted)", not_eligible: "var(--warn)" };
+      box.append(section("Paid holiday hours " + hol.year, grid([
+        tile("Carried Forward + Earned", h(hol.carry + hol.earned), "Unused paid holiday hours brought into " + hol.year, tone(hol.carry + hol.earned),
+             "Carried forward: " + h(hol.carry)),
+        tile("Used", h(hol.used), "Used in " + hol.year),
+        tile("Available", h(hol.available), "Carried Forward + Earned \u2212 Used", "main " + tone(hol.available, true)),
+      ])));
+    }
+
+    box.append(section("Sick leave and other time off", grid([
+      tile("Sick leave left", h(data.sick.remaining), "of " + h(data.sick.allowed) + " this year, " + h(data.sick.used) + " used", sickTone(data.sick.remaining)),
+      tile("Unpaid time off used", h(data.unpaid.used)),
+      tile("Authorized absence used", h(data.authorized_absence.used)),
+    ])));
+
+    const elig = data.eligibility;
+    const eligRow = (label, e) => el("tr", {},
+      el("td", { style: "font-weight:600", text: label }),
+      el("td", { style: "font-weight:700;color:" + (e.eligible ? "var(--ok,#046C4E)" : "var(--warn)"), text: e.eligible ? "Eligible" : "Not yet" }),
+      el("td", { text: e.eligible ? "" : "from " + dateText(e.from) }),
+      el("td", { class: "muted", text: e.rule }));
+    box.append(section("Eligibility", el("div", { class: "tablewrap" }, el("table", {},
+      el("thead", {}, el("tr", {}, ...["Benefit", "Status", "When", "Rule"].map((t) => el("th", { text: t })))),
+      el("tbody", {}, eligRow("PTO", elig.pto), eligRow("Sick leave", elig.sick), eligRow("Paid holiday", elig.paid_holiday))))));
+
+    const requests = el("div", { id: "toRequests" });
+    box.append(requests);
+    loadTimeOffRequests(requests);
+
+    const names = { pto: "PTO", sick: "Sick", auth: "Authorized absence", unpaid: "Unpaid" };
+    box.append(section("Time off taken in " + data.year, data.history.length
+      ? el("div", { class: "tablewrap" }, el("table", {},
+          el("thead", {}, el("tr", {}, ...["Date", "Type", "Hours", "Approval", "Notes"].map((t, i) => el("th", { text: t, class: i === 2 ? "n" : "" })))),
+          el("tbody", {}, ...data.history.map((x) => el("tr", {},
+            el("td", { text: dateText(x.date) }), el("td", { text: names[x.kind] || x.kind }),
+            el("td", { class: "n", text: fmt(x.hours) }), el("td", { text: x.approval || "" }),
+            el("td", { class: "muted", text: x.notes || "" }))))))
+      : el("p", { class: "pto-empty", text: "No time off recorded this year." })));
+
+    box.append(el("p", { class: "pto-empty", style: "margin-top:20px",
+      text: "To ask for time off, choose the job Time Off and the type on the Timesheet tab, then press Submit time-off request." }));
+  }
+
+  // ── Time off: choose the job "Time Off" and the type in the grid, then submit ─────────
+  // Those rows are drafts until submitted: they do not count in the totals and are not saved with the week.
+  // The managers are emailed to approve or decline; the request then waits on the grid (hatched), turns green
+  // when approved and is struck through when declined, until the worker's next sign-in.
+  const TIME_OFF_KEYS = { "p.t.o.": "pto", "sick": "sick", "auth. t.o.": "auth", "unpaid": "unpaid" };
+
+  function isElevatedUser() {
+    return capsOf() ? !!capsOf().edit_others_time
+      : ["admin", "manager", "payroll", "accountant"].includes(((state.user && state.user.role) || "").toLowerCase());
+  }
+  const isTimeOffRow = (r) => (r.job || "").trim().toLowerCase() === "time off";
+  // A new Time Off row on your own current week, for someone whose time off needs approval.
+  function isDraftTimeOff(r) {
+    const asksApproval = !isElevatedUser() || (isFutureWeek() && isOwnSheet());
+    return asksApproval && (isEditableWeek() || isFutureWeek()) && isTimeOffRow(r) && !r.id;
+  }
+  // A Time Off line that is already on the sheet (approved): it can be removed but not made bigger.
+  function isLockedTimeOff(r) {
+    return !isElevatedUser() && isTimeOffRow(r) && !!r.id;
+  }
+  const draftRows = () => state.rows.filter(isDraftTimeOff);
+
+  function renderTimeOffBar() {
+    const bar = $("#toSubmitBar");
+    const drafts = draftRows();
+    bar.hidden = !drafts.length;
+    if (!drafts.length) return;
+    const hours = drafts.reduce((a, r) => a + rowTotal(r), 0);
+    $("#toSubmitText").textContent = drafts.length + " time-off line" + (drafts.length > 1 ? "s" : "") + " (" + hrs(hours) +
+      " h) not submitted yet. Your manager approves it before it counts.";
+  }
+
+  async function submitTimeOff() {
+    const drafts = draftRows();
+    const dates = (state.week && state.week.dates) || [];
+    for (const r of drafts) {
+      if (!r.service_item) { renderGrid(); return note("Choose the type of time off (PTO or Unpaid for a future week; also Sick or Auth. T.O. for this week).", "bad"); }
+      if (!rowTotal(r)) { renderGrid(); return note("Enter the hours for each time-off line.", "bad"); }
+    }
+    const btn = $("#btnToSubmit");
+    btn.disabled = true;
+    let sent = 0, warnings = [];
+    try {
+      for (const r of drafts) {
+        const days = [];
+        DAYS.forEach((d, i) => { if (+r[d] > 0 && dates[i]) days.push({ date: dates[i], hours: +r[d] }); });
+        const res = await call("/time-off-requests", { method: "POST", body: JSON.stringify({
+          item: TIME_OFF_KEYS[(r.service_item || "").trim().toLowerCase()] || r.service_item,
+          reason: (r.notes || "").trim(), days }) });
+        sent += 1;
+        warnings = warnings.concat(res.warnings || []);
+        state.rows.splice(state.rows.indexOf(r), 1);        // it is a request now, shown by the server's copy below
+      }
+      note(sent + " time-off request" + (sent > 1 ? "s" : "") + " sent. " + (warnings.length ? warnings.join(" ") + " " : "") +
+           "It shows as awaiting approval below.", warnings.length ? "warn" : "ok");
+    } catch (e) {
+      note((sent ? sent + " sent; the rest was not: " : "") + e.message, "bad");
+    } finally {
+      btn.disabled = false;
+    }
+    // Only the requests are refreshed, so anything else typed into the grid and not yet saved is kept.
+    try {
+      const qs = new URLSearchParams({ employee: state.viewing, week_start: state.weekStart });
+      const w = await call("/week?" + qs);
+      state.week.time_off_requests = w.time_off_requests || [];
+    } catch (e) { /* the list refreshes on the next load */ }
+    if (!state.rows.length) addRow(false); else ensureBlankRow();
+    snapshotRows();
+    renderGrid();
+  }
+
+  async function loadTimeOffRequests(holder) {
+    holder.innerHTML = "";
+    let rows = [];
+    try { rows = (await call("/time-off-requests")).rows || []; } catch (e) { return; }
+    if (!rows.length) return;
+    const dateText = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const colors = { pending: "var(--warn)", approved: "var(--ok,#046C4E)", declined: "var(--bad)", revoked: "var(--muted)" };
+    const actions = (r) => {
+      const td = el("td", { style: "white-space:nowrap;text-align:right" });
+      if (r.editable) {
+        const edit = el("button", { class: "btn xs", type: "button", text: "Edit",
+          title: r.status === "pending" ? "Change this request and send it again" : "Change this request: it goes back to your manager for a new decision" });
+        edit.addEventListener("click", () => openTimeOffEdit(r, () => loadTimeOffRequests(holder)));
+        td.append(edit, " ");
+      }
+      if (r.revocable) {
+        const rv = el("button", { class: "btn xs ghost", type: "button", text: "Revoke",
+          title: r.status === "approved" ? "Give back approved days that have not been taken yet" : r.status === "pending" ? "Withdraw this request" : "Take this declined request off your list" });
+        rv.addEventListener("click", () => openRevoke(r, () => loadTimeOffRequests(holder)));
+        td.append(rv);
+      }
+      return td;
+    };
+    holder.append(el("div", { class: "pto-sec" }, el("h3", { text: "My time-off requests" }),
+      el("div", { class: "tablewrap" }, el("table", {},
+        el("thead", {}, el("tr", {}, ...["Date", "Type", "Hours", "Status", "Note", ""].map((t, i) => el("th", { text: t, class: i === 2 ? "n" : "" })))),
+        el("tbody", {}, ...rows.map((r) => el("tr", {},
+          el("td", { text: dateText(r.date) + (r.days && r.days.length > 1 ? " +" + (r.days.length - 1) + " more" : "") }), el("td", { text: r.type || "" }),
+          el("td", { class: "n", text: fmt(r.hours) }),
+          el("td", { style: "font-weight:700;color:" + (colors[r.status] || "inherit"), text: r.status.charAt(0).toUpperCase() + r.status.slice(1) }),
+          el("td", { class: "muted", text: (r.note || r.reason || "") + (r.revoked_hours ? " \u00b7 " + fmt(r.revoked_hours) + " h revoked" : "") }), actions(r))))))));
+  }
+
+  // Revoke a time-off request in any state. An approved one gives back only the days not yet taken (past days stay as taken); its hours come
+  // off the timesheet and back into the balance. A waiting or declined one was never on the timesheet, so only its status changes. The
+  // manager is emailed when a worker revokes, and the worker when a manager does.
+  const rvState = { req: null, done: null, manager: false };
+  const isoToday = () => { const t = new Date(); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
+  const isoWeekStart = () => { const t = new Date(); t.setDate(t.getDate() - t.getDay()); return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0"); };
+  function openRevoke(r, done, opts) {
+    rvState.req = r; rvState.done = done; rvState.manager = !!(opts && opts.manager);
+    const iso = isoToday();
+    const approved = r.status === "approved";
+    const fut = r.days || [];                                                  // every day of the request is given back, past ones too
+    const past = [];
+    const fmtDay = (d) => new Date(d.date + "T00:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + " (" + hrs(d.hours) + " h)";
+    const who = rvState.manager ? (r.employee || "the worker") : "you";
+    const hints = {
+      approved: rvState.manager
+        ? "You are giving back " + who + "'s approved time off, past days included. The hours come off their timesheet and go back into their balance, and they are emailed. A week that was already submitted must be reopened first. This cannot be undone."
+        : "You are giving back time off that was approved, past days included. The hours return to your balance, come off your timesheet, and your manager is emailed. A week that was already submitted must be reopened first. This cannot be undone: ask again if you change your mind.",
+      pending: rvState.manager
+        ? "This request has not been decided yet. Revoking it withdraws it: the Approve / Decline email stops working, and " + who + " is emailed."
+        : "This request has not been decided yet. Revoking it withdraws it: your manager's Approve / Decline email stops working, and your manager is told.",
+      declined: rvState.manager
+        ? "This request was declined. Revoking it closes it, and " + who + " is emailed."
+        : "This request was declined. Revoking it closes it, and your manager is told."
+    };
+    $("#rvTitle").textContent = approved ? "Revoke approved time off" : r.status === "pending" ? "Revoke this request" : "Revoke declined request";
+    $("#rvHint").textContent = hints[r.status] || hints.approved;
+    $("#rvWhat").textContent = (rvState.manager && r.employee ? r.employee + " \u2013 " : "") + (r.type || "Time off") + ": " + fut.map(fmtDay).join(", ");
+    $("#rvKept").textContent = past.length ? "Days already taken stay as they are: " + past.map(fmtDay).join(", ") + "." : "";
+    $("#rvKept").hidden = !past.length;
+    $("#rvClose").textContent = rvState.manager ? "Keep it" : "Keep my time off";
+    $("#rvReason").value = "";
+    $("#rvErr").hidden = true;
+    $("#toRevokeModal").hidden = false;
+  }
+  $("#rvClose").addEventListener("click", () => { $("#toRevokeModal").hidden = true; });
+  $("#rvGo").addEventListener("click", async () => {
+    const err = $("#rvErr"); err.hidden = true;
+    const btn = $("#rvGo"); btn.disabled = true;
+    try {
+      const res = await call("/time-off-requests/" + rvState.req.id + "/revoke", { method: "POST", body: JSON.stringify({ reason: $("#rvReason").value.trim() }) });
+      $("#toRevokeModal").hidden = true;
+      const gone = rvState.manager ? (rvState.req.employee || "The worker") + " has been emailed." : "Your manager has been emailed.";
+      note("Time off revoked (" + hrs(res.hours) + " h)." + (res.was === "approved" ? " The hours are back in the balance and off the timesheet. " : " ") + gone, "ok");
+      try { await loadWeek(); } catch (e) { /* refreshes on the next load */ }
+      if (rvState.done) rvState.done();
+      if (typeof loadPto === "function" && !document.querySelector('[data-panel="pto"]').hidden) loadPto().catch(() => {});
+    } catch (e) { err.textContent = e.message; err.hidden = false; }
+    btn.disabled = false;
+  });
+
+  // Change a request. A WORKER'S edit goes out as a new request for a new decision (a waiting one is withdrawn; an approved one is given back
+  // until the new one is approved; a declined one stays on record). A MANAGER'S edit applies at once: the decision stays as it was and the
+  // timesheet hours follow.
+  const teState = { req: null, done: null, manager: false };
+  function teRenderDays(days) {
+    const box = $("#teDays");
+    box.innerHTML = "";
+    days.forEach((d, i) => {
+      const row = el("div", { style: "display:flex;gap:8px;margin-bottom:6px;align-items:center" });
+      const date = el("input", { type: "date", value: d.date, style: "flex:2" });
+      const hours = el("input", { type: "text", inputmode: "decimal", value: d.hours ? hrs(d.hours) : "", placeholder: "hours", style: "flex:1" });
+      date.addEventListener("change", () => { d.date = date.value; });
+      hours.addEventListener("change", () => { d.hours = clampHours(hours.value); });
+      const x = el("button", { class: "btn xs ghost", type: "button", text: "Remove", title: "Remove this day" });
+      x.addEventListener("click", () => { days.splice(i, 1); teRenderDays(days); });
+      row.append(date, hours, x);
+      box.append(row);
+    });
+  }
+  function openTimeOffEdit(r, done, opts) {
+    const names = { pto: "PTO", sick: "Sick", auth: "Authorized absence", unpaid: "Unpaid" };
+    const manager = !!(opts && opts.manager);
+    // Every day of the request can be changed, past ones too (the old approval is given back as the edited request is sent).
+    const days = (r.days || []).map((d) => ({ date: d.date, hours: d.hours }));
+    teState.req = { id: r.id, status: r.status, employee: r.employee || "", days: days.length ? days : [{ date: "", hours: 0 }] };
+    teState.done = done; teState.manager = manager;
+    const sel = $("#teType");
+    sel.innerHTML = "";
+    const cur = TIME_OFF_KEYS[(r.type || "").trim().toLowerCase()] || "pto";
+    for (const k of Object.keys(names)) sel.append(el("option", { value: k, text: names[k], selected: k === cur }));
+    $("#teReason").value = r.reason || "";
+    $("#teErr").hidden = true;
+    const hints = {
+      manager: "Change " + (r.employee ? r.employee + "'s " : "this ") + "request. It takes effect straight away: the decision stays as it is (" + r.status + "), "
+        + (r.status === "approved" ? "the hours on the timesheet move to match, " : "") + "and the worker is emailed what changed.",
+      pending: "Correct the request and send it again. The manager gets a new email, and the email about the old request stops working.",
+      approved: "Change this approved request and send it again. Your current approval is given back (its hours come off your timesheet and back into your balance) until the manager approves the new version, and your manager is emailed what you changed. A week that was already submitted must be reopened first.",
+      declined: "This request was declined. Change it and send it again for a new decision; the declined one stays on record."
+    };
+    $("#teTitle").textContent = manager ? "Edit time-off request" : "Change time-off request";
+    $("#teHint").textContent = manager ? hints.manager : (hints[r.status] || hints.pending);
+    $("#teSend").textContent = manager ? "Save changes" : "Send again";
+    teRenderDays(teState.req.days);
+    $("#toEditModal").hidden = false;
+  }
+  $("#teAddDay").addEventListener("click", () => { teState.req.days.push({ date: "", hours: 0 }); teRenderDays(teState.req.days); });
+  $("#teClose").addEventListener("click", () => { $("#toEditModal").hidden = true; });
+  $("#teSend").addEventListener("click", async () => {
+    const err = $("#teErr");
+    err.hidden = true;
+    const days = teState.req.days.filter((d) => d.date && +d.hours > 0);
+    if (!days.length) { err.textContent = "Add at least one day with its hours."; err.hidden = false; return; }
+    const btn = $("#teSend");
+    btn.disabled = true;
+    try {
+      let res, msg;
+      if (teState.manager) {
+        res = await call("/time-off-requests/" + teState.req.id + "/edit", { method: "POST", body: JSON.stringify({
+          item: $("#teType").value, reason: $("#teReason").value.trim(), days }) });
+        msg = "Time-off request changed (" + hrs(res.hours) + " h, still " + res.status + "). " + (teState.req.employee || "The worker") + " has been emailed.";
+      } else {
+        res = await call("/time-off-requests", { method: "POST", body: JSON.stringify({
+          item: $("#teType").value, reason: $("#teReason").value.trim(), days, replaces: teState.req.id }) });
+        msg = teState.req.status === "approved" ? "Request changed and sent for approval again. Your earlier approval was given back, so the hours are off your timesheet until the new one is approved."
+          : teState.req.status === "declined" ? "Request changed and sent again for a new decision."
+          : "Request changed and sent again. The manager's earlier email no longer works.";
+      }
+      $("#toEditModal").hidden = true;
+      note(msg + ((res.warnings || []).length ? " " + res.warnings.join(" ") : ""), "ok");
+      try { await loadWeek(); } catch (e) { /* the grid refreshes on the next load */ }
+      if (teState.done) teState.done();
+    } catch (e) { err.textContent = e.message; err.hidden = false; }
+    btn.disabled = false;
+  });
+
+  // Time-off requests tab (supervisor view): everyone's requests, by worker and by date.
+  async function loadToReq() {
+    const qs = new URLSearchParams();
+    const name = $("#trName").value, from = $("#trFrom").value, to = $("#trTo").value, status = $("#trStatus").value;
+    if (name) qs.set("name", name);
+    if (from) qs.set("date_from", from);
+    if (to) qs.set("date_to", to);
+    if (status) qs.set("status", status);
+    const data = await call("/time-off-requests/all" + (qs.toString() ? "?" + qs : ""));
+    const sel = $("#trName");
+    if (sel.options.length <= 1) for (const w of data.workers) sel.append(el("option", { value: w, text: w }));
+    const dateText = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const colors = { pending: "var(--warn)", approved: "var(--ok,#046C4E)", declined: "var(--bad)", revoked: "var(--muted)" };
+    const head = [
+      { label: "Worker", cell: (r) => el("b", { text: r.employee }) },
+      { label: "Type", cell: (r) => r.type || "" },
+      { label: "Days", cell: (r) => r.days.map((d) => dateText(d.date) + " (" + hrs(d.hours) + " h)").join(", ") },
+      { label: "Hours", n: true, cell: (r) => hrs(r.total) },
+      { label: "Status", cell: (r) => el("span", { style: "font-weight:700;color:" + (colors[r.status] || "inherit"), text: r.status.charAt(0).toUpperCase() + r.status.slice(1) }) },
+      { label: "Asked on", cell: (r) => r.requested_at },
+      { label: "Decided by", cell: (r) => (r.decided_by ? r.decided_by + (r.decided_at ? " on " + r.decided_at : "") : "") },
+      { label: "Reason", cell: (r) => r.reason || "" },
+    ];
+    if (data.can_manage) {
+      head.push({ label: "", cell: (r) => {
+        const box = el("span", { style: "white-space:nowrap" });
+        const again = () => loadToReq().catch((e) => reportError("toreq", e));
+        if (r.editable) {
+          const edit = el("button", { class: "btn xs", type: "button", text: "Edit", title: "Change this request: it takes effect straight away" });
+          edit.addEventListener("click", () => openTimeOffEdit(r, again, { manager: true }));
+          box.append(edit, " ");
+        }
+        if (r.revocable) {
+          const rv = el("button", { class: "btn xs ghost", type: "button", text: "Revoke", title: "Revoke this request: the worker is emailed" });
+          rv.addEventListener("click", () => openRevoke(r, again, { manager: true }));
+          box.append(rv);
+        }
+        return box;
+      } });
+    }
+    $("#trTable").replaceWith(Object.assign(tableFrom(head, data.rows, { empty: "No time-off requests match these filters." }), { id: "trTable" }));
+  }
+  for (const id of ["#trName", "#trFrom", "#trTo", "#trStatus"]) $(id).addEventListener("change", () => loadToReq().catch((e) => reportError("toreq", e)));
+  $("#trClear").addEventListener("click", () => {
+    $("#trName").value = ""; $("#trFrom").value = ""; $("#trTo").value = ""; $("#trStatus").value = "";
+    loadToReq().catch((e) => reportError("toreq", e));
+  });
+
+  // Employee hours opens on the last 90 days; the quick-range menu fills the two dates, and either date can be typed over.
+  function peopleRange() {
+    const v = $("#weeksBack").value, now = new Date();
+    const iso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    if (v === "all") return { all: true };
+    if (v === "ytd") return { from: now.getFullYear() + "-01-01", to: iso(now) };
+    const start = new Date(now); start.setDate(start.getDate() - Number(v || 90));
+    return { from: iso(start), to: iso(now) };
+  }
   async function loadPeople() {
-    const back = $("#weeksBack").value;
-    const data = await call("/reports/employee-hours?weeks_back=" + back);
+    const qs = new URLSearchParams();
+    const typed = $("#ehFrom").value || $("#ehTo").value;
+    if (!typed) {
+      const r = peopleRange();
+      if (r.all) qs.set("all_time", "true"); else { qs.set("from", r.from); qs.set("to", r.to); $("#ehFrom").value = r.from; $("#ehTo").value = r.to; }
+    } else {
+      if ($("#ehFrom").value) qs.set("from", $("#ehFrom").value);
+      if ($("#ehTo").value) qs.set("to", $("#ehTo").value);
+    }
+    if ($("#ehEmp").value) qs.set("employee", $("#ehEmp").value);
+    if ($("#ehActive").checked) qs.set("active_only", "true");
+    const data = await call("/reports/employee-hours?" + qs);
+    const emp = $("#ehEmp"), chosen = emp.value;
+    const seen = [...new Set(data.rows.map((r) => r.employee))].sort((a, b) => a.localeCompare(b));
+    if (!chosen) { while (emp.options.length > 1) emp.remove(1); for (const n of seen) emp.append(el("option", { value: n, text: n })); }
     const share = (key) => (r) => {
       const v = r[key];
       if (v === null || v === undefined) return "";
@@ -2014,7 +3438,7 @@
   }
 
   async function loadStatus() {
-    const data = await call("/reports/project-status");
+    const data = await call("/reports/project-status" + ($("#psActive").checked ? "?active_only=true" : ""));
     const head = [
       { label: "Priority", cell: (r) => r.priority, n: true },
       { label: "Customer", cell: (r) => r.customer },
@@ -2045,13 +3469,41 @@
   }
 
   // ── tabs ──────────────────────────────────────────────────────────────
-  const loaders = { week: null, jobs: loadJobs, people: loadPeople, status: loadStatus };
+  const loaders = { week: null, jobs: loadJobs, approvals: loadApprovals, clocklog: loadClockLog, myclock: loadMyClock, myjobs: loadMyJobs, people: loadPeople, pto: loadPto, toreq: loadToReq, status: loadStatus };
   function showTab(name) {
     document.querySelectorAll("[role=tab]").forEach((b) =>
       b.setAttribute("aria-selected", String(b.dataset.tab === name)));
     document.querySelectorAll("[data-panel]").forEach((s) => { s.hidden = s.dataset.panel !== name; });
+    const selTab = document.querySelector('.tabs [role=tab][aria-selected=true]');
+    if (selTab && selTab.scrollIntoView) selTab.scrollIntoView({ block: "nearest", inline: "nearest" });
     if (loaders[name]) loaders[name]().catch((e) => reportError(name, e));
   }
+
+  // ── live refresh ──────────────────────────────────────────────────────
+  // The page on screen re-reads its own data every 20 seconds and as soon as the tab is looked at again, so a punch, an
+  // approval or a change made in Access shows up without reloading. It never runs while there is anything unsaved,
+  // while a window is open, or while the person is typing, so a refresh cannot wipe out what they are doing.
+  function liveBusy() {
+    if (document.hidden || !store.token) return true;
+    const a = document.activeElement;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && !/^(checkbox|radio|button|submit)$/.test(a.type || "")) return true;
+    if (document.querySelector('[id$="Modal"]:not([hidden]), .modal-backdrop:not([hidden])')) return true;
+    return false;
+  }
+  let liveRunning = false;
+  async function liveRefresh() {
+    if (liveRunning || liveBusy()) return;
+    liveRunning = true;
+    try {
+      const sel = document.querySelector("[role=tab][aria-selected=true]");
+      const tab = sel ? sel.dataset.tab : "week";
+      if (tab === "week") { if (!isDirty() && !(state.week && state.week.is_multi)) await loadWeek(); }
+      else if (loaders[tab]) await loaders[tab]();
+    } catch (e) { /* the next tick tries again */ }
+    liveRunning = false;
+  }
+  setInterval(liveRefresh, 20000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(liveRefresh, 400); });
 
   // ── wiring ────────────────────────────────────────────────────────────
   document.querySelectorAll("[role=tab]").forEach((b) =>
@@ -2072,6 +3524,7 @@
   });
   $("#btnSignOut").addEventListener("click", signOut);
   $("#btnClockWidget").addEventListener("click", openClockWidget);
+  $("#btnToSubmit").addEventListener("click", submitTimeOff);
   $("#btnClockModalIn").addEventListener("click", () => submitSelfPunch("in"));
   $("#btnClockModalOut").addEventListener("click", () => submitSelfPunch("out"));
   $("#btnClockModalClose").addEventListener("click", () => { $("#clockModal").hidden = true; });
@@ -2093,9 +3546,104 @@
   $("#pinNew").addEventListener("keydown", (e) => { if (e.key === "Enter") submitPinChange(); });
   $("#btnPinCancel").addEventListener("click", () => { $("#pinModal").hidden = true; });
   $("#btnAdmin").addEventListener("click", openAdmin);
+  $("#viewAdminBtn").addEventListener("click", () => switchView("admin"));
+  $("#viewSelfBtn").addEventListener("click", () => switchView("self"));
   $("#btnAdminGo").addEventListener("click", submitAdmin);
   $("#adminPw").addEventListener("keydown", (e) => { if (e.key === "Enter") submitAdmin(); });
   $("#btnAdminCancel").addEventListener("click", () => { $("#adminModal").hidden = true; });
+  // A date box opens its calendar when the date itself is clicked, not only the little calendar icon.
+  document.addEventListener("click", (e) => {
+    const t = e.target;
+    if (t && t.tagName === "INPUT" && t.type === "date" && typeof t.showPicker === "function" && !t.disabled && !t.readOnly) {
+      try { t.showPicker(); } catch (err) { /* already open, or the browser does not allow it here */ }
+    }
+  });
+  $("#btnTour").addEventListener("click", () => { closeUserMenu(); startTour(); });
+
+  // Employee Handbook: the PDF is fetched with the worker's session (it is not a public link) and shown in a window on this page.
+  let handbookUrl = null;
+  async function openHandbook() {
+    closeUserMenu();
+    const modal = $("#handbookModal"), frame = $("#hbFrame"), msg = $("#hbMsg");
+    modal.hidden = false;
+    // Always fetched fresh, so a handbook the owner has just uploaded is the one shown.
+    msg.hidden = false; msg.textContent = "Loading the handbook\u2026"; frame.style.display = "none"; $("#hbUpdated").textContent = "";
+    try {
+      const headers = { Authorization: "Bearer " + store.token };
+      const res = await fetch("/api/timesheet/handbook", { headers, cache: "no-store" });
+      if (!res.ok) {
+        let why = "The handbook could not be opened.";
+        try { why = (await res.json()).detail || why; } catch (e) { /* keep the generic text */ }
+        throw new Error(why);
+      }
+      if (handbookUrl) URL.revokeObjectURL(handbookUrl);
+      handbookUrl = URL.createObjectURL(await res.blob());
+      frame.src = handbookUrl;
+      frame.style.display = "block"; msg.hidden = true;
+      for (const id of ["#hbOpen", "#hbDownload"]) { const a = $(id); a.href = handbookUrl; a.hidden = false; }
+      try {
+        const info = await (await fetch("/api/timesheet/handbook/info", { headers, cache: "no-store" })).json();
+        if (info.updated_at) $("#hbUpdated").textContent = "Updated " + new Date(info.updated_at).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+      } catch (e) { /* the date is a nicety */ }
+    } catch (e) { msg.textContent = e.message; }
+  }
+  $("#btnHandbook").addEventListener("click", openHandbook);
+  $("#hbClose").addEventListener("click", () => { $("#handbookModal").hidden = true; });
+  $("#handbookModal").addEventListener("click", (e) => { if (e.target === $("#handbookModal")) $("#handbookModal").hidden = true; });
+
+  // Account menu
+  function closeUserMenu() {
+    $("#userMenu").hidden = true;
+    $("#userMenuBtn").setAttribute("aria-expanded", "false");
+  }
+  function toggleUserMenu() {
+    const open = $("#userMenu").hidden;
+    $("#userMenu").hidden = !open;
+    $("#userMenuBtn").setAttribute("aria-expanded", String(open));
+    if (open) { const first = $("#userMenu").querySelector(".um-item:not([hidden])"); if (first) first.focus(); }
+  }
+  $("#userMenuBtn").addEventListener("click", (e) => { e.stopPropagation(); if (tour.card) return; toggleUserMenu(); });   // not while the tour runs
+  document.addEventListener("click", (e) => { if (!$("#userMenu").hidden && !e.target.closest("#userMenuWrap")) closeUserMenu(); });
+  document.addEventListener("keydown", (e) => {
+    if ($("#userMenu").hidden) return;
+    if (e.key === "Escape") { closeUserMenu(); $("#userMenuBtn").focus(); return; }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const items = [...$("#userMenu").querySelectorAll(".um-item:not([hidden])")];
+      const i = items.indexOf(document.activeElement);
+      e.preventDefault();
+      items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length].focus();
+    }
+  });
+  $("#userMenu").addEventListener("click", (e) => { if (e.target.closest(".um-item")) closeUserMenu(); });
+
+  // Theme: light or dark, remembered on this PC (the same setting the dashboard uses)
+  function paintTheme() {
+    const dark = document.documentElement.getAttribute("data-theme") === "dark";
+    $("#btnTheme").setAttribute("aria-pressed", String(dark));
+    $("#themeLabel").textContent = dark ? "Light mode" : "Dark mode";
+    $("#btnTheme").querySelector(".ic-moon").style.display = dark ? "none" : "";
+    $("#btnTheme").querySelector(".ic-sun").style.display = dark ? "" : "none";
+  }
+  $("#btnTheme").addEventListener("click", () => {
+    const dark = document.documentElement.getAttribute("data-theme") !== "dark";
+    if (dark) document.documentElement.setAttribute("data-theme", "dark"); else document.documentElement.removeAttribute("data-theme");
+    try { localStorage.setItem("hubTheme", dark ? "dark" : "light"); } catch (e) { /* private mode: it just does not stick */ }
+    paintTheme();
+  });
+  paintTheme();
+  $("#grid").addEventListener("keydown", gridArrowKeys);
+  $("#clFrom").addEventListener("change", (e) => { clLog.from = e.target.value; reloadClockLog(); });
+  $("#clTo").addEventListener("change", (e) => { clLog.to = e.target.value; reloadClockLog(); });
+  $("#clEmployee").addEventListener("change", (e) => { clLog.employee = e.target.value; reloadClockLog(); });
+  $("#clWeekPrev").addEventListener("click", () => setClockWeek(clAddDays(clWeekStart(clLog.from || isoLocal(new Date())), -7)));
+  $("#clWeekNext").addEventListener("click", () => setClockWeek(clAddDays(clWeekStart(clLog.from || isoLocal(new Date())), 7)));
+  $("#clThisWeek").addEventListener("click", () => { clLog.from = ""; clLog.to = ""; reloadClockLog(); });
+  $("#cl90").addEventListener("click", () => { const n = new Date(); clLog.to = isoLocal(n); clLog.from = isoLocal(clAddDays(n, -90)); reloadClockLog(); });
+  $("#clYear").addEventListener("click", () => { const n = new Date(); clLog.from = n.getFullYear() + "-01-01"; clLog.to = isoLocal(n); reloadClockLog(); });
+  $("#clPagePrev").addEventListener("click", () => { clLog.page = Math.max(1, clLog.page - 1); reloadClockLog(false); });
+  $("#clPageNext").addEventListener("click", () => { clLog.page += 1; reloadClockLog(false); });
+  $("#apPrev").addEventListener("click", () => { state.weekStart = shiftISO(state.weekStart, -7); loadApprovals().catch((e) => reportError("approvals", e)); });
+  $("#apNext").addEventListener("click", () => { state.weekStart = shiftISO(state.weekStart, 7); loadApprovals().catch((e) => reportError("approvals", e)); });
   $("#btnPrev").addEventListener("click", () => shiftWeek(-7));
   $("#btnNext").addEventListener("click", () => shiftWeek(7));
   $("#btnToday").addEventListener("click", () => {
@@ -2217,8 +3765,14 @@
   $("#btnClockOut").addEventListener("click", () => doPunch("out"));
   $("#jobDrill").addEventListener("change",
     (e) => loadJobEmployees(e.target.value).catch((x) => reportError("jobs", x)));
-  $("#weeksBack").addEventListener("change",
-    () => loadPeople().catch((e) => reportError("people", e)));
+  const reloadPeople = () => loadPeople().catch((e) => reportError("people", e));
+  $("#weeksBack").addEventListener("change", () => { $("#ehFrom").value = ""; $("#ehTo").value = ""; reloadPeople(); });
+  for (const id of ["#ehFrom", "#ehTo", "#ehEmp", "#ehActive"]) $(id).addEventListener("change", reloadPeople);
+  const reloadJobs = () => loadJobs().catch((e) => reportError("jobs", e));
+  let jhTimer = null;
+  $("#jhQ").addEventListener("input", () => { clearTimeout(jhTimer); jhTimer = setTimeout(reloadJobs, 250); });
+  for (const id of ["#jhFrom", "#jhTo", "#jhActive"]) $(id).addEventListener("change", reloadJobs);
+  $("#psActive").addEventListener("change", () => loadStatus().catch((e) => reportError("status", e)));
 
   // ── CSV exports ─────────────────────────────────────────────────────────
   function triggerExport(params = {}) {
@@ -2426,6 +3980,8 @@
 
   // ── boot ──────────────────────────────────────────────────────────────
   (async function boot() {
+    // Inside the dashboard's "Edit timesheets" the page's own top bar and sign-out are not wanted.
+    if (new URLSearchParams(location.search).get("embed") === "1") document.documentElement.classList.add("embedded");
     setMode(INITIAL_MODE);
 
     // A fresh sign-in from the unified /login screen hands the token off in
@@ -2435,7 +3991,7 @@
     const handoff = new URLSearchParams(location.search).get("login_token");
     if (handoff) {
       store.token = handoff;
-      history.replaceState(null, "", location.pathname);
+      history.replaceState(null, "", location.pathname + (document.documentElement.classList.contains("embedded") ? "?embed=1" : ""));
     }
 
     // A terminal parked on the clock holds no session, ever — including one
@@ -2461,7 +4017,7 @@
       try {
         const me = await call("/auth/me");
         if (me && me.token) store.token = me.token;
-        state.user = { name: me.name, role: (me.role || "employee").toLowerCase() };
+        state.user = { name: me.name, role: (me.role || "employee").toLowerCase(), caps: me.caps || null };
         await enterApp();
         return;
       } catch (e) {

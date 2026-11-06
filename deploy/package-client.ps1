@@ -92,7 +92,7 @@ Ok "README-INSTALL.md"
 # (backup + verify + auto-rollback script, plain-language change list, SQL fallback).
 $dbk = Join-Path $stage "Database Changes"
 New-Item -ItemType Directory -Force -Path $dbk | Out-Null
-foreach ($f in "README.md","upgrade_database.py","upgrade_database.bat","manual_changes.sql","CLIENT_DATABASE_CHANGES.md") {
+foreach ($f in "README.md","upgrade_database.py","timeoff_seed_data.py","link_timeoff_tables.ps1","upgrade_database.bat","manual_changes.sql","CLIENT_DATABASE_CHANGES.md") {
     Copy-Item (Join-Path $repo "deploy\database-changes\$f") (Join-Path $dbk $f) -Force
 }
 Ok "Database Changes/"

@@ -6,6 +6,9 @@ from __future__ import annotations
 
 import html
 from datetime import datetime
+
+from Timesheet.hoursfmt import hours_text as _hm
+from urllib.parse import quote_plus
 from typing import Any, Dict, Tuple
 
 
@@ -114,8 +117,44 @@ _DAY_LABELS = {
 }
 
 
-def _format_diff_table_html(changes: dict, current: dict | None, action: str | None = None) -> str:
-    """Renders HTML comparison diff for change requests."""
+# The diff table is written for a white email. On the dark approval page the same colours are swapped for
+# light-on-dark ones, so every label and value stays readable.
+_DARK_SWAPS = (
+    ("color:#64748b", "color:#a8b3c7"), ("color:#0f172a", "color:#f8fafc"), ("color:#475569", "color:#cbd5e1"),
+    ("color:#94a3b8", "color:#cbd5e1"), ("background:#f1f5f9", "background:#1e293b"), ("background:#f8fafc", "background:#1e293b"),
+    ("background:#e0f2fe; color:#0369a1", "background:#0c4a6e; color:#bae6fd"),
+    ("background:#fee2e2; color:#b91c1c", "background:#7f1d1d; color:#fecaca"),
+    ("border:1px solid #e2e8f0", "border:1px solid #334155"), ("border-bottom:1px solid #cbd5e1", "border-bottom:1px solid #334155"),
+    ("border-top:1px solid #cbd5e1", "border-top:1px solid #334155"),
+    ("color:#16a34a", "color:#4ade80"), ("color:#dc2626", "color:#f87171"), ("color:#ef4444", "color:#f87171"),
+)
+
+
+def _day_label(d: str, week_start: str | None) -> str:
+    """'Wednesday', or 'Wednesday, Oct 14' when the week is known."""
+    label = _DAY_LABELS[d]
+    if week_start:
+        try:
+            from datetime import date, timedelta
+            day = date.fromisoformat(str(week_start)[:10]) + timedelta(days=_DAY_KEYS.index(d))
+            return f"{label}, {day.strftime('%b')} {day.day}"
+        except (ValueError, TypeError):
+            pass
+    return label
+
+
+def _format_diff_table_html(changes: dict, current: dict | None, action: str | None = None,
+                            dark: bool = False, week_start: str | None = None) -> str:
+    """Renders HTML comparison diff for change requests (dark=True for the approval page)."""
+    out = _format_diff_table_light(changes, current, action, week_start)
+    if dark:
+        for a, b in _DARK_SWAPS:
+            out = out.replace(a, b)
+    return out
+
+
+def _format_diff_table_light(changes: dict, current: dict | None, action: str | None = None,
+                             week_start: str | None = None) -> str:
     action_str = action or (changes.get("action") if isinstance(changes, dict) else None) or "edit"
     action = str(action_str).lower()
     changes = changes or {}
@@ -136,7 +175,7 @@ def _format_diff_table_html(changes: dict, current: dict | None, action: str | N
         for d in _DAY_KEYS:
             h = float(changes.get(d) or 0)
             if h > 0:
-                rows.append(f'<tr><td style="padding:6px 10px; color:#64748b;">{_DAY_LABELS[d]}</td><td colspan="2" style="padding:6px 10px; font-weight:700; color:#0f172a;">{h:.1f}h</td></tr>')
+                rows.append(f'<tr><td style="padding:6px 10px; color:#64748b;">{_day_label(d, week_start)}</td><td colspan="2" style="padding:6px 10px; font-weight:700; color:#0f172a;">{_hm(h)} h</td></tr>')
         if changes.get("notes"):
             rows.append(f'<tr><td style="padding:6px 10px; color:#64748b;">Notes</td><td colspan="2" style="padding:6px 10px; font-style:italic;">"{html.escape(str(changes["notes"]))}"</td></tr>')
 
@@ -175,24 +214,24 @@ def _format_diff_table_html(changes: dict, current: dict | None, action: str | N
             new_tot += new_h
             if d in changes or was_h != new_h:
                 diff = new_h - was_h
-                diff_badge = f'<span style="color:#16a34a; font-weight:700;">+{diff:.1f}h</span>' if diff > 0 else (
-                    f'<span style="color:#dc2626; font-weight:700;">{diff:.1f}h</span>' if diff < 0 else '<span style="color:#94a3b8;">no change</span>'
+                diff_badge = f'<span style="color:#16a34a; font-weight:700;">+{_hm(diff)} h</span>' if diff > 0 else (
+                    f'<span style="color:#dc2626; font-weight:700;">{_hm(diff)} h</span>' if diff < 0 else '<span style="color:#94a3b8;">no change</span>'
                 )
                 rows.append(
                     f'<tr><td style="padding:6px 10px; color:#64748b;">{_DAY_LABELS[d]}</td>'
-                    f'<td style="padding:6px 10px; color:#64748b;">{was_h:.1f}h</td>'
-                    f'<td style="padding:6px 10px; font-weight:700; color:#0f172a;">{new_h:.1f}h &nbsp; {diff_badge}</td></tr>'
+                    f'<td style="padding:6px 10px; color:#64748b;">{_hm(was_h)} h</td>'
+                    f'<td style="padding:6px 10px; font-weight:700; color:#0f172a;">{_hm(new_h)} h &nbsp; {diff_badge}</td></tr>'
                 )
 
         diff_tot = new_tot - was_tot
-        diff_tot_badge = f'<span style="color:#16a34a; font-weight:700;">+{diff_tot:.1f}h</span>' if diff_tot > 0 else (
-            f'<span style="color:#dc2626; font-weight:700;">{diff_tot:.1f}h</span>' if diff_tot < 0 else '<span style="color:#94a3b8;">no change</span>'
+        diff_tot_badge = f'<span style="color:#16a34a; font-weight:700;">+{_hm(diff_tot)} h</span>' if diff_tot > 0 else (
+            f'<span style="color:#dc2626; font-weight:700;">{_hm(diff_tot)} h</span>' if diff_tot < 0 else '<span style="color:#94a3b8;">no change</span>'
         )
         rows.append(
             f'<tr style="border-top:1px solid #cbd5e1; font-weight:700; background:#f8fafc;">'
             f'<td style="padding:6px 10px; color:#0f172a;">Total Hours</td>'
-            f'<td style="padding:6px 10px; color:#64748b;">{was_tot:.1f}h</td>'
-            f'<td style="padding:6px 10px; color:#0f172a;">{new_tot:.1f}h &nbsp; {diff_tot_badge}</td></tr>'
+            f'<td style="padding:6px 10px; color:#64748b;">{_hm(was_tot)} h</td>'
+            f'<td style="padding:6px 10px; color:#0f172a;">{_hm(new_tot)} h &nbsp; {diff_tot_badge}</td></tr>'
         )
 
         if changes.get("notes") and changes["notes"] != current.get("notes"):
@@ -231,7 +270,7 @@ def _format_diff_table_text(changes: dict, current: dict | None, action: str | N
         for d in _DAY_KEYS:
             h = float(changes.get(d) or 0)
             if h > 0:
-                lines.append(f"  {_DAY_LABELS[d]}: {h:.1f}h")
+                lines.append(f"  {_DAY_LABELS[d]}: {_hm(h)} h")
         if changes.get("notes"):
             lines.append(f"  Notes: {changes['notes']}")
     elif action == "delete":
@@ -246,15 +285,99 @@ def _format_diff_table_text(changes: dict, current: dict | None, action: str | N
             new_h = float(changes.get(d)) if d in changes else was_h
             if d in changes or was_h != new_h:
                 diff = new_h - was_h
-                sign = f"+{diff:.1f}h" if diff > 0 else f"{diff:.1f}h"
-                lines.append(f"  {_DAY_LABELS[d]}: {was_h:.1f}h -> {new_h:.1f}h ({sign})")
+                sign = f"+{_hm(diff)} h" if diff > 0 else f"{_hm(diff)} h"
+                lines.append(f"  {_DAY_LABELS[d]}: {_hm(was_h)} h -> {_hm(new_h)} h ({sign})")
             new_tot += (new_h - was_h)
         if was_tot != new_tot or lines:
             diff_tot = new_tot - was_tot
-            sign = f"+{diff_tot:.1f}h" if diff_tot > 0 else f"{diff_tot:.1f}h"
-            lines.append(f"  Total Hours: {was_tot:.1f}h -> {new_tot:.1f}h ({sign})")
+            sign = f"+{_hm(diff_tot)} h" if diff_tot > 0 else f"{_hm(diff_tot)} h"
+            lines.append(f"  Total Hours: {_hm(was_tot)} h -> {_hm(new_tot)} h ({sign})")
 
     return "\n".join(lines) if lines else "(No specific day changes recorded)"
+
+
+_DAY_PAIRS = (("sun", "Sun"), ("mon", "Mon"), ("tue", "Tue"), ("wed", "Wed"), ("thu", "Thu"), ("fri", "Fri"), ("sat", "Sat"))
+
+
+def _render_timesheet_week(event: str, payload: dict[str, Any], base_url: str, app_url: str) -> tuple[str, str, str]:
+    """Weekly timesheet emails: submitted (a notice, nothing to approve), reopened/locked (owner's copy), missing (daily reminder)."""
+    base = base_url.rstrip("/")
+    open_link = f"{base}/timesheet"
+    if event == "timesheet_week_submitted":
+        worker = str(payload.get("worker", "A worker"))
+        label = str(payload.get("week_label", payload.get("week_start", "")))
+        total = _hm(payload.get("total_hours"))
+        by = str(payload.get("submitted_by", worker))
+        behalf = bool(payload.get("on_behalf"))
+        daily = payload.get("daily") or {}
+        days_html = "".join(
+            f'<td style="padding:6px 10px;text-align:center;{"color:#94a3b8;" if not daily.get(k) else "font-weight:700;"}">{_hm(daily.get(k) or 0) if daily.get(k) else "–"}</td>'
+            for k, _l in _DAY_PAIRS)
+        head_html = "".join(f'<th style="padding:6px 10px;">{l}</th>' for _k, l in _DAY_PAIRS)
+        subject = f"[Chicago BiFold] Timesheet submitted: {worker}, week of {payload.get('week_start')} ({total} h)"
+        body_text = (f"{worker} submitted their timesheet for {label} ({total} h)"
+                     + (f", entered by {by}" if behalf else "") + ".\n\n"
+                     + f"The week is now locked. If it needs a correction, reopen it in the timesheet app: {open_link}")
+        body_html = wrap_html_email(
+            title=f"Timesheet submitted: {html.escape(worker)}",
+            body_content=f"""
+            <p><b>{html.escape(worker)}</b> submitted their timesheet for <b>{html.escape(label)}</b>{f' (entered by {html.escape(by)})' if behalf else ''}.</p>
+            <table style="width:100%;border-collapse:collapse;font-size:13px;margin:12px 0;border:1px solid #e2e8f0;">
+              <tr style="background:#f1f5f9;color:#475569;font-size:11px;text-transform:uppercase;">{head_html}<th style="padding:6px 10px;">Total</th></tr>
+              <tr>{days_html}<td style="padding:6px 10px;text-align:center;font-weight:800;">{total} h</td></tr>
+            </table>
+            <p style="font-size:12px;color:#64748b;">Submitting locks the week; nothing needs approving. If it needs a correction, reopen it in the timesheet app.</p>
+            """,
+            app_url=open_link, button_text="Open the timesheet",
+        )
+        return subject, body_text, body_html
+
+    if event == "timesheet_week_decided":
+        worker = str(payload.get("worker", "A worker"))
+        label = str(payload.get("week_label", payload.get("week_start", "")))
+        decision = str(payload.get("decision", "updated"))
+        by = str(payload.get("by", ""))
+        note = str(payload.get("note") or "")
+        total = _hm(payload.get("total_hours"))
+        verb = {"unlocked": "reopened", "locked": "locked again"}.get(decision, decision)
+        colour = {"approved": "#16a34a", "returned": "#b45309", "unlocked": "#b45309", "locked": "#475569"}.get(decision, "#475569")
+        subject = f"[Chicago BiFold] Timesheet {decision}: {worker}, week of {payload.get('week_start')}"
+        body_text = f"{worker}'s timesheet for {label} ({total} h) was {verb} by {by}." + (f"\nNote: {note}" if note else "") + f"\n\n{open_link}"
+        body_html = wrap_html_email(
+            title=f"Timesheet {html.escape(decision)}: {html.escape(worker)}",
+            body_content=f"""
+            <p><b>{html.escape(worker)}</b>&rsquo;s timesheet for <b>{html.escape(label)}</b> ({total} h) was
+               <b style="color:{colour};">{html.escape(verb)}</b> by <b>{html.escape(by)}</b>.</p>
+            {f'<p style="background:#fff7ed;border-left:3px solid #b45309;padding:8px 12px;">{html.escape(note)}</p>' if note else ''}
+            <p style="font-size:12px;color:#64748b;">This is a copy for the owner.</p>
+            """,
+            app_url=open_link, button_text="Open the timesheet",
+        )
+        return subject, body_text, body_html
+
+    items = payload.get("items") or []
+    subject = f"[Chicago BiFold] {len(items)} timesheet{'s' if len(items) != 1 else ''} not submitted"
+    lines = [f"{it.get('worker')}: week of {it.get('week_start')}, {_hm(it.get('total_hours'))} h, {it.get('status')}" for it in items]
+    rows = "".join(
+        f'<tr><td style="padding:6px 10px;"><b>{html.escape(str(it.get("worker")))}</b></td>'
+        f'<td style="padding:6px 10px;">{html.escape(str(it.get("week_start")))}</td>'
+        f'<td style="padding:6px 10px;text-align:right;">{_hm(it.get("total_hours"))} h</td>'
+        f'<td style="padding:6px 10px;">{html.escape(str(it.get("status")))}</td></tr>' for it in items)
+    body_text = "These workers have hours on a week but have not submitted their timesheet:\n\n" + "\n".join(lines) + f"\n\nOpen the timesheet app: {open_link}"
+    body_html = wrap_html_email(
+        title="Timesheets not submitted",
+        body_content=f"""
+        <p>These workers have hours on a week but have not submitted their timesheet. You can submit for them in the timesheet app.</p>
+        <table style="width:100%;border-collapse:collapse;font-size:13px;margin:12px 0;">
+          <tr style="background:#f1f5f9;color:#475569;font-size:11px;text-transform:uppercase;text-align:left;">
+            <th style="padding:6px 10px;">Worker</th><th style="padding:6px 10px;">Week of</th><th style="padding:6px 10px;text-align:right;">Hours</th><th style="padding:6px 10px;">State</th></tr>
+          {rows}
+        </table>
+        <p style="font-size:12px;color:#64748b;">One reminder a day is sent until each week is submitted.</p>
+        """,
+        app_url=open_link, button_text="Open the timesheet",
+    )
+    return subject, body_text, body_html
 
 
 def render_event(
@@ -360,9 +483,11 @@ def render_event(
         job = payload.get("job") or (changes.get("job") if isinstance(changes, dict) else "") or (current.get("job") if isinstance(current, dict) else "")
         service_item = payload.get("service_item") or (changes.get("service_item") if isinstance(changes, dict) else "") or (current.get("service_item") if isinstance(current, dict) else "")
 
-        subject = f"[Chicago BiFold] Timesheet Change Request: {worker}"
+        is_time_off = payload.get("kind") == "time_off"
+        subject = ((f"[Chicago BiFold] Time off request edited: {worker}" if payload.get("edited_from") else f"[Chicago BiFold] Time off request: {worker}")
+                   if is_time_off else f"[Chicago BiFold] Timesheet Change Request: {worker}")
 
-        diff_html = _format_diff_table_html(changes, current, action)
+        diff_html = _format_diff_table_html(changes, current, action, week_start=week)
         diff_text = _format_diff_table_text(changes, current, action)
 
         token = ""
@@ -372,9 +497,14 @@ def render_event(
         if req_id is not None:
             try:
                 from mailer.action_token import generate_action_token
-                token = generate_action_token(int(req_id))
-                approve_url = f"{base_url}notifications/decide?id={req_id}&action=approve&token={token}"
-                decline_url = f"{base_url}notifications/decide?id={req_id}&action=decline&token={token}"
+                if is_time_off:     # the request lives in Access; its links have their own page and token purpose
+                    token = generate_action_token(int(req_id), purpose="time-off")
+                    page = "notifications/time-off"
+                else:
+                    token = generate_action_token(int(req_id))
+                    page = "notifications/decide"
+                approve_url = f"{base_url}{page}?id={req_id}&action=approve&token={token}"
+                decline_url = f"{base_url}{page}?id={req_id}&action=decline&token={token}"
                 console_url = f"{base_url}dashboard#notifications?req={req_id}"
             except Exception:
                 pass
@@ -416,8 +546,58 @@ def render_event(
         if job or service_item:
             job_info_html = f'<p style="margin:6px 0; font-size:13px; color:#475569;"><strong>Job / Item:</strong> {html.escape(str(job))} {("— " + html.escape(str(service_item))) if service_item else ""}</p>'
 
+        # Time-off requests also show what the worker has left, and flag anything the handbook would query.
+        extra_text = ""
+        extra_html = ""
+        if is_time_off:
+            item = payload.get("time_off_item", "")
+            hours = payload.get("requested_hours")
+            pto_left = payload.get("pto_remaining")
+            sick_left = payload.get("sick_remaining")
+            warnings = [str(w) for w in (payload.get("warnings") or [])]
+            edited = payload.get("edited_from") or None
+            if edited:
+                was = str(edited.get("was") or "waiting")
+                how = {"pending": "It replaces request #%s, which was still waiting; that email link no longer works. Use this one.",
+                       "approved": "It replaces request #%s, which was already APPROVED. That approval has been revoked and its hours are off the timesheet until this new request is approved.",
+                       "declined": "It replaces request #%s, which was DECLINED. This one needs a new decision."}.get(was, "It replaces request #%s.") % edited.get("request_id")
+                warnings.insert(0, "The worker edited this request. " + how)
+            elif payload.get("replaces"):
+                warnings.insert(0, f"The worker corrected this request: it replaces request #{payload['replaces']}, whose email link no longer works. Use this one.")
+            lines = [f"Type: {item}", f"Hours requested: {_hm(hours)} h" if hours is not None else ""]
+            if pto_left is not None:
+                lines.append(f"PTO available now: {_hm(pto_left)} h")
+            if sick_left is not None:
+                lines.append(f"Sick leave left: {_hm(sick_left)} h")
+            extra_text = "\n".join(x for x in lines if x) + "\n" + "".join(f"WARNING: {w}\n" for w in warnings) + "\n"
+            rows = "".join(
+                f'<tr><td style="padding:3px 14px 3px 0;color:#64748b;">{html.escape(k)}</td><td><strong>{html.escape(v)}</strong></td></tr>'
+                for k, v in (
+                    ("Type", str(item)),
+                    ("Hours requested", f"{_hm(hours)} h" if hours is not None else ""),
+                    ("PTO available now", f"{_hm(pto_left)} h" if pto_left is not None else ""),
+                    ("Sick leave left", f"{_hm(sick_left)} h" if sick_left is not None else ""),
+                ) if v
+            )
+            warn_html = "".join(
+                f'<div style="background:#fef3c7;border:1px solid #fcd34d;color:#92400e;padding:8px 12px;border-radius:6px;margin:8px 0;font-size:13px;">{html.escape(w)}</div>'
+                for w in warnings
+            )
+            before_html = ""
+            if payload.get("edited_from"):
+                ef = payload["edited_from"]
+                was_days = "".join(f'<li>{html.escape(str(d.get("date")))}: {_hm(d.get("hours"))} h</li>' for d in (ef.get("days") or []))
+                before_html = (f'<div style="background:#f1f5f9;border-left:3px solid #64748b;padding:8px 12px;margin:10px 0;font-size:13px;">'
+                               f'<b>Changed from</b> request #{html.escape(str(ef.get("request_id")))} ({html.escape(str(ef.get("was") or ""))}, '
+                               f'{html.escape(str(ef.get("type") or ""))}, {_hm(ef.get("hours"))} h):<ul style="margin:6px 0 0 18px;padding:0;">{was_days}</ul></div>')
+                extra_text += "CHANGED FROM request #%s (%s, %s, %s h):\n%s\n\n" % (
+                    ef.get("request_id"), ef.get("was"), ef.get("type"), _hm(ef.get("hours")),
+                    "\n".join("  %s: %s h" % (d.get("date"), _hm(d.get("hours"))) for d in (ef.get("days") or [])))
+            extra_html = f'<table style="font-size:13px;margin:10px 0;">{rows}</table>{before_html}{warn_html}'
+
         body_text = (
-            f"Timesheet Change Request Submitted\n\n"
+            ("Time Off Request Submitted\n\n" if is_time_off else "Timesheet Change Request Submitted\n\n") +
+            extra_text +
             f"Worker: {worker}\n"
             f"Submitted By: {requester}\n"
             f"Week Starting: {week}\n"
@@ -430,9 +610,11 @@ def render_event(
         )
 
         body_html = wrap_html_email(
-            title=f"Timesheet Change Request: {html.escape(worker)}",
+            title=(f"Time off request: {html.escape(worker)}" if is_time_off
+                   else f"Timesheet Change Request: {html.escape(worker)}"),
             body_content=f"""
-            <p>A timesheet change request was submitted for <strong>{html.escape(worker)}</strong> (Week of {html.escape(week)}).</p>
+            <p>{"Time off was requested by" if is_time_off else "A timesheet change request was submitted for"} <strong>{html.escape(worker)}</strong> (Week of {html.escape(week)}).</p>
+            {extra_html}
             {job_info_html}
             <div style="background:#f8fafc; border-left:3px solid #0284c7; padding:10px 14px; margin:14px 0; border-radius:0 4px 4px 0;">
               <strong>Submitted by:</strong> {html.escape(requester)}<br>
@@ -441,7 +623,7 @@ def render_event(
             <h4 style="margin:16px 0 8px; font-size:13px; text-transform:uppercase; letter-spacing:0.04em; color:#475569;">Proposed Changes:</h4>
             {diff_html}
             <p style="margin-top:12px; font-size:12px; color:#64748b;">
-              Submitted at {now_str}. Approving writes changes to the timesheet and re-queues the week for Access sync.
+              Submitted at {now_str}. {"Approving adds the time off to the worker's timesheet and PTO totals." if is_time_off else "Approving writes changes to the timesheet and re-queues the week for Access sync."}
             </p>
             {action_buttons_html}
             """,
@@ -519,6 +701,8 @@ def render_event(
         project = payload.get("project_name", "")
         note = payload.get("note", "")
         subject = f"[Chicago BiFold] Customer replied to quote {ref}: {answer}"
+        # The button opens this very quote on the dashboard's Quotes page (after sign-in if needed).
+        quote_link = f"{base_url.rstrip('/')}/dashboard?quote={quote_plus(str(ref))}"
 
         body_text = (
             "A customer answered a quote follow-up.\n\n"
@@ -529,7 +713,7 @@ def render_event(
             + f"Answer: {answer}\n"
             + (f"Note: {note}\n" if note else "")
             + f"Time: {now_str}\n"
-            + ("" if view_only else "\nOpen Access Hub -> Quotes to see the full history.")
+            + ("" if view_only else f"\nOpen this quote on the dashboard: {quote_link}")
         )
         note_row = (
             f'<tr><td style="padding:6px 0; color:#64748b;"><strong>Note:</strong></td>'
@@ -556,9 +740,147 @@ def render_event(
             </table>
             <p style="font-size:13px; color:#64748b;">Received {now_str}.</p>
             """,
-            app_url="" if view_only else app_url,
+            app_url="" if view_only else quote_link,
             show_button=not view_only,
+            button_text="Open this quote",
         )
+
+    elif event == "time_off_pending_reminder":
+        items = payload.get("items") or []
+        subject = f"[Chicago BiFold] {len(items)} time-off request{'s' if len(items) != 1 else ''} waiting for a decision"
+        lines = []
+        rows_html = ""
+        for it in items:
+            line = (f"{it.get('worker')}: {it.get('type')} {_hm(it.get('hours'))} h, {it.get('date')} "
+                    f"(asked {it.get('waiting_days')} day(s) ago)")
+            lines.append(line)
+            buttons = ""
+            if it.get("approve_url"):
+                buttons = (f'<a href="{html.escape(it["approve_url"])}" style="color:#16a34a;font-weight:700;">Approve</a>'
+                           f' &nbsp;|&nbsp; <a href="{html.escape(it["decline_url"])}" style="color:#dc2626;font-weight:700;">Decline</a>')
+                lines.append(f"  Approve: {it['approve_url']}\n  Decline: {it['decline_url']}")
+            rows_html += (
+                f'<tr><td style="padding:6px 10px;"><b>{html.escape(str(it.get("worker")))}</b></td>'
+                f'<td style="padding:6px 10px;">{html.escape(str(it.get("type")))}</td>'
+                f'<td style="padding:6px 10px;">{html.escape(str(it.get("date")))}</td>'
+                f'<td style="padding:6px 10px;text-align:right;">{_hm(it.get("hours"))} h</td>'
+                f'<td style="padding:6px 10px;">{buttons}</td></tr>')
+        body_text = ("These time-off requests have been waiting for a decision for a day or more:\n\n"
+                     + "\n".join(lines) + f"\n\nOr open the Hub: {base_url}dashboard#notifications")
+        body_html = wrap_html_email(
+            title="Time-off requests waiting for a decision",
+            body_content=f"""
+            <p>These requests have been waiting for a day or more. The worker is still waiting to hear.</p>
+            <table style="width:100%;border-collapse:collapse;font-size:13px;margin:12px 0;">
+              <tr style="background:#f1f5f9;color:#475569;font-size:11px;text-transform:uppercase;text-align:left;">
+                <th style="padding:6px 10px;">Worker</th><th style="padding:6px 10px;">Type</th><th style="padding:6px 10px;">Date</th>
+                <th style="padding:6px 10px;text-align:right;">Hours</th><th style="padding:6px 10px;">Decide</th></tr>
+              {rows_html}
+            </table>
+            <p style="font-size:12px;color:#64748b;">One reminder a day is sent until each request is decided.</p>
+            """,
+            app_url=f"{base_url.rstrip('/')}/dashboard#notifications", button_text="Open the requests",
+        )
+
+    elif event == "time_off_revoked":
+        worker = str(payload.get("worker", "A worker"))
+        kind = str(payload.get("type", "time off"))
+        days = payload.get("days") or []
+        total = _hm(payload.get("hours"))
+        reason = str(payload.get("reason") or "")
+        approver = str(payload.get("approved_by") or "")
+        approved_on = str(payload.get("approved_on") or "")
+        left = payload.get("pto_remaining")
+        was = str(payload.get("was") or "approved")
+        what = {"approved": "approved time off", "pending": "a time-off request that was still waiting",
+                "declined": "a declined time-off request"}.get(was, "time off")
+        tail = ("The hours are back in their balance and have been taken off their timesheet. Nothing needs approving."
+                if was == "approved" else "It was not on their timesheet, so nothing else changes. Nothing needs approving.")
+        subject = f"[Chicago BiFold] Time off revoked: {worker}, {kind} {total} h"
+        day_lines = "\n".join(f"  {d.get('date')}: {_hm(d.get('hours'))} h" for d in days)
+        body_text = (f"{worker} has revoked {what} ({kind}, {total} h).\n\n{day_lines}\n\n"
+                     + (f"Reason: {reason}\n" if reason else "")
+                     + (f"It was approved by {approver}" + (f" on {approved_on}" if approved_on else "") + ".\n" if approver and was == "approved" else "")
+                     + tail + "\n"
+                     + (f"PTO available now: {_hm(left)} h\n" if left is not None else "")
+                     + f"\nOpen the Hub: {base_url.rstrip('/')}/dashboard")
+        rows_html = "".join(
+            f'<tr><td style="padding:6px 10px;">{html.escape(str(d.get("date")))}</td>'
+            f'<td style="padding:6px 10px;text-align:right;font-weight:700;">{_hm(d.get("hours"))} h</td></tr>' for d in days)
+        body_html = wrap_html_email(
+            title=f"Time off revoked: {html.escape(worker)}",
+            body_content=f"""
+            <p><b>{html.escape(worker)}</b> has <b style="color:#b45309;">revoked</b> {html.escape(what)}
+               (<b>{html.escape(kind)}</b>, {total} h). Nothing needs approving.</p>
+            <table style="width:100%;border-collapse:collapse;font-size:13px;margin:12px 0;border:1px solid #e2e8f0;">
+              <tr style="background:#f1f5f9;color:#475569;font-size:11px;text-transform:uppercase;text-align:left;">
+                <th style="padding:6px 10px;">Day</th><th style="padding:6px 10px;text-align:right;">Hours given back</th></tr>
+              {rows_html}
+            </table>
+            {f'<p style="background:#fff7ed;border-left:3px solid #b45309;padding:8px 12px;">Reason: {html.escape(reason)}</p>' if reason else ''}
+            <p style="font-size:13px;color:#475569;">{('It was approved by ' + html.escape(approver) + (' on ' + html.escape(approved_on) if approved_on else '') + '. ') if approver and was == 'approved' else ''}
+               {html.escape(tail)}
+               {('PTO available now: <b>' + _hm(left) + ' h</b>.') if left is not None else ''}</p>
+            """,
+            app_url=f"{base_url.rstrip('/')}/dashboard", button_text="Open the Hub",
+        )
+
+    elif event == "time_off_changed":
+        worker = str(payload.get("worker", "A worker"))
+        by = str(payload.get("by") or "A manager")
+        what = str(payload.get("what") or "edited")
+        was = str(payload.get("was") or "approved")
+        kind = str(payload.get("type", "time off"))
+        days = payload.get("days") or []
+        total = _hm(payload.get("hours"))
+        reason = str(payload.get("reason") or "")
+        left = payload.get("pto_remaining")
+        before = payload.get("before") or {}
+        verb = "revoked" if what == "revoked" else "changed"
+        subject = f"[Chicago BiFold] Time off {verb} by {by}: {worker}, {kind}"
+        state = {"approved": "approved", "pending": "still waiting for a decision", "declined": "declined"}.get(was, was)
+        day_lines = "\n".join(f"  {d.get('date')}: {_hm(d.get('hours'))} h" for d in days)
+        before_text = ""
+        if what != "revoked" and before:
+            before_text = (f"Before: {before.get('type', '')}, {_hm(before.get('hours'))} h\n"
+                           + "\n".join(f"  {d.get('date')}: {_hm(d.get('hours'))} h" for d in (before.get("days") or [])) + "\n\n")
+        effect = ("Their request was revoked: the days are given back" + (", the hours are off their timesheet and back in their balance." if was == "approved" else "; nothing was on their timesheet.")
+                  if what == "revoked" else
+                  "The decision is unchanged: it is still " + state + (" and the hours on their timesheet were moved to match." if was == "approved" else "."))
+        body_text = (f"{by} {verb} {worker}'s time-off request ({kind}, {total} h, {state}).\n\n"
+                     + before_text + (f"{'Revoked' if what == 'revoked' else 'Now'}:\n{day_lines}\n\n")
+                     + (f"Reason: {reason}\n" if reason else "") + effect + "\n"
+                     + (f"PTO available now: {_hm(left)} h\n" if left is not None else "")
+                     + f"\nOpen the Hub: {base_url.rstrip('/')}/timesheet")
+        rows_html = "".join(
+            f'<tr><td style="padding:6px 10px;">{html.escape(str(d.get("date")))}</td>'
+            f'<td style="padding:6px 10px;text-align:right;font-weight:700;">{_hm(d.get("hours"))} h</td></tr>' for d in days)
+        before_html = ""
+        if what != "revoked" and before:
+            before_rows = "".join(f'<li>{html.escape(str(d.get("date")))}: {_hm(d.get("hours"))} h</li>' for d in (before.get("days") or []))
+            before_html = (f'<div style="background:#f1f5f9;border-left:3px solid #64748b;padding:8px 12px;margin:10px 0;font-size:13px;">'
+                           f'<b>Before</b> ({html.escape(str(before.get("type", "")))}, {_hm(before.get("hours"))} h):'
+                           f'<ul style="margin:6px 0 0 18px;padding:0;">{before_rows}</ul></div>')
+        body_html = wrap_html_email(
+            title=f"Time off {verb}: {html.escape(worker)}",
+            body_content=f"""
+            <p><b>{html.escape(by)}</b> has <b style="color:#b45309;">{verb}</b> {html.escape(worker)}'s time-off request
+               (<b>{html.escape(kind)}</b>, {total} h, {html.escape(state)}).</p>
+            {before_html}
+            <table style="width:100%;border-collapse:collapse;font-size:13px;margin:12px 0;border:1px solid #e2e8f0;">
+              <tr style="background:#f1f5f9;color:#475569;font-size:11px;text-transform:uppercase;text-align:left;">
+                <th style="padding:6px 10px;">Day</th><th style="padding:6px 10px;text-align:right;">{'Hours given back' if what == 'revoked' else 'Hours now'}</th></tr>
+              {rows_html}
+            </table>
+            {f'<p style="background:#fff7ed;border-left:3px solid #b45309;padding:8px 12px;">Reason: {html.escape(reason)}</p>' if reason else ''}
+            <p style="font-size:13px;color:#475569;">{html.escape(effect)}
+               {('PTO available now: <b>' + _hm(left) + ' h</b>.') if left is not None else ''}</p>
+            """,
+            app_url=f"{base_url.rstrip('/')}/timesheet", button_text="Open the timesheet",
+        )
+
+    elif event in ("timesheet_week_submitted", "timesheet_week_decided", "timesheet_missing_submission"):
+        subject, body_text, body_html = _render_timesheet_week(event, payload, base_url, app_url)
 
     elif event == "hub_degraded":
         reason = payload.get("reason", "Access database unreachable or locked")

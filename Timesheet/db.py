@@ -61,10 +61,27 @@ def get_connection(db_path: str | None = None) -> sqlite3.Connection:
     return conn
 
 
+def _drop_pre_access_pto_cache(conn) -> None:
+    """
+    Before PTO moved to Access, the Hub kept its own copy of the PTO Tracker in these tables. They hold nothing
+    that is not in Access now, so an old layout is dropped and rebuilt as the cache (the next refresh refills it).
+    """
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(pto_absences)")}
+    if cols and "access_id" not in cols:
+        with conn:
+            for t in ("pto_staff", "pto_absences", "pto_confirmations"):
+                conn.execute(f"DROP TABLE IF EXISTS {t}")
+
+
+# (job type, service item): offered under the Time Off job. Paid, entered by a manager (workers do not request it).
+EXTRA_SERVICE_ITEMS = (("PTO", "Holiday pay"),)
+
+
 def init_db(db_path: str | None = None) -> None:
     """Create the schema if absent. Idempotent — safe on every startup."""
     conn = get_connection(db_path)
     try:
+        _drop_pre_access_pto_cache(conn)
         with conn:
             conn.executescript(
                 """
@@ -90,6 +107,89 @@ def init_db(db_path: str | None = None) -> None:
                 -- uniqueness that actually holds is on sq, not on the name.
                 CREATE UNIQUE INDEX IF NOT EXISTS idx_jobs_sq ON jobs (sq) WHERE sq IS NOT NULL;
                 CREATE INDEX IF NOT EXISTS idx_jobs_name ON jobs (job_name);
+
+                -- PTO page. These tables are only a CACHE of Access (T_Timeoff_logs, T_Timeoff_Balances,
+                -- T_Timeoff_Policy, T_Contacts), rebuilt from it on every refresh; nothing here is the record.
+                CREATE TABLE IF NOT EXISTS pto_staff (
+                    name_key     TEXT PRIMARY KEY,         -- lower-cased, single-spaced name
+                    contact_id   INTEGER NOT NULL,         -- T_Contacts.ID
+                    name         TEXT NOT NULL,
+                    status       TEXT NOT NULL DEFAULT 'Active',
+                    hire_date    TEXT NULL,                -- T_Contacts.[Joining Date]
+                    prior_years  REAL NOT NULL DEFAULT 0   -- T_Contacts.[Previous Service Years]
+                );
+                CREATE TABLE IF NOT EXISTS pto_balances (
+                    contact_id     INTEGER NOT NULL,
+                    year           INTEGER NOT NULL,
+                    beginning      REAL NOT NULL DEFAULT 0,   -- Beginning_Balance (carried forward)
+                    worked_before  REAL NOT NULL DEFAULT 0,   -- Hours_Worked_Before
+                    counted_from   TEXT NULL,                 -- Counted_From: the timesheet counts hours after this day
+                    ending         REAL NULL,                 -- Ending_Balance
+                    confirmed_date TEXT NULL,                 -- Confirmed_Date
+                    PRIMARY KEY (contact_id, year)
+                );
+                CREATE TABLE IF NOT EXISTS pto_absences (
+                    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                    access_id     INTEGER NULL,               -- T_Timeoff_logs.ID
+                    contact_id    INTEGER NOT NULL,
+                    name_key      TEXT NOT NULL DEFAULT '',
+                    day           TEXT NOT NULL,
+                    kind          TEXT NOT NULL,              -- pto | sick | auth | unpaid
+                    approval      TEXT NOT NULL DEFAULT '',   -- Absent Type: Approved / Partial Day
+                    hours         REAL NOT NULL DEFAULT 0,
+                    notes         TEXT NOT NULL DEFAULT '',
+                    status        TEXT NOT NULL DEFAULT 'approved',   -- pending | approved | declined
+                    request_id    INTEGER NULL,               -- Request_ID (rows asked for through the Hub)
+                    approved_by   TEXT NOT NULL DEFAULT '',
+                    approval_date TEXT NULL,
+                    requested_by  TEXT NOT NULL DEFAULT '',
+                    created_at    TEXT NULL,
+                    shown         INTEGER NOT NULL DEFAULT 0, -- the worker's grid has displayed the decision
+                    acked         INTEGER NOT NULL DEFAULT 0  -- a later sign-in cleared it
+                );
+                CREATE INDEX IF NOT EXISTS idx_pto_abs ON pto_absences (contact_id, day);
+                CREATE INDEX IF NOT EXISTS idx_pto_abs_req ON pto_absences (request_id);
+                CREATE TABLE IF NOT EXISTS pto_policy (
+                    name  TEXT PRIMARY KEY,
+                    value REAL NULL,
+                    text  TEXT NULL
+                );
+
+                -- Access levels (see access.py): role defaults and per-worker changes. Recorded in Access (T_Timesheet_Access*).
+                CREATE TABLE IF NOT EXISTS access_roles (
+                    role        TEXT NOT NULL,
+                    resource    TEXT NOT NULL,
+                    permission  TEXT NOT NULL,
+                    allow_self  INTEGER NOT NULL DEFAULT 0,
+                    allow_others INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (role, resource, permission)
+                );
+                CREATE TABLE IF NOT EXISTS access_overrides (
+                    employee    TEXT NOT NULL COLLATE NOCASE,
+                    resource    TEXT NOT NULL,
+                    permission  TEXT NOT NULL,
+                    allow_self  INTEGER NOT NULL DEFAULT 0,
+                    allow_others INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (employee, resource, permission)
+                );
+
+                -- Weekly sign-off (submit / approve / lock). Recorded in Access (T_Timesheet_Weeks); this is the Hub's copy.
+                CREATE TABLE IF NOT EXISTS week_status (
+                    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                    employee     TEXT NOT NULL COLLATE NOCASE,
+                    week_start   TEXT NOT NULL,
+                    status       TEXT NOT NULL DEFAULT 'open',      -- open | submitted | approved | returned
+                    unlocked     INTEGER NOT NULL DEFAULT 0,
+                    submitted_at TEXT NULL,
+                    submitted_by TEXT NULL,
+                    decided_at   TEXT NULL,
+                    decided_by   TEXT NULL,
+                    note         TEXT NULL,
+                    total_hours  REAL NULL,
+                    access_dirty INTEGER NOT NULL DEFAULT 0,
+                    updated_at   TEXT NULL,
+                    UNIQUE (employee, week_start)
+                );
 
                 CREATE TABLE IF NOT EXISTS service_items (
                     type     TEXT NOT NULL,
@@ -208,6 +308,11 @@ def init_db(db_path: str | None = None) -> None:
             # Both land in the same Notifications tab and the same pending
             # badge, because from the admin's side they are the same job: some
             # worker needs something approved before they can get on with it.
+            # Time-off requests stay on the worker's grid after a decision until their next sign-in:
+            # `shown` = the grid has displayed the decision, `acked` = a later sign-in cleared it.
+            for col in ("shown", "acked"):
+                if col not in existing_cr:
+                    conn.execute(f"ALTER TABLE change_requests ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")
             if "kind" not in existing_cr:
                 conn.execute(
                     "ALTER TABLE change_requests ADD COLUMN kind TEXT NOT NULL "
@@ -219,6 +324,14 @@ def init_db(db_path: str | None = None) -> None:
                 ") WHERE employee IS NULL AND entry_id NOT LIKE 'new%'"
             )
             conn.execute("UPDATE change_requests SET employee = requester WHERE employee IS NULL")
+
+            # Service items the workbook never had but the business uses. Added to every database (new or old) and, from there,
+            # to Access's T_TimeSheetServiceItems by the Hub's service-item sync.
+            for job_type, item in EXTRA_SERVICE_ITEMS:
+                conn.execute(
+                    "INSERT OR IGNORE INTO service_items (type, item, position) "
+                    "VALUES (?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM service_items WHERE type = ?))",
+                    (job_type, item, job_type))
 
             # Seed / populate known worker PINs for admin visibility and login
             from . import auth

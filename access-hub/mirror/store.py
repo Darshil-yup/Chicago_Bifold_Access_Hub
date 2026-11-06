@@ -23,7 +23,7 @@ import json
 import sqlite3
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
@@ -69,7 +69,17 @@ _INQUIRY_COLUMNS = (
     "has_customer_email",
     "is_broken_link",
     "do_not_contact",
+    "duplicate_of",
+    "recipient_override",
 )
+import contacts_rules as _contact_rules  # noqa: E402  (column list only; no I/O)
+
+_CONTACT_COLUMNS = ("id",) + tuple(_contact_rules.KEYS) + ("active", "date_created", "date_modified", "created_by", "modified_by")
+_CONTACT_SEARCH = ("company", "first_name", "middle_name", "last_name", "email", "business_phone", "direct_phone_1", "direct_phone_2",
+                   "mobile_phone_1", "mobile_phone_2", "city", "contact_type")
+_CONTACT_SORTS = {"company": "company COLLATE NOCASE", "name": "last_name COLLATE NOCASE, first_name COLLATE NOCASE",
+                  "contact_type": "contact_type COLLATE NOCASE", "city": "city COLLATE NOCASE", "state": "state COLLATE NOCASE",
+                  "date_modified": "date_modified"}
 
 
 def _now_iso() -> str:
@@ -94,6 +104,7 @@ class MirrorStore:
     def __init__(self, db_url: Optional[str] = None):
         self.db_path = _sqlite_path_from_url(db_url or config.MIRROR_DB_URL)
         self._lock = threading.Lock()
+        self._contact_tombstones: dict = {}   # id -> when the Hub deleted it (hides Access's read lag)
         if self.db_path not in (":memory:",):
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
@@ -163,6 +174,8 @@ class MirrorStore:
                     has_customer_email INTEGER DEFAULT 0,
                     is_broken_link     INTEGER DEFAULT 0,
                     do_not_contact     INTEGER DEFAULT 0,
+                    duplicate_of       INTEGER NULL,      -- the quote this one was copied from (T_Inquiry.Duplicate_Of)
+                    recipient_override TEXT DEFAULT '',   -- who this copy is addressed to (T_Inquiry.Recipient_Email)
                     extra_json         TEXT,
                     updated_at         TEXT NOT NULL
                 )
@@ -171,6 +184,10 @@ class MirrorStore:
             have = {r["name"] for r in self._conn.execute("PRAGMA table_info(inquiries)")}
             if "do_not_contact" not in have:  # mirror created before 1.6.3
                 self._conn.execute("ALTER TABLE inquiries ADD COLUMN do_not_contact INTEGER DEFAULT 0")
+            if "duplicate_of" not in have:  # mirror created before quotes could be copied for another recipient
+                self._conn.execute("ALTER TABLE inquiries ADD COLUMN duplicate_of INTEGER NULL")
+            if "recipient_override" not in have:
+                self._conn.execute("ALTER TABLE inquiries ADD COLUMN recipient_override TEXT DEFAULT ''")
             self._conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_inquiries_num ON inquiries(inquiry_number)"
             )
@@ -188,6 +205,13 @@ class MirrorStore:
                 )
                 """
             )
+            self._conn.execute(
+                "CREATE TABLE IF NOT EXISTS contacts ("
+                "id INTEGER PRIMARY KEY, "
+                + ", ".join(f"{k} TEXT" for k in _contact_rules.KEYS if k not in ("payment_terms", "credit_limit"))
+                + ", payment_terms INTEGER, credit_limit REAL, active INTEGER DEFAULT 1, "
+                  "date_created TEXT, date_modified TEXT, created_by TEXT, modified_by TEXT, search_text TEXT DEFAULT '')")
+            self._conn.execute("CREATE INDEX IF NOT EXISTS idx_contacts_company ON contacts(company COLLATE NOCASE)")
 
     # ── meta ────────────────────────────────────────────────────────────────
     def set_meta(self, key: str, value: Any) -> None:
@@ -207,6 +231,115 @@ class MirrorStore:
             return json.loads(row["value"])
         except (TypeError, ValueError):
             return row["value"]
+
+
+    # ── contacts ────────────────────────────────────────────────
+    @staticmethod
+    def _contact_values(r: dict) -> dict:
+        v = {c: r.get(c) for c in _CONTACT_COLUMNS}
+        v["id"] = int(r["id"])
+        v["active"] = 1 if r.get("active", True) else 0
+        v["search_text"] = " ".join(str(r.get(k) or "") for k in _CONTACT_SEARCH).lower()
+        return v
+
+    def _put_contact(self, r: dict) -> None:
+        v = self._contact_values(r)
+        cols = list(v)
+        self._conn.execute(f"INSERT OR REPLACE INTO contacts ({', '.join(cols)}) VALUES ({', '.join(':' + c for c in cols)})", v)
+
+    def replace_contacts(self, rows: Iterable[dict], now: Optional[datetime] = None) -> int:
+        """Full swap from Access, except a row the Hub saved a moment ago is kept while Access still shows the older version,
+        and a row the Hub created in the last 60 seconds is kept even if Access does not list it yet."""
+        incoming = [r for r in rows if r.get("id") is not None]
+        cutoff = (now or datetime.now()) - timedelta(seconds=60)
+        with self._lock, self._conn:
+            self._contact_tombstones = {k: t for k, t in self._contact_tombstones.items() if t >= cutoff}
+            incoming = [r for r in incoming if int(r["id"]) not in self._contact_tombstones]
+            local = {r["id"]: r["date_modified"] or "" for r in self._conn.execute("SELECT id, date_modified FROM contacts")}
+            keep = set()
+            for r in incoming:
+                mine = local.get(int(r["id"])) or ""
+                if mine > (r.get("date_modified") or ""):
+                    try:   # only a save from the last minute can still be hiding behind Access's read lag
+                        if datetime.fromisoformat(str(mine)) >= cutoff:
+                            keep.add(int(r["id"]))
+                    except (ValueError, TypeError):
+                        pass
+            incoming_ids = {int(r["id"]) for r in incoming}
+            fresh = set()
+            for cid, created in self._conn.execute("SELECT id, date_created FROM contacts").fetchall():
+                if cid in incoming_ids or not created:
+                    continue
+                try:
+                    if datetime.fromisoformat(str(created)) >= cutoff:
+                        fresh.add(int(cid))
+                except (ValueError, TypeError):
+                    pass
+            doomed = [c for c in local if int(c) not in incoming_ids and int(c) not in fresh]
+            for cid in doomed:
+                self._conn.execute("DELETE FROM contacts WHERE id = ?", (int(cid),))
+            for r in incoming:
+                if int(r["id"]) not in keep:
+                    self._put_contact(r)
+        return len(incoming)
+
+    def upsert_contact(self, row: dict) -> None:
+        with self._lock, self._conn:
+            self._put_contact(row)
+
+    def remove_contact(self, cid: int, now: Optional[datetime] = None) -> None:
+        with self._lock, self._conn:
+            self._contact_tombstones[int(cid)] = now or datetime.now()
+            self._conn.execute("DELETE FROM contacts WHERE id = ?", (int(cid),))
+
+    @staticmethod
+    def _contact_out(r) -> dict:
+        d = {k: r[k] for k in _CONTACT_COLUMNS}
+        d["active"] = bool(d["active"])
+        return d
+
+    def get_contact(self, cid: int) -> Optional[dict]:
+        with self._lock:
+            r = self._conn.execute("SELECT * FROM contacts WHERE id = ?", (int(cid),)).fetchone()
+        return self._contact_out(r) if r else None
+
+    @staticmethod
+    def _contact_where(q: str, contact_type: str, state: str, active: str) -> tuple:
+        where, args = [], []
+        for word in (q or "").lower().split():
+            where.append("search_text LIKE ?")
+            args.append(f"%{word}%")
+        if contact_type:
+            where.append("contact_type = ?")
+            args.append(contact_type)
+        if state:
+            where.append("state = ?")
+            args.append(state)
+        if active == "active":
+            where.append("active = 1")
+        elif active == "inactive":
+            where.append("active = 0")
+        return ((" WHERE " + " AND ".join(where)) if where else ""), args
+
+    def list_contacts(self, q: str = "", contact_type: str = "", state: str = "", active: str = "active", sort: str = "company",
+                      desc: bool = False, page: int = 1, page_size: int = 50) -> dict:
+        where, args = self._contact_where(q, contact_type, state, active)
+        order = _CONTACT_SORTS.get(sort, _CONTACT_SORTS["company"])
+        page, page_size = max(1, int(page)), max(1, min(int(page_size), 5000))
+        with self._lock:
+            total = self._conn.execute("SELECT COUNT(*) FROM contacts" + where, args).fetchone()[0]
+            rows = self._conn.execute(
+                f"SELECT * FROM contacts{where} ORDER BY {order} {'DESC' if desc else 'ASC'}, id LIMIT ? OFFSET ?",
+                [*args, page_size, (page - 1) * page_size]).fetchall()
+        return {"items": [self._contact_out(r) for r in rows], "total": total}
+
+    def contact_filters(self) -> dict:
+        with self._lock:
+            types = [r[0] for r in self._conn.execute(
+                "SELECT DISTINCT contact_type FROM contacts WHERE contact_type IS NOT NULL ORDER BY contact_type COLLATE NOCASE")]
+            states = [r[0] for r in self._conn.execute(
+                "SELECT DISTINCT state FROM contacts WHERE state IS NOT NULL AND state <> '' ORDER BY state COLLATE NOCASE")]
+        return {"types": types, "states": states}
 
     # ── writes (full swap) ──────────────────────────────────────────────────
     def replace_parts(self, rows: Iterable[dict]) -> int:
@@ -340,6 +473,8 @@ class MirrorStore:
                 "has_customer_email": 1 if (r.get("customer_email") or "").strip() else 0,
                 "is_broken_link": 1 if r.get("is_broken_link") else 0,
                 "do_not_contact": 1 if r.get("do_not_contact") else 0,
+                "duplicate_of": r.get("duplicate_of"),
+                "recipient_override": (r.get("recipient_override") or "").strip(),
             }
             extra = {
                 k: v for k, v in r.items()
@@ -359,14 +494,16 @@ class MirrorStore:
                     job_site_name, job_site_address, status_id, status_name,
                     source_id, source_name, role_id, role_name, project_type_id,
                     project_type_name, project_info, project_details, recorded_by,
-                    has_customer_email, is_broken_link, do_not_contact, extra_json, updated_at
+                    has_customer_email, is_broken_link, do_not_contact, duplicate_of, recipient_override,
+                    extra_json, updated_at
                 ) VALUES (
                     :inquiry_id, :inquiry_number, :inquiry_date, :customer_id, :customer_name,
                     :customer_company, :customer_email, :customer_phone, :project_id,
                     :job_site_name, :job_site_address, :status_id, :status_name,
                     :source_id, :source_name, :role_id, :role_name, :project_type_id,
                     :project_type_name, :project_info, :project_details, :recorded_by,
-                    :has_customer_email, :is_broken_link, :do_not_contact, :extra_json, :updated_at
+                    :has_customer_email, :is_broken_link, :do_not_contact, :duplicate_of, :recipient_override,
+                    :extra_json, :updated_at
                 )
                 """,
                 [{**p, "updated_at": ts} for p in prepared],
@@ -472,6 +609,13 @@ class MirrorStore:
             where_clauses.append("has_customer_email = 1")
         elif he_clean in ("0", "false", "no", "missing_email"):
             where_clauses.append("has_customer_email = 0")
+        elif he_clean in ("dup", "duplicates"):
+            # Possible duplicates: the same job (same text) going to the same address, more than once.
+            where_clauses.append(
+                "inquiry_id IN (SELECT a.inquiry_id FROM inquiries a JOIN ("
+                "SELECT LOWER(customer_email) AS e, LOWER(project_info) AS p FROM inquiries "
+                "WHERE customer_email <> '' AND TRIM(project_info) <> '' AND do_not_contact = 0 GROUP BY e, p HAVING COUNT(*) > 1) d "
+                "ON LOWER(a.customer_email) = d.e AND LOWER(a.project_info) = d.p WHERE a.do_not_contact = 0)")
 
         where_sql = f" WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
 
@@ -484,9 +628,9 @@ class MirrorStore:
             f"SELECT {cols} FROM inquiries{where_sql} "
             f"ORDER BY CASE WHEN inquiry_date IS NULL OR inquiry_date = '' THEN 0 ELSE 1 END DESC, "
             f"inquiry_date DESC, inquiry_id DESC "
-            f"LIMIT ? OFFSET ?"
+            f"{'LIMIT ? OFFSET ?' if limit and limit > 0 else ''}"
         )
-        cur = self._conn.execute(data_sql, tuple(params + [max(1, limit), max(0, offset)]))
+        cur = self._conn.execute(data_sql, tuple(params + ([max(1, limit), max(0, offset)] if limit and limit > 0 else [])))
         items = [dict(row) for row in cur.fetchall()]
 
         return {
@@ -511,6 +655,38 @@ class MirrorStore:
             )
         row = cur.fetchone()
         return dict(row) if row else None
+
+    def duplicate_counts(self, items: Iterable[dict]) -> dict[int, int]:
+        """{inquiry_id: how many OTHER working quotes have the same email and the same job text} for the quotes given (only those with any)."""
+        # A quote with no job text cannot be called a duplicate of anything.
+        items = [it for it in items if (it.get("customer_email") or "").strip() and (it.get("project_info") or "").strip()
+                 and it.get("inquiry_id") is not None]
+        if not items:
+            return {}
+        emails = sorted({it["customer_email"].strip().lower() for it in items})
+        counts: dict[tuple, int] = {}
+        for i in range(0, len(emails), 500):
+            part = emails[i:i + 500]
+            for r in self._conn.execute(
+                    f"SELECT LOWER(customer_email) AS e, LOWER(project_info) AS p, COUNT(*) AS n FROM inquiries "
+                    f"WHERE do_not_contact = 0 AND LOWER(customer_email) IN ({','.join('?' for _ in part)}) GROUP BY e, p", part):
+                counts[(r["e"], r["p"])] = r["n"]
+        out = {}
+        for it in items:
+            n = counts.get((it["customer_email"].strip().lower(), (it.get("project_info") or "").strip().lower()), 1) - 1
+            if n > 0 and not it.get("do_not_contact"):
+                out[int(it["inquiry_id"])] = n
+        return out
+
+    def add_inquiry(self, item: dict) -> None:
+        """Show a quote the Hub has just filed in Access at once (a copy for another recipient); the next refresh re-reads the real row."""
+        row = {c: item.get(c) for c in _INQUIRY_COLUMNS}
+        row["extra_json"] = item.get("extra_json")
+        row["updated_at"] = _now_iso()
+        cols = list(row)
+        with self._lock, self._conn:
+            self._conn.execute(
+                f"INSERT OR REPLACE INTO inquiries ({', '.join(cols)}) VALUES ({', '.join(':' + c for c in cols)})", row)
 
     def set_inquiry_status(self, inquiry_id: int, status_id: int, status_name: str) -> None:
         """Show a status change at once; the next Access refresh re-reads the real value."""

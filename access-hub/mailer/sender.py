@@ -7,7 +7,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from typing import Optional
+from typing import Any, Optional
 
 import config
 from mailer import email_store
@@ -108,7 +108,13 @@ def _update_reminder_log_status(
             )
         conn.close()
     except Exception:
-        pass
+        return
+    if db_path is None:
+        try:
+            import followup_access
+            followup_access.flush()          # the sent log lives in Access too (T_Followup_SendLog)
+        except Exception:  # noqa: BLE001 - retried on the next refresh
+            pass
 
 
 def _resolve_row_provider(
@@ -152,7 +158,8 @@ def _resolve_row_provider(
             username=profile.get("smtp_username", ""),
             password=password,
             default_from=profile.get("from_address", ""),
-            default_reply_to=profile.get("reply_to", ""),
+            # A mailbox without its own Reply-To uses the system-wide one, as the Quotes page tells the office.
+            default_reply_to=profile.get("reply_to") or email_store.get_setting("reply_to", db_path=db_path) or config.EMAIL_REPLY_TO or "",
         )
     except SecretDecryptError:
         return _UnusableProvider(

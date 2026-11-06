@@ -127,6 +127,37 @@ def test_dispatch_due_reminders_and_advance_schedule(test_env: dict):
     assert len(email_store.get_outbox(event="quote_followup", db_path=db_path)) == 1
 
 
+def test_nothing_is_sent_while_the_page_address_is_set_but_the_link_key_is_missing(test_env: dict, monkeypatch):
+    """Links signed with the Hub's own key are refused by the hosted page ("link not valid"), so no such email may go out."""
+    import config
+    from mailer import followup_email
+    db_path, fake_provider = test_env["db_path"], test_env["fake_provider"]
+    monkeypatch.setattr(followup_email, "hosted_page_url", lambda: "https://page.example.com")
+    monkeypatch.setattr(config, "FOLLOWUP_SECRET", "")
+
+    with pytest.raises(ValueError, match="FOLLOWUP_SECRET"):
+        reminder_scheduler.send_now_reminder("2026-1002-01", db_path=db_path)
+    assert fake_provider.sent_messages == []
+
+    due_dt = datetime.datetime(2026, 10, 2, 12, 0, tzinfo=datetime.timezone.utc)
+    reminder_store.save_followup_series(
+        inquiry_id=201,
+        data={"inquiry_number": "2026-1002-01", "customer_id": 901, "customer_name": "Metro Glass Contractors",
+              "recipient_email": "purchasing@metroglass.com", "frequency": "weekly", "max_count": 3,
+              "first_due": due_dt, "enabled": True},
+        db_path=db_path,
+    )
+    res = reminder_scheduler.dispatch_due_reminders(
+        db_path=db_path, force=True, now_dt=datetime.datetime(2026, 10, 2, 13, 0, tzinfo=datetime.timezone.utc))
+    assert res["dispatched"] == 0 and "FOLLOWUP_SECRET" in res["reason"]
+    series = reminder_store.get_followup_series(201, db_path=db_path)
+    assert series["sent_count"] == 0 and series["next_due"] == "2026-10-02 12:00:00"      # the schedule is untouched
+    assert email_store.get_outbox(event="quote_followup", db_path=db_path) == []
+
+    monkeypatch.setattr(config, "FOLLOWUP_SECRET", "link-key")                               # fixed: it goes out again
+    assert reminder_scheduler.send_now_reminder("2026-1002-01", db_path=db_path)["success"] is True
+
+
 def test_stop_rule_when_inquiry_status_changes(test_env: dict):
     db_path = test_env["db_path"]
     m_store = test_env["mirror_store"]

@@ -26,12 +26,14 @@ export interface OutboxItem {
     created_at: string;
     attempts: number;
     last_error?: string;
+    hold?: boolean;             // inventory counts only: save as a draft to review and submit later
 }
 
 export interface EnqueueInput {
     transaction_type: OutboxTxType;
     employee_name: string;
     payload: any;
+    hold?: boolean;
 }
 
 let flushing = false;
@@ -75,6 +77,7 @@ export async function enqueue(input: EnqueueInput): Promise<OutboxItem> {
         payload: input.payload,
         created_at: new Date().toISOString(),
         attempts: 0,
+        ...(input.hold ? { hold: true } : {}),
     };
     const items = await read();
     items.push(item);
@@ -122,6 +125,7 @@ export async function flush(): Promise<FlushResult> {
                     employee_name: item.employee_name,
                     client_txn_id: item.client_txn_id,
                     payload: item.payload,
+                    ...(item.hold ? { hold: true } : {}),
                 });
                 await write((await read()).filter((i) => i.id !== item.id));
                 sent++;

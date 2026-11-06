@@ -197,11 +197,12 @@ def test_a_fresh_punch_in_a_newer_week_than_any_entry_is_not_hidden():
     open on the latest week with ENTRIES, so today's punch sat in a week the Clock
     tab never showed and looked unrecorded.
     """
-    newer = _week_iso(2)  # a week after every seeded entry
-    punch_day = (date.fromisoformat(newer) + timedelta(days=2)).isoformat()
+    newer = _week_iso(0)  # this week: it has no entries yet, last week does
+    punch_day = date.today().isoformat()
     conn = tdb.get_connection()
     try:
         with conn:
+            conn.execute("DELETE FROM entries WHERE week_start >= ?", (newer,))
             conn.execute(
                 "INSERT INTO clock_events (employee, work_date, clock_in, clock_out, no_lunch, duration, updated_at) "
                 "VALUES ('Alpha', ?, ?, NULL, 0, NULL, ?)",

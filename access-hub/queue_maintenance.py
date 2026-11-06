@@ -42,7 +42,7 @@ from database import get_db_connection, init_db
 PURGEABLE = ("synced", "discarded")
 
 # Statuses that must survive regardless of age — asserted in tests.
-PROTECTED = ("pending", "needs_review")
+PROTECTED = ("pending", "needs_review", "draft")
 
 DEFAULT_SYNCED_DAYS = 90
 DEFAULT_DISCARDED_DAYS = 30

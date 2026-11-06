@@ -8,7 +8,12 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Optional
 
+import base64
+import re
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 import config
@@ -46,6 +51,7 @@ class EmailSettingsUpdate(BaseModel):
     from_address: str = Field(default="hub@chicagobifold.com", max_length=255)
     reply_to: Optional[str] = Field(default="", max_length=255)
     dev_redirect: Optional[str] = Field(default="", max_length=255)
+    company_holidays: Optional[str] = Field(default=None, max_length=250)    # extra days the company is closed (YYYY-MM-DD, comma separated)
 
 
 class RuleUpdate(BaseModel):
@@ -92,8 +98,8 @@ class MessageTemplateCreateOrUpdate(BaseModel):
     kind: str = Field(default="quote_followup", max_length=50)
     name: str = Field(min_length=1, max_length=100)
     subject: str = Field(min_length=1, max_length=255)
-    body_text: str = Field(min_length=1, max_length=5000)
-    body_html: Optional[str] = Field(default=None, max_length=20000)
+    body_text: str = Field(min_length=1, max_length=20000)
+    body_html: Optional[str] = Field(default=None, max_length=200000)
     is_default: Optional[bool] = Field(default=False)
 
 
@@ -151,6 +157,7 @@ def get_email_settings():
         "from_address": email_store.get_setting("from_address") or config.EMAIL_FROM,
         "reply_to": email_store.get_setting("reply_to") or config.EMAIL_REPLY_TO,
         "dev_redirect": active_dev_redirect(),
+        "company_holidays": email_store.get_setting("company_holidays") or "",
         "password_set": email_store.has_secret("smtp_password") or bool(config.EMAIL_SMTP_PASS),
         "password_unreadable": email_store.secret_unreadable("smtp_password"),
     }
@@ -187,6 +194,17 @@ def save_email_settings(body: EmailSettingsUpdate):
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=f"Invalid dev redirect address: {body.dev_redirect!r}",
         )
+
+    if body.company_holidays is not None:
+        from datetime import date as _date
+        days = [p.strip() for p in body.company_holidays.replace(";", ",").split(",") if p.strip()]
+        for d in days:
+            try:
+                _date.fromisoformat(d)
+            except ValueError:
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                    detail=f"Company holidays: '{d}' is not a date (use YYYY-MM-DD, separated by commas).")
+        email_store.set_setting("company_holidays", ", ".join(days))
 
     email_store.set_setting("enabled", "1" if body.enabled else "0")
     email_store.set_setting("provider", body.provider.strip().lower())
@@ -292,6 +310,8 @@ def get_template_info(event: str):
         "change_request_submitted": {"worker": "Frank Davis", "requester": "Frank Davis", "week_start": "2026-09-27", "reason": "Missing 2 hours Friday"},
         "change_request_decided": {"worker": "Frank Davis", "decision": "approved", "reviewer": "Admin", "week_start": "2026-09-27"},
         "queue_needs_review": {"row_id": 42, "transaction_type": "receiving", "employee_name": "Bob", "error": "Unknown Part Number"},
+        "time_off_changed": {"worker": "Frank Davis", "by": "Admin", "what": "edited", "was": "approved", "type": "P.T.O.", "hours": 6,
+                             "days": [{"date": "2026-11-12", "hours": 6}], "before": {"type": "P.T.O.", "hours": 8, "days": [{"date": "2026-11-12", "hours": 8}]}},
         "hub_degraded": {"reason": "MS Access file lock timed out"},
         "hub_recovered": {},
         "test_message": {"to": "admin@chicagobifold.com"},
@@ -328,10 +348,11 @@ def preview_template(event: str, body: PreviewRequest):
 def list_outbox(
     status: Optional[str] = Query(default=None),
     event: Optional[str] = Query(default=None),
-    limit: int = Query(default=50, ge=1, le=200),
+    limit: int = Query(default=50, ge=0, le=100000, description="Page size; 0 = every row"),
+    offset: int = Query(default=0, ge=0),
 ):
-    """View outbound delivery history and queue state."""
-    return email_store.get_outbox(status=status, event=event, limit=limit)
+    """View outbound delivery history and queue state, newest first, a page at a time."""
+    return email_store.get_outbox(status=status, event=event, limit=limit, offset=offset)
 
 
 @router.post("/outbox/{outbox_id}/retry")
@@ -552,7 +573,117 @@ def delete_message_template_endpoint(template_id: int):
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Template #{template_id} not found",
         )
+    f = _original_file(template_id)
+    if f is not None:
+        try:
+            f.unlink()
+        except OSError:
+            pass
+    import oft_import
+    oft_import.delete_images(template_id)
     return {"success": True, "id": template_id}
+
+
+# ── Upload a template made elsewhere (Outlook .oft / .msg, .html, .txt) and view it ─────────────────────
+
+def _templates_folder() -> Path:
+    from Timesheet import db as tdb
+    return Path(tdb.DB_PATH).resolve().parent / "mail-templates"
+
+
+def _original_file(template_id: int) -> Optional[Path]:
+    d = _templates_folder()
+    return next(iter(sorted(d.glob(f"{int(template_id)}.*"))), None) if d.is_dir() else None   # "<id>.<ext>"; the pictures are "<id>-img<n>.<ext>"
+
+
+class TemplateImportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    filename: str = Field(min_length=1, max_length=255)
+    data: str = Field(min_length=1, description="the file, base64 encoded")
+    name: Optional[str] = Field(default=None, max_length=100)
+    kind: str = Field(default="quote_followup", max_length=50)
+    save: bool = Field(default=False, description="false = only read the file and show what it holds")
+
+
+@router.post("/message-templates/import")
+def import_message_template(body: TemplateImportRequest):
+    """
+    Read an uploaded mail template (Outlook .oft or .msg, .html, .txt) and show what it holds. With save=true it is also kept as a message
+    template (subject, text and HTML body) and the original file is stored, so it can be viewed or downloaded later exactly as it was made.
+    Pictures inside the file are kept with the template and go out inside the e-mails.
+    """
+    import oft_import
+    try:
+        raw = base64.b64decode(body.data, validate=False)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(status_code=422, detail="The file could not be read (it was not sent correctly).")
+    try:
+        got = oft_import.parse_template_file(body.filename, raw)
+    except oft_import.TemplateFileError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    clean = oft_import.clean_html(got["html"] or "", keep_images=body.save)
+    text = (got["text"] or "").strip() or oft_import._html_to_text(clean)
+    subject = (got["subject"] or "").strip() or Path(body.filename).stem
+    out = {
+        "subject": subject[:255], "body_text": text[:20000], "body_html": clean[:200000] or None, "kind": got["kind"],
+        "images": [{"name": i["name"], "mime": i["mime"], "bytes": len(i["data"])} for i in got["images"]],
+        "preview_html": oft_import.inline_images(got["html"] or clean, got["images"]),
+        "text_empty": not text,
+    }
+    if not body.save:
+        return out
+    name = (body.name or "").strip() or Path(body.filename).stem[:100]
+    if not text and not clean:
+        raise HTTPException(status_code=422, detail="There is no message text in this file to save.")
+    tid = reminder_store.save_template({"kind": body.kind, "name": name, "subject": out["subject"],
+                                        "body_text": text or " ", "body_html": out["body_html"], "is_default": False})
+    d = _templates_folder()
+    d.mkdir(parents=True, exist_ok=True)
+    ext = re.sub(r"[^a-z0-9]", "", Path(body.filename).suffix.lower()) or "bin"
+    (d / f"{int(tid)}.{ext}").write_bytes(raw)
+    if got["images"]:                      # the pictures go out with the e-mail: kept as files, referenced by cid
+        with_pics = oft_import.store_images(tid, clean, got["images"])
+        reminder_store.save_template({"id": tid, "kind": body.kind, "name": name, "subject": out["subject"],
+                                      "body_text": text or " ", "body_html": with_pics, "is_default": False})
+        out["body_html"] = with_pics[:200000]
+    out.update(id=tid, saved=True)
+    return out
+
+
+@router.get("/message-templates/{template_id}/view", response_class=HTMLResponse)
+def view_message_template(template_id: int):
+    """The template as it was made: the uploaded file with its pictures, else the saved HTML or text, on a plain page."""
+    import oft_import
+    tmpl = reminder_store.get_template(template_id)
+    if not tmpl:
+        raise HTTPException(status_code=404, detail=f"Template #{template_id} not found")
+    page = None
+    f = _original_file(template_id)
+    if f is not None:
+        try:
+            got = oft_import.parse_template_file(f.name, f.read_bytes())
+            page = oft_import.inline_images(got["html"] or oft_import._text_to_html(got["text"]), got["images"])
+        except Exception:  # noqa: BLE001 - fall back to what was saved
+            page = None
+    if page is None:
+        page = tmpl.get("body_html") or oft_import._text_to_html(tmpl.get("body_text") or "")
+    if not re.search(r"(?i)<html", page):
+        page = f"<!doctype html><html><head><meta charset='utf-8'><title>{_h(tmpl.get('name'))}</title></head><body style='font-family:Segoe UI,Arial,sans-serif;max-width:720px;margin:24px auto;padding:0 16px'>{page}</body></html>"
+    return HTMLResponse(page, headers={"Cache-Control": "no-store"})
+
+
+@router.get("/message-templates/{template_id}/original")
+def download_original_template(template_id: int):
+    f = _original_file(template_id)
+    if f is None:
+        raise HTTPException(status_code=404, detail="No uploaded file is kept for this template.")
+    return FileResponse(f, filename=f.name, media_type="application/octet-stream")
+
+
+def _h(v) -> str:
+    import html
+    return html.escape(str(v or ""))
 
 
 @router.post("/message-templates/preview")

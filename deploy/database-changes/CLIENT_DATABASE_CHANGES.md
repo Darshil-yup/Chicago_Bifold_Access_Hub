@@ -85,6 +85,57 @@ Please send us the ID that Access assigns to each one, so we can link them.
 
 **Also confirm** that Emanuel Ivy (ID 4438) and Caleb (ID 4044) are the same Emanuel and Caleb who use the timesheet.
 
+
+## 6. Time off: `T_Timeoff_logs`, and employment dates on contacts
+
+The PTO Tracker workbook becomes an Access table, so time off lives in the company database.
+
+| `T_Timeoff_logs` column | Meaning |
+|---|---|
+| `ID` | the "#" of the sheet (automatic) |
+| `Employee_ID` | the person: `T_Contacts.ID` (an Employee contact) |
+| `AbsenceType_ID` | "Absent Type": `T_Timeoff_AbsenceType` (Approved, Partial Day) |
+| `TimeoffType_ID` | "PTO Type": `T_Timeoff_Type` (PTO, Sick, Autho. Absence, Unpaid) |
+| `Timeoff_Date`, `Hours`, `Notes` | Date, Hours, Notes |
+| `ApprovalStatus_ID` | the approval status, from `T_Timeoff_ApprovalStatus` (1 Pending, 2 Approved, 3 Declined) |
+| `ApprovalDate` | the date the entry was approved or declined (empty until decided) |
+| `Approved_by` | the name of the person who approved or declined it (empty until decided) |
+| `Request_ID` | groups the day rows of one request, so a request for several days is approved or declined as one |
+| `DateCreated`, `DateModified`, `CreatedBy`, `ModifiedBy` | audit columns, as on the other tables |
+
+### PTO balances and rules (also in Access)
+
+Everything the Hub uses for PTO is in Access, so you can check it and change it there. The Hub only reads it.
+
+| Table | What it holds |
+|---|---|
+| `T_Timeoff_Balances` | one row per worker and year: `Beginning_Balance` (hours carried forward from last year), `Hours_Worked_Before` (hours worked this year before the timesheet counts them, from `Counted_From`), `Ending_Balance` (filled at the end of the year), `Confirmed_Date` (when the worker confirmed the beginning balance) |
+| `T_Timeoff_Policy` | the numbers behind the rules: PTO hours per year of service (10), the yearly cap (120), the base hours (2000), sick leave hours (16) and wait (90 days), the **carry-forward limit** (blank = everything carries forward) and the **approver name** written to `Approved_by` |
+| `T_Email_AlertRules` | who is emailed for each event: on/off, the recipients (full copy), the view-only copy list, instant or digest, and a description. Edit a row in Access and the Hub uses it within a minute; edits made on the Hub's Email page are written here. Starts empty - the Hub fills it with the rules it already uses |
+| `T_Email_Templates` | the follow-up (quote reminder) email templates: name, subject, wording (plain text and HTML) and which one is the default. Same behaviour as the alert rules. Mailbox passwords are deliberately **not** kept in Access |
+| `T_Email_Mailboxes` | the mailboxes the Hub sends from: label, display name, from and reply-to addresses, SMTP host, port, security (starttls / ssl / none), username, daily send limit, default and enabled. **The password is not stored in this table** (see `T_Email_Secrets`, encrypted). **PasswordSet** says whether the Hub has one; set or change the password on the Hub's Email page. A mailbox added here sends nothing until its password is set there |
+| `T_Email_Settings` | the mail-server settings from the Email page: sending on/off (`enabled`), provider, host, port, TLS, user, from and reply-to addresses, and the test redirect address (`dev_redirect`) |
+| `T_Hub_Settings` | the addresses the Hub puts in its links: `public_app_url` (the worker app address in emails and QR codes), `admin_link_url` (the address managers' approval links open, e.g. one that works away from the shop) and `followup_public_url` (the page customers answer follow-ups on). A fourth row, `hours_display`, chooses how hours are shown: `decimal` (8.27, the default) or `hhmm` (8:16). Change one here and the Hub uses it within a minute; the Dashboard fields write here too |
+| `T_Email_Outbox` | every email the Hub has queued, with who it went to, the subject and wording, **Status** (queued / sending / sent / failed / discarded), how many attempts, the next attempt, when it was sent and the last error. Check what went out here. To cancel a waiting email set its Status to `discarded`; to send a failed one again set it to `queued`. Times are UTC. The Hub does the actual sending from its own working copy (a shared Access file cannot safely hand each email to exactly one sender), and keeps the two in step within a minute |
+| `T_Email_Secrets` | the mailbox passwords, **encrypted**. Windows locks them to the Hub PC and its account, so the values here are unreadable scrambled text to anyone else - you can see that a password is stored but cannot read or type one here. Set or change a password on the Hub's Email page. Because they are locked to the Hub PC, a copy of the database restored on another PC keeps them but cannot use them until the passwords are entered again |
+| `T_Followup_Schedules` | one row per quote with a follow-up schedule: who is reminded, how often (weekly / bi-weekly / monthly / quarterly), how many reminders at most and how many sent, when the next one is due, the last one sent, and **Status** (active / paused / stopped). Change the next due date, pause a quote (Status = paused) or stop it right here and the Hub follows within a minute. **Times are UTC** (Chicago time + 5 or 6 hours). Starts empty - the Hub fills it with the schedules it is running |
+| `T_Followup_Settings` | the reminder settings: master on/off, sending window (start/end hour, days, time zone), default copy address and subject format |
+| `T_Followup_SendLog` | the reminder sent log: one row for every follow-up email the Hub queued, with the quote, the recipient, when it was due and sent, and its **Status** (queued / sent / failed) and the error if it failed. Written by the Hub as reminders go out; times are UTC. Starts empty - the Hub copies its existing log up once |
+| `T_Contacts` | `Joining Date` and the new `Previous Service Years` (credit for earlier work) |
+| `T_Timeoff_logs` | every day of time off, with `Request_ID` grouping the days of one request |
+
+Relationships are enforced: a log row must point at a real contact and use a listed type, and a
+contact that has time off logged cannot be deleted.
+
+`T_Contacts` gets two new columns for workers: **`Joining Date`** and **`Probation Days`**
+(the number of days the probation period lasts; leave empty if not applicable).
+
+`upgrade_database.py` creates all of this, fills the two lookup tables, sets the Joining Date of the
+six people in the tracker and imports their 61 logged absences (two rows have no PTO Type in the
+tracker and are imported with the type left empty). The imported history is marked **Approved**; the tracker did not record approval dates, so those are left empty. The structure alone is in `manual_changes.sql`.
+
+**Then link the new tables into your front-end** (`DBMS.accdb`), or they will not show in its navigation pane: run `link_timeoff_tables.ps1`, or in Access use External Data > New Data Source > From Database > Access > *Link to the data source*.
+
 ---
 
 ## What the Hub will write from now on
