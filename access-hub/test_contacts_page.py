@@ -6,7 +6,7 @@ from main import app
 
 client = TestClient(app)
 IDS = ["detail-contacts", "ct-search", "ct-type", "ct-state", "ct-active", "ct-add", "ct-export", "ct-synced", "ct-rows",
-       "ct-count", "ct-prev", "ct-next", "ct-page", "ct-panel", "ct-dialog"]
+       "ct-count", "ct-prev", "ct-next", "ct-page", "ct-modal-bg", "ct-modal", "ct-dialog"]
 
 
 def _page():
@@ -83,3 +83,19 @@ def test_inquiries_comment_sits_above_the_inquiries_section_and_markers_exist():
     j = html.index('id="detail-inquiries"')
     assert "inquiries pipeline (Phase 1)" not in html[i - 200:i]
     assert "inquiries pipeline (Phase 1)" in html[j - 200:j]
+
+
+def test_contacts_use_a_quotes_style_modal_card_not_a_side_panel():
+    html = _page()
+    assert "ct-panel" not in html
+    assert '<div class="modal-bg" id="ct-modal-bg">' in html
+    assert re.search(r'<div class="modal" id="ct-modal"', html)
+    section = html[html.index('id="detail-contacts"'):html.index("</section>", html.index('id="detail-contacts"'))]
+    assert "ct-panel" not in section and "flex:1; min-width:0" not in section
+
+
+def test_card_script_is_an_accessible_dialog_with_escape_and_backdrop_close():
+    b = _block()
+    assert "aria-modal" in b and "aria-labelledby" in b and '"Escape"' in b
+    assert "ct-modal-bg" in b and "e.target === bg" in b
+    assert "Discard your changes?" in b and "Keep editing" in b
