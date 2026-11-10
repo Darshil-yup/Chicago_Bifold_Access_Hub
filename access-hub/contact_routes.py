@@ -120,11 +120,22 @@ def _run(fn, cid: Optional[int] = None):
 
 @router.get("")
 def list_contacts(q: str = "", contact_type: str = "", state: str = "", active: str = Query("active", pattern="^(active|inactive|all)$"),
-                  sort: str = "company", desc: bool = False, page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200)):
+                  sort: str = "company", desc: bool = False, page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200),
+                  company: str = "", name: str = "", email: str = "", phone: str = "", city: str = ""):
     st = mirror_store()
-    res = st.list_contacts(q, contact_type, state, active, sort, desc, page, page_size)
+    res = st.list_contacts(q, contact_type, state, active, sort, desc, page, page_size,
+                           company=company, name=name, email=email, phone=phone, city=city)
     return {"items": [_shape(r) for r in res["items"]], "total": res["total"], "page": page, "page_size": page_size,
             "synced_at": st.get_meta("contacts_synced_at")}
+
+
+@router.get("/summary")
+def contact_summary(q: str = "", contact_type: str = "", state: str = "", active: str = Query("active", pattern="^(active|inactive|all)$"),
+                    company: str = "", name: str = "", email: str = "", phone: str = "", city: str = ""):
+    """Contacts per type for the current filters (the Pipeline view's columns). A typeless contact comes back as contact_type null;
+    ask the list endpoint for those with contact_type=__none__."""
+    return mirror_store().contact_type_counts(q, contact_type, state, active, company=company, name=name, email=email,
+                                              phone=phone, city=city)
 
 
 @router.get("/meta")
@@ -141,10 +152,12 @@ def zip_lookup(zip5: str):
 
 
 @router.get("/export/csv")
-def export_csv(q: str = "", contact_type: str = "", state: str = "", active: str = Query("active", pattern="^(active|inactive|all)$")):
+def export_csv(q: str = "", contact_type: str = "", state: str = "", active: str = Query("active", pattern="^(active|inactive|all)$"),
+               company: str = "", name: str = "", email: str = "", phone: str = "", city: str = ""):
     st, rows, page = mirror_store(), [], 1
     while True:
-        res = st.list_contacts(q, contact_type, state, active, "company", False, page, 1000)
+        res = st.list_contacts(q, contact_type, state, active, "company", False, page, 1000,
+                               company=company, name=name, email=email, phone=phone, city=city)
         rows += res["items"]
         if not res["items"] or len(rows) >= res["total"]:
             break

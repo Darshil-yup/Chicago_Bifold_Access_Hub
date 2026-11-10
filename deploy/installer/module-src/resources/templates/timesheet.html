@@ -231,6 +231,13 @@
     }
     .export-opt:last-child { border-bottom:0; }
     .export-opt:hover { background:var(--sunken); color:var(--brand); }
+    .export-format { display:flex; gap:4px; padding:8px 10px; background:var(--sunken); border-bottom:1px solid var(--border); }
+    .export-fmt {
+      flex:1 1 0; min-width:0; padding:6px 8px; font:inherit; font-size:12px; font-weight:700; cursor:pointer;
+      background:var(--card); color:var(--muted); border:1px solid var(--border-strong); border-radius:6px;
+    }
+    .export-fmt[aria-pressed="true"] { background:var(--brand); border-color:var(--brand); color:#fff; }
+    .export-fmt:focus-visible { outline:2px solid var(--brand); outline-offset:1px; }
 
     /* ── the entry grid ────────────────────────────────────────────────── */
     #grid td { padding:4px 5px; vertical-align:middle; }
@@ -429,6 +436,17 @@
     .sochip.approved { color:var(--ok); background:rgba(4,108,78,.10); border-color:rgba(4,108,78,.35); }
     .sochip.returned { color:var(--bad); background:rgba(191,22,27,.08); border-color:rgba(191,22,27,.35); }
     .sonote { font-size:12.5px; color:var(--muted); }
+    /* Friday reminder on the Submit week button: a ring that pulses about every 1.5 s until the week is submitted. */
+    .btn.remind { border-color:var(--warn); animation:remindPulse 1.5s ease-out infinite; }
+    @keyframes remindPulse {
+      0%   { box-shadow:0 0 0 0 var(--warn); }
+      70%  { box-shadow:0 0 0 10px transparent; }
+      100% { box-shadow:0 0 0 0 transparent; }
+    }
+    .sonote.remind-hint { color:var(--warn); font-weight:700; }
+    @media (prefers-reduced-motion: reduce) {
+      .btn.remind { animation:none; box-shadow:0 0 0 3px var(--warn); }
+    }
     .btn.ok { background:var(--ok); border-color:var(--ok); color:#fff; }
     .btn.warnbtn { border-color:#b45309; color:#b45309; }
     .jobbar { position:relative; height:14px; border-radius:7px; background:var(--border); overflow:hidden; min-width:200px; }
@@ -665,8 +683,12 @@
           </button>
           <button class="btn sm" id="btnAddRow">Add row</button>
           <div class="export-wrap" id="exportWrap">
-            <button class="btn sm" id="btnExportMenu" type="button" title="Export timesheets as CSV">Export CSV ▾</button>
+            <button class="btn sm" id="btnExportMenu" type="button" title="Export timesheets as CSV or as a QuickBooks .IIF file">Export ▾</button>
             <div class="export-dropdown" id="exportDropdown" hidden>
+              <div class="export-format" role="group" aria-label="File format">
+                <button type="button" class="export-fmt" id="optFmtCsv" data-fmt="csv" aria-pressed="true">CSV</button>
+                <button type="button" class="export-fmt" id="optFmtIif" data-fmt="iif" aria-pressed="false" title="QuickBooks time-activity import file">QuickBooks .IIF</button>
+              </div>
               <button type="button" class="export-opt" id="optExportWeekAll">This week — All workers</button>
               <button type="button" class="export-opt" id="optExportWeekOne">This week — <span id="optExportOneName">Currently viewing</span></button>
               <button type="button" class="export-opt" id="optExportCustom">Custom date range & worker selection…</button>
@@ -920,6 +942,13 @@
       <div class="field">
         <label for="expTo">To Date (Saturday)</label>
         <input type="date" id="expTo">
+      </div>
+      <div class="field">
+        <label for="expFormat">Format</label>
+        <select id="expFormat">
+          <option value="csv">CSV (spreadsheet)</option>
+          <option value="iif">QuickBooks .IIF</option>
+        </select>
       </div>
       <div class="field">
         <label for="expWho">Workers</label>
@@ -1379,6 +1408,38 @@
   const roleWords = (r) => ({ admin: "Admin", supervisor: "Supervisor", manager: "Manager", payroll: "Payroll", accountant: "Accountant",
                               sales: "Sales", dataentry: "Data Entry", employee: "Employee" }[String(r || "").toLowerCase()] || "Employee");
 
+  // <pure-helpers>
+  // Small pure functions, kept free of the page so they can be run on their own in tests.
+  const normName = (n) => String(n || "").trim().toLowerCase();
+  // Only one person's rows: the safety net behind asking the server for just that person.
+  function rowsOfEmployee(rows, name) {
+    const want = normName(name);
+    return (rows || []).filter((r) => want && normName(r.employee) === want);
+  }
+  // Fridays (the viewer's own clock) are submit day.
+  function isSubmitReminderDay(date) { return (date || new Date()).getDay() === 5; }
+  // Nudge only when: it is Friday, the sheet is the viewer's own current week, not yet submitted, and the button works.
+  function shouldRemindSubmit(o) {
+    return !!(o.friday && o.own && (o.status === "open" || o.status === "returned")
+      && o.weekStart && o.weekStart === o.currentWeek && o.canSubmit);
+  }
+  // What the "this week, one worker" export entry says and sends. With everyone combined there is no single worker, so no entry.
+  function exportMenuModel(viewing, userName) {
+    const v = String(viewing || userName || "").trim();
+    if (/^(__all__|all|\*)$/i.test(v)) return { one: null };
+    const names = v.split(",").map((x) => x.trim()).filter(Boolean);
+    if (names.length > 1) return { one: { label: names.length + " selected workers", employee: names.join(",") } };
+    return { one: { label: names[0] || "Selected worker", employee: names[0] || "" } };
+  }
+  // </pure-helpers>
+
+  // True when an elevated person has flipped to Self view (or the user is a plain worker): every page shows only their own rows.
+  function onlySelf() {
+    if (!state.user || document.documentElement.classList.contains("embedded")) return false;
+    const v = tabsFor((state.user.role || "").toLowerCase(), capsOf(), state.viewMode || viewModeStored());
+    return !(v.elevated && v.adminMode);
+  }
+
   // Which pages show for a role. An elevated person (supervisor, manager, payroll, accountant, admin) can flip between the
   // shop-wide "admin" screen and a "self" screen with only her own pages; everyone else sees what they always saw.
   // This tidies the screen only: the server still decides what anyone may read or change.
@@ -1519,18 +1580,12 @@
   }
 
   function syncExportNames() {
+    const optOne = $("#optExportWeekOne");
     const optOneName = $("#optExportOneName");
-    if (!optOneName) return;
-    if (state.week && state.week.is_multi) {
-      if (state.viewing === "__all__" || state.viewing === "all") {
-        optOneName.textContent = "All workers";
-      } else {
-        const count = (state.week.selected_employees || []).length;
-        optOneName.textContent = count > 1 ? `${count} workers` : "Selected workers";
-      }
-    } else {
-      optOneName.textContent = state.viewing || (state.user && state.user.name) || "Selected worker";
-    }
+    if (!optOne || !optOneName) return;
+    const m = exportMenuModel(state.viewing, state.user && state.user.name);
+    optOne.hidden = !m.one;                                // everyone combined: there is no single worker to export
+    if (m.one) optOneName.textContent = m.one.label;
   }
 
   function selectWorker(emp) {
@@ -1639,6 +1694,7 @@
   }
 
   async function loadWeek() {
+    if (onlySelf()) state.viewing = state.user.name;
     const qs = new URLSearchParams({ employee: state.viewing, week_start: state.weekStart });
     try {
       state.week = await call("/week?" + qs);
@@ -2154,6 +2210,9 @@
       const b = el("button", { class: "btn sm primary", type: "button", text: "Submit week" + name,
         title: sh.can_submit ? "Submit this week. This is final: it locks the sheet." : (sh.submit_hint || "Not open yet") });
       if (!sh.can_submit) b.disabled = true;
+      const remind = shouldRemindSubmit({ friday: isSubmitReminderDay(new Date()), own, status: sh.status,
+        weekStart: state.weekStart, currentWeek: state.ref && state.ref.current_week, canSubmit: sh.can_submit });
+      if (remind) b.classList.add("remind");
       let armed = null;
       b.addEventListener("click", () => {
         if (armed) { clearTimeout(armed); armed = null; return soAct("submit"); }
@@ -2161,6 +2220,7 @@
         armed = setTimeout(() => { armed = null; b.textContent = "Submit week" + name; }, 5000);
       });
       bar.append(b);
+      if (remind) bar.append(el("span", { class: "sonote remind-hint", text: "It's Friday: remember to submit your week." }));
     }
     if (isElevatedUser()) {
       if (sh.status === "submitted" || sh.status === "approved") btn("Reopen", "ghost", () => soAct("unlock"), "Let this week be corrected, then submitted again");
@@ -2287,6 +2347,7 @@
   const myClock = { from: "", to: "" };
   const isoLocal = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   async function loadMyClock() {
+    if (onlySelf()) state.viewing = state.user.name;
     const who = state.viewing && !/,|^(__all__|all|\*)$/i.test(state.viewing) && !isOwnSheet() ? state.viewing : "";
     const qs = new URLSearchParams();
     if (who) qs.set("employee", who);
@@ -2321,6 +2382,7 @@
 
   // My job hours: the jobs I have worked on, the whole job's hours against the hours allotted.
   async function loadMyJobs() {
+    if (onlySelf()) state.viewing = state.user.name;
     const data = await call("/reports/my-job-hours" + (state.viewing && !/,|^(__all__|all|\*)$/i.test(state.viewing) && !isOwnSheet() ? "?employee=" + encodeURIComponent(state.viewing) : ""));
     $("#myJobsTitle").textContent = (isOwnSheet() ? "My" : data.employee + "’s") + " job hours";
     const head = [
@@ -3408,8 +3470,11 @@
       if ($("#ehTo").value) qs.set("to", $("#ehTo").value);
     }
     if ($("#ehEmp").value) qs.set("employee", $("#ehEmp").value);
+    const mineOnly = onlySelf();
+    if (mineOnly) qs.set("employee", state.user.name);              // Self view: ask for just this person...
     if ($("#ehActive").checked) qs.set("active_only", "true");
     const data = await call("/reports/employee-hours?" + qs);
+    if (mineOnly) data.rows = rowsOfEmployee(data.rows, state.user.name);   // ...and keep only her rows whatever comes back
     const emp = $("#ehEmp"), chosen = emp.value;
     const seen = [...new Set(data.rows.map((r) => r.employee))].sort((a, b) => a.localeCompare(b));
     if (!chosen) { while (emp.options.length > 1) emp.remove(1); for (const n of seen) emp.append(el("option", { value: n, text: n })); }
@@ -3774,14 +3839,28 @@
   for (const id of ["#jhFrom", "#jhTo", "#jhActive"]) $(id).addEventListener("change", reloadJobs);
   $("#psActive").addEventListener("change", () => loadStatus().catch((e) => reportError("status", e)));
 
-  // ── CSV exports ─────────────────────────────────────────────────────────
-  function triggerExport(params = {}) {
+  // ── CSV / QuickBooks .IIF exports ───────────────────────────────────────
+  // One format choice (CSV by default) drives the three menu options and is
+  // offered again in the custom-range dialog; the server returns the same lines
+  // either way, only the file layout differs.
+  let exportFormat = "csv";
+  function setExportFormat(fmt) {
+    exportFormat = fmt === "iif" ? "iif" : "csv";
+    for (const b of document.querySelectorAll(".export-fmt")) {
+      b.setAttribute("aria-pressed", b.dataset.fmt === exportFormat ? "true" : "false");
+    }
+    const sel = $("#expFormat");
+    if (sel) sel.value = exportFormat;
+    const go = $("#btnRangeExportSubmit");
+    if (go) go.textContent = exportFormat === "iif" ? "Download .IIF" : "Download CSV";
+  }
+  function triggerExport(params = {}, fmt = exportFormat) {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) {
       if (v !== null && v !== undefined && v !== "") qs.set(k, v);
     }
     if (store.token) qs.set("token", store.token);
-    const url = API + "/export.csv?" + qs.toString();
+    const url = API + "/export." + (fmt === "iif" ? "iif" : "csv") + "?" + qs.toString();
     const a = document.createElement("a");
     a.href = url;
     a.setAttribute("download", "");
@@ -3816,6 +3895,12 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
+  for (const b of document.querySelectorAll(".export-fmt")) {
+    b.addEventListener("click", () => setExportFormat(b.dataset.fmt));
+  }
+  const expFormatSel = $("#expFormat");
+  if (expFormatSel) expFormatSel.addEventListener("change", () => setExportFormat(expFormatSel.value));
+
   const expMenu = $("#btnExportMenu");
   const expDrop = $("#exportDropdown");
   if (expMenu && expDrop) {
@@ -3833,7 +3918,7 @@
   if (optExportWeekAll) {
     optExportWeekAll.addEventListener("click", () => {
       if (expDrop) expDrop.hidden = true;
-      triggerExport({ week: state.weekStart });
+      triggerExport({ week: state.weekStart, employee: "__all__" });
     });
   }
 
@@ -3841,10 +3926,9 @@
   if (optExportWeekOne) {
     optExportWeekOne.addEventListener("click", () => {
       if (expDrop) expDrop.hidden = true;
-      triggerExport({
-        week: state.weekStart,
-        employee: state.viewing || (state.user && state.user.name),
-      });
+      const m = exportMenuModel(state.viewing, state.user && state.user.name);
+      if (!m.one) return;
+      triggerExport({ week: state.weekStart, employee: m.one.employee });
     });
   }
 
@@ -3949,7 +4033,7 @@
       } else {
         params.employee = "__all__";
       }
-      triggerExport(params);
+      triggerExport(params, $("#expFormat") ? $("#expFormat").value : exportFormat);
       $("#rangeExportModal").hidden = true;
     });
   }

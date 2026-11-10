@@ -77,9 +77,18 @@ import contacts_rules as _contact_rules  # noqa: E402  (column list only; no I/O
 _CONTACT_COLUMNS = ("id",) + tuple(_contact_rules.KEYS) + ("active", "date_created", "date_modified", "created_by", "modified_by")
 _CONTACT_SEARCH = ("company", "first_name", "middle_name", "last_name", "email", "business_phone", "direct_phone_1", "direct_phone_2",
                    "mobile_phone_1", "mobile_phone_2", "city", "contact_type")
+# Normalised copies of the fields the per-field search boxes look at, kept in step with every write (see _contact_derived).
+_CONTACT_PHONES = ("business_phone", "direct_phone_1", "direct_phone_2", "mobile_phone_1", "mobile_phone_2")
+_CONTACT_DERIVED = ("name_text", "phone_digits", "company_lc", "email_lc", "city_lc")
 _CONTACT_SORTS = {"company": "company COLLATE NOCASE", "name": "last_name COLLATE NOCASE, first_name COLLATE NOCASE",
                   "contact_type": "contact_type COLLATE NOCASE", "city": "city COLLATE NOCASE", "state": "state COLLATE NOCASE",
-                  "date_modified": "date_modified"}
+                  "date_modified": "date_modified", "job_title": "job_title COLLATE NOCASE", "business_phone": "business_phone",
+                  "mobile_phone_1": "mobile_phone_1", "email": "email COLLATE NOCASE", "address_1": "address_1 COLLATE NOCASE",
+                  "zip": "zip", "country": "country COLLATE NOCASE", "credit_limit": "credit_limit", "active": "active",
+                  "modified_by": "modified_by COLLATE NOCASE"}
+
+
+NO_CONTACT_TYPE = "__none__"   # contact_type filter value meaning "contacts that have no type"
 
 
 def _now_iso() -> str:
@@ -210,8 +219,17 @@ class MirrorStore:
                 "id INTEGER PRIMARY KEY, "
                 + ", ".join(f"{k} TEXT" for k in _contact_rules.KEYS if k not in ("payment_terms", "credit_limit"))
                 + ", payment_terms INTEGER, credit_limit REAL, active INTEGER DEFAULT 1, "
-                  "date_created TEXT, date_modified TEXT, created_by TEXT, modified_by TEXT, search_text TEXT DEFAULT '')")
+                  "date_created TEXT, date_modified TEXT, created_by TEXT, modified_by TEXT, search_text TEXT DEFAULT ''"
+                + "".join(f", {c} TEXT DEFAULT ''" for c in _CONTACT_DERIVED) + ")")
             self._conn.execute("CREATE INDEX IF NOT EXISTS idx_contacts_company ON contacts(company COLLATE NOCASE)")
+            have_c = {r["name"] for r in self._conn.execute("PRAGMA table_info(contacts)")}
+            missing = [c for c in _CONTACT_DERIVED if c not in have_c]
+            for c in missing:   # mirror created before the per-field contact search
+                self._conn.execute(f"ALTER TABLE contacts ADD COLUMN {c} TEXT DEFAULT ''")
+            if missing:
+                for r in self._conn.execute("SELECT * FROM contacts").fetchall():
+                    d = self._contact_derived(dict(r))
+                    self._conn.execute(f"UPDATE contacts SET {', '.join(c + ' = :' + c for c in d)} WHERE id = :id", {**d, "id": r["id"]})
 
     # ── meta ────────────────────────────────────────────────────────────────
     def set_meta(self, key: str, value: Any) -> None:
@@ -235,11 +253,24 @@ class MirrorStore:
 
     # ── contacts ────────────────────────────────────────────────
     @staticmethod
+    def _contact_derived(r: dict) -> dict:
+        """Lower-cased, whitespace-normalised copies the per-field search boxes match against. Phones are digits only, one
+        block per phone column separated by a space so a search can never run across two numbers."""
+        def low(*keys):
+            return " ".join(" ".join(str(r.get(k) or "") for k in keys).lower().split())
+        return {
+            "name_text": low("first_name", "middle_name", "last_name"),
+            "phone_digits": " ".join(d for d in ("".join(ch for ch in str(r.get(k) or "") if ch.isdigit()) for k in _CONTACT_PHONES) if d),
+            "company_lc": low("company"), "email_lc": low("email"), "city_lc": low("city"),
+        }
+
+    @staticmethod
     def _contact_values(r: dict) -> dict:
         v = {c: r.get(c) for c in _CONTACT_COLUMNS}
         v["id"] = int(r["id"])
         v["active"] = 1 if r.get("active", True) else 0
         v["search_text"] = " ".join(str(r.get(k) or "") for k in _CONTACT_SEARCH).lower()
+        v.update(MirrorStore._contact_derived(r))
         return v
 
     def _put_contact(self, r: dict) -> None:
@@ -304,12 +335,34 @@ class MirrorStore:
         return self._contact_out(r) if r else None
 
     @staticmethod
-    def _contact_where(q: str, contact_type: str, state: str, active: str) -> tuple:
+    def _like(word: str) -> str:
+        """A LIKE pattern that matches `word` literally anywhere (pair with ESCAPE '\\')."""
+        return "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+
+    @staticmethod
+    def _contact_where(q: str, contact_type: str, state: str, active: str, company: str = "", name: str = "", email: str = "",
+                       phone: str = "", city: str = "") -> tuple:
         where, args = [], []
+        like = MirrorStore._like
         for word in (q or "").lower().split():
             where.append("search_text LIKE ?")
             args.append(f"%{word}%")
-        if contact_type:
+        # per-field boxes: every word must appear in that field (any order); all boxes and the rest are ANDed
+        for col, text in (("company_lc", company), ("name_text", (name or "").replace(",", " ")), ("email_lc", email),
+                          ("city_lc", city)):
+            for word in (text or "").lower().split():
+                where.append(f"{col} LIKE ? ESCAPE '\\'")
+                args.append(like(word))
+        if (phone or "").strip():
+            digits = "".join(ch for ch in phone if ch.isdigit())
+            if digits:
+                where.append("phone_digits LIKE ? ESCAPE '\\'")
+                args.append(like(digits))
+            else:   # something was typed but it has no digits, so no phone number can match it
+                where.append("0")
+        if contact_type == NO_CONTACT_TYPE:
+            where.append("(contact_type IS NULL OR TRIM(contact_type) = '')")
+        elif contact_type:
             where.append("contact_type = ?")
             args.append(contact_type)
         if state:
@@ -322,8 +375,9 @@ class MirrorStore:
         return ((" WHERE " + " AND ".join(where)) if where else ""), args
 
     def list_contacts(self, q: str = "", contact_type: str = "", state: str = "", active: str = "active", sort: str = "company",
-                      desc: bool = False, page: int = 1, page_size: int = 50) -> dict:
-        where, args = self._contact_where(q, contact_type, state, active)
+                      desc: bool = False, page: int = 1, page_size: int = 50, *, company: str = "", name: str = "",
+                      email: str = "", phone: str = "", city: str = "") -> dict:
+        where, args = self._contact_where(q, contact_type, state, active, company, name, email, phone, city)
         order = _CONTACT_SORTS.get(sort, _CONTACT_SORTS["company"])
         page, page_size = max(1, int(page)), max(1, min(int(page_size), 5000))
         with self._lock:
@@ -332,6 +386,17 @@ class MirrorStore:
                 f"SELECT * FROM contacts{where} ORDER BY {order} {'DESC' if desc else 'ASC'}, id LIMIT ? OFFSET ?",
                 [*args, page_size, (page - 1) * page_size]).fetchall()
         return {"items": [self._contact_out(r) for r in rows], "total": total}
+
+    def contact_type_counts(self, q: str = "", contact_type: str = "", state: str = "", active: str = "active", *, company: str = "",
+                            name: str = "", email: str = "", phone: str = "", city: str = "") -> list:
+        """How many contacts of each type match the filters: biggest first, 'Job-Location' last, typeless contacts as None."""
+        where, args = self._contact_where(q, contact_type, state, active, company, name, email, phone, city)
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT NULLIF(TRIM(contact_type), '') AS t, COUNT(*) AS n FROM contacts{where} GROUP BY t", args).fetchall()
+        out = [{"contact_type": r["t"], "count": r["n"]} for r in rows]
+        out.sort(key=lambda g: (g["contact_type"] == "Job-Location", -g["count"], (g["contact_type"] or "").lower()))
+        return out
 
     def contact_filters(self) -> dict:
         with self._lock:

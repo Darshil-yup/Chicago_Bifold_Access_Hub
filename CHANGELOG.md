@@ -8,6 +8,26 @@ Shipped artefacts seen in `dist/`: installers **1.2.0, 1.3.0, 1.4.0, 1.4.1** · 
 
 ## [Unreleased]
 
+### 1.6.23 (update module: `exe` + `resources`, requires 1.5.0 or later; no database changes)
+
+#### Added
+- **Contacts: per-field search** (company, name, email, phone, city on `GET /api/dashboard/contacts`), **Pipeline | Datasheet views** (pipeline = cards in columns by contact type; datasheet = Quotes-style grid with row numbers and a "Showing 1-50 of N" footer), a map button (Google Maps in a new tab) and `GET /api/dashboard/contacts/summary`.
+- **Dashboard sidebar: corner pin toggle and draggable width** (keyboard-operable separator, pinned only, not on narrow screens).
+- **Dashboard Projects page** (Jobs, Job hours, Project status moved below Timesheets) and a **Time-off requests** view on the Timesheets page (history sorted by first day).
+- **QuickBooks .IIF export** of timesheets: `GET /api/dashboard/timesheets.iif` and `GET /api/timesheet/export.iif` (Timesheet app export menu: CSV | IIF; `Timesheet/iif.py`).
+- **Email test-mode banner** and an "alerts when a customer answers go to" line (`GET /api/email/mode` returns `test_redirect`, `email_enabled`).
+- **Timesheet app:** Friday "submit your week" reminder.
+
+#### Changed
+- All on-screen times use the viewer's own timezone; reminder sending stays on Chicago business hours; alert emails print the UTC offset.
+- Timesheet Self view is scoped to the viewer's own rows.
+
+#### Fixed
+- Timesheet export menu showed a duplicate entry.
+
+#### Tools (not in the package)
+- `access-hub/tools/import_pto_history.py` and `deploy/installer/delivery/IMPORT-PTO-HISTORY.md`: one-off importer for previous years' time off, available on request.
+
 ### 1.6.22 (update module: `exe` + `resources`, requires 1.5.0 or later; no database changes)
 
 #### Added

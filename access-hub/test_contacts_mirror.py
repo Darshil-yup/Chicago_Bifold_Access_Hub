@@ -233,3 +233,174 @@ def test_tombstone_expires_so_an_access_side_recreation_shows_up(store):
     store.remove_contact(1, now=t0)
     store.replace_contacts([_row(1)], now=t0 + timedelta(seconds=61))
     assert store.get_contact(1) is not None
+
+
+# ── per-field search (Company / Name / Email / Phone / City) ────────────────
+
+def _field_rows(store):
+    store.replace_contacts([
+        _row(1, company="Acme Glazing", first_name="John", middle_name="Quincy", last_name="Smith", email="John.Smith@Acme.com",
+             business_phone="(312) 555-0142", mobile_phone_1="773-555-9000", city="Chicago", state="IL"),
+        _row(2, company="Bravo Doors", first_name="Ann", last_name="Smithers", email="ann@bravo.net",
+             direct_phone_2="312.555.7777", city="Joliet", state="IL", contact_type="Customer-Glazing Contractor"),
+        _row(3, company=None, first_name="Pia", last_name="Lee", contact_type="Employee-Designer", city="Chicago Heights",
+             mobile_phone_2="+1 847 555 1212", email="pia@x.org", state="IL"),
+        _row(4, company="100% Pure_Glass", city="Austin", state="TX", fax="9999999999"),
+    ])
+
+
+def _ids(res):
+    return sorted(x["id"] for x in res["items"])
+
+
+def test_company_filter_matches_words_in_any_order_and_ignores_case(store):
+    _field_rows(store)
+    assert _ids(store.list_contacts(company="ACME")) == [1]
+    assert _ids(store.list_contacts(company="doors bravo")) == [2]
+    assert _ids(store.list_contacts(company="zzz")) == []
+
+
+def test_name_filter_matches_first_middle_last_and_first_last(store):
+    _field_rows(store)
+    assert _ids(store.list_contacts(name="john")) == [1]
+    assert _ids(store.list_contacts(name="quincy")) == [1]
+    assert _ids(store.list_contacts(name="Smith")) == [1, 2]            # Smith and Smithers
+    assert _ids(store.list_contacts(name="john smith")) == [1]
+    assert _ids(store.list_contacts(name="smith, john")) == [1]
+    assert _ids(store.list_contacts(name="pia lee")) == [3]
+    assert _ids(store.list_contacts(name="acme")) == []                 # company is not a name
+
+
+def test_email_filter_is_a_substring_of_the_email_only(store):
+    _field_rows(store)
+    assert _ids(store.list_contacts(email="john.smith@acme")) == [1]
+    assert _ids(store.list_contacts(email="bravo.net")) == [2]
+    assert _ids(store.list_contacts(email="acme glazing")) == []
+
+
+def test_phone_filter_ignores_punctuation_and_matches_every_phone_column(store):
+    _field_rows(store)
+    assert _ids(store.list_contacts(phone="312 555 0142")) == [1]
+    assert _ids(store.list_contacts(phone="(312)555-0142")) == [1]
+    assert _ids(store.list_contacts(phone="3125550142")) == [1]
+    assert _ids(store.list_contacts(phone="773-555-9000")) == [1]        # mobile 1
+    assert _ids(store.list_contacts(phone="555-7777")) == [2]            # direct 2, stored with dots
+    assert _ids(store.list_contacts(phone="847")) == [3]                 # mobile 2, stored with +1 and spaces
+    assert _ids(store.list_contacts(phone="555")) == [1, 2, 3]
+    assert _ids(store.list_contacts(phone="9999999999")) == []           # fax is not searched
+    assert _ids(store.list_contacts(phone="no digits here")) == []       # nothing numeric to match
+
+
+def test_phone_search_does_not_straddle_two_numbers(store):
+    store.replace_contacts([_row(1, business_phone="312-555-0001", direct_phone_1="999-888-7777")])
+    assert _ids(store.list_contacts(phone="0001999")) == []
+
+
+def test_city_filter(store):
+    _field_rows(store)
+    assert _ids(store.list_contacts(city="chicago")) == [1, 3]
+    assert _ids(store.list_contacts(city="heights")) == [3]
+
+
+def test_like_wildcards_in_field_input_are_literal(store):
+    _field_rows(store)
+    assert _ids(store.list_contacts(company="%")) == [4]                 # only the row that really has a percent sign
+    assert _ids(store.list_contacts(company="pure_glass")) == [4]
+    assert _ids(store.list_contacts(company="pure.glass")) == []         # '_' is not a wildcard
+    assert _ids(store.list_contacts(city="'; DROP TABLE contacts; --")) == []
+    assert store.list_contacts()["total"] == 4
+
+
+def test_field_filters_combine_with_and_with_each_other_and_with_the_rest(store):
+    _field_rows(store)
+    assert _ids(store.list_contacts(company="acme", city="chicago")) == [1]
+    assert _ids(store.list_contacts(company="acme", city="joliet")) == []
+    assert _ids(store.list_contacts(name="smith", email="ann@")) == [2]
+    assert _ids(store.list_contacts(name="smith", phone="312")) == [1, 2]
+    assert _ids(store.list_contacts(q="glazing", name="smith")) == [1, 2]          # general search AND name
+    assert _ids(store.list_contacts(q="glazing", contact_type="Vendor", name="smith")) == [1]
+    assert _ids(store.list_contacts(city="chicago", state="IL", active="all")) == [1, 3]
+    r = store.list_contacts(name="smith", sort="company", desc=True, page=2, page_size=1)
+    assert r["total"] == 2 and [x["id"] for x in r["items"]] == [1]
+
+
+def test_blank_field_filters_change_nothing(store):
+    _field_rows(store)
+    assert store.list_contacts(company="  ", name="", email=" ", phone="", city="")["total"] == 4
+
+
+def test_fields_stay_searchable_after_an_edit(store):
+    _field_rows(store)
+    store.upsert_contact(_row(2, company="Bravo Doors", first_name="Ann", last_name="Jones", mobile_phone_1="224 555 0000",
+                              email="ann@bravo.net", city="Joliet", state="IL", contact_type="Customer-Glazing Contractor"))
+    assert _ids(store.list_contacts(name="jones")) == [2]
+    assert _ids(store.list_contacts(phone="224-555-0000")) == [2]
+    assert _ids(store.list_contacts(phone="555-7777")) == []
+
+
+def test_an_older_mirror_gets_the_search_columns_and_backfills_them(tmp_path):
+    path = tmp_path / "old.db"
+    s = MirrorStore(f"sqlite:///{path}")
+    s.replace_contacts([_row(1, first_name="Old", last_name="Timer", business_phone="312-555-1111", company="Legacy Co",
+                             email="o@l.com", city="Gary")])
+    for col in ("name_text", "phone_digits", "company_lc", "email_lc", "city_lc"):
+        s._conn.execute(f"ALTER TABLE contacts DROP COLUMN {col}")
+    s._conn.commit()
+    s._conn.close()
+    again = MirrorStore(f"sqlite:///{path}")
+    assert _ids(again.list_contacts(name="old timer")) == [1]
+    assert _ids(again.list_contacts(phone="5551111")) == [1]
+    assert _ids(again.list_contacts(company="legacy", email="o@l", city="gary")) == [1]
+
+
+def test_field_search_is_fast_on_thousands_of_rows(store):
+    import time
+    rows = [_row(i, company=f"Company {i}", first_name=f"F{i}", last_name=f"L{i}", email=f"u{i}@mail.com",
+                 business_phone=f"312-555-{i:04d}", city=f"City{i % 40}") for i in range(1, 3501)]
+    store.replace_contacts(rows)
+    t = time.perf_counter()
+    res = store.list_contacts(company="company 12", name="f1", email="mail", phone="555-01", city="city")
+    assert res["total"] > 0
+    assert time.perf_counter() - t < 0.5
+
+
+# ── summary by contact type ─────────────────────────────────────────────────
+
+def test_type_counts_are_ordered_by_count_with_job_location_last(store):
+    rows = [_row(i, contact_type="Vendor", company=f"V{i}") for i in range(1, 4)]
+    rows += [_row(10 + i, contact_type="Job-Location", company=f"J{i}") for i in range(6)]
+    rows += [_row(20 + i, contact_type="Customer-Glazing Contractor", company=f"C{i}", state="TX") for i in range(2)]
+    rows += [_row(30, contact_type=None, company="Typeless")]
+    rows += [_row(31, contact_type="Vendor", company="Dormant", active=False)]
+    store.replace_contacts(rows)
+    got = store.contact_type_counts()
+    assert got == [{"contact_type": "Vendor", "count": 3}, {"contact_type": "Customer-Glazing Contractor", "count": 2},
+                   {"contact_type": None, "count": 1}, {"contact_type": "Job-Location", "count": 6}]
+    assert sum(g["count"] for g in got) == store.list_contacts()["total"]
+    assert store.contact_type_counts(active="all")[0] == {"contact_type": "Vendor", "count": 4}
+    assert store.contact_type_counts(state="TX") == [{"contact_type": "Customer-Glazing Contractor", "count": 2}]
+    assert store.contact_type_counts(company="V1") == [{"contact_type": "Vendor", "count": 1}]
+    assert store.contact_type_counts(q="zzz") == []
+
+
+def test_a_typeless_contact_can_be_listed_with_the_none_marker(store):
+    store.replace_contacts([_row(1, contact_type=None, company="Typeless"), _row(2, contact_type="", company="Blank"),
+                            _row(3, contact_type="Vendor")])
+    assert _ids(store.list_contacts(contact_type="__none__")) == [1, 2]
+    assert store.contact_type_counts(contact_type="Vendor") == [{"contact_type": "Vendor", "count": 1}]
+
+
+def test_every_datasheet_column_can_be_sorted_both_ways(store):
+    store.replace_contacts([
+        _row(1, company="B", job_title="Zed", business_phone="2", mobile_phone_1="9", email="b@x.com", address_1="2 St", zip="2", country="US",
+             credit_limit=5.0, modified_by="Zoe", date_modified="2026-02-01T00:00:00"),
+        _row(2, company="A", job_title="Abe", business_phone="1", mobile_phone_1="8", email="a@x.com", address_1="1 St", zip="1", country="CA",
+             credit_limit=50.0, modified_by="Al", date_modified="2026-03-01T00:00:00", active=False),
+    ])
+    order = lambda sort, desc=False: [x["id"] for x in store.list_contacts(sort=sort, desc=desc, active="all")["items"]]
+    for key, asc in (("company", [2, 1]), ("job_title", [2, 1]), ("business_phone", [2, 1]), ("mobile_phone_1", [2, 1]),
+                     ("email", [2, 1]), ("address_1", [2, 1]), ("zip", [2, 1]), ("country", [2, 1]), ("credit_limit", [1, 2]),
+                     ("modified_by", [2, 1]), ("date_modified", [1, 2]), ("active", [2, 1])):
+        assert order(key) == asc, key
+        assert order(key, True) == asc[::-1], key
+    assert order("not a column; DROP TABLE contacts") == [2, 1]            # unknown sort falls back to company

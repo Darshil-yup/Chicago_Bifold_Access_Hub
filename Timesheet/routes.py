@@ -27,11 +27,11 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-from . import access as ts_access, auth, db as tdb, hoursfmt, pto, reports, timesheets, weekstatus, weeks
+from . import access as ts_access, auth, db as tdb, hoursfmt, iif, pto, reports, timesheets, weekstatus, weeks
 from .access import CLOCK, JOBS, STATUS, TIME, TIMEOFF
 from .hoursfmt import hours_text
 
@@ -1710,23 +1710,12 @@ def _csv_hours(v):
     return v
 
 
-@api.get("/export.csv")
-def export_timesheets_csv(
-    request: Request,
-    week: str | None = Query(default=None),
-    employee: str | None = Query(default=None),
-    date_from: str | None = Query(default=None, alias="from"),
-    date_to: str | None = Query(default=None, alias="to"),
-    token: str | None = Query(default=None),
-):
+def _export_load(request: Request, week, employee, date_from, date_to, token) -> dict:
     """
-    CSV export of timesheet lines with daily hours and employee clocked totals.
-    Elevated roles (admin, payroll, manager, accountant) can export any or all workers.
-    Standard employees can only export their own timesheets.
+    Who is asking and which timesheet lines they get: the part the CSV and IIF
+    exports share. Elevated roles (admin, payroll, manager, accountant) can
+    export any or all workers; everyone else is narrowed to their own lines.
     """
-    import csv
-    import io
-
     auth_header = request.headers.get("authorization", "")
     raw_token = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else token
     user = auth.read_token(raw_token)
@@ -1785,8 +1774,53 @@ def export_timesheets_csv(
             r["name"]: r["contact_id"]
             for r in conn.execute("SELECT name, contact_id FROM employees")
         }
+        job_map = iif.load_job_map(conn)
     finally:
         conn.close()
+    return {"entries": entries, "clocked": clocked, "contacts": contacts, "names": names,
+            "first_week": first_week, "last_week": last_week, "is_range": is_range, "job_map": job_map}
+
+
+@api.get("/export.iif")
+def export_timesheets_iif(
+    request: Request,
+    week: str | None = Query(default=None),
+    employee: str | None = Query(default=None),
+    date_from: str | None = Query(default=None, alias="from"),
+    date_to: str | None = Query(default=None, alias="to"),
+    token: str | None = Query(default=None),
+):
+    """The same timesheet lines as /export.csv (same filters, same permission), as a QuickBooks .IIF file."""
+    d = _export_load(request, week, employee, date_from, date_to, token)
+    text = iif.build_iif(d["entries"], d["job_map"])
+    filename = iif.filename(d["first_week"], d["last_week"], d["is_range"], d["names"])
+    return Response(
+        content=text.encode("utf-8"),
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@api.get("/export.csv")
+def export_timesheets_csv(
+    request: Request,
+    week: str | None = Query(default=None),
+    employee: str | None = Query(default=None),
+    date_from: str | None = Query(default=None, alias="from"),
+    date_to: str | None = Query(default=None, alias="to"),
+    token: str | None = Query(default=None),
+):
+    """
+    CSV export of timesheet lines with daily hours and employee clocked totals.
+    Elevated roles (admin, payroll, manager, accountant) can export any or all workers.
+    Standard employees can only export their own timesheets.
+    """
+    import csv
+    import io
+
+    d = _export_load(request, week, employee, date_from, date_to, token)
+    entries, clocked, contacts, names = d["entries"], d["clocked"], d["contacts"], d["names"]
+    first_week, last_week, is_range = d["first_week"], d["last_week"], d["is_range"]
 
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")

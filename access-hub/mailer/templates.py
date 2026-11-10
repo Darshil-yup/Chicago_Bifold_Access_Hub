@@ -12,6 +12,22 @@ from urllib.parse import quote_plus
 from typing import Any, Dict, Tuple
 
 
+def local_stamp(moment: datetime | None = None) -> str:
+    """
+    A wall-clock time with the UTC offset of the Hub PC, e.g. "2026-11-05 00:07:46 (UTC+05:30)".
+    The Hub PC's time zone is whatever Windows says, and the people reading these emails may be elsewhere
+    (the developer in India, the owner in Chicago), so a bare time is ambiguous.
+    """
+    moment = moment or datetime.now()
+    if moment.tzinfo is None:
+        moment = moment.astimezone()                          # a naive value is the PC's local time
+    offset = moment.utcoffset()
+    minutes = int(offset.total_seconds() // 60) if offset is not None else 0
+    sign = "+" if minutes >= 0 else "-"
+    hh, mm = divmod(abs(minutes), 60)
+    return f"{moment.strftime('%Y-%m-%d %H:%M:%S')} (UTC{sign}{hh:02d}:{mm:02d})"
+
+
 def wrap_html_email(
     title: str,
     body_content: str,
@@ -388,7 +404,7 @@ def render_event(
     """
     Renders (subject, body_text, body_html) for a given event and payload.
     """
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    now_str = local_stamp()
     base_url = _resolve_base_url(app_url)
 
     if event == "pin_reset_requested":

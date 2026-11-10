@@ -27,13 +27,17 @@
   --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-7:32px;
   --gutter:24px;                       /* card / panel inner inset */
   --ctl-h:36px; --ctl-h-sm:30px; --ctl-h-xs:24px; --ctl-r:8px;
+  /* Pinned-rail width. Set before first paint by _hubnav.html from localStorage
+     ("hubnav_w") and clamped to the 220px..420px range below; 280px is the
+     default and is also the width of the unpinned hover flyout. */
+  --hubnav-w:280px; --hubnav-w-min:220px; --hubnav-w-max:420px;
 }
 
 /* ── module rail ──────────────────────────────────────────────────────────
    A collapsible left sidebar rather than a top bar: 56px of icons at rest,
    280px with a label beside each icon on hover or keyboard focus — no
-   click-to-pin toggle, so there is no arrow button to manage. The rail
-   overlays the page on expand rather than resizing its flex column, via the
+   click-to-pin needed (a Pin sidebar button, below, makes it static when the
+   client wants that). Unpinned, the rail overlays the page on expand rather than resizing its flex column, via the
    fixed-width .hubnav-shell / absolutely-positioned .hubnav split below:
    .hubnav-shell always reserves exactly 56px in the layout, so hovering the
    rail never reflows the content beside it, only floats a wider panel over
@@ -102,18 +106,86 @@
   font-size:10.5px; font-weight:700;
 }
 
+/* Pin / unpin toggle: a small icon-only ghost button in the rail's top-right
+   corner, not a menu row. It sits in a zero-height sticky wrapper so it stays put
+   if the rail scrolls, and it is hidden (and out of the tab order) while the rail
+   is collapsed to icons so it can never overlap them. Pressed = pinned. */
+.hubnav-corner { position:sticky; top:0; height:0; flex:none; z-index:3; }
+.hubnav-pin {
+  position:absolute; top:9px; right:10px;
+  width:30px; height:30px; padding:0; border:0; border-radius:var(--ctl-r);
+  display:flex; align-items:center; justify-content:center;
+  background:transparent; color:var(--nav-off); cursor:pointer;
+  visibility:hidden; opacity:0;
+  transition:opacity .12s ease, visibility 0s .12s, background .15s ease, color .15s ease;
+}
+.hubnav:hover .hubnav-pin, .hubnav:focus-within .hubnav-pin, html.hubnav-pinned .hubnav-pin {
+  visibility:visible; opacity:1;
+  transition:opacity .2s ease .08s, visibility 0s, background .15s ease, color .15s ease;
+}
+.hubnav-pin svg {
+  width:18px; height:18px; fill:none; stroke:currentColor;
+  stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round;
+  transform:rotate(45deg); transition:transform .15s ease;
+}
+.hubnav-pin:hover { color:var(--nav-on); background:rgba(255,255,255,.14); }
+.hubnav-pin[aria-pressed="true"] { color:var(--nav-on); background:rgba(255,255,255,.18); }
+.hubnav-pin[aria-pressed="true"] svg { transform:none; fill:currentColor; fill-opacity:.35; }
+/* The shared page focus ring (brand blue) is for light grounds; on the rail keep the white one. */
+.has-hubnav .hubnav .hubnav-pin:focus-visible { outline:2px solid #fff; outline-offset:1px; border-radius:var(--ctl-r); box-shadow:none; }
+/* Keep the first row's label clear of the corner button. */
+.hubnav-items .hubnav-item:first-child { padding-right:52px; }
+
 /* Collapsed: only the icon shows, the label fades in with the panel rather
    than snapping in, so the flyout reads as one smooth motion. A title=""
    attribute on the anchor carries the name for a hover tooltip either way. */
 .hubnav-label {
-  display:flex; align-items:center; gap:7px;
-  overflow:hidden; white-space:nowrap;
+  display:block; min-width:0;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
   opacity:0; max-width:0;
   transition:opacity .2s ease, max-width .28s cubic-bezier(.16,1,.3,1);
 }
 .hubnav:hover .hubnav-label, .hubnav:focus-within .hubnav-label {
   opacity:1; max-width:180px; transition-delay:.05s;
 }
+
+/* ── pinned rail ───────────────────────────────────────────────────────────
+   html.hubnav-pinned (set before first paint by the partial, remembered in
+   localStorage) keeps the rail open with its labels showing, and the shell
+   reserves the same width so the page content moves right instead of sitting
+   under it. The width is --hubnav-w (default 280px, user-draggable between
+   --hubnav-w-min 220px and --hubnav-w-max 420px, remembered under "hubnav_w").
+   The hover flyout of an UNPINNED rail stays at a fixed 280px: it is a peek,
+   and a saved pinned width should not change what a casual hover does. Only on
+   widths that can spare the room (>1023px); below that the toggle and handle
+   are hidden and the class is ignored, so the rail behaves as it always did.
+   The shell's width snaps (animating it would reflow every table on the page
+   each frame). */
+@media (min-width:1024px) {
+  html.hubnav-pinned .hubnav-shell { width:clamp(var(--hubnav-w-min), var(--hubnav-w), var(--hubnav-w-max)); }
+  html.hubnav-pinned .hubnav { width:clamp(var(--hubnav-w-min), var(--hubnav-w), var(--hubnav-w-max)); box-shadow:none; }
+  html.hubnav-pinned .hubnav .hubnav-label { opacity:1; max-width:none; flex:1 1 auto; transition-delay:0s; }
+  html.hubnav-pinned .hubnav-handle { display:block; }
+}
+@media (max-width:1023px) {
+  .hubnav-pin, .hubnav-handle { display:none !important; }
+}
+
+/* Drag handle on the pinned rail's right edge: a 6px hit area straddling the
+   red rule, with a slim line that appears on hover, focus and drag. */
+.hubnav-handle {
+  display:none; position:absolute; top:0; bottom:0; right:-3px; width:6px;
+  cursor:col-resize; touch-action:none; z-index:4;
+}
+.hubnav-handle::after {
+  content:""; position:absolute; top:0; bottom:0; left:2px; width:2px; border-radius:1px;
+  background:var(--nav-on); opacity:0; transition:opacity .15s ease;
+}
+.hubnav-handle:hover::after, .hubnav-handle:focus-visible::after, html.hubnav-resizing .hubnav-handle::after { opacity:.7; }
+.hubnav-handle:focus-visible { outline:2px solid #fff; outline-offset:0; }
+/* While dragging: follow the pointer exactly (no width easing), no text selection. */
+html.hubnav-resizing, html.hubnav-resizing * { cursor:col-resize !important; user-select:none !important; -webkit-user-select:none !important; }
+html.hubnav-resizing .hubnav { transition:none; }
 
 .hubnav-user { cursor:default; }
 .hubnav-user:hover { background:transparent; color:var(--nav-off); }
@@ -157,7 +229,7 @@
 }
 
 @media print {
-  .hubnav { display:none; }
+  .hubnav, .hubnav-shell { display:none; }
 }
 
 /* ── themed scrollbars ─────────────────────────────────────────────────────

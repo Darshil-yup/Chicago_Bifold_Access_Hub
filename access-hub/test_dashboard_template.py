@@ -34,10 +34,21 @@ REQUIRED_IDS = [
     "u-err", "u-cancel", "u-save",
     "apiusers-rows", "apiusers-empty", "newuser-open",
     "detail-contacts", "ct-search", "ct-type", "ct-state", "ct-active", "ct-add", "ct-export",
-    "ct-synced", "ct-rows", "ct-count", "ct-prev", "ct-next", "ct-page", "ct-modal-bg", "ct-modal", "ct-dialog",
+    "ct-synced", "ct-rows", "ct-count", "ct-prev", "ct-next", "ct-empty", "ct-modal-bg", "ct-modal", "ct-dialog",
+    "ct-fields-toggle", "ct-fields", "ct-f-company", "ct-f-name", "ct-f-email", "ct-f-phone", "ct-f-city", "ct-f-clear",
+    "ct-view-toggle", "ct-table-view", "ct-board-wrap", "ct-board", "ct-board-status",
     "pto-history", "pto-hist-status", "pto-hist-emp", "pto-hist-year", "pto-hist-rows", "pto-hist-empty",
     "pto-hist-prev", "pto-hist-next", "pto-hist-page",
     "inq-reply-box", "inq-reply-goes-to", "inq-reply-from", "inq-reply-to", "inq-reply-save", "inq-reply-msg", "inq-reply-warn",
+    "test-mode-banner", "test-mode-addr", "test-mode-dismiss", "test-mode-link",
+    "inq-alert-to", "inq-alert-input", "inq-alert-save", "inq-alert-msg", "inq-alert-none", "inq-alert-off", "inq-alert-testmode",
+    "inq-window-note",
+    "ts-view-timeoff", "tor-worker", "tor-from", "tor-to", "tor-status", "tor-clear", "tor-rows", "tor-empty", "tor-prev", "tor-next", "tor-page",
+    # Projects page (Jobs / Job hours / Project status moved here from the Timesheets chip bar) + the .IIF export button
+    "detail-projects", "pj-filters", "swt-projects", "ts-show-allprojects",
+    "ts-view-joblist", "job-sync-btn", "job-sync-msg", "job-retired-toggle", "job-list-rows", "job-list-empty",
+    "ts-view-jobs", "jh-q", "jh-from", "jh-to", "jh-clear", "jh-count", "jh-rows", "jh-empty",
+    "ts-view-status", "ps-rows", "ps-empty", "tse-export", "tse-export-iif",
 ]
 
 

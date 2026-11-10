@@ -247,9 +247,90 @@ def test_csv_export_pages_through_every_row_and_starts_with_a_bom(env, monkeypat
         client.post(BASE, json={"values": {"contact_type": "Vendor", "company": f"Co {i}"}})
     real = store.list_contacts
     monkeypatch.setattr(store, "list_contacts",
-                        lambda q, t, s, a, so, d, page, size: real(q, t, s, a, so, d, page, min(size, 2)))
+                        lambda q, t, s, a, so, d, page, size, **kw: real(q, t, s, a, so, d, page, min(size, 2), **kw))
     r = client.get(f"{BASE}/export/csv")
     assert r.content.startswith(b"\xef\xbb\xbf")
     assert "utf-8" in r.headers["content-type"].lower()
     body = r.content.decode("utf-8-sig")
     assert all(f"Co {i}" in body for i in range(5)) and len(body.strip().splitlines()) == 6
+
+
+# ── per-field search, summary, CSV ──────────────────────────────────────────
+
+def _seed_people(env):
+    store, mem = env
+    rows = [
+        {"contact_type": "Vendor", "company": "Acme Glazing", "first_name": "John", "last_name": "Smith",
+         "email": "john@acme.com", "business_phone": "(312) 555-0142", "city": "Chicago", "state": "IL"},
+        {"contact_type": "Customer-Glazing Contractor", "company": "Bravo Doors", "first_name": "Ann", "last_name": "Smithers",
+         "email": "ann@bravo.net", "mobile_phone_1": "312.555.7777", "city": "Joliet", "state": "IL"},
+        {"contact_type": "Job-Location", "company": "Tower Site", "city": "Chicago", "state": "IL"},
+        {"contact_type": "Job-Location", "company": "Annex Site", "city": "Gary", "state": "IN"},
+    ]
+    for v in rows:
+        assert client.post(BASE, json={"values": v}).status_code == 200
+
+
+def _names(res):
+    return sorted(i["company"] for i in res.json()["items"])
+
+
+def test_list_accepts_the_five_field_filters_and_ands_them(env):
+    _seed_people(env)
+    assert _names(client.get(BASE, params={"company": "acme"})) == ["Acme Glazing"]
+    assert _names(client.get(BASE, params={"name": "john smith"})) == ["Acme Glazing"]
+    assert _names(client.get(BASE, params={"name": "smith"})) == ["Acme Glazing", "Bravo Doors"]
+    assert _names(client.get(BASE, params={"email": "bravo.net"})) == ["Bravo Doors"]
+    assert _names(client.get(BASE, params={"phone": "312-555-0142"})) == ["Acme Glazing"]
+    assert _names(client.get(BASE, params={"phone": "(312) 555 7777"})) == ["Bravo Doors"]
+    assert _names(client.get(BASE, params={"city": "chicago"})) == ["Acme Glazing", "Tower Site"]
+    assert _names(client.get(BASE, params={"city": "chicago", "company": "tower"})) == ["Tower Site"]
+    assert _names(client.get(BASE, params={"city": "chicago", "name": "ann"})) == []
+    assert _names(client.get(BASE, params={"name": "smith", "q": "glazing", "contact_type": "Vendor", "state": "IL"})) == ["Acme Glazing"]
+    r = client.get(BASE, params={"city": "chicago", "page_size": 1, "page": 2})
+    assert r.json()["total"] == 2 and len(r.json()["items"]) == 1
+
+
+def test_summary_counts_types_for_the_current_filters(env):
+    _seed_people(env)
+    got = client.get(f"{BASE}/summary").json()
+    assert got == [{"contact_type": "Customer-Glazing Contractor", "count": 1}, {"contact_type": "Vendor", "count": 1},
+                   {"contact_type": "Job-Location", "count": 2}]
+    assert client.get(f"{BASE}/summary", params={"city": "chicago"}).json() == [
+        {"contact_type": "Vendor", "count": 1}, {"contact_type": "Job-Location", "count": 1}]
+    assert client.get(f"{BASE}/summary", params={"state": "IN"}).json() == [{"contact_type": "Job-Location", "count": 1}]
+    assert client.get(f"{BASE}/summary", params={"q": "nothing-matches"}).json() == []
+    assert client.get(f"{BASE}/summary", params={"active": "inactive"}).json() == []
+    assert client.get(f"{BASE}/summary", params={"active": "bogus"}).status_code == 422
+
+
+def test_summary_is_not_swallowed_by_the_id_route_and_needs_a_session(env, monkeypatch):
+    _seed_people(env)
+    assert client.get(f"{BASE}/summary").status_code == 200
+    monkeypatch.setattr(config, "DASHBOARD_PASSWORD", "pw")
+    assert client.get(f"{BASE}/summary").status_code == 401
+
+
+def test_pipeline_cards_come_from_the_list_endpoint_by_type_and_page(env):
+    _seed_people(env)
+    r = client.get(BASE, params={"contact_type": "Job-Location", "page": 2, "page_size": 1, "city": ""})
+    assert r.json()["total"] == 2 and len(r.json()["items"]) == 1
+
+
+def test_csv_export_honours_the_field_filters(env):
+    _seed_people(env)
+    only = client.get(f"{BASE}/export/csv", params={"name": "smith", "city": "chicago"}).text
+    assert "Acme Glazing" in only and "Bravo Doors" not in only and "Tower Site" not in only
+    by_phone = client.get(f"{BASE}/export/csv", params={"phone": "3125557777"}).text
+    assert "Bravo Doors" in by_phone and "Acme Glazing" not in by_phone
+    assert "Annex Site" in client.get(f"{BASE}/export/csv", params={"company": "annex", "email": ""}).text
+    none = client.get(f"{BASE}/export/csv", params={"company": "acme", "city": "gary"}).text
+    assert len(none.strip().splitlines()) == 1                      # header only
+
+
+def test_a_typeless_contact_is_reachable_from_the_pipeline(env):
+    store, mem = env
+    store.upsert_contact({"id": 9001, "company": "No Type Inc", "active": True})
+    assert client.get(f"{BASE}/summary").json() == [{"contact_type": None, "count": 1}]
+    got = client.get(BASE, params={"contact_type": "__none__"}).json()
+    assert got["total"] == 1 and got["items"][0]["company"] == "No Type Inc"

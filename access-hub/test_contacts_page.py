@@ -6,7 +6,9 @@ from main import app
 
 client = TestClient(app)
 IDS = ["detail-contacts", "ct-search", "ct-type", "ct-state", "ct-active", "ct-add", "ct-export", "ct-synced", "ct-rows",
-       "ct-count", "ct-prev", "ct-next", "ct-page", "ct-modal-bg", "ct-modal", "ct-dialog"]
+       "ct-count", "ct-prev", "ct-next", "ct-empty", "ct-modal-bg", "ct-modal", "ct-dialog",
+       "ct-fields-toggle", "ct-fields", "ct-f-company", "ct-f-name", "ct-f-email", "ct-f-phone", "ct-f-city", "ct-f-clear",
+       "ct-view-toggle", "ct-table-view", "ct-board-wrap", "ct-board", "ct-board-status"]
 
 
 def _page():
@@ -116,3 +118,160 @@ def test_closing_the_card_restores_focus_to_the_opener():
     b = _block()
     close = b[b.index("function closeCard"):b.index("function dirty")]
     assert "st.opener" in close and "back.focus()" in close and 'tabindex: "0"' in b
+
+
+# ── per-field search ────────────────────────────────────────────────────────
+
+def test_field_search_row_has_five_labelled_inputs_and_a_clear_control():
+    html = _page()
+    for key, label in (("company", "Company"), ("name", "Name"), ("email", "Email"), ("phone", "Phone"), ("city", "City")):
+        tag = re.search(r'<input[^>]*id="ct-f-%s"[^>]*>' % key, html).group(0)
+        assert 'class="ctl"' in tag and f'placeholder="{label}"' in tag and "aria-label=" in tag, key
+    toggle = re.search(r'<button[^>]*id="ct-fields-toggle"[^>]*>', html).group(0)
+    assert 'aria-expanded=' in toggle and 'aria-controls="ct-fields"' in toggle
+    clear = re.search(r'<button[^>]*id="ct-f-clear"[^>]*>[^<]*</button>', html).group(0)
+    assert ">Clear<" in clear
+
+
+def test_field_values_travel_with_every_list_summary_and_export_request():
+    b = _block()
+    qs = b[b.index("function qs()"):b.index("function fillSelect")]
+    assert "FIELD_IDS" in qs and "p.set(k" in qs
+    for key in ("company", "name", "email", "phone", "city"):
+        assert f'{key}: "ct-f-{key}"' in b, key
+    assert "ct-export" in b and "export/csv?" in b and "qs()" in b[b.index('$("ct-export")'):][:200]
+    tail = b[b.index("var timer;"):]                             # every field box is wired to the same debounce as the search
+    assert "Object.keys(FIELD_IDS).forEach" in tail and "setTimeout(reload, 250)" in tail[tail.index("Object.keys(FIELD_IDS).forEach"):][:300]
+
+
+def test_field_search_is_debounced_cleared_and_counted():
+    b = _block()
+    tail = b[b.index("var timer;"):]
+    assert "setTimeout(reload, 250)" in tail
+    assert "ct-f-clear" in tail and "function syncFields" in b
+
+
+# ── Datasheet / Pipeline ────────────────────────────────────────────────────
+
+def test_view_toggle_matches_the_quotes_toggle_markup_and_order():
+    html = _page()
+    i = html.index('id="ct-view-toggle"')
+    seg = html[i - 120:i + 700]
+    assert '<div class="vseg" role="group" aria-label="View mode" id="ct-view-toggle">' in seg
+    assert seg.index('data-ct-view="pipeline"') < seg.index('data-ct-view="datasheet"')      # Pipeline first, like Quotes
+    assert 'title="Pipeline view' in seg and 'title="Datasheet view, like the Access table"' in seg
+    assert "aria-pressed" in seg and 'id="ct-table-view"' in html and 'id="ct-board"' in html
+
+
+COLUMNS = ["#", "Company", "Name", "Type", "Business phone", "Mobile phone", "Email", "City", "State", "ZIP", "Job title",
+           "Address 1", "Country", "Payment terms", "Credit limit", "Active", "Date modified", "Modified by"]
+
+
+def _sheet():
+    html = _page()
+    i = html.index('id="ct-table-view"')
+    return html[i:html.index("</section>", i)]
+
+
+def test_datasheet_uses_the_quotes_dsheet_classes_and_columns():
+    sheet = _sheet()
+    assert '<div class="panel" id="ct-table-view">' in _page()
+    assert '<div class="dsheet-wrap" id="ct-datasheet">' in sheet and '<table class="dsheet">' in sheet
+    head = sheet[sheet.index("<thead>"):sheet.index("</thead>")]
+    labels = re.findall(r"<th(?:\s[^>]*)?>(?:<button[^>]*>)?([^<]*)", head)
+    assert labels == COLUMNS
+    assert '<th class="rs">' in head
+    assert 'id="ct-rows"' in sheet and "<tbody" in sheet
+
+
+def test_every_sortable_header_is_a_button_with_aria_sort_and_an_arrow():
+    sheet = _sheet()
+    head = sheet[sheet.index("<thead>"):sheet.index("</thead>")]
+    sortable = re.findall(r'<th data-sort="(\w+)" aria-sort="none"><button type="button" class="ds-sort">', head)
+    assert set(sortable) >= {"company", "name", "contact_type", "business_phone", "mobile_phone_1", "email", "city", "state", "zip",
+                             "job_title", "address_1", "country", "credit_limit", "active", "date_modified", "modified_by"}
+    css = re.sub(r"\s+", " ", _page())
+    assert ".ds-sort::after" in css and 'th[aria-sort="ascending"] .ds-sort::after' in css and 'th[aria-sort="descending"] .ds-sort::after' in css
+    b = _block()
+    assert "aria-sort" in b[b.index("function markSort"):][:500]
+
+
+def test_datasheet_footer_is_the_quotes_pagination_bar():
+    sheet = _sheet()
+    assert 'display:flex; justify-content:space-between; align-items:center; padding:16px 26px; border-top:1px solid var(--border); font-size:13px; color:var(--muted);' in sheet
+    assert '<span id="ct-count">Showing 0 of 0</span>' in sheet
+    assert '<button class="btn sm ghost" id="ct-prev" type="button" disabled>Previous</button>' in sheet
+    assert '<button class="btn sm ghost" id="ct-next" type="button" disabled>Next</button>' in sheet
+    b = _block()
+    load = b[b.index("function load()"):b.index("function reload")]
+    assert '"Showing "' in load and r"\u2013" in load and "toLocaleString()" in load and '" contacts"' in load
+    assert "var pages" in load and load.index("var pages") < load.index("st.page > pages")
+
+
+def test_datasheet_rows_have_row_numbers_titles_dimming_and_open_the_card():
+    b = _block()
+    load = b[b.index("function load()"):b.index("function reload")]
+    assert '"rs"' in load and "firstNo" in load and "title:" in load
+    assert 'tabindex: "0"' in load and "openCard(c.id, tr)" in load and "opacity" in load
+    assert "function termName" in b and "credit_limit" in load and "date_modified" in load
+
+
+def test_view_choice_is_remembered_in_local_storage_guarded_by_try():
+    b = _block()
+    assert "localStorage.getItem" in b and "localStorage.setItem" in b
+    for needle in ("localStorage.getItem", "localStorage.setItem"):
+        i = b.index(needle)
+        assert "try {" in b[max(0, i - 120):i], needle
+
+
+def test_pipeline_loads_summary_then_25_cards_per_column_and_pages_with_show_more():
+    b = _block()
+    assert 'API + "/summary?"' in b
+    assert "var PAGE_CARDS = 25" in b
+    assert "Show more" in b and "function showMore" in b
+    board = b[b.index("var NO_TYPE"):b.index("function dialog")]
+    assert 'p.set("contact_type"' in b and "__none__" in b
+    assert "page_size" in board and "Promise.all" in board
+    assert "col.count" in board                       # header shows the true total, not the number of cards loaded
+
+
+def test_pipeline_cards_open_the_same_card_and_are_real_buttons():
+    b = _block()
+    card = b[b.index("function cardEl"):b.index("function renderCol")]
+    assert 'el("button"' in card and "openCard(c.id, main)" in card
+    assert "Inactive" in card and "ct-card-main" in card
+    assert "ct-board .ct-card-main" in b[b.index("function closeCard"):b.index("function dirty")]
+
+
+def test_board_scrolls_inside_its_container_with_280px_columns_and_sticky_headers():
+    html = _page()
+    css = re.sub(r"\s+", " ", html)
+    assert re.search(r"\.ct-board \{[^}]*overflow:auto", css)
+    assert re.search(r"\.ct-col \{[^}]*flex:0 0 280px", css)
+    assert re.search(r"\.ct-col-head \{[^}]*position:sticky", css)
+
+
+def test_contacts_block_builds_dom_with_text_content_only():
+    b = _block()
+    assert "innerHTML" not in b and "insertAdjacentHTML" not in b and "outerHTML" not in b
+
+
+# ── view on map ─────────────────────────────────────────────────────────────
+
+def test_map_link_is_a_google_maps_search_url_in_a_new_tab_without_a_key_or_iframe():
+    b = _block()
+    assert "https://www.google.com/maps/search/?api=1&query=" in b
+    assert "encodeURIComponent(" in b[b.index("function mapUrl"):b.index("function mapUrl") + 600]
+    assert 'target: "_blank"' in b and 'rel: "noopener noreferrer"' in b
+    assert "iframe" not in b and "&key=" not in b
+    assert "View on map" in b
+
+
+def test_map_button_is_in_the_address_box_and_follows_unsaved_edits():
+    b = _block()
+    assert 'g[0] === "Address"' in b and 's[0] === "Address"' in b
+    assert "function hasMapAddress" in b and "aria-disabled" in b
+    form = b[b.index('var form = el("form"'):b.index("function collect")]
+    assert 'addEventListener("input"' in form and "setMapLink(" in form
+    zipjs = b[b.index('if (kind === "zip")'):b.index("return wrap;")]
+    assert "dispatchEvent" in zipjs                      # a ZIP-filled city/state also refreshes the link

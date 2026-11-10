@@ -21,11 +21,12 @@ from datetime import date, datetime, timedelta
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 import dashboard_auth
 from Timesheet import db as tdb
+from Timesheet import iif as tsiif
 from Timesheet import weeks
 from Timesheet import reports as tsreports
 
@@ -1033,31 +1034,8 @@ def _csv_hours(v):
     return v
 
 
-@router.get("/timesheets.csv")
-def timesheet_export(
-    week: str | None = Query(default=None),
-    employee: str | None = Query(default=None),
-    date_from: str | None = Query(default=None, alias="from"),
-    date_to: str | None = Query(default=None, alias="to"),
-):
-    """
-    Timesheet lines as CSV, for payroll or a spreadsheet.
-
-    Filter surface (all optional):
-      * `?from=&to=`  — an arbitrary date range; widened to whole weeks. This is
-        what the accountant uses for a month/quarter/year export.
-      * `?week=YYYY-MM-DD` — a single week (back-compatible with the old export).
-      * `?employee=A,B,C` — one or several people; blank means everyone.
-      * nothing at all — defaults to LAST week, the payroll default.
-
-    One row per employee per timesheet line per week, with the daily split — the
-    shape a payroll run needs — plus a once-per-employee clocked total for the
-    whole range so logged and clocked can be reconciled outside the Hub.
-    Streamed rather than built in memory so a year-wide export stays flat.
-    """
-    import csv
-    import io
-
+def _ts_export_load(week, employee, date_from, date_to) -> dict:
+    """The timesheet lines, clocked totals and roster an export covers: shared by the CSV and the QuickBooks IIF."""
     first_week, last_week, is_range = _ts_week_range(week, date_from, date_to)
     day_start = first_week
     day_end = last_week + timedelta(days=6)
@@ -1093,8 +1071,59 @@ def timesheet_export(
             r["name"]: r["contact_id"]
             for r in conn.execute("SELECT name, contact_id FROM employees")
         }
+        job_map = tsiif.load_job_map(conn)
     finally:
         conn.close()
+    return {"entries": entries, "clocked": clocked, "contacts": contacts, "names": names,
+            "first_week": first_week, "last_week": last_week, "is_range": is_range, "job_map": job_map}
+
+
+@router.get("/timesheets.iif")
+def timesheet_export_iif(
+    week: str | None = Query(default=None),
+    employee: str | None = Query(default=None),
+    date_from: str | None = Query(default=None, alias="from"),
+    date_to: str | None = Query(default=None, alias="to"),
+):
+    """The same timesheet lines as /timesheets.csv (same filters, same default of last week), as a QuickBooks .IIF file."""
+    d = _ts_export_load(week, employee, date_from, date_to)
+    text = tsiif.build_iif(d["entries"], d["job_map"])
+    filename = tsiif.filename(d["first_week"], d["last_week"], d["is_range"], d["names"])
+    return Response(
+        content=text.encode("utf-8"),
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/timesheets.csv")
+def timesheet_export(
+    week: str | None = Query(default=None),
+    employee: str | None = Query(default=None),
+    date_from: str | None = Query(default=None, alias="from"),
+    date_to: str | None = Query(default=None, alias="to"),
+):
+    """
+    Timesheet lines as CSV, for payroll or a spreadsheet.
+
+    Filter surface (all optional):
+      * `?from=&to=`  — an arbitrary date range; widened to whole weeks. This is
+        what the accountant uses for a month/quarter/year export.
+      * `?week=YYYY-MM-DD` — a single week (back-compatible with the old export).
+      * `?employee=A,B,C` — one or several people; blank means everyone.
+      * nothing at all — defaults to LAST week, the payroll default.
+
+    One row per employee per timesheet line per week, with the daily split — the
+    shape a payroll run needs — plus a once-per-employee clocked total for the
+    whole range so logged and clocked can be reconciled outside the Hub.
+    Streamed rather than built in memory so a year-wide export stays flat.
+    """
+    import csv
+    import io
+
+    d = _ts_export_load(week, employee, date_from, date_to)
+    entries, clocked, contacts, names = d["entries"], d["clocked"], d["contacts"], d["names"]
+    first_week, last_week, is_range = d["first_week"], d["last_week"], d["is_range"]
 
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")

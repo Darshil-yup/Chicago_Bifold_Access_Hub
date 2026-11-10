@@ -387,6 +387,18 @@
       .hub-detail .tablewrap, .queue-panel .tablewrap { overflow-x:clip; }
       .hub-detail table:not(.dsheet) thead th, .queue-panel table thead th { position:sticky; top:var(--thead-top, 60px); z-index:5; }
     }
+    /* With the rail pinned at its default 280px a 1100-1279px window leaves the content column narrower than the clipped,
+       sticky-header table layout above can take; let tables scroll sideways there instead of being cut off.
+       The pinned width is user-draggable (--hubnav-w, up to 420px); html.hubnav-wide is set when it is above 280px,
+       which moves the same release up to 1419px (1280 + the 140px the rail can add). */
+    @media (min-width:1100px) and (max-width:1279px) {
+      html.hubnav-pinned .hub-detail .tablewrap, html.hubnav-pinned .queue-panel .tablewrap { overflow-x:auto; }
+      html.hubnav-pinned .hub-detail table:not(.dsheet) thead th, html.hubnav-pinned .queue-panel table thead th { position:static; }
+    }
+    @media (min-width:1280px) and (max-width:1419px) {
+      html.hubnav-pinned.hubnav-wide .hub-detail .tablewrap, html.hubnav-pinned.hubnav-wide .queue-panel .tablewrap { overflow-x:auto; }
+      html.hubnav-pinned.hubnav-wide .hub-detail table:not(.dsheet) thead th, html.hubnav-pinned.hubnav-wide .queue-panel table thead th { position:static; }
+    }
     table { width:100%; border-collapse:collapse; font-size:13px; }
     thead th {
       text-align:left; padding:14px var(--gutter); background:var(--sunken); color:var(--faint);
@@ -411,6 +423,7 @@
     .schip.needs_review { background:var(--warn-bg); color:var(--warn); border:1px solid var(--warn-bd); }
     .schip.synced { background:var(--ok-bg); color:var(--ok); border:1px solid var(--ok-bd); }
     .schip.discarded { background:var(--sunken); color:var(--muted); border:1px solid var(--border-strong); }
+    .schip.declined { background:var(--bad-bg); color:var(--bad); border:1px solid var(--bad-bd); }
     .actions { display:flex; gap:6px; flex-wrap:wrap; }
     .empty { padding:56px 40px; text-align:center; color:var(--faint); }
 
@@ -579,6 +592,19 @@
       border:1px solid var(--warn-bd); background:var(--warn-bg); color:var(--warn);
     }
     .em-banner.bad { border-color:var(--bad-bd); background:var(--bad-bg); color:var(--bad); }
+    /* TEST MODE: every outgoing email is going to one test address, so customers and staff get nothing.
+       Loud on purpose and shown on every section; Dismiss hides it until the next page load. */
+    .testmode-banner {
+      display:flex; align-items:center; gap:var(--sp-3) var(--sp-4); flex-wrap:wrap;
+      margin:0 0 var(--sp-4); padding:var(--sp-3) var(--sp-4); border-radius:var(--r);
+      border:1px solid var(--bad); background:var(--bad-bg); color:var(--text); font-size:13px; line-height:1.5;
+    }
+    .testmode-banner .tm-ico { flex:none; width:22px; height:22px; fill:none; stroke:var(--bad); stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+    .testmode-banner .tm-text { flex:1 1 320px; min-width:0; overflow-wrap:anywhere; }
+    .testmode-banner .tm-text strong:first-child { color:var(--bad); letter-spacing:.02em; }
+    .testmode-banner .tm-actions { display:flex; gap:var(--sp-2); flex-wrap:wrap; }
+    .testmode-banner .btn { text-decoration:none; }
+    @media (max-width:520px) { .testmode-banner .tm-actions { flex:1 1 100%; } .testmode-banner .tm-actions .btn { flex:1; } }
     .em-switch {
       display:flex; align-items:center; gap:12px; cursor:pointer;
       padding:0 0 14px; margin:0 0 16px; border-bottom:1px solid var(--border);
@@ -682,7 +708,8 @@
 
     .modal-bg {
       position:fixed; inset:0; background:rgba(15,23,42,.55); display:none;
-      align-items:center; justify-content:center; padding:20px; z-index:50;
+      align-items:flex-start; justify-content:center; padding:16px; z-index:50;
+      overflow-y:auto; overscroll-behavior:contain;
       backdrop-filter: blur(2px);
     }
     .modal-bg.open { display:flex; }
@@ -697,12 +724,17 @@
     .modal {
       background:var(--card); border-radius:14px; width:100%; max-width:600px; box-shadow:var(--shadow-lg);
       border:1px solid var(--border);
+      /* Flex column capped to the viewport: header and footer stay pinned, only the body scrolls.
+         margin:auto centres the card when it fits and never pushes its top off-screen when not. */
+      display:flex; flex-direction:column; margin:auto;
+      max-height:calc(100vh - 32px); max-height:calc(100dvh - 32px); overflow:hidden;
     }
+    .modal > h3, .modal > .modal-head, .modal > .m-foot { flex:none; }
     .modal h3 {
       margin:0; padding:18px 22px 14px; border-bottom:1px solid var(--border);
       font-size:1.02rem; font-weight:650; letter-spacing:-.01em; color:var(--text);
     }
-    .modal .m-body { padding:18px 22px 4px; }
+    .modal .m-body { padding:18px 22px 4px; flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
     .modal .m-body > p:first-child { margin-top:0; }
     .modal textarea {
       width:100%; min-height:220px; font-family:var(--mono); font-size:12.5px;
@@ -712,6 +744,12 @@
       padding:14px 22px; border-top:1px solid var(--border); display:flex; gap:10px;
       justify-content:flex-end; background:var(--sunken); border-radius:0 0 14px 14px;
     }
+    .modal .m-body[hidden] { display:none; }
+    /* Template editor: the designed-version fields scroll on their own instead of growing the card. */
+    #template-body-html { min-height:160px !important; max-height:40vh; }
+    #template-html-frame { min-height:160px; height:min(250px, 40vh) !important; }
+    .tmpl-html-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:8px; }
+    @media (max-width:720px) { .tmpl-html-grid { grid-template-columns:1fr; } }
     .modal .m-err { color:var(--bad); font-size:12.5px; margin-top:10px; min-height:16px; }
     /* The two record cards (Quote, Contact) share ONE padded rhythm: header, body and footer all
        sit on the --gutter inset. (The plain h3 modals above keep their own 22px pattern.) */
@@ -722,7 +760,7 @@
     .modal-head h3 { margin:0; padding:0; border:0; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
     .modal-head .m-sub { font-size:12px; color:var(--muted); margin-top:2px; display:block; }
     .btn.modal-x { flex:none; min-width:var(--ctl-h-sm); padding:0 var(--sp-2); }
-    .modal .m-body.m-body--card { max-height:70vh; overflow-y:auto; padding:var(--sp-4) var(--gutter); scrollbar-gutter:stable; }
+    .modal .m-body.m-body--card { overflow-y:auto; padding:var(--sp-4) var(--gutter); scrollbar-gutter:stable; }
     .modal[data-card] .m-foot { padding:var(--sp-3) var(--gutter); }
     @media (max-width:520px) {
       .modal-head, .modal .m-body.m-body--card, .modal[data-card] .m-foot { padding-left:var(--sp-4); padding-right:var(--sp-4); }
@@ -858,12 +896,12 @@
     }
     @media (max-width:520px) {
       /* Timesheets sub-view chips: one scrolling row, not a pinned 5-row stack. */
-      #detail-timesheets > .toolbar.ts-views.sticky-tools { position:static !important; top:auto !important; box-shadow:none; }
-      #detail-timesheets > .toolbar.ts-views {
+      #detail-timesheets > .toolbar.ts-views.sticky-tools, #detail-projects > .toolbar.ts-views.sticky-tools { position:static !important; top:auto !important; box-shadow:none; }
+      #detail-timesheets > .toolbar.ts-views, #detail-projects > .toolbar.ts-views {
         flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch;
       }
-      #detail-timesheets > .toolbar.ts-views::-webkit-scrollbar { display:none; }
-      #detail-timesheets > .toolbar.ts-views .chip { flex:none; white-space:nowrap; }
+      #detail-timesheets > .toolbar.ts-views::-webkit-scrollbar, #detail-projects > .toolbar.ts-views::-webkit-scrollbar { display:none; }
+      #detail-timesheets > .toolbar.ts-views .chip, #detail-projects > .toolbar.ts-views .chip { flex:none; white-space:nowrap; }
       .tiles { grid-template-columns:1fr 1fr; gap:var(--sp-3); }
       /* ~146px wide tiles: the desktop 24px gutters left a 94px content box and the labels
          truncated to "N...". Tighter padding, and let label + chip wrap instead of clipping. */
@@ -881,6 +919,79 @@
       .vseg button, .seg2 button { min-height:38px; }
       .btn.sm, .btn.xs { min-height:36px; }
       .modal-x { min-width:40px; min-height:40px; }
+    }
+
+    /* ── contacts: search by field, Pipeline board, map link ────────────────
+       The field row is one more line of the sticky toolbar (it wraps to a 2-column grid on a phone). The board is the only thing
+       that scrolls sideways: fixed 280px columns inside an overflow:auto frame, column headers stuck to the frame's top. */
+    .ct-fields { flex:1 1 100%; display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:var(--sp-3); align-items:center; }
+    .ct-fields[hidden] { display:none; }
+    .ct-fields .ctl { width:100%; box-sizing:border-box; }
+    .ct-fields input::placeholder { color:var(--muted); opacity:1; }
+    #ct-fields-toggle[aria-expanded="true"] { color:var(--text); border-color:var(--faint); background:var(--sunken); }
+    #detail-contacts > .ct-board-wrap, #detail-contacts > .panel { min-width:0; }
+    /* sortable datasheet headers: a button per column with a small arrow (both arrows = sortable, one = the active direction) */
+    .ds-sort {
+      display:inline-flex; align-items:center; gap:6px; margin:0; padding:0; border:0; background:none; color:inherit;
+      font:inherit; letter-spacing:inherit; text-transform:inherit; cursor:pointer;
+    }
+    .ds-sort:hover { color:var(--text); }
+    .ds-sort:focus-visible { outline:2px solid var(--brand); outline-offset:3px; border-radius:3px; }
+    .ds-sort::after {
+      content:""; flex:none; width:8px; height:12px; background:currentColor; opacity:.4;
+      -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M4 0l4 5H0zM4 12L0 7h8z'/%3E%3C/svg%3E") center / contain no-repeat; mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M4 0l4 5H0zM4 12L0 7h8z'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+    th[aria-sort="ascending"] .ds-sort, th[aria-sort="descending"] .ds-sort { color:var(--brand); }
+    th[aria-sort="ascending"] .ds-sort::after {
+      opacity:1; -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M4 3l4 6H0z'/%3E%3C/svg%3E"); mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M4 3l4 6H0z'/%3E%3C/svg%3E");
+    }
+    th[aria-sort="descending"] .ds-sort::after {
+      opacity:1; -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M4 9L0 3h8z'/%3E%3C/svg%3E"); mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M4 9L0 3h8z'/%3E%3C/svg%3E");
+    }
+    #ct-datasheet tbody tr:focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
+    .ct-board-status { font-size:12.5px; min-height:18px; margin:0 0 var(--sp-2); }
+    .ct-board {
+      display:flex; align-items:flex-start; gap:var(--sp-4); overflow:auto; max-width:100%;
+      max-height:max(420px, calc(100vh - 240px)); padding:0 0 var(--sp-3);
+      overscroll-behavior:contain; scroll-snap-type:x proximity; scrollbar-width:thin;
+    }
+    .ct-col {
+      flex:0 0 280px; width:280px; min-width:0; scroll-snap-align:start;
+      display:flex; flex-direction:column; background:var(--sunken); border:1px solid var(--border); border-radius:var(--r);
+    }
+    .ct-col-head {
+      position:sticky; top:0; z-index:2; display:flex; align-items:baseline; justify-content:space-between; gap:var(--sp-2);
+      padding:var(--sp-3) var(--sp-4); background:var(--sunken); border-bottom:1px solid var(--border); border-radius:var(--r) var(--r) 0 0;
+    }
+    .ct-col-name { margin:0; font-size:12.5px; font-weight:800; letter-spacing:.03em; text-transform:uppercase; color:var(--text); overflow-wrap:anywhere; }
+    .ct-col-n { flex:none; font-size:12.5px; font-weight:700; color:var(--muted); font-variant-numeric:tabular-nums; }
+    .ct-col-list { display:flex; flex-direction:column; gap:var(--sp-2); padding:var(--sp-3); }
+    .ct-col-foot { padding:0 var(--sp-3) var(--sp-3); }
+    .ct-col-foot .btn { width:100%; }
+    .ct-col-msg { padding:0 var(--sp-3) var(--sp-3); font-size:12.5px; color:var(--bad); }
+    .ct-card { position:relative; background:var(--card); border:1px solid var(--border); border-radius:var(--ctl-r); transition:border-color .15s ease, box-shadow .15s ease; }
+    .ct-card:hover { border-color:var(--faint); box-shadow:var(--shadow); }
+    .ct-card-main {
+      display:block; width:100%; margin:0; padding:var(--sp-3) calc(var(--ctl-h-sm) + var(--sp-4)) var(--sp-3) var(--sp-3); border:0; border-radius:inherit;
+      background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer;
+    }
+    .ct-card-main:focus-visible, .ct-pin:focus-visible, .ct-map:focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
+    .ct-card-title { display:block; font-size:13.5px; font-weight:700; line-height:1.35; overflow-wrap:anywhere; }
+    .ct-card-line { display:block; margin-top:2px; font-size:12.5px; line-height:1.4; color:var(--muted); overflow-wrap:anywhere; }
+    .ct-card-line.person { color:var(--text); }
+    .ct-card .schip { margin-top:var(--sp-2); font-size:10.5px; padding:1px 6px; }
+    .ct-pin {
+      position:absolute; top:var(--sp-2); right:var(--sp-2); width:var(--ctl-h-sm); height:var(--ctl-h-sm);
+      display:inline-flex; align-items:center; justify-content:center; border:1px solid transparent; border-radius:var(--ctl-r);
+      color:var(--muted); text-decoration:none;
+    }
+    .ct-pin:hover { color:var(--brand); background:var(--sunken); border-color:var(--border-strong); }
+    .ct-map[aria-disabled="true"] { opacity:.5; pointer-events:none; cursor:default; }
+    .ct-ico { flex:none; }
+    @media (pointer:coarse) { .ct-pin { width:36px; height:36px; } }
+    @media (max-width:520px) {
+      .ct-fields { grid-template-columns:1fr 1fr; }
+      .ct-col { flex-basis:min(280px, 82vw); width:min(280px, 82vw); }
     }
   </style>
   <link rel="stylesheet" href="/static/hub-polish.css?v={{ hub_css_v }}">
@@ -959,6 +1070,17 @@
   {% endif %}
 
   <div id="poll-error-anchor" hidden></div>
+
+  <!-- Shown on every section while the Email page's test mode redirects all outgoing mail to one address
+       (filled in by applyEmailMode() from GET /api/email/mode). -->
+  <div class="testmode-banner" id="test-mode-banner" role="alert" hidden>
+    <svg class="tm-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>
+    <div class="tm-text"><strong>TEST MODE:</strong> all outgoing email is redirected to <strong id="test-mode-addr"></strong>. Customers and staff are NOT receiving alerts. Turn it off on the Email page.<span id="test-mode-off" hidden> Email is also switched off, so nothing is being sent at all.</span></div>
+    <div class="tm-actions">
+      <a class="btn sm" href="#email" id="test-mode-link">Go to the Email page</a>
+      <button type="button" class="btn sm ghost" id="test-mode-dismiss">Dismiss</button>
+    </div>
+  </div>
 
   <!-- The Overview page's own content -- the status band and KPI tiles are
        what "Overview" IS, so they hide together with it rather than sitting
@@ -1061,27 +1183,24 @@
       <span class="src-kind">Hub DB</span>entries</span>
   </div>
 
-  <!-- These three sub-views used to be reachable only by opening the
+  <!-- These sub-views used to be reachable only by opening the
        worker-facing Timesheet app and unlocking it with the ADMIN-LK
        password - the same numbers, wrapping Timesheet.reports directly so
-       they can never drift from what that app's own admin view shows. -->
+       they can never drift from what that app's own admin view shows.
+       Job hours, Project status and the Jobs list moved to the Projects page. -->
   <div class="toolbar ts-views" style="margin-bottom:10px;">
     <button class="chip active" data-ts-view="week">Weekly overview</button>
     <button class="chip" data-ts-view="editor">Edit timesheets</button>
-    <button class="chip" data-ts-view="jobs">Job hours</button>
     <button class="chip" data-ts-view="people">Employee hours</button>
     <button class="chip" data-ts-view="history">History</button>
-    <button class="chip" data-ts-view="status">Project status</button>
-    <button class="chip" data-ts-view="joblist">Jobs</button>
     <button class="chip" data-ts-view="pto">PTO</button>
+    <button class="chip" data-ts-view="timeoff">Time-off requests</button>
     <button class="chip" data-ts-view="handbook">Handbook</button>
   </div>
 
   <div class="swt-bar" id="ts-filters" hidden>
     <label class="swt" id="swt-workers" hidden title="People who no longer work here stay hidden until this is on">
       <input type="checkbox" id="ts-show-inactive"><span class="trk" aria-hidden="true"></span><span class="txt">Show inactive workers</span></label>
-    <label class="swt" id="swt-projects" hidden title="Finished projects stay hidden until this is on">
-      <input type="checkbox" id="ts-show-allprojects"><span class="trk" aria-hidden="true"></span><span class="txt">Show all projects</span></label>
   </div>
 
   <div class="panel" id="ts-view-week">
@@ -1126,6 +1245,7 @@
         <span class="note" id="tse-summary-note"></span>
         <button class="btn ghost sm" id="tse-show" title="Preview per-employee totals for the range">Show totals</button>
         <button class="btn sm" id="tse-export" title="Download the selected range as a CSV">Export CSV</button>
+        <button class="btn sm" id="tse-export-iif" title="Download the selected range as a QuickBooks .IIF file (same range and people as the CSV)">.IIF (QuickBooks)</button>
       </div>
       <div class="tablewrap" id="tse-summary-wrap" hidden style="margin-bottom:12px;">
         <table>
@@ -1164,29 +1284,6 @@
     </div>
   </div>
 
-  <div class="panel" id="ts-view-jobs" hidden>
-    <div class="body">
-      <div class="toolbar" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;align-items:center;">
-        <input type="search" id="jh-q" placeholder="Search job or customer" style="padding:6px 10px;border:1px solid var(--border-strong);border-radius:7px;min-width:210px;">
-        <label class="note" for="jh-from">Hours worked from</label>
-        <input type="date" id="jh-from" style="padding:5px 8px;border:1px solid var(--border-strong);border-radius:7px;">
-        <label class="note" for="jh-to">to</label>
-        <input type="date" id="jh-to" style="padding:5px 8px;border:1px solid var(--border-strong);border-radius:7px;">
-        <button class="btn ghost sm" id="jh-clear" type="button">All time</button>
-        <span class="note" id="jh-count"></span>
-      </div>
-      <div class="tablewrap">
-        <table id="jobHoursTable">
-          <thead><tr><th>Priority</th><th>Customer</th><th>Job</th><th>Status</th>
-            <th style="text-align:right;">Panels</th><th style="text-align:right;">Used h</th>
-            <th style="text-align:right;">Target h</th><th style="text-align:right;">h/panel</th></tr></thead>
-          <tbody id="jh-rows"></tbody>
-        </table>
-      </div>
-      <div class="empty" id="jh-empty" hidden>No job hours recorded.</div>
-    </div>
-  </div>
-
   <div class="panel" id="ts-view-people" hidden>
     <div class="body">
       <div class="toolbar" style="margin-bottom:10px;">
@@ -1216,19 +1313,6 @@
         </table>
       </div>
       <div class="empty" id="eh-empty" hidden>No hours logged in this range.</div>
-    </div>
-  </div>
-
-  <div class="panel" id="ts-view-status" hidden>
-    <div class="body">
-      <div class="tablewrap">
-        <table id="projectStatusTable">
-          <thead><tr><th>Priority</th><th>Customer</th><th>Job</th><th>Status</th>
-            <th style="text-align:right;">Panels</th></tr></thead>
-          <tbody id="ps-rows"></tbody>
-        </table>
-      </div>
-      <div class="empty" id="ps-empty" hidden>Nothing on the release board.</div>
     </div>
   </div>
 
@@ -1275,6 +1359,41 @@
           <span id="pto-hist-page" class="dim"></span>
           <button id="pto-hist-next" type="button" class="btn">Next</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel panel--users" id="ts-view-timeoff" hidden>
+    <h2>
+      <span>Time-off requests</span>
+      <span class="em-msg dim" id="tor-count"></span>
+    </h2>
+    <div class="body">
+      <div class="toolbar" style="gap:8px;flex-wrap:wrap;align-items:center;">
+        <label class="note" for="tor-worker">Worker</label>
+        <select id="tor-worker"><option value="">Everyone</option></select>
+        <label class="note" for="tor-from">From</label>
+        <input type="date" id="tor-from">
+        <label class="note" for="tor-to">To</label>
+        <input type="date" id="tor-to">
+        <label class="note" for="tor-status">Status</label>
+        <select id="tor-status">
+          <option value="all">All statuses</option><option value="pending">Waiting</option><option value="approved">Approved</option>
+          <option value="declined">Declined</option><option value="revoked">Revoked</option>
+        </select>
+        <button type="button" class="btn ghost sm" id="tor-clear">Clear filters</button>
+      </div>
+      <div class="tablewrap">
+        <table id="torTable">
+          <thead><tr><th>Worker</th><th>Type</th><th>Days</th><th style="text-align:right;">Hours</th><th>Status</th><th>Asked on</th><th>Decided by</th><th>Reason</th><th>Decide</th></tr></thead>
+          <tbody id="tor-rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="tor-empty" hidden>No requests match these filters.</div>
+      <div style="display:flex; gap:var(--sp-3); align-items:center; flex-wrap:wrap; padding:var(--sp-3) var(--gutter);">
+        <button id="tor-prev" type="button" class="btn sm ghost">Previous</button>
+        <span id="tor-page" class="dim"></span>
+        <button id="tor-next" type="button" class="btn sm ghost">Next</button>
       </div>
     </div>
   </div>
@@ -1349,7 +1468,31 @@
     </div>
   </div>
 
-  <div class="panel panel--users" id="ts-view-joblist" hidden>
+  </section>
+
+  <!-- ── projects ───────────────────────────────────────────────────────
+       The job list and the two project reports. They used to be chips on the
+       Timesheets page; the ids, loaders and endpoints are unchanged. -->
+  <section class="hub-detail" data-anchor="projects" id="detail-projects" hidden>
+  <div class="sec-head" id="projects">
+    <h2>Projects</h2>
+    <span class="note">The jobs workers book time to, the hours on each, and where each one stands.</span>
+    <span class="source-tag access" title="The job list and release board are synced from Access; the hours are the Hub's timesheet entries.">
+      <span class="src-kind">Access</span>jobs</span>
+  </div>
+
+  <div class="toolbar ts-views pj-views" style="margin-bottom:10px;">
+    <button class="chip active" data-pj-view="joblist">Jobs</button>
+    <button class="chip" data-pj-view="jobs">Job hours</button>
+    <button class="chip" data-pj-view="status">Project status</button>
+  </div>
+
+  <div class="swt-bar" id="pj-filters" hidden>
+    <label class="swt" id="swt-projects" title="Finished projects stay hidden until this is on">
+      <input type="checkbox" id="ts-show-allprojects"><span class="trk" aria-hidden="true"></span><span class="txt">Show all projects</span></label>
+  </div>
+
+  <div class="panel panel--users" id="ts-view-joblist">
     <h2>
       <span>Jobs workers can book time to</span>
       <span style="display:flex; align-items:center; gap:10px;">
@@ -1367,6 +1510,42 @@
         </table>
       </div>
       <div class="empty" id="job-list-empty" hidden>No jobs yet. Press &ldquo;Sync from Access now&rdquo;.</div>
+    </div>
+  </div>
+
+  <div class="panel" id="ts-view-jobs" hidden>
+    <div class="body">
+      <div class="toolbar" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;align-items:center;">
+        <input type="search" id="jh-q" placeholder="Search job or customer" style="padding:6px 10px;border:1px solid var(--border-strong);border-radius:7px;min-width:210px;">
+        <label class="note" for="jh-from">Hours worked from</label>
+        <input type="date" id="jh-from" style="padding:5px 8px;border:1px solid var(--border-strong);border-radius:7px;">
+        <label class="note" for="jh-to">to</label>
+        <input type="date" id="jh-to" style="padding:5px 8px;border:1px solid var(--border-strong);border-radius:7px;">
+        <button class="btn ghost sm" id="jh-clear" type="button">All time</button>
+        <span class="note" id="jh-count"></span>
+      </div>
+      <div class="tablewrap">
+        <table id="jobHoursTable">
+          <thead><tr><th>Priority</th><th>Customer</th><th>Job</th><th>Status</th>
+            <th style="text-align:right;">Panels</th><th style="text-align:right;">Used h</th>
+            <th style="text-align:right;">Target h</th><th style="text-align:right;">h/panel</th></tr></thead>
+          <tbody id="jh-rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="jh-empty" hidden>No job hours recorded.</div>
+    </div>
+  </div>
+
+  <div class="panel" id="ts-view-status" hidden>
+    <div class="body">
+      <div class="tablewrap">
+        <table id="projectStatusTable">
+          <thead><tr><th>Priority</th><th>Customer</th><th>Job</th><th>Status</th>
+            <th style="text-align:right;">Panels</th></tr></thead>
+          <tbody id="ps-rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="ps-empty" hidden>Nothing on the release board.</div>
     </div>
   </div>
   </section>
@@ -1926,23 +2105,45 @@
       <select id="ct-active" class="ctl">
         <option value="active">Active</option><option value="inactive">Inactive</option><option value="all">All</option>
       </select>
+      <button id="ct-fields-toggle" type="button" class="btn ghost" aria-expanded="true" aria-controls="ct-fields">Search by field</button>
+      <div class="vseg" role="group" aria-label="View mode" id="ct-view-toggle">
+        <button type="button" data-ct-view="pipeline" aria-pressed="false" title="Pipeline view: one column per contact type">Pipeline</button>
+        <button type="button" class="active" data-ct-view="datasheet" aria-pressed="true" title="Datasheet view, like the Access table">Datasheet</button>
+      </div>
       <button id="ct-add" type="button" class="btn">Add contact</button>
       <button id="ct-export" type="button" class="btn">Export CSV</button>
       <span id="ct-synced" class="muted"></span>
+      <div class="ct-fields" id="ct-fields" role="group" aria-label="Search by field">
+        <input id="ct-f-company" type="text" class="ctl" placeholder="Company" aria-label="Search by company" autocomplete="off">
+        <input id="ct-f-name" type="text" class="ctl" placeholder="Name" aria-label="Search by name" autocomplete="off">
+        <input id="ct-f-email" type="text" class="ctl" placeholder="Email" aria-label="Search by email" autocomplete="off" inputmode="email">
+        <input id="ct-f-phone" type="tel" class="ctl" placeholder="Phone" aria-label="Search by phone number (digits only are compared)" autocomplete="off">
+        <input id="ct-f-city" type="text" class="ctl" placeholder="City" aria-label="Search by city" autocomplete="off">
+        <button id="ct-f-clear" type="button" class="btn ghost" title="Clear the field searches" disabled>Clear</button>
+      </div>
     </div>
-    <div class="tablewrap">
-      <table>
-        <thead><tr>
-          <th data-sort="company">Company</th><th data-sort="name">Name</th><th data-sort="contact_type">Type</th>
-          <th>Phone</th><th>Email</th><th data-sort="city">City</th><th data-sort="state">State</th><th>Active</th>
-        </tr></thead>
-        <tbody id="ct-rows"></tbody>
-      </table>
-      <div style="display:flex; gap:12px; align-items:center; padding:8px 0;">
-        <button id="ct-prev" type="button" class="btn">Previous</button>
-        <span id="ct-page"></span>
-        <button id="ct-next" type="button" class="btn">Next</button>
-        <span id="ct-count" class="muted"></span>
+    <div class="ct-board-wrap" id="ct-board-wrap" hidden>
+      <div class="muted ct-board-status" id="ct-board-status" role="status" aria-live="polite"></div>
+      <div class="ct-board" id="ct-board" tabindex="-1" aria-label="Contacts by type"></div>
+    </div>
+    <!-- Datasheet: the same look as the Quotes datasheet (dsheet classes, row-number column, gridlines, sticky header, own scroll frame),
+         with its Showing x-y of n bar underneath. -->
+    <div class="panel" id="ct-table-view">
+      <div class="dsheet-wrap" id="ct-datasheet">
+        <table class="dsheet">
+          <thead><tr>
+            <th class="rs">#</th><th data-sort="company" aria-sort="none"><button type="button" class="ds-sort">Company</button></th><th data-sort="name" aria-sort="none"><button type="button" class="ds-sort">Name</button></th><th data-sort="contact_type" aria-sort="none"><button type="button" class="ds-sort">Type</button></th><th data-sort="business_phone" aria-sort="none"><button type="button" class="ds-sort">Business phone</button></th><th data-sort="mobile_phone_1" aria-sort="none"><button type="button" class="ds-sort">Mobile phone</button></th><th data-sort="email" aria-sort="none"><button type="button" class="ds-sort">Email</button></th><th data-sort="city" aria-sort="none"><button type="button" class="ds-sort">City</button></th><th data-sort="state" aria-sort="none"><button type="button" class="ds-sort">State</button></th><th data-sort="zip" aria-sort="none"><button type="button" class="ds-sort">ZIP</button></th><th data-sort="job_title" aria-sort="none"><button type="button" class="ds-sort">Job title</button></th><th data-sort="address_1" aria-sort="none"><button type="button" class="ds-sort">Address 1</button></th><th data-sort="country" aria-sort="none"><button type="button" class="ds-sort">Country</button></th><th>Payment terms</th><th data-sort="credit_limit" aria-sort="none"><button type="button" class="ds-sort">Credit limit</button></th><th data-sort="active" aria-sort="none"><button type="button" class="ds-sort">Active</button></th><th data-sort="date_modified" aria-sort="none"><button type="button" class="ds-sort">Date modified</button></th><th data-sort="modified_by" aria-sort="none"><button type="button" class="ds-sort">Modified by</button></th>
+          </tr></thead>
+          <tbody id="ct-rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="ct-empty" hidden>No contacts match these filters.</div>
+      <div style="display:flex; justify-content:space-between; align-items:center; padding:16px 26px; border-top:1px solid var(--border); font-size:13px; color:var(--muted);">
+        <span id="ct-count">Showing 0 of 0</span>
+        <div style="display:flex; gap:8px;">
+          <button class="btn sm ghost" id="ct-prev" type="button" disabled>Previous</button>
+          <button class="btn sm ghost" id="ct-next" type="button" disabled>Next</button>
+        </div>
       </div>
     </div>
     <dialog id="ct-dialog"></dialog>
@@ -1984,6 +2185,7 @@
               <span id="inq-master-chip" class="tile-chip ok" style="font-size:11px; padding:2px 8px;">Scheduler Running</span>
             </div>
             <div style="font-size:12px; color:var(--muted); margin-top:2px;">Automated reminders for submitted quotes respecting Chicago business hours.</div>
+            <div id="inq-window-note" style="font-size:12px; color:var(--muted); margin-top:2px;">Sends only 8am&ndash;5pm Chicago time.</div>
           </div>
           <button class="btn sm ghost" id="inq-master-toggle-btn" type="button">Pause All Reminders</button>
         </div>
@@ -2009,6 +2211,22 @@
         </div>
         <div style="color:var(--muted); margin-top:4px;">Leave blank and replies go to the From address.</div>
         <div id="inq-reply-warn" hidden style="margin-top:8px; padding:8px 12px; border-radius:6px; border:1px solid var(--warn); color:var(--warn); background:var(--sunken);"></div>
+        <div id="inq-alert-box" style="margin-top:var(--sp-4); padding-top:var(--sp-3); border-top:1px solid var(--border);">
+          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px 18px;">
+            <div>Alerts when a customer answers go to: <b id="inq-alert-to">…</b></div>
+            <div id="inq-alert-viewonly-row" hidden style="color:var(--muted);">View-only copy to: <span id="inq-alert-viewonly"></span></div>
+          </div>
+          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:8px;">
+            <label for="inq-alert-input" style="color:var(--muted);">Alert recipients</label>
+            <input type="text" id="inq-alert-input" placeholder="name@yourdomain.com, other@yourdomain.com" class="ctl" autocomplete="off" style="min-width:260px; flex:1 1 260px; max-width:440px;">
+            <button class="btn sm" id="inq-alert-save" type="button">Save</button>
+            <span id="inq-alert-msg" style="color:var(--muted);"></span>
+          </div>
+          <div style="color:var(--muted); margin-top:4px;">Separate several addresses with commas. The same list is on the <a href="#email">Email page</a>, next to the other alerts.</div>
+          <div id="inq-alert-none" class="em-banner" role="status" hidden style="margin:8px 0 0; padding:8px 12px;">No one is set to receive these alerts. Add an address above, or customers&rsquo; answers will arrive with nobody told.</div>
+          <div id="inq-alert-off" class="em-banner" role="status" hidden style="margin:8px 0 0; padding:8px 12px;">This alert is switched off on the Email page, so no one is told when a customer answers.</div>
+          <div id="inq-alert-testmode" class="em-banner bad" role="status" hidden style="margin:8px 0 0; padding:8px 12px;">Test mode is on: alerts go to <b id="inq-alert-testaddr"></b> instead.</div>
+        </div>
       </div>
     </div>
 
@@ -2819,7 +3037,7 @@
 
       <details id="template-html-wrap" style="margin-bottom:10px;">
         <summary style="cursor:pointer; font-size:12.5px; font-weight:700;">Designed (HTML) version <span style="font-weight:400; color:var(--muted);">- what customers see in their mail program; leave empty to send the plain text only</span></summary>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:8px;">
+        <div class="tmpl-html-grid">
           <div>
             <label class="u-lab">HTML</label>
             <textarea id="template-body-html" class="u-in" spellcheck="false" style="min-height:230px; font-family:Consolas,monospace; font-size:11.5px; resize:vertical;" placeholder="&lt;p&gt;Dear {customer_name},&lt;/p&gt;"></textarea>
@@ -4403,13 +4621,15 @@
   // the worker-facing Timesheet app and unlocking ADMIN-LK) ───────────────
   var loadedTsViews = {};
   var currentTsView = "week";
-  // The two switches only show on the pages they change: workers on the weekly overview, employee hours and history;
-  // projects on job hours and project status.
+  // The two switches only show on the pages they change: workers on the weekly overview, employee hours and history
+  // (Timesheets page); projects on job hours and project status (Projects page).
   function syncTsSwitches(view) {
-    var wantW = ["week", "people", "history"].indexOf(view) >= 0, wantP = ["jobs", "status"].indexOf(view) >= 0;
+    var wantW = ["week", "people", "history"].indexOf(view) >= 0;
     document.getElementById("swt-workers").hidden = !wantW;
-    document.getElementById("swt-projects").hidden = !wantP;
-    document.getElementById("ts-filters").hidden = !(wantW || wantP);
+    document.getElementById("ts-filters").hidden = !wantW;
+  }
+  function syncPjSwitches(view) {
+    document.getElementById("pj-filters").hidden = ["jobs", "status"].indexOf(view) < 0;
   }
 
   // Two switches that apply to every list and report on this page. Both start OFF: people who no longer work here and
@@ -4433,19 +4653,35 @@
     document.querySelectorAll(".chip[data-ts-view]").forEach(function (chip) {
       chip.classList.toggle("active", chip.dataset.tsView === view);
     });
-    ["week", "editor", "jobs", "people", "status", "joblist", "pto", "handbook", "history"].forEach(function (v) {
+    ["week", "editor", "people", "pto", "timeoff", "handbook", "history"].forEach(function (v) {
       document.getElementById("ts-view-" + v).hidden = v !== view;
     });
-    if (view === "jobs" && !loadedTsViews.jobs) { loadedTsViews.jobs = true; loadJobHours(); }
     if (view === "people" && !loadedTsViews.people) { loadedTsViews.people = true; loadEmployeeHours(); }
-    if (view === "status" && !loadedTsViews.status) { loadedTsViews.status = true; loadProjectStatus(); }
     currentTsView = view;
     syncTsSwitches(view);
-    if (view === "joblist") loadJobList();
     if (view === "pto") loadPtoOverview();
+    if (view === "timeoff") loadTimeoffRequests();
     if (view === "handbook") loadHandbook();
     if (view === "history") loadHistory();
     if (view === "editor") loadEditor(false);
+  }
+
+  // ── Projects page: Jobs (the job list), Job hours, Project status ──────────
+  // The panels keep their old ts-view-* ids; only the chip bar and the section changed.
+  var loadedPjViews = {};
+  var currentPjView = "joblist";
+  function switchProjectsView(view) {
+    document.querySelectorAll(".chip[data-pj-view]").forEach(function (chip) {
+      chip.classList.toggle("active", chip.dataset.pjView === view);
+    });
+    ["joblist", "jobs", "status"].forEach(function (v) {
+      document.getElementById("ts-view-" + v).hidden = v !== view;
+    });
+    currentPjView = view;
+    syncPjSwitches(view);
+    if (view === "joblist") loadJobList();
+    if (view === "jobs" && !loadedPjViews.jobs) { loadedPjViews.jobs = true; loadJobHours(); }
+    if (view === "status" && !loadedPjViews.status) { loadedPjViews.status = true; loadProjectStatus(); }
   }
 
   // ── Edit timesheets: the workers' own screen inside the dashboard, with an admin sign-in made from the owner's dashboard login ──
@@ -4829,7 +5065,7 @@
     b.disabled = true;
     fetch("/api/dashboard/pto/requests/" + b.dataset.id + "/" + b.dataset.ptoDecide, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" })
       .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.detail || ("HTTP " + r.status)); return d; }); })
-      .then(function () { return loadPtoOverview(); })
+      .then(function () { return Promise.all([loadPtoOverview(), tor.wired ? loadTimeoffRequests() : null]); })
       .catch(function (err) { b.disabled = false; alert(err.message); });
   });
   var ptoWorkerSeq = 0;   // only the newest request may draw: an older, slower reply must not overwrite the person just picked
@@ -4937,6 +5173,101 @@
       .catch(function (err) { console.error("Error loading PTO:", err); });
   }
 
+  // ── Time-off requests: every worker's requests (waiting and decided), filtered and paged ──
+  // Same data as the PTO tab's history table (GET /api/dashboard/pto/requests-history), laid out like the
+  // Timesheet app's Time-off requests tab. Approve / Decline reuse the PTO tab's [data-pto-decide] handler.
+  var tor = { page: 1, pageSize: 25, pages: 1, wired: false, seq: 0 };
+  function torDay(iso) {
+    if (!iso) return "";
+    var d = new Date(String(iso).slice(0, 10) + "T00:00:00");
+    return isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+  }
+  function torReset() { tor.page = 1; loadTimeoffRequests(); }
+  function torWire() {
+    if (tor.wired) return;
+    tor.wired = true;
+    ["tor-worker", "tor-from", "tor-to", "tor-status"].forEach(function (id) { document.getElementById(id).addEventListener("change", torReset); });
+    document.getElementById("tor-clear").addEventListener("click", function () {
+      document.getElementById("tor-worker").value = ""; document.getElementById("tor-from").value = "";
+      document.getElementById("tor-to").value = ""; document.getElementById("tor-status").value = "all";
+      torReset();
+    });
+    document.getElementById("tor-prev").addEventListener("click", function () { if (tor.page > 1) { tor.page--; loadTimeoffRequests(); } });
+    document.getElementById("tor-next").addEventListener("click", function () { if (tor.page < tor.pages) { tor.page++; loadTimeoffRequests(); } });
+    // The people in the Worker filter are the PTO tracker's staff.
+    fetch("/api/dashboard/pto").then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
+      var sel = document.getElementById("tor-worker"), keep = sel.value;
+      ((d && d.workers) || []).forEach(function (w) {
+        var o = document.createElement("option"); o.value = w.employee; o.textContent = w.employee; sel.appendChild(o);
+      });
+      sel.value = keep;
+    }).catch(function () { /* the filter just stays on Everyone */ });
+  }
+  function loadTimeoffRequests() {
+    torWire();
+    var mine = ++tor.seq;                         // only the newest request may draw
+    var q = new URLSearchParams({ status: document.getElementById("tor-status").value || "all", page: String(tor.page), page_size: String(tor.pageSize) });
+    var who = document.getElementById("tor-worker").value, from = document.getElementById("tor-from").value, to = document.getElementById("tor-to").value;
+    if (who) q.set("employee_exact", who);
+    if (from) q.set("date_from", from);
+    if (to) q.set("date_to", to);
+    return fetch("/api/dashboard/pto/requests-history?" + q.toString())
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (data) {
+        if (mine !== tor.seq) return;
+        var items = (data && data.items) || [], tb = document.getElementById("tor-rows");
+        while (tb.firstChild) tb.removeChild(tb.firstChild);
+        document.getElementById("tor-empty").hidden = items.length > 0;
+        items.forEach(function (r) {
+          var tr = document.createElement("tr");
+          var text = function (value, cls, align) {
+            var td = document.createElement("td");
+            if (cls) td.className = cls;
+            if (align) td.style.textAlign = align;
+            td.textContent = value == null ? "" : String(value);
+            tr.appendChild(td);
+            return td;
+          };
+          text(r.employee, "who");
+          text(r.type);
+          var span = r.first_day && r.last_day && r.first_day !== r.last_day ? torDay(r.first_day) + " to " + torDay(r.last_day) : torDay(r.first_day);
+          var days = text(span + ((r.days || []).length > 1 ? " (" + r.days.length + " days)" : ""));
+          days.title = (r.days || []).map(function (d) { return torDay(d.date) + ": " + hm(d.hours); }).join("\n");
+          text(hm(r.hours), null, "right");
+          var st = document.createElement("td"), chip = document.createElement("span");
+          chip.className = "schip " + ({ pending: "needs_review", approved: "synced", declined: "declined", revoked: "discarded" }[r.status] || "discarded");
+          chip.textContent = r.status === "pending" ? "waiting" : r.status;
+          st.appendChild(chip); tr.appendChild(st);
+          text(torDay(r.created_at));
+          text([r.decided_by, r.decided_at ? torDay(r.decided_at) : ""].filter(Boolean).join(", "));
+          var why = text(r.reason || "");
+          if (r.note) {
+            var n = document.createElement("div"); n.className = "dim"; n.style.fontSize = "12px"; n.textContent = r.note; why.appendChild(n);
+          }
+          var act = document.createElement("td"); act.style.whiteSpace = "nowrap";
+          if (r.status === "pending") {
+            [["approve", "Approve", "btn xs"], ["decline", "Decline", "btn xs bad"]].forEach(function (b) {
+              var btn = document.createElement("button");
+              btn.type = "button"; btn.className = b[2]; btn.textContent = b[1];
+              btn.setAttribute("data-pto-decide", b[0]); btn.setAttribute("data-id", String(r.id));
+              act.appendChild(btn); act.appendChild(document.createTextNode(" "));
+            });
+          }
+          tr.appendChild(act);
+          tb.appendChild(tr);
+        });
+        tor.pages = Math.max(1, Math.ceil((data.total || 0) / tor.pageSize));
+        document.getElementById("tor-count").textContent = (data.total || 0) + (data.total === 1 ? " request" : " requests");
+        document.getElementById("tor-page").textContent = "Page " + tor.page + " of " + tor.pages;
+        document.getElementById("tor-prev").disabled = tor.page <= 1;
+        document.getElementById("tor-next").disabled = tor.page >= tor.pages;
+      })
+      .catch(function (err) {
+        console.error("Error loading time-off requests:", err);
+        if (mine === tor.seq) document.getElementById("tor-page").textContent = "Could not load the requests.";
+      });
+  }
+
   // ── Jobs: the timesheet job list, read from Access ─────────────────────
   var showRetiredJobs = false;
   document.getElementById("job-retired-toggle").addEventListener("click", function () {
@@ -4970,7 +5301,7 @@
         });
         var msg = document.getElementById("job-sync-msg");
         msg.className = "em-msg dim";
-        msg.textContent = data && data.synced_at ? "Last synced " + remChicagoStamp(data.synced_at.replace("T", " ").slice(0, 19)) : "Not synced yet";
+        msg.textContent = data && data.synced_at ? "Last synced " + remLocalStamp(data.synced_at.replace("T", " ").slice(0, 19)) : "Not synced yet";
       })
       .catch(function (err) { console.error("Error loading jobs:", err); });
   }
@@ -4997,6 +5328,9 @@
   document.querySelectorAll(".chip[data-ts-view]").forEach(function (chip) {
     chip.addEventListener("click", function () { switchTsView(chip.dataset.tsView); });
   });
+  document.querySelectorAll(".chip[data-pj-view]").forEach(function (chip) {
+    chip.addEventListener("click", function () { switchProjectsView(chip.dataset.pjView); });
+  });
   document.getElementById("eh-weeks").addEventListener("change", function () {
     document.getElementById("eh-from").value = ""; document.getElementById("eh-to").value = ""; loadEmployeeHours();
   });
@@ -5013,6 +5347,7 @@
   var workersBox = document.getElementById("workers-show-inactive");
   tsInactiveBox.checked = showInactive; tsProjectsBox.checked = showAllProjects; workersBox.checked = showInactive;
   syncTsSwitches("week");
+  syncPjSwitches("joblist");
   function applySwitches() {
     tsInactiveBox.checked = showInactive; workersBox.checked = showInactive;
     rememberFilters();
@@ -5023,7 +5358,13 @@
   }
   tsInactiveBox.addEventListener("change", function () { showInactive = tsInactiveBox.checked; applySwitches(); });
   workersBox.addEventListener("change", function () { showInactive = workersBox.checked; applySwitches(); });
-  tsProjectsBox.addEventListener("change", function () { showAllProjects = tsProjectsBox.checked; applySwitches(); });
+  // "Show all projects" only affects the two Projects reports: remember it, then redraw the one on screen.
+  tsProjectsBox.addEventListener("change", function () {
+    showAllProjects = tsProjectsBox.checked;
+    rememberFilters();
+    loadedPjViews = {};
+    switchProjectsView(currentPjView);
+  });
 
   // ── History: every timesheet line on file, with filters ──────────────────
   var hx = { offset: 0, ready: false };
@@ -5167,6 +5508,11 @@
     document.getElementById("tse-export").addEventListener("click", function () {
       var qs = exportRangeParams().toString();
       window.location.href = "/api/dashboard/timesheets.csv" + (qs ? "?" + qs : "");
+    });
+    // Same range and people as the CSV, as a QuickBooks import file.
+    document.getElementById("tse-export-iif").addEventListener("click", function () {
+      var qs = exportRangeParams().toString();
+      window.location.href = "/api/dashboard/timesheets.iif" + (qs ? "?" + qs : "");
     });
   })();
 
@@ -5390,7 +5736,7 @@
   // "queue" is deliberately absent -- an old #queue link now just falls
   // through to Overview, where the queue table lives permanently.
   var HASH_TO_SECTION = {
-    timesheets: "timesheets", clock: "clock",
+    timesheets: "timesheets", projects: "projects", clock: "clock",
     inventory: "inventory", appusers: "users", notifications: "notifications",
     email: "email", inquiries: "inquiries", contacts: "contacts"
   };
@@ -5421,6 +5767,7 @@
     null:          ["Overview", "Live status across the shop"],
     inquiries:     ["Quotes", "Sales quotes pipeline & follow-up tracking"],
     timesheets:    ["Timesheets", "Hours logged against the clock, per employee"],
+    projects:      ["Projects", "Jobs, job hours and project status"],
     clock:         ["Clock", "Who's punched in today"],
     inventory:     ["Inventory", "Parts and stock on hand"],
     contacts:      ["Contacts", "Customers, suppliers and other contacts"],
@@ -5554,8 +5901,10 @@
       loadedSections.inquiries = true;
       loadInquiries();
     }
+    // Projects: opening the page shows (and, when needed, loads) the Jobs list, Job hours or Project status view.
+    if (key === "projects") switchProjectsView(currentPjView);
     // Statuses are read live from Access every time the Quotes view is opened.
-    if (key === "inquiries") setTimeout(inqLiveTick, 0);
+    if (key === "inquiries") { setTimeout(inqLiveTick, 0); if (loadedSections.inquiries) loadAlertRecipients(); }  // who is told about answers can change on the Email page
   }
 
   window.addEventListener("hashchange", showDetail);
@@ -5723,6 +6072,36 @@
       }
     } catch (e) { reportLoadError("notif-empty", "Could not load requests: " + e.message); }
   }
+
+  // ── test mode: while the Email page redirects ALL outgoing mail to one address, every section says so ──
+  var emailMode = { test_redirect: "", email_enabled: true };
+  var testModeDismissed = "";                   // the address whose banner was dismissed (until the next page load)
+  function applyEmailMode(m) {
+    emailMode.test_redirect = (m && m.test_redirect) || "";
+    emailMode.email_enabled = !m || m.email_enabled !== false;
+    if (!emailMode.test_redirect) testModeDismissed = "";
+    var banner = document.getElementById("test-mode-banner");
+    if (banner) {
+      banner.hidden = !emailMode.test_redirect || testModeDismissed === emailMode.test_redirect;
+      var addr = document.getElementById("test-mode-addr");
+      if (addr) addr.textContent = emailMode.test_redirect;
+      var off = document.getElementById("test-mode-off");
+      if (off) off.hidden = emailMode.email_enabled;
+    }
+    renderAlertRecipients(false);
+  }
+  async function pollEmailMode() {
+    try {
+      var r = await fetch("/api/email/mode", { headers: { "Accept": "application/json" } });
+      if (!r.ok) return;
+      applyEmailMode(await r.json());
+    } catch (e) { /* transient: keep what is showing */ }
+  }
+  var testModeDismissBtn = document.getElementById("test-mode-dismiss");
+  if (testModeDismissBtn) testModeDismissBtn.addEventListener("click", function () {
+    testModeDismissed = emailMode.test_redirect;
+    document.getElementById("test-mode-banner").hidden = true;
+  });
 
   async function pollNotifBadge() {
     try {
@@ -5920,6 +6299,7 @@
           var ra = document.getElementById("email-redirect-addr");
           if (ra) ra.textContent = st.dev_redirect || "";
         }
+        applyEmailMode({ test_redirect: st.dev_redirect || "", email_enabled: !!st.enabled });
         var pb = document.getElementById("email-pw-banner");
         if (pb) pb.hidden = !st.password_unreadable;
       })
@@ -6926,6 +7306,7 @@
     loadInquiryFilters();
     loadReminderSummary();
     loadReplyTo();
+    loadAlertRecipients();
     fetchInquiries();
   }
 
@@ -6974,6 +7355,8 @@
     var warn = document.getElementById("inq-reply-warn");
     if (goes) goes.textContent = d.replies_go_to || "(no mailbox set up)";
     if (from) from.textContent = d.from_address || "—";
+    var wnote = document.getElementById("inq-window-note");
+    if (wnote) wnote.textContent = remChicagoWindowNote(d.window_start_hour, d.window_end_hour);
     if (input) input.value = d.reply_to || "";
     if (warn) {
       warn.hidden = !(d.replies_go_to_from && d.from_address);
@@ -6986,6 +7369,72 @@
       .then(function (d) { if (d) showReplyTo(d); })
       .catch(function () {});
   }
+  // Who is told when a customer answers a follow-up (the customer_quote_response rule on the Email page).
+  // <inq-alert-view>
+  function inqSplitAddrs(s) { return String(s || "").split(/[,;]/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  function inqAlertView(rule, redirect) {
+    return {
+      list: rule ? inqSplitAddrs(rule.recipients) : [],
+      viewOnly: rule ? inqSplitAddrs(rule.view_only_recipients) : [],
+      none: !rule || inqSplitAddrs(rule.recipients).length === 0,
+      off: !!rule && !rule.enabled,
+      testRedirect: redirect || ""
+    };
+  }
+  // </inq-alert-view>
+  var inqAlertRule = null;
+  function renderAlertRecipients(fillInput) {
+    var v = inqAlertView(inqAlertRule, emailMode.test_redirect);
+    var set = function (id, fn) { var el = document.getElementById(id); if (el) fn(el); };
+    set("inq-alert-to", function (el) { el.textContent = v.list.length ? v.list.join(", ") : "no one"; });
+    set("inq-alert-viewonly", function (el) { el.textContent = v.viewOnly.join(", "); });
+    set("inq-alert-viewonly-row", function (el) { el.hidden = !v.viewOnly.length; });
+    set("inq-alert-input", function (el) { if (fillInput && document.activeElement !== el) el.value = v.list.join(", "); });
+    set("inq-alert-none", function (el) { el.hidden = !v.none; });
+    set("inq-alert-off", function (el) { el.hidden = !v.off; });
+    set("inq-alert-testmode", function (el) { el.hidden = !v.testRedirect; });
+    set("inq-alert-testaddr", function (el) { el.textContent = v.testRedirect; });
+  }
+  function loadAlertRecipients() {
+    return fetch("/api/email/rules")
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (rules) {
+        if (!rules) return;
+        inqAlertRule = rules.filter(function (x) { return x.event === "customer_quote_response"; })[0] || null;
+        renderAlertRecipients(true);
+      })
+      .catch(function () {});
+  }
+  var inqAlertSaveBtn = document.getElementById("inq-alert-save");
+  if (inqAlertSaveBtn) {
+    inqAlertSaveBtn.addEventListener("click", function () {
+      var msg = document.getElementById("inq-alert-msg");
+      var list = inqSplitAddrs(document.getElementById("inq-alert-input").value);
+      var bad = list.filter(function (a) { return !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(a); });
+      if (bad.length) { if (msg) msg.textContent = "Not a valid email address: " + bad.join(", "); return; }
+      if (!inqAlertRule) { if (msg) msg.textContent = "Could not read the alert rule. Reload the page and try again."; return; }
+      inqAlertSaveBtn.disabled = true;
+      if (msg) msg.textContent = "Saving\u2026";
+      // Send the rest of the rule back unchanged, so saving the recipients never switches the alert off or drops the view-only list.
+      fetch("/api/email/rules/customer_quote_response", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: !!inqAlertRule.enabled, recipients: list.join(", "), mode: inqAlertRule.mode || "instant",
+                               view_only_recipients: inqAlertRule.view_only_recipients || "" })
+      })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, body: b }; }); })
+      .then(function (res) {
+        if (!res.ok) { if (msg) msg.textContent = typeof res.body.detail === "string" ? res.body.detail : "Could not save. Check the addresses."; return; }
+        inqAlertRule.recipients = list.join(", ");
+        renderAlertRecipients(true);
+        if (msg) msg.textContent = "Saved.";
+        if (loadedSections.email) loadEmailRules();
+      })
+      .catch(function () { if (msg) msg.textContent = "Could not save. Try again."; })
+      .finally(function () { inqAlertSaveBtn.disabled = false; });
+    });
+  }
+
   var inqReplySaveBtn = document.getElementById("inq-reply-save");
   if (inqReplySaveBtn) {
     inqReplySaveBtn.addEventListener("click", function () {
@@ -7518,7 +7967,7 @@
         if (profSel && series && series.sender_profile_id) profSel.value = series.sender_profile_id;
         if (tmplSel && series && series.template_id) tmplSel.value = series.template_id;
         if (maxInp) maxInp.value = series ? series.max_count : 5;
-        if (dueInp) dueInp.value = series && series.next_due ? remChicagoDay(series.next_due) : "";
+        if (dueInp) dueInp.value = series && series.next_due ? remLocalDay(series.next_due) : "";
 
         if (warnEmail) warnEmail.style.display = (!inq.customer_email && (!series || !series.recipient_email)) ? "block" : "none";
         if (warnDnc) warnDnc.style.display = data.is_do_not_contact ? "block" : "none";
@@ -7536,10 +7985,10 @@
         var remActive = remStatus === "active";
         var remPaused = remStatus === "paused";
 
-        if (nextDueEl) nextDueEl.textContent = series && series.next_due ? remChicagoDay(series.next_due) : "—";
+        if (nextDueEl) nextDueEl.textContent = series && series.next_due ? remLocalDay(series.next_due) : "—";
         if (sentCountEl) sentCountEl.textContent = series ? series.sent_count : 0;
         if (maxDispEl) maxDispEl.textContent = series ? series.max_count : 5;
-        if (lastSentEl) lastSentEl.textContent = series && series.last_sent_at ? remChicagoStamp(series.last_sent_at) : "Never";
+        if (lastSentEl) lastSentEl.textContent = series && series.last_sent_at ? remLocalStamp(series.last_sent_at) : "Never";
 
         if (series && series.stop_reason) {
           if (stopBox) {
@@ -7586,7 +8035,7 @@
               if (log.status === "sent") stChip = '<span class="tile-chip ok">Sent</span>';
               else if (log.status === "failed") stChip = '<span class="tile-chip bad">Failed</span>';
 
-              var dt = remChicagoStamp(log.sent_at || log.due_at || "");
+              var dt = remLocalStamp(log.sent_at || log.due_at || "");
               tr.innerHTML =
                 '<td style="padding:6px 8px; font-size:11px; color:var(--muted);">' + esc(dt) + '</td>' +
                 '<td style="padding:6px 8px;">' + esc(log.sender_label || "Default") + '</td>' +
@@ -7607,7 +8056,7 @@
             var tr = document.createElement("tr");
             var why = [a.reasons, a.note].filter(Boolean).join(" — ");
             tr.innerHTML =
-              '<td style="padding:6px 8px; font-size:11px; color:var(--muted);">' + esc(remChicagoStamp(a.created_at || "")) + '</td>' +
+              '<td style="padding:6px 8px; font-size:11px; color:var(--muted);">' + esc(remLocalStamp(a.created_at || "")) + '</td>' +
               '<td style="padding:6px 8px; font-weight:600;">' + esc(a.option_label) + '</td>' +
               '<td style="padding:6px 8px; font-size:11.5px; color:var(--muted);">' + esc(why || "—") + '</td>';
             ansTbody.appendChild(tr);
@@ -7617,18 +8066,65 @@
       .catch(function () {});
   }
 
-  // Reminder dates are stored in UTC; the client works in Chicago time.
+  // Reminder dates are stored in UTC and shown in the VIEWER's own time zone (the developer sees India time, the
+  // client Chicago time), with a short zone label on every time. Only the sending WINDOW is fixed to Chicago business
+  // hours, because the customers are there; remChicagoWindowNote() explains it in the viewer's own time.
+  // <rem-time>
   function remUtcDate(s) { return new Date(String(s).replace(" ", "T").replace(/Z?$/, "Z")); }
-  function remChicagoDay(s) {
+  function remTzLabel(d) {
+    try {
+      var parts = new Intl.DateTimeFormat(undefined, { timeZoneName: "short" }).formatToParts(d);
+      for (var i = 0; i < parts.length; i++) if (parts[i].type === "timeZoneName") return parts[i].value;
+    } catch (e) { /* very old browser: no label */ }
+    return "";
+  }
+  function remLocalDay(s) {
     var d = remUtcDate(s);
     if (isNaN(d.getTime())) return String(s).slice(0, 10);
-    return d.toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   }
-  function remChicagoStamp(s) {
+  function remLocalStamp(s) {
     var d = remUtcDate(s);
     if (isNaN(d.getTime())) return String(s).slice(0, 16).replace("T", " ");
-    return d.toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+    var z = remTzLabel(d);
+    return d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + (z ? " " + z : "");
   }
+  // </rem-time>
+
+  // The one place that still names a fixed zone: the reminder sending window is Chicago business hours.
+  // <rem-window>
+  function remChicagoParts(d) {
+    var f = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hourCycle: "h23", year: "numeric", month: "numeric",
+                                               day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" });
+    var o = {}; f.formatToParts(d).forEach(function (p) { o[p.type] = Number(p.value); });
+    return o;
+  }
+  // The instant at which Chicago's wall clock reads `hour`:00 on today's Chicago date (hour may be 24).
+  function remChicagoHourToDate(hour, now) {
+    var c = remChicagoParts(now);
+    var guess = Date.UTC(c.year, c.month - 1, c.day, hour, 0, 0), inst = guess;
+    for (var i = 0; i < 2; i++) {                        // twice: the offset is taken at the guess, then at the answer
+      var p = remChicagoParts(new Date(inst));
+      inst = guess - (Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute, p.second) - Math.floor(inst / 1000) * 1000);
+    }
+    return new Date(inst);
+  }
+  function remChicagoWindowNote(startHour, endHour, now) {
+    now = now || new Date();
+    var s = Number(startHour), e = Number(endHour);
+    if (!isFinite(s)) s = 8;
+    if (!isFinite(e)) e = 17;
+    var h12 = function (h) { return ((h % 12) || 12) + ((h % 24) < 12 ? "am" : "pm"); };
+    var a = remChicagoHourToDate(s, now), b = remChicagoHourToDate(e, now);
+    var opt = { hour: "numeric", minute: "2-digit" };
+    var la = a.toLocaleTimeString("en-US", opt), lb = b.toLocaleTimeString("en-US", opt);
+    var same = a.getHours() === s && a.getMinutes() === 0 && b.getHours() === (e % 24) && b.getMinutes() === 0;
+    var text = "Sends only " + h12(s) + "\u2013" + h12(e) + " Chicago time";
+    if (same) return text + " (the same where you are).";
+    var z = remTzLabel(a);
+    return text + " (this is " + la + "\u2013" + lb + (z ? " " + z : "") + " where you are).";
+  }
+  // </rem-window>
 
   var inqRemSaveBtn = document.getElementById("inq-rem-save-btn");
   if (inqRemSaveBtn) {
@@ -8231,10 +8727,12 @@
   renderAll();
   poll();
   pollNotifBadge();
+  pollEmailMode();
   showDetail();
   setInterval(poll, 4000);
   // The badge is cheap (a SELECT COUNT); poll less often than the main dashboard.
   setInterval(pollNotifBadge, 15000);
+  setInterval(pollEmailMode, 15000);
 
   // ── live refresh: the page on screen re-reads its own data so it never goes stale ─────────────────
   // Every 20 seconds, and the moment the tab is looked at again. It leaves the page alone while someone is typing, has a
@@ -8253,9 +8751,12 @@
     var key = HASH_TO_SECTION[(location.hash || "").replace("#", "")] || null;
     try {
       if (key === "timesheets") {
-        var ones = { week: function () { loadTimesheets(tsWeek); }, jobs: loadJobHours, people: loadEmployeeHours, status: loadProjectStatus,
-                     joblist: loadJobList, pto: loadPtoOverview, history: loadHistory };
+        var ones = { week: function () { loadTimesheets(tsWeek); }, people: loadEmployeeHours,
+                     pto: loadPtoOverview, timeoff: loadTimeoffRequests, history: loadHistory };
         if (ones[currentTsView]) ones[currentTsView]();
+      } else if (key === "projects") {
+        var pj = { joblist: loadJobList, jobs: loadJobHours, status: loadProjectStatus };
+        if (pj[currentPjView]) pj[currentPjView]();
       } else if (key === "clock") {
         loadClock();
       } else if (key === "inventory") {
@@ -8328,7 +8829,9 @@
     ["Business", [["tax_status", "Tax status", "ro"], ["payment_terms", "Payment terms", "terms"], ["credit_limit", "Credit limit"]]],
     ["Notes", [["notes", "Notes", "area"]]]
   ];
-  var st = { page: 1, size: 50, sort: "company", desc: false, meta: null, current: null, loaded: false };
+  var st = { page: 1, size: 50, sort: "company", desc: false, meta: null, current: null, loaded: false, view: "datasheet", cols: [] };
+  var PAGE_CARDS = 25;
+  var FIELD_IDS = { company: "ct-f-company", name: "ct-f-name", email: "ct-f-email", phone: "ct-f-phone", city: "ct-f-city" };
   var $ = function (id) { return document.getElementById(id); };
 
   function el(tag, attrs, text) {
@@ -8351,6 +8854,7 @@
     var p = new URLSearchParams();
     p.set("q", $("ct-search").value.trim()); p.set("contact_type", $("ct-type").value); p.set("state", $("ct-state").value);
     p.set("active", $("ct-active").value);
+    Object.keys(FIELD_IDS).forEach(function (k) { p.set(k, $(FIELD_IDS[k]).value.trim()); });
     return p;
   }
   function fillSelect(sel, items, first) {
@@ -8368,28 +8872,165 @@
       fillSelect($("ct-state"), m.filters.states, "All states");
     });
   }
+  function termName(v) {
+    if (!has(v) || Number(v) === 0) return "";
+    var t = ((st.meta && st.meta.payment_terms) || []).filter(function (x) { return String(x.id) === String(v); })[0];
+    return t ? t.name : String(v);
+  }
+  function money(v) {
+    return (has(v) && isFinite(Number(v)) && Number(v) !== 0) ? Number(v).toLocaleString("en-US", { style: "currency", currency: "USD" }) : "";
+  }
+  // arrows on the datasheet headers follow the current sort
+  function markSort() {
+    Array.prototype.forEach.call(document.querySelectorAll("#detail-contacts th[data-sort]"), function (th) {
+      th.setAttribute("aria-sort", th.getAttribute("data-sort") === st.sort ? (st.desc ? "descending" : "ascending") : "none");
+    });
+  }
   function load() {
+    if (st.view === "pipeline") return loadBoard();
     var p = qs(); p.set("page", st.page); p.set("page_size", st.size); p.set("sort", st.sort); p.set("desc", st.desc);
     return api("GET", API + "?" + p.toString()).then(function (res) {
+      var pages = Math.max(1, Math.ceil(res.total / st.size));
       if (st.page > pages) { st.page = pages; return load(); }
       var tb = $("ct-rows"); tb.textContent = "";
-      res.items.forEach(function (c) {
+      var firstNo = (st.page - 1) * st.size;
+      res.items.forEach(function (c, i) {
         var tr = el("tr", { style: "cursor:pointer", tabindex: "0", "data-id": String(c.id) });
         if (!c.active) tr.style.opacity = "0.55";
-        [c.company, c.name, c.contact_type, c.business_phone || c.mobile_phone_1 || c.direct_phone_1, c.email, c.city, c.state,
-         c.active ? "Yes" : "No"].forEach(function (v) { tr.appendChild(el("td", {}, v || "")); });
+        tr.appendChild(el("td", { "class": "rs" }, String(firstNo + i + 1)));
+        [c.company, c.name, c.contact_type, c.business_phone, c.mobile_phone_1, c.email, c.city, stateAbbr(c.state), c.zip, c.job_title,
+         c.address_1, c.country, termName(c.payment_terms), money(c.credit_limit), c.active ? "Yes" : "No", stamp(c.date_modified), c.modified_by
+        ].forEach(function (v) {
+          var shown = has(v) ? String(v) : "";
+          tr.appendChild(el("td", { title: shown }, shown || "\u2014"));
+        });
         tr.addEventListener("click", function () { openCard(c.id, tr); });
         tr.addEventListener("keydown", function (e) { if (e.key === "Enter") openCard(c.id, tr); });
         tb.appendChild(tr);
       });
-      var pages = Math.max(1, Math.ceil(res.total / st.size));
-      $("ct-page").textContent = "Page " + st.page + " of " + pages;
-      $("ct-count").textContent = res.total + " contact" + (res.total === 1 ? "" : "s");
-      $("ct-prev").disabled = st.page <= 1; $("ct-next").disabled = st.page >= pages;
+      $("ct-empty").hidden = res.items.length > 0;
+      var start = res.total === 0 ? 0 : firstNo + 1, end = Math.min(st.page * st.size, res.total);
+      $("ct-count").textContent = "Showing " + start + "\u2013" + end + " of " + Number(res.total).toLocaleString() + " contacts";
+      $("ct-prev").disabled = st.page <= 1; $("ct-next").disabled = end >= res.total;
       $("ct-synced").textContent = res.synced_at ? "Last synced " + new Date(res.synced_at).toLocaleTimeString() : "Not synced yet";
     }).catch(function (e) { $("ct-count").textContent = "Could not load: " + e.message; });
   }
   function reload() { st.page = 1; load(); }
+
+  // ── Pipeline: one column per contact type, 25 cards at a time ──
+  var NO_TYPE = "__none__";
+  function typeLabel(t) { return t == null ? "No type" : t; }
+  function colParams(col, page) {
+    var p = qs(); p.set("contact_type", col.type == null ? NO_TYPE : col.type);
+    p.set("page", page); p.set("page_size", PAGE_CARDS); p.set("sort", st.sort); p.set("desc", st.desc);
+    return p;
+  }
+  function loadBoard() {
+    var seq = st.boardSeq = (st.boardSeq || 0) + 1, board = $("ct-board"), keepLeft = board.scrollLeft;
+    $("ct-board-status").textContent = "Loading...";
+    board.setAttribute("aria-busy", "true");
+    return api("GET", API + "/summary?" + qs().toString()).then(function (types) {
+      if (seq !== st.boardSeq) return null;
+      var cols = types.map(function (t) { return { type: t.contact_type, count: t.count, items: [], page: 1, busy: false, error: "", node: null }; });
+      return Promise.all(cols.map(function (col) {
+        return api("GET", API + "?" + colParams(col, 1).toString()).then(function (res) { col.items = res.items; st.syncedAt = res.synced_at; });
+      })).then(function () { return cols; });
+    }).then(function (cols) {
+      if (!cols || seq !== st.boardSeq) return;
+      st.cols = cols; renderBoard();
+      board.scrollLeft = keepLeft;
+      var total = cols.reduce(function (n, c) { return n + c.count; }, 0);
+      $("ct-synced").textContent = st.syncedAt ? "Last synced " + new Date(st.syncedAt).toLocaleTimeString() : "Not synced yet";
+      $("ct-board-status").textContent = cols.length
+        ? Number(total).toLocaleString() + " contact" + (total === 1 ? "" : "s") + " in " + cols.length + " type" + (cols.length === 1 ? "" : "s")
+        : "No contacts match these filters.";
+      board.removeAttribute("aria-busy");
+    }).catch(function (e) {
+      if (seq !== st.boardSeq) return;
+      board.removeAttribute("aria-busy");
+      $("ct-board-status").textContent = "Could not load: " + e.message;
+    });
+  }
+  function showMore(col) {
+    if (col.busy) return;
+    col.busy = true; col.error = ""; renderCol(col);
+    var seq = st.boardSeq, had = col.items.length;
+    api("GET", API + "?" + colParams(col, col.page + 1).toString()).then(function (res) {
+      if (seq !== st.boardSeq) return;
+      var seen = {}; col.items.forEach(function (c) { seen[c.id] = 1; });
+      res.items.forEach(function (c) { if (!seen[c.id]) col.items.push(c); });
+      col.page += 1; col.busy = false; renderCol(col);
+      var fresh = col.node.querySelectorAll(".ct-card-main")[had];
+      if (fresh) fresh.focus();
+    }).catch(function (e) {
+      if (seq !== st.boardSeq) return;
+      col.busy = false; col.error = "Could not load more: " + e.message; renderCol(col);
+    });
+  }
+  function pinIcon() {
+    var ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+    [["width", "14"], ["height", "14"], ["viewBox", "0 0 24 24"], ["fill", "none"], ["stroke", "currentColor"], ["stroke-width", "2"],
+     ["stroke-linecap", "round"], ["stroke-linejoin", "round"], ["aria-hidden", "true"], ["class", "ct-ico"]].forEach(function (a) { svg.setAttribute(a[0], a[1]); });
+    var path = document.createElementNS(ns, "path"), dot = document.createElementNS(ns, "circle");
+    path.setAttribute("d", "M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z");
+    dot.setAttribute("cx", "12"); dot.setAttribute("cy", "10.5"); dot.setAttribute("r", "2.3");
+    svg.appendChild(path); svg.appendChild(dot);
+    return svg;
+  }
+  function cardEl(c) {
+    var title = c.company || c.name || ("Contact " + c.id);
+    var card = el("div", { "class": "ct-card", role: "listitem" });
+    var main = el("button", { type: "button", "class": "ct-card-main", "data-id": String(c.id) });
+    function line(text, cls) { if (has(text)) main.appendChild(el("span", { "class": "ct-card-line" + (cls ? " " + cls : "") }, String(text))); }
+    main.appendChild(el("span", { "class": "ct-card-title" }, title));
+    if (c.company) line(c.name, "person");
+    line(c.business_phone || c.mobile_phone_1 || c.direct_phone_1 || c.direct_phone_2 || c.mobile_phone_2);
+    line(c.email);
+    line([c.city, stateAbbr(c.state)].filter(has).join(", "));
+    if (!c.active) main.appendChild(el("span", { "class": "schip needs_review" }, "Inactive"));
+    main.addEventListener("click", function () { openCard(c.id, main); });
+    card.appendChild(main);
+    if (hasMapAddress(c)) {
+      var pin = el("a", { "class": "ct-pin", href: mapUrl(c), target: "_blank", rel: "noopener noreferrer", title: "View on map",
+                          "aria-label": "View " + title + " on map (opens in a new tab)" });
+      pin.appendChild(pinIcon()); card.appendChild(pin);
+    }
+    return card;
+  }
+  function renderCol(col) {
+    var sec = col.node || (col.node = el("section", { "class": "ct-col" }));
+    sec.textContent = "";
+    sec.setAttribute("aria-label", typeLabel(col.type) + ", " + col.count + " contact" + (col.count === 1 ? "" : "s"));
+    var head = el("header", { "class": "ct-col-head" });
+    head.appendChild(el("h3", { "class": "ct-col-name" }, typeLabel(col.type)));
+    head.appendChild(el("span", { "class": "ct-col-n" }, String(col.count)));
+    sec.appendChild(head);
+    var list = el("div", { "class": "ct-col-list", role: "list" });
+    col.items.forEach(function (c) { list.appendChild(cardEl(c)); });
+    sec.appendChild(list);
+    if (col.error) sec.appendChild(el("div", { "class": "ct-col-msg", role: "alert" }, col.error));
+    var left = col.count - col.items.length;
+    if (left > 0) {
+      var foot = el("div", { "class": "ct-col-foot" });
+      var more = cbtn(col.busy ? "Loading..." : "Show more (" + left + " left)", "btn sm ghost", function () { showMore(col); });
+      more.disabled = col.busy; foot.appendChild(more); sec.appendChild(foot);
+    }
+  }
+  function renderBoard() {
+    var board = $("ct-board"); board.textContent = "";
+    st.cols.forEach(function (col) { col.node = null; renderCol(col); board.appendChild(col.node); });
+  }
+  function setView(v, fromUser) {
+    st.view = v === "pipeline" ? "pipeline" : "datasheet";
+    $("ct-table-view").hidden = st.view === "pipeline"; $("ct-board-wrap").hidden = st.view !== "pipeline";
+    Array.prototype.forEach.call(document.querySelectorAll("#ct-view-toggle button"), function (b) {
+      var on = b.getAttribute("data-ct-view") === st.view;
+      b.classList.toggle("active", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    try { localStorage.setItem("hubContactsView", st.view); } catch (e) { /* private mode */ }
+    if (fromUser && st.loaded) load();
+    if (window.queueSticky) window.queueSticky();
+  }
 
   function dialog(title, message, buttons) {
     var d = $("ct-dialog"); d.textContent = "";
@@ -8422,10 +9063,32 @@
   var BOX = "background:var(--sunken); border:1px solid var(--border); border-radius:8px; padding:12px 14px; margin-bottom:12px;";
   var LAB = "font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin-bottom:8px;";
   var GRID = "display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:10px; font-size:13px;";
-  function box(title) {
-    var b = el("div", { style: BOX }); b.appendChild(el("div", { style: LAB }, title));
+  function box(title, action) {
+    var b = el("div", { style: BOX });
+    if (action) {
+      var head = el("div", { style: "display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px;" });
+      head.appendChild(el("div", { style: LAB + " margin-bottom:0;" }, title)); head.appendChild(action); b.appendChild(head);
+    } else b.appendChild(el("div", { style: LAB }, title));
     var g = el("div", { style: GRID }); b.appendChild(g);
     return { box: b, grid: g };
+  }
+
+  // View on map: a plain Google Maps search link (no key, no embed) built from the address fields as typed
+  function hasMapAddress(c) { return has(c.address_1) || has(c.city) || has(c.zip); }
+  function mapUrl(c) {
+    var q = [c.address_1, c.address_2, c.city, [c.state, c.zip].filter(has).join(" "), c.country]
+      .filter(has).map(function (v) { return String(v).trim(); }).join(", ");
+    return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(q);
+  }
+  function setMapLink(a, c) {
+    if (hasMapAddress(c)) { a.setAttribute("href", mapUrl(c)); a.removeAttribute("aria-disabled"); a.removeAttribute("tabindex"); }
+    else { a.removeAttribute("href"); a.setAttribute("aria-disabled", "true"); a.setAttribute("tabindex", "-1"); }
+  }
+  function mapLink(c) {
+    var a = el("a", { "class": "btn sm ghost ct-map", target: "_blank", rel: "noopener noreferrer", title: "Open this address in Google Maps (new tab)" });
+    a.appendChild(pinIcon()); a.appendChild(document.createTextNode("View on map"));
+    setMapLink(a, c);
+    return a;
   }
 
   function readRow(c) {
@@ -8449,7 +9112,7 @@
     sections.forEach(function (s) {
       var rows = s[1].filter(function (r) { return has(r[1]); });
       if (!rows.length) return;
-      var b = box(s[0]);
+      var b = box(s[0], s[0] === "Address" && hasMapAddress(c) ? mapLink(c) : null);
       rows.forEach(function (r) {
         var cell = el("div", r[3] ? { style: "grid-column:1 / -1;" } : {});
         cell.appendChild(el("span", { style: "color:var(--faint);" }, r[0] + ":")); cell.appendChild(document.createTextNode(" "));
@@ -8500,8 +9163,8 @@
         var panel = $("ct-modal"), city = panel.querySelector('[data-key="city"]'), state = panel.querySelector('[data-key="state"]');
         var old = wrap.querySelector(".ct-zip-warn"); if (old) old.remove();
         if (!r.city) { wrap.appendChild(el("span", { "class": "ct-zip-warn", style: "color:var(--warn); font-size:12px; display:block; margin-top:3px;" }, "ZIP not found in the ZIP list. You can still save.")); return; }
-        if (city && !city.value) city.value = r.city;
-        if (state && !state.value) state.value = r.state;
+        function put(box, v) { if (box && !box.value) { box.value = v; box.dispatchEvent(new Event("input", { bubbles: true })); } }
+        put(city, r.city); put(state, r.state);
       }).catch(function () { /* the lookup is a convenience; a failure must not disturb the form */ });
     });
     return wrap;
@@ -8529,7 +9192,7 @@
     st.cardSeq = (st.cardSeq || 0) + 1; st.dirtyForm = null;
     var o = st.opener, back = null;
     if (o && o.isConnected) back = o;
-    else if (st.openerId != null) back = document.querySelector('#ct-rows tr[data-id="' + st.openerId + '"]');
+    else if (st.openerId != null) back = document.querySelector('#ct-rows tr[data-id="' + st.openerId + '"], #ct-board .ct-card-main[data-id="' + st.openerId + '"]');
     if (!back) back = $("ct-add");
     st.opener = null; st.openerId = null;
     if (back && back.focus) {
@@ -8592,8 +9255,10 @@
       note.hidden = !note.textContent;
     }
     linkNote(c.contact_type); form.appendChild(note);
+    var mapA = null;
     GROUPS.forEach(function (g) {
-      var b = box(g[0]);
+      if (g[0] === "Address") mapA = mapLink(c);
+      var b = box(g[0], g[0] === "Address" ? mapA : null);
       g[1].forEach(function (f) {
         if (f[2] === "ro") return;
         var w = field(f, c[f[0]], errors);
@@ -8604,6 +9269,8 @@
     });
     var typeSel = form.querySelector('[data-key="contact_type"]');
     if (typeSel) typeSel.addEventListener("change", function () { linkNote(typeSel.value); });
+    function syncMap() { if (mapA) setMapLink(mapA, collect(form)); }
+    form.addEventListener("input", syncMap); form.addEventListener("change", syncMap);
     form.addEventListener("submit", function (ev) { ev.preventDefault(); submit(c, form, false); });
     body.appendChild(form);
     var save = cbtn("Save", "btn sm", null, "submit"); save.setAttribute("form", "ct-form"); save.id = "ct-m-save";
@@ -8682,18 +9349,42 @@
   })();
 
   var timer;
+  function syncFields() {
+    var n = Object.keys(FIELD_IDS).filter(function (k) { return $(FIELD_IDS[k]).value.trim() !== ""; }).length;
+    $("ct-fields-toggle").textContent = n ? "Search by field (" + n + ")" : "Search by field";
+    $("ct-f-clear").disabled = !n;
+  }
+  function setFieldsOpen(open) {
+    $("ct-fields").hidden = !open; $("ct-fields-toggle").setAttribute("aria-expanded", open ? "true" : "false");
+    try { localStorage.setItem("hubContactsFields", open ? "1" : "0"); } catch (e) { /* private mode */ }
+    if (window.queueSticky) window.queueSticky();
+  }
   $("ct-search").addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(reload, 250); });
+  Object.keys(FIELD_IDS).forEach(function (k) {
+    $(FIELD_IDS[k]).addEventListener("input", function () { syncFields(); clearTimeout(timer); timer = setTimeout(reload, 250); });
+  });
+  $("ct-f-clear").addEventListener("click", function () {
+    Object.keys(FIELD_IDS).forEach(function (k) { $(FIELD_IDS[k]).value = ""; });
+    clearTimeout(timer); syncFields(); reload(); $(FIELD_IDS.company).focus();
+  });
+  $("ct-fields-toggle").addEventListener("click", function () { setFieldsOpen($("ct-fields").hidden); });
+  Array.prototype.forEach.call(document.querySelectorAll("#ct-view-toggle button"), function (b) {
+    b.addEventListener("click", function () { setView(b.getAttribute("data-ct-view"), true); });
+  });
+  var savedView = "datasheet", savedFields = "1";
+  try { savedView = localStorage.getItem("hubContactsView") || "datasheet"; savedFields = localStorage.getItem("hubContactsFields") || "1"; } catch (e) { /* private mode */ }
+  setView(savedView, false); setFieldsOpen(savedFields !== "0"); syncFields();
   ["ct-type", "ct-state", "ct-active"].forEach(function (id) { $(id).addEventListener("change", reload); });
   $("ct-prev").addEventListener("click", function () { st.page -= 1; load(); });
   $("ct-next").addEventListener("click", function () { st.page += 1; load(); });
   $("ct-add").addEventListener("click", function () { openCard(null, $("ct-add")); });
   $("ct-export").addEventListener("click", function () { window.location.href = API + "/export/csv?" + qs().toString(); });
   Array.prototype.forEach.call(document.querySelectorAll("#detail-contacts th[data-sort]"), function (th) {
-    th.style.cursor = "pointer";
     th.addEventListener("click", function () {
-      var k = th.getAttribute("data-sort"); st.desc = (st.sort === k) ? !st.desc : false; st.sort = k; st.page = 1; load();
+      var k = th.getAttribute("data-sort"); st.desc = (st.sort === k) ? !st.desc : false; st.sort = k; st.page = 1; markSort(); load();
     });
   });
+  markSort();
   function show() {
     if (st.loaded) return; st.loaded = true;
     loadMeta().then(load).catch(function (e) {

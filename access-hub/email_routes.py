@@ -137,6 +137,16 @@ def get_email_status():
     }
 
 
+@router.get("/mode")
+def get_email_mode():
+    """
+    Tiny read the dashboard polls on every page: is test mode on (all mail redirected to one address), and is
+    email enabled at all. In test mode customers and staff do NOT receive alerts, so every page must say so.
+    """
+    from mailer.notify import is_email_globally_enabled
+    return {"test_redirect": active_dev_redirect(), "email_enabled": is_email_globally_enabled()}
+
+
 @router.get("/settings")
 def get_email_settings():
     """Return non-secret email configuration. Password is reported strictly as configured or not."""

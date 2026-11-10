@@ -3,6 +3,8 @@ Guards for the October UI pass: self-hosted font, the clock kiosk's way back
 to the login screen, no environment badge in the console header, and the
 Inquiries tab now reading "Quotes".
 """
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -74,3 +76,34 @@ def test_polish_layer_is_served_and_linked():
 def test_table_csv_exports_blank_out_zero_and_dash_cells():
     html = client.get("/timesheet").text
     assert 'td.tagName === "TD"' in html and "in the file it is a blank cell" in html
+
+
+# ── pinnable sidebar ─────────────────────────────────────────────────────────
+
+def test_sidebar_pin_toggle_is_in_the_rail_and_remembered():
+    nav = client.get("/dashboard").text
+    assert 'id="hubnavPin"' in nav and 'aria-pressed="false"' in nav and 'title="Pin sidebar"' in nav
+    assert 'aria-label="Pin sidebar"' in nav and "Unpin sidebar" in nav
+    # applied before the rail paints, and storage may be unavailable
+    first = nav.index("hubNavPinned")
+    assert first < nav.index('class="hubnav-shell"')
+    assert "try { if (localStorage.getItem(\"hubNavPinned\") === \"1\")" in nav
+    assert nav.count("catch (e) {}") >= 3
+
+
+def test_pinned_rail_css_keeps_labels_open_and_makes_room():
+    css = (Path(__file__).parent / "static" / "hub.css").read_text(encoding="utf-8")
+    assert "html.hubnav-pinned .hubnav-shell { width:clamp(var(--hubnav-w-min), var(--hubnav-w), var(--hubnav-w-max)); }" in css
+    assert "html.hubnav-pinned .hubnav { width:clamp(" in css and "html.hubnav-pinned .hubnav .hubnav-label { opacity:1;" in css
+    assert "@media (min-width:1024px)" in css                       # pinning only where there is room
+    assert ".hubnav-pin, .hubnav-handle { display:none !important; }" in css                  # no toggle on narrow screens (the rail behaves as before)
+
+
+def test_module_copies_of_the_shared_shell_match_the_sources():
+    root = Path(__file__).resolve().parent.parent
+    res = root / "deploy" / "installer" / "module-src" / "resources"
+    here = Path(__file__).parent
+    for src, dst in (("templates/_hubnav.html", "templates/_hubnav.html"), ("static/hub.css", "static/hub.css"),
+                     ("static/hub-polish.css", "static/hub-polish.css"), ("templates/dashboard.html", "templates/dashboard.html")):
+        if (res / dst).exists():
+            assert (res / dst).read_bytes() == (here / src).read_bytes(), f"{dst} in module-src is out of date"
