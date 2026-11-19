@@ -94,6 +94,7 @@ PURPOSE = {
     "T_Timesheet_Weeks": ("Timesheet", "One row per worker per week: submitted, reopened, locked"),
     "T_Timesheet_AccessRoles": ("Timesheet", "Access levels by role (the client's permission workbook)"),
     "T_Timesheet_AccessUsers": ("Timesheet", "Access changes for one worker"),
+    "T_ContactDocAttachments": ("Contacts", "One row per document attached to a contact (the file is on the share; this row holds its path)"),
 }
 
 
@@ -121,7 +122,7 @@ def build(out_path: Path) -> None:
     new_tables = len(tables)
     s += [p("1. At a glance", H2),
           grid([["", "Count", "Where"],
-                ["New tables", f"{new_tables + 1}", "Section 3 (the 19 below plus the version marker T_HubSchema)"],
+                ["New tables", f"{new_tables + 1}", "Section 3 (the 20 below plus the version marker T_HubSchema)"],
                 ["Columns added to tables you already had", "13", "Section 4 (T_AppUsers 4, T_TimeSheetDetails 2, T_Contacts 3, T_Inquiry 4)"],
                 ["Columns changed", "10", "Section 4 (9 whole-number columns became decimals; 1 widened)"],
                 ["Lookup and setting rows added", "26", "Section 5 (lookups 10, policy 7, service items 9)"],
@@ -153,7 +154,7 @@ def build(out_path: Path) -> None:
     for name, cols in tables:
         area, what = PURPOSE.get(name, ("", ""))
         rows.append([f"<b>{name}</b>", area, what, ", ".join(cols)])
-    rows.append(["<b>T_HubSchema</b>", "Hub", "One row per applied upgrade version (the last row is 9)", "SchemaVersion, AppliedOn, AppliedBy, Remarks"])
+    rows.append(["<b>T_HubSchema</b>", "Hub", "One row per applied upgrade version (the last row is 11)", "SchemaVersion, AppliedOn, AppliedBy, Remarks"])
     s += [grid(rows, [1.55, 0.7, 2.0, 2.85], mono_cols=(3,))]
 
     # 4. columns on existing tables
@@ -206,7 +207,7 @@ def build(out_path: Path) -> None:
           p("Close the database and stop the Hub. Run <b>upgrade_database.bat</b>, choose <b>1</b> to preview, then <b>2</b> to apply. It ends with "
             "<i>Verified: the database needs no further changes</i>; the backup stays next to the database (copy it back to undo everything). Then run "
             "<b>link_timeoff_tables.ps1</b> so the new tables appear in the front-end, and start the Hub. Quick check in Access (Query Design, SQL view):", BODY),
-          p("SELECT MAX(SchemaVersion) FROM T_HubSchema;   -- 9<br/>SELECT COUNT(*) FROM T_Timeoff_ApprovalStatus;   -- 4 (Pending, Approved, Declined, Revoked)<br/>"
+          p("SELECT MAX(SchemaVersion) FROM T_HubSchema;   -- 11<br/>SELECT COUNT(*) FROM T_Timeoff_ApprovalStatus;   -- 4 (Pending, Approved, Declined, Revoked)<br/>"
             "SELECT COUNT(*) FROM T_TimeSheetServiceItems WHERE ServiceItem = 'Holiday pay';   -- 1", MONO)]
 
     doc.build(s, onFirstPage=page, onLaterPages=page)

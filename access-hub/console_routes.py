@@ -20,11 +20,12 @@ import sqlite3
 from datetime import date, datetime, timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import Response, StreamingResponse
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
 import dashboard_auth
+from export_formats import Col, render_request, respond_export
 from Timesheet import db as tdb
 from Timesheet import iif as tsiif
 from Timesheet import weeks
@@ -82,11 +83,19 @@ def _parse_iso_date(value: str | None) -> date | None:
         raise HTTPException(status_code=422, detail=f"Invalid date: {value!r}. Use YYYY-MM-DD.")
 
 
-def _clock_range(week: str | None, date_from: str | None, date_to: str | None) -> tuple[date, date, bool]:
+CLOCK_PRESETS = ("today", "week", "last30")
+
+
+def _clock_range(week: str | None, date_from: str | None, date_to: str | None,
+                 preset: str | None = None) -> tuple[date, date, bool]:
     """
-    Precedence: explicit from/to > week > "this week". Returns (start, end, is_range),
-    where is_range signals whether the caller passed from/to (so we can suppress
-    the week banner in the UI).
+    Precedence: explicit from/to > preset (today | week | last30) > week > "this week so far".
+    Returns (start, end, is_range), where is_range signals whether the caller passed
+    from/to or a preset (so we can suppress the week banner in the UI).
+
+    With nothing passed the range is this week so far: the Sunday through today, by the
+    Hub's own calendar -- never the viewer's browser clock and never whichever week the
+    Timesheets tab last showed. An explicit `week` still means that whole Sunday-Saturday week.
 
     from-only means "from that day up to today"; to-only means "start of that
     week up to that day". If both are supplied and from > to, swap so callers do
@@ -100,6 +109,16 @@ def _clock_range(week: str | None, date_from: str | None, date_to: str | None) -
         start = df or (weeks.week_start(dt) if dt else weeks.week_start(date.today()))
         end = dt or date.today()
         return start, end, True
+    today = date.today()
+    key = (preset or "").strip().lower()
+    if key == "today":
+        return today, today, True
+    if key == "last30":
+        return today - timedelta(days=29), today, True
+    if key == "week":
+        return weeks.week_start(today), today, True
+    if not week:
+        return weeks.week_start(today), today, False
     start = _parse_week(week)
     return start, start + timedelta(days=6), False
 
@@ -253,14 +272,15 @@ def employees_list(active_only: bool = Query(default=False, description="Leave o
         conn.close()
 
 
+@router.post("/export/render")
+async def export_render(request: Request):
+    """Render a table the page already shows (client-side data) as csv, xlsx or pdf. Owner session only; see export_formats.render_request."""
+    return render_request(await request.body())
+
+
 @router.get("/employees.csv")
-def employees_export_csv():
-    """Worker roster export as CSV for admin / payroll."""
-    import csv
-    import io
-    buf = io.StringIO()
-    w = csv.writer(buf, lineterminator="\n")
-    w.writerow(["Emp ID", "Name", "Role / Access Level", "PIN", "Active", "Contact ID"])
+def employees_export_csv(fmt: str = Query(default="csv", alias="format")):
+    """Worker roster export for admin / payroll: CSV by default, or `?format=xlsx|pdf`."""
     conn = _conn()
     try:
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(employees)").fetchall()}
@@ -270,21 +290,16 @@ def employees_export_csv():
             if has_pin else
             "SELECT emp_id, name, role, '' AS pin, active, contact_id FROM employees ORDER BY active DESC, name"
         )
-        for r in conn.execute(q):
-            w.writerow([
-                r["emp_id"], r["name"], r["role"],
-                r["pin"] if has_pin and r["pin"] else "",
-                "yes" if r["active"] else "no",
-                r["contact_id"] or ""
-            ])
+        rows = [[
+            r["emp_id"], r["name"], r["role"],
+            r["pin"] if has_pin and r["pin"] else "",
+            "yes" if r["active"] else "no",
+            r["contact_id"] or ""
+        ] for r in conn.execute(q)]
     finally:
         conn.close()
-    buf.seek(0)
-    return StreamingResponse(
-        iter([buf.getvalue()]),
-        media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="timesheet-workers.csv"'},
-    )
+    columns = [Col("Emp ID"), Col("Name"), Col("Role / Access Level"), Col("PIN", sensitive=True), Col("Active"), Col("Contact ID", kind="number")]
+    return respond_export(fmt, "Timesheet workers", columns, rows, "timesheet-workers")
 
 
 @router.patch("/employees/{emp_id}")
@@ -669,6 +684,7 @@ def clock_detail(
     date_from: str | None = Query(default=None, alias="from"),
     date_to: str | None = Query(default=None, alias="to"),
     employee: str | None = Query(default=None),
+    preset: str | None = Query(default=None),
 ):
     """
     Every punch in the range, newest first -- the audit trail behind the totals.
@@ -677,8 +693,12 @@ def clock_detail(
     `?from=&?to=` pair for an arbitrary range. `?employee=` filters to one
     person, matched case-insensitively; a name that does not appear in the
     roster is not treated as an error (returns an empty range).
+
+    With nothing supplied the range is this week so far (Sunday through today).
+    `?preset=today|week|last30` are the quick ranges. The reply carries `today` (the Hub's
+    calendar day) and a `summary` of the rows so the page can say what it is showing.
     """
-    start, end, is_range = _clock_range(week, date_from, date_to)
+    start, end, is_range = _clock_range(week, date_from, date_to, preset)
     conn = _conn()
     try:
         sql = (
@@ -710,10 +730,17 @@ def clock_detail(
         return {
             "week_start": start.isoformat(),
             "week_end": end.isoformat(),
+            "today": date.today().isoformat(),
             "range": is_range,
             "employee": emp or None,
             "rows": rows,
             "open_count": sum(1 for r in rows if r["open"]),
+            "summary": {
+                "punches": len(rows),
+                "people": len({str(r["employee"]).lower() for r in rows}),
+                "hours": round(sum(r["duration"] or 0 for r in rows), 2),
+                "open": sum(1 for r in rows if r["open"]),
+            },
         }
     finally:
         conn.close()
@@ -1011,22 +1038,6 @@ def timesheet_entries(
         conn.close()
 
 
-def _stream_csv(name: str, rows_iter) -> StreamingResponse:
-    """Shared plumbing so every export has the same headers and filename shape."""
-    import csv
-    import io
-    buf = io.StringIO()
-    w = csv.writer(buf, lineterminator="\n")
-    for r in rows_iter:
-        w.writerow(r)
-    buf.seek(0)
-    return StreamingResponse(
-        iter([buf.getvalue()]),
-        media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="{name}"'},
-    )
-
-
 def _csv_hours(v):
     """A CSV hours cell: nothing entered (empty or 0) is left blank, so a spreadsheet does not show 0s."""
     if v is None or v == "" or v == 0:
@@ -1037,6 +1048,11 @@ def _csv_hours(v):
 def _ts_export_load(week, employee, date_from, date_to) -> dict:
     """The timesheet lines, clocked totals and roster an export covers: shared by the CSV and the QuickBooks IIF."""
     first_week, last_week, is_range = _ts_week_range(week, date_from, date_to)
+    clip_from = clip_to = None          # the exact days of a custom range (the IIF writes days, not whole weeks)
+    if is_range:
+        clip_from, clip_to = _parse_iso_date(date_from), _parse_iso_date(date_to)
+        if clip_from and clip_to and clip_from > clip_to:
+            clip_from, clip_to = clip_to, clip_from
     day_start = first_week
     day_end = last_week + timedelta(days=6)
     names = _parse_employees(employee)
@@ -1072,10 +1088,13 @@ def _ts_export_load(week, employee, date_from, date_to) -> dict:
             for r in conn.execute("SELECT name, contact_id FROM employees")
         }
         job_map = tsiif.load_job_map(conn)
+        job_types = tsiif.load_job_types(conn)
     finally:
         conn.close()
     return {"entries": entries, "clocked": clocked, "contacts": contacts, "names": names,
-            "first_week": first_week, "last_week": last_week, "is_range": is_range, "job_map": job_map}
+            "first_week": first_week, "last_week": last_week, "is_range": is_range, "job_map": job_map,
+            "job_types": job_types,
+            "date_from": clip_from, "date_to": clip_to}
 
 
 @router.get("/timesheets.iif")
@@ -1087,7 +1106,8 @@ def timesheet_export_iif(
 ):
     """The same timesheet lines as /timesheets.csv (same filters, same default of last week), as a QuickBooks .IIF file."""
     d = _ts_export_load(week, employee, date_from, date_to)
-    text = tsiif.build_iif(d["entries"], d["job_map"])
+    text = tsiif.build_iif(d["entries"], d["job_map"], job_types=d["job_types"],
+                           date_from=d["date_from"], date_to=d["date_to"])
     filename = tsiif.filename(d["first_week"], d["last_week"], d["is_range"], d["names"])
     return Response(
         content=text.encode("utf-8"),
@@ -1096,15 +1116,25 @@ def timesheet_export_iif(
     )
 
 
+TS_EXPORT_COLUMNS = [
+    Col("Week start", kind="date"), Col("Week end", kind="date"), Col("Week no", kind="number"), Col("Employee"), Col("Employee ID"),
+    Col("Job"), Col("Service item"), Col("Notes"), Col("Status"),
+    Col("Sun", kind="hours"), Col("Mon", kind="hours"), Col("Tue", kind="hours"), Col("Wed", kind="hours"),
+    Col("Thu", kind="hours"), Col("Fri", kind="hours"), Col("Sat", kind="hours"),
+    Col("Line total", kind="hours"), Col("Employee clocked total (range)", kind="hours"),
+]
+
+
 @router.get("/timesheets.csv")
 def timesheet_export(
     week: str | None = Query(default=None),
     employee: str | None = Query(default=None),
     date_from: str | None = Query(default=None, alias="from"),
     date_to: str | None = Query(default=None, alias="to"),
+    fmt: str = Query(default="csv", alias="format"),
 ):
     """
-    Timesheet lines as CSV, for payroll or a spreadsheet.
+    Timesheet lines as CSV (or `?format=xlsx|pdf`), for payroll or a spreadsheet.
 
     Filter surface (all optional):
       * `?from=&to=`  — an arbitrary date range; widened to whole weeks. This is
@@ -1116,23 +1146,12 @@ def timesheet_export(
     One row per employee per timesheet line per week, with the daily split — the
     shape a payroll run needs — plus a once-per-employee clocked total for the
     whole range so logged and clocked can be reconciled outside the Hub.
-    Streamed rather than built in memory so a year-wide export stays flat.
     """
-    import csv
-    import io
-
     d = _ts_export_load(week, employee, date_from, date_to)
     entries, clocked, contacts, names = d["entries"], d["clocked"], d["contacts"], d["names"]
     first_week, last_week, is_range = d["first_week"], d["last_week"], d["is_range"]
 
-    buf = io.StringIO()
-    w = csv.writer(buf, lineterminator="\n")
-    w.writerow([
-        "Week start", "Week end", "Week no", "Employee", "Employee ID",
-        "Job", "Service item", "Notes", "Status",
-        "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat",
-        "Line total", "Employee clocked total (range)",
-    ])
+    rows = []
     seen = set()
     for e in entries:
         name = e["employee"]
@@ -1145,7 +1164,7 @@ def timesheet_export(
             we = (datetime.strptime(ws, "%Y-%m-%d").date() + timedelta(days=6)).isoformat()
         except (ValueError, TypeError):
             we = ""
-        w.writerow([
+        rows.append([
             ws, we, e["week_no"], name,
             contacts.get(name) or "NOT LINKED",
             e["job"], e["service_item"], e["notes"] or "", e["status"] or "",
@@ -1159,13 +1178,9 @@ def timesheet_export(
         tag = f"week-{weeks.week_number(first_week)}-{first_week.isoformat()}"
     if names:
         tag += "_" + "-".join(n.replace(" ", "") for n in names)[:40]
-    filename = f"timesheet-{tag}.csv"
-    buf.seek(0)
-    return StreamingResponse(
-        iter([buf.getvalue()]),
-        media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
+    return respond_export(fmt, "Timesheet lines", TS_EXPORT_COLUMNS, rows, f"timesheet-{tag}",
+                          {"filters": {"Weeks": f"{first_week.isoformat()} to {last_week.isoformat()}",
+                                       "Employees": ", ".join(names) if names else "everyone"}})
 
 
 # ── the three admin-only reports, previously reachable only by opening the
@@ -1576,9 +1591,11 @@ def clock_export(
     date_from: str | None = Query(default=None, alias="from"),
     date_to: str | None = Query(default=None, alias="to"),
     employee: str | None = Query(default=None),
+    preset: str | None = Query(default=None),
+    fmt: str = Query(default="csv", alias="format"),
 ):
-    """The same filter surface as GET /clock, exported as one CSV row per punch."""
-    start, end, is_range = _clock_range(week, date_from, date_to)
+    """The same filter surface as GET /clock, exported as one row per punch (CSV, or `?format=xlsx|pdf`)."""
+    start, end, is_range = _clock_range(week, date_from, date_to, preset)
     conn = _conn()
     try:
         sql = (
@@ -1595,46 +1612,40 @@ def clock_export(
     finally:
         conn.close()
 
-    def _iter():
-        yield ["Employee", "Work date", "Clock in", "Clock out", "No lunch", "Duration (h)", "Status"]
-        for r in rows:
-            yield [
-                r["employee"], r["work_date"],
-                r["clock_in"] or "", r["clock_out"] or "",
-                "yes" if r["no_lunch"] else "",
-                "" if r["duration"] is None else r["duration"],
-                "open" if r["clock_out"] is None else "closed",
-            ]
-
+    columns = [Col("Employee"), Col("Work date", kind="date"), Col("Clock in"), Col("Clock out"), Col("No lunch"),
+               Col("Duration (h)", kind="hours"), Col("Status")]
+    data = [[
+        r["employee"], r["work_date"],
+        r["clock_in"] or "", r["clock_out"] or "",
+        "yes" if r["no_lunch"] else "",
+        "" if r["duration"] is None else r["duration"],
+        "open" if r["clock_out"] is None else "closed",
+    ] for r in rows]
     tag = f"{start.isoformat()}_{end.isoformat()}" + (f"_{emp}" if emp else "")
-    return _stream_csv(f"clock-{tag}.csv", _iter())
+    return respond_export(fmt, "Clock punches", columns, data, f"clock-{tag}",
+                          {"filters": {"From": start.isoformat(), "To": end.isoformat(), "Employee": emp}})
 
 
 @router.get("/inventory.csv")
-def inventory_export(date_str: str | None = Query(default=None, alias="date")):
+def inventory_export(date_str: str | None = Query(default=None, alias="date"), fmt: str = Query(default="csv", alias="format")):
     """
-    Physical counts for one date as CSV. Reuses `inventory_overview` so the two
+    Physical counts for one date as CSV (or `?format=xlsx|pdf`). Reuses `inventory_overview` so the two
     can never drift; guards the same 'Access unreachable' case by returning a
-    single-row CSV that says so, rather than a confusing empty file.
+    single-row file that says so, rather than a confusing empty one.
     """
     body = inventory_overview(date_str=date_str)  # type: ignore[misc]
     if not body.get("available"):
-        def _err():
-            yield ["Inventory unavailable"]
-            yield [body.get("reason", "unknown")]
-        return _stream_csv("inventory-unavailable.csv", _err())
+        return respond_export(fmt, "Inventory unavailable", [Col("Inventory unavailable")], [[body.get("reason", "unknown")]],
+                              "inventory-unavailable")
 
     rows = body.get("rows") or []
     target = body.get("date") or "unknown"
-
-    def _iter():
-        yield ["Date", "Part", "Description", "Quantity", "Length", "Location", "Location status"]
-        for r in rows:
-            yield [target, r["part"], r.get("description", ""),
-                   r.get("quantity", ""), r.get("length", "") or "",
-                   r.get("location", ""), r.get("location_status", "") or ""]
-
-    return _stream_csv(f"inventory-{target}.csv", _iter())
+    columns = [Col("Date", kind="date"), Col("Part"), Col("Description"), Col("Quantity", kind="number"),
+               Col("Length", kind="number"), Col("Location"), Col("Location status")]
+    data = [[target, r["part"], r.get("description", ""),
+             r.get("quantity", ""), r.get("length", "") or "",
+             r.get("location", ""), r.get("location_status", "") or ""] for r in rows]
+    return respond_export(fmt, "Inventory counts", columns, data, f"inventory-{target}", {"filters": {"Date": target}})
 
 
 def _date_arg(value: Optional[str], name: str) -> Optional[date]:
@@ -1740,11 +1751,9 @@ def timesheet_history_csv(
     q: Optional[str] = Query(default=None),
     active_only: bool = Query(default=False),
     all_time: bool = Query(default=False),
+    fmt: str = Query(default="csv", alias="format"),
 ):
-    """The same filtered lines as a spreadsheet file - every row, no page size."""
-    import csv
-    import io
-
+    """The same filtered lines as a spreadsheet file - every row, no page size (CSV, or `?format=xlsx|pdf`)."""
     conn = _conn()
     try:
         since, until = _date_arg(date_from, "from"), _date_arg(date_to, "to")
@@ -1755,20 +1764,16 @@ def timesheet_history_csv(
     finally:
         conn.close()
 
-    def lines():
-        buf = io.StringIO()
-        w = csv.writer(buf)
-        w.writerow(["Week starting", "Week", "Year", "Employee", "Job", "Service item", "Notes", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat",
-                    "Total", "Status", "Entered", "Last changed"])
-        yield buf.getvalue(); buf.seek(0); buf.truncate()
-        for r in data["rows"]:
-            w.writerow([r["week_start"], r["week_no"], r["year"], r["employee"], r["job"], r["service_item"], r["notes"] or "",
-                        *[("" if not r[d] else r[d]) for d in ("sun", "mon", "tue", "wed", "thu", "fri", "sat")],
-                        r["total"], r["status"] or "", r["created_at"] or "", r["updated_at"] or ""])
-            yield buf.getvalue(); buf.seek(0); buf.truncate()
-
-    name = "timesheet-history_" + (since.isoformat() if since else "all") + "_to_" + (until.isoformat() if until else "latest") + ".csv"
-    return StreamingResponse(lines(), media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+    columns = [Col("Week starting", kind="date"), Col("Week", kind="number"), Col("Year", kind="number"), Col("Employee"), Col("Job"),
+               Col("Service item"), Col("Notes"), *(Col(d, kind="hours") for d in ("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")),
+               Col("Total", kind="hours"), Col("Status"), Col("Entered"), Col("Last changed")]
+    rows = [[r["week_start"], r["week_no"], r["year"], r["employee"], r["job"], r["service_item"], r["notes"] or "",
+             *[("" if not r[d] else r[d]) for d in ("sun", "mon", "tue", "wed", "thu", "fri", "sat")],
+             r["total"], r["status"] or "", r["created_at"] or "", r["updated_at"] or ""] for r in data["rows"]]
+    name = "timesheet-history_" + (since.isoformat() if since else "all") + "_to_" + (until.isoformat() if until else "latest")
+    filters = {"From": since.isoformat() if since else "", "To": until.isoformat() if until else "", "Employee": employee, "Job": job,
+               "Service item": service_item, "Search": q, "Active only": "yes" if active_only else ""}
+    return respond_export(fmt, "Timesheet history", columns, rows, name, {"filters": filters, "csv_lineterminator": "\r\n"})
 
 
 @router.get("/timesheets/reconcile")

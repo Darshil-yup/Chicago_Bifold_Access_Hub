@@ -1,0 +1,4 @@
+Employee,Work date,Clock in,Clock out,No lunch,Duration (h),Status
+Alpha,2026-09-07,2026-09-07T08:00:00,2026-09-07T16:30:00,,8.0,closed
+Bravo,2026-09-07,2026-09-07T08:00:00,,yes,,open
+Alpha,2026-09-08,2026-09-08T07:30:00,2026-09-08T15:00:00,yes,7.5,closed

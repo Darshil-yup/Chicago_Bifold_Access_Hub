@@ -19,7 +19,7 @@ The Inno Setup script copies the whole `dist/access-hub/` folder into
 """
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_all, collect_submodules
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules
 
 # Repo layout: deploy/installer/hub.spec -> up two levels to the repo root.
 ROOT = Path(SPECPATH).resolve().parent.parent
@@ -65,6 +65,9 @@ hiddenimports = [
     "email.mime.text",
     "pyodbc",
     "olefile",
+    "python_multipart",          # contact document uploads (FastAPI File/Form parsing)
+    "python_multipart.multipart",
+    "multipart",
 ]
 hiddenimports += collect_submodules("access-hub")  # gathers every top-level
                                                     # module inside access-hub/
@@ -79,6 +82,13 @@ extra_datas, extra_binaries, extra_hidden = collect_all("segno")
 datas += extra_datas
 binaries = list(extra_binaries)
 hiddenimports += extra_hidden
+
+# Export formats (access-hub/export_formats.py): Excel via openpyxl, PDF via reportlab. reportlab loads its
+# built-in font metrics/data files and several submodules by name, so collect both packages whole.
+hiddenimports += collect_submodules("openpyxl")
+hiddenimports += collect_submodules("reportlab")
+datas += collect_data_files("reportlab")
+datas += collect_data_files("openpyxl")
 
 # ── analysis ──────────────────────────────────────────────────────────────
 block_cipher = None

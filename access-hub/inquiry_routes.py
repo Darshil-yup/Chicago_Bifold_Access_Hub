@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, ConfigDict, Field
 
 import config
+from export_formats import Col, respond_export
 import dashboard_auth
 from mailer import email_store, quote_response, reminder_scheduler, reminder_store, security
 from mirror.store import mirror_store
@@ -210,8 +211,9 @@ def export_inquiries_csv(
     has_email: Optional[str] = Query(default=""),
     year: Optional[str] = Query(default=""),
     dnc: Optional[str] = Query(default="exclude"),
+    fmt: str = Query(default="csv", alias="format"),
 ):
-    """Export filtered inquiries to CSV format. Empty values are left blank, never written as 0 or None."""
+    """Export filtered inquiries as CSV (or `?format=xlsx|pdf`). Empty values are left blank, never written as 0 or None."""
     store = mirror_store()
     # Every matching row goes into the file (limit 0 = no cap)
     res = store.get_inquiries(
@@ -229,54 +231,31 @@ def export_inquiries_csv(
     def cell(v):
         return "" if v is None else v
 
-    output = io.StringIO()
-    writer = csv.writer(output)
-    writer.writerow([
-        "Inquiry #",
-        "Date",
-        "Status",
-        "Source",
-        "Customer Name",
-        "Customer Company",
-        "Customer Email",
-        "Customer Phone",
-        "Job Site Name",
-        "Job Site Address",
-        "Role",
-        "Project Type",
-        "Project Info",
-        "Recorded By",
-        "Do Not Contact",
-    ])
-
-    for row in items:
-        writer.writerow([cell(v) for v in (
-            row.get("inquiry_number"),
-            row.get("inquiry_date"),
-            row.get("status_name"),
-            row.get("source_name"),
-            row.get("customer_name"),
-            row.get("customer_company"),
-            row.get("customer_email"),
-            row.get("customer_phone"),
-            row.get("job_site_name"),
-            row.get("job_site_address"),
-            row.get("role_name"),
-            row.get("project_type_name"),
-            row.get("project_info"),
-            row.get("recorded_by"),
-            1 if row.get("do_not_contact") else None,
-        )])
-
-    csv_content = output.getvalue()
-    return Response(
-        content=csv_content,
-        media_type="text/csv",
-        headers={
-            "Content-Disposition": 'attachment; filename="inquiries_export.csv"',
-            "Cache-Control": "no-cache",
-        },
-    )
+    columns = [Col("Inquiry #"), Col("Date", kind="date"), Col("Status"), Col("Source"), Col("Customer Name"), Col("Customer Company"),
+               Col("Customer Email"), Col("Customer Phone"), Col("Job Site Name"), Col("Job Site Address"), Col("Role"),
+               Col("Project Type"), Col("Project Info"), Col("Recorded By"), Col("Do Not Contact", kind="number")]
+    rows = [[cell(v) for v in (
+        row.get("inquiry_number"),
+        row.get("inquiry_date"),
+        row.get("status_name"),
+        row.get("source_name"),
+        row.get("customer_name"),
+        row.get("customer_company"),
+        row.get("customer_email"),
+        row.get("customer_phone"),
+        row.get("job_site_name"),
+        row.get("job_site_address"),
+        row.get("role_name"),
+        row.get("project_type_name"),
+        row.get("project_info"),
+        row.get("recorded_by"),
+        1 if row.get("do_not_contact") else None,
+    )] for row in items]
+    filters = {"Search": q, "Status": status, "Source": source, "Has email": has_email, "Year": year,
+               "Do not contact": dnc if dnc != "exclude" else ""}
+    # The CSV keeps csv.writer's default CRLF line endings and the no-cache header it always had.
+    return respond_export(fmt, "Inquiries", columns, rows, "inquiries_export",
+                          {"filters": filters, "csv_lineterminator": "\r\n", "extra_headers": {"Cache-Control": "no-cache"}})
 
 
 # ── Global Reminder Summary, Settings & Bulk Actions ─────────────────────────

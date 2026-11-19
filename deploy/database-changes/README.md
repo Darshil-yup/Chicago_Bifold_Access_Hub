@@ -47,7 +47,9 @@ customer or job site).
 4. `T_Contacts` - Employee records for workers that have none (Chris, Douglas, Jesse, Jordon)
 5. Time off - `T_Timeoff_logs` (+ `T_Timeoff_AbsenceType`, `T_Timeoff_Type`), `Joining Date` and
    `Probation Days` on `T_Contacts`, and the PTO Tracker history imported once
-6. `T_HubSchema` - records the version applied
+6. Contact documents - `T_ContactDocAttachments` (files attached to a contact; the files themselves sit in the
+   folder `T_Directory` names for "Contact Doc Attachements")
+7. `T_HubSchema` - records the version applied
 
 Users and PINs are **not** touched: create them from the Hub's admin screen.
 

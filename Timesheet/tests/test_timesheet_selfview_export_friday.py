@@ -57,11 +57,12 @@ def test_the_packaged_page_is_the_same_file():
 
 @node
 @pytest.mark.parametrize("y, m, d, expected", [
-    (2026, 11, 6, True),      # a Friday
-    (2026, 11, 5, False), (2026, 11, 7, False), (2026, 11, 8, False), (2026, 11, 9, False), (2026, 11, 2, False),
+    (2026, 11, 5, True),      # Thursday
+    (2026, 11, 6, True),      # Friday
+    (2026, 11, 7, False), (2026, 11, 8, False), (2026, 11, 9, False), (2026, 11, 10, False), (2026, 11, 11, False),
 ])
 def test_is_submit_reminder_day(page, y, m, d, expected):
-    assert date(y, m, d).weekday() == 4 or not expected
+    assert (date(y, m, d).weekday() in (3, 4)) is expected
     assert _run(page, f"isSubmitReminderDay(new Date({y}, {m - 1}, {d}, 9, 30))") is expected
 
 
@@ -76,17 +77,24 @@ def test_reminder_needs_a_friday_an_open_own_current_week_that_can_be_submitted(
     assert remind(status="returned") is True               # reopened for corrections: still not submitted
     assert remind(status="submitted") is False             # stops as soon as the week is submitted
     assert remind(status="approved") is False
+    assert remind(status="submitted", friday=True, canSubmit=True) is False
     assert remind(friday=False) is False
     assert remind(own=False) is False                      # an admin looking at someone else's sheet
     assert remind(weekStart="2026-10-25") is False         # a past week
     assert remind(canSubmit=False) is False                # the button is disabled: nothing to nudge
 
 
+@node
+def test_reminder_day_name_in_the_hint(page):
+    assert _run(page, "reminderDayName(new Date(2026, 10, 5, 9))") == "Thursday"
+    assert _run(page, "reminderDayName(new Date(2026, 10, 6, 9))") == "Friday"
+
+
 def test_signoff_uses_the_helpers_and_adds_the_hint(page):
     body = page.split("function renderSignoff()")[1].split("async function soAct")[0]
     assert "shouldRemindSubmit({" in body and "isSubmitReminderDay(new Date())" in body
     assert 'classList.add("remind")' in body
-    assert "It’s Friday: remember to submit your week." in body or "It's Friday: remember to submit your week." in body
+    assert "reminderDayName(new Date())" in body and ": remember to submit your week." in body
 
 
 def test_reminder_css_pulses_and_respects_reduced_motion(page):
@@ -116,11 +124,11 @@ def test_export_menu_names_the_selected_worker(page):
 
 def test_export_entries_are_wired_to_the_model(page):
     sync = page.split("function syncExportNames()")[1].split("function selectWorker")[0]
-    assert "exportMenuModel(" in sync and "optExportWeekOne" in sync and ".hidden = " in sync
-    all_click = page.split('optExportWeekAll.addEventListener("click"')[1].split("});")[0]
-    assert 'employee: "__all__"' in all_click and "week: state.weekStart" in all_click
-    one_click = page.split('optExportWeekOne.addEventListener("click"')[1].split("});")[0]
-    assert "exportMenuModel(" in one_click and "week: state.weekStart" in one_click and "employee:" in one_click
+    # Deliberately changed: one set of entries (class export-opt-one) shared by every format, chosen in the menu's format row.
+    assert "exportMenuModel(" in sync and "export-opt-one" in sync and ".hidden = " in sync
+    click = page.split('for (const opt of expDrop.querySelectorAll(".export-opt")) {')[1].split("setExportFormat(fmt);")[0]
+    assert 'employee: "__all__"' in click and "week: state.weekStart" in click
+    assert "exportMenuModel(" in click and "employee: m.one.employee" in click
     assert "This week — All workers" not in page.split("function syncExportNames()")[1].split("function selectWorker")[0]
 
 

@@ -59,6 +59,26 @@ def _seed(tmp_path, monkeypatch):
     yield
 
 
+def _week_end_iso(offset_weeks: int) -> str:
+    return (date.fromisoformat(_week_iso(offset_weeks)) + timedelta(days=6)).isoformat()
+
+
+def _add_future_row(wk, **hours):
+    conn = tdb.get_connection()
+    try:
+        with conn:
+            vals = [hours.get(d, 0) for d in ("sun", "mon", "tue", "wed", "thu", "fri", "sat")]
+            ws = date.fromisoformat(wk)
+            conn.execute(
+                "INSERT INTO entries (id, employee, job, service_item, notes, sun, mon, tue, wed, thu, fri, sat, "
+                "total, week_start, week_no, year, status, created_at, updated_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                ("I-FUT", "Alpha", "TestJob", "Unpaid Leave", "", *vals, sum(vals), wk, weeks.week_number(ws), ws.year,
+                 "approved", "2026-01-01T00:00:00", "2026-01-01T00:00:00"))
+    finally:
+        conn.close()
+
+
 def _authed() -> TestClient:
     cookie, _ = dashboard_auth.make_cookie_value()
     c = TestClient(app)
@@ -81,16 +101,16 @@ def test_iif_default_is_last_week_like_the_csv():
     last = date.fromisoformat(_week_iso(-1))
     assert r.headers["content-disposition"] == \
         f'attachment; filename="timesheets-week-{weeks.week_number(last)}-{last.isoformat()}.iif"'
-    assert r.text.startswith("!TIMERHDR\tVER\tREL\t")
+    assert r.text.startswith("!HDR\tPROD\tVER\tREL\t") and "TIMERHDR" not in r.text
     acts = _acts(r.text)
-    assert [(a[3], a[2], a[6]) for a in acts] == [("Alpha", "Acme Glass:TestJob", "10:00"),
-                                                  ("Bravo", "Acme Glass:TestJob", "4:15")]
+    assert [(a[3], a[2], a[6]) for a in acts] == [("Alpha", "Acme Glass:TestJob", "10"),
+                                                  ("Bravo", "Acme Glass:TestJob", "4.25")]
 
 
 def test_iif_range_and_employee_filters():
-    both = _authed().get(f"/api/dashboard/timesheets.iif?from={_week_iso(-1)}&to={_week_iso(0)}")
+    both = _authed().get(f"/api/dashboard/timesheets.iif?from={_week_iso(-1)}&to={_week_end_iso(0)}")
     assert [a[3] for a in _acts(both.text)] == ["Alpha", "Bravo", "Alpha"]
-    one = _authed().get(f"/api/dashboard/timesheets.iif?from={_week_iso(-1)}&to={_week_iso(0)}&employee=Bravo")
+    one = _authed().get(f"/api/dashboard/timesheets.iif?from={_week_iso(-1)}&to={_week_end_iso(0)}&employee=Bravo")
     assert {a[3] for a in _acts(one.text)} == {"Bravo"}
     assert one.headers["content-disposition"].endswith("_Bravo.iif\"")
 
@@ -98,4 +118,28 @@ def test_iif_range_and_employee_filters():
 def test_iif_with_no_rows_is_headers_only():
     r = _authed().get("/api/dashboard/timesheets.iif?week=2001-01-07")
     assert r.status_code == 200
-    assert _acts(r.text) == [] and r.text.count("\r\n") == 5
+    assert _acts(r.text) == [] and r.text.count("\r\n") == 3
+
+
+def test_iif_custom_range_does_not_leak_days_after_the_end_date():
+    """A week row holds Sun..Sat; a range ending on its Sunday must not write the later days (the 11/17 vs 11/15 bug)."""
+    _add_future_row(_week_iso(2), tue=4)
+    sunday = _week_iso(2)
+    tuesday = date.fromisoformat(sunday) + timedelta(days=2)
+    stamp = f"{tuesday.month}/{tuesday.day}/{tuesday.year}"
+    r = _authed().get(f"/api/dashboard/timesheets.iif?from={_week_iso(-1)}&to={sunday}")
+    assert stamp not in r.text
+    r = _authed().get(f"/api/dashboard/timesheets.iif?from={_week_iso(-1)}&to={tuesday.isoformat()}")
+    assert stamp in r.text
+
+
+def test_iif_custom_range_starting_mid_week_drops_earlier_days():
+    wed = (date.fromisoformat(_week_iso(-1)) + timedelta(days=3)).isoformat()      # Alpha mon (last wk) and Bravo tue are earlier
+    r = _authed().get(f"/api/dashboard/timesheets.iif?from={wed}&to={_week_end_iso(0)}")
+    assert [a[3] for a in _acts(r.text)] == ["Alpha"]           # only this week's Monday survives
+
+
+def test_iif_single_week_export_is_unchanged_by_clipping():
+    _add_future_row(_week_iso(2), tue=4)
+    r = _authed().get(f"/api/dashboard/timesheets.iif?week={_week_iso(2)}")
+    assert len(_acts(r.text)) == 1

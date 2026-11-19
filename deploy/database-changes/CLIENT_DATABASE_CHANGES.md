@@ -123,6 +123,7 @@ Everything the Hub uses for PTO is in Access, so you can check it and change it 
 | `T_Followup_SendLog` | the reminder sent log: one row for every follow-up email the Hub queued, with the quote, the recipient, when it was due and sent, and its **Status** (queued / sent / failed) and the error if it failed. Written by the Hub as reminders go out; times are UTC. Starts empty - the Hub copies its existing log up once |
 | `T_Contacts` | `Joining Date` and the new `Previous Service Years` (credit for earlier work) |
 | `T_Timeoff_logs` | every day of time off, with `Request_ID` grouping the days of one request |
+| `T_ContactDocAttachments` | documents attached to a contact: `Contact_ID`, `FileName`, `FilePath` (full path of the saved file, under the "Contact Doc Attachements" folder listed in `T_Directory`), `DateAdded`, `AddedBy`. Starts empty; filled by the Hub's Contacts page |
 
 Relationships are enforced: a log row must point at a real contact and use a listed type, and a
 contact that has time off logged cannot be deleted.

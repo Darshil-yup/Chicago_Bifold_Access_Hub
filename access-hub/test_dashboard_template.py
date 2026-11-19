@@ -39,16 +39,16 @@ REQUIRED_IDS = [
     "ct-view-toggle", "ct-table-view", "ct-board-wrap", "ct-board", "ct-board-status",
     "pto-history", "pto-hist-status", "pto-hist-emp", "pto-hist-year", "pto-hist-rows", "pto-hist-empty",
     "pto-hist-prev", "pto-hist-next", "pto-hist-page",
-    "inq-reply-box", "inq-reply-goes-to", "inq-reply-from", "inq-reply-to", "inq-reply-save", "inq-reply-msg", "inq-reply-warn",
+    "inq-reply-box",   # the one-line pointer to the Email page (Reply-To / alert recipients live there now)
     "test-mode-banner", "test-mode-addr", "test-mode-dismiss", "test-mode-link",
-    "inq-alert-to", "inq-alert-input", "inq-alert-save", "inq-alert-msg", "inq-alert-none", "inq-alert-off", "inq-alert-testmode",
     "inq-window-note",
+    "clk-range", "clk-summary", "clk-from", "clk-to", "clk-apply", "clk-reset", "clock-empty",
     "ts-view-timeoff", "tor-worker", "tor-from", "tor-to", "tor-status", "tor-clear", "tor-rows", "tor-empty", "tor-prev", "tor-next", "tor-page",
     # Projects page (Jobs / Job hours / Project status moved here from the Timesheets chip bar) + the .IIF export button
     "detail-projects", "pj-filters", "swt-projects", "ts-show-allprojects",
     "ts-view-joblist", "job-sync-btn", "job-sync-msg", "job-retired-toggle", "job-list-rows", "job-list-empty",
     "ts-view-jobs", "jh-q", "jh-from", "jh-to", "jh-clear", "jh-count", "jh-rows", "jh-empty",
-    "ts-view-status", "ps-rows", "ps-empty", "tse-export", "tse-export-iif",
+    "ts-view-status", "ps-rows", "ps-empty", "tse-export",
 ]
 
 

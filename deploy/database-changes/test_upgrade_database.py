@@ -327,3 +327,55 @@ def test_timesheet_access_levels_get_access_tables():
     assert up.SCHEMA_VERSION >= 9 and up.step_timesheet_access in up.STEPS
     assert up.STEPS.index(up.step_timesheet_access) < up.STEPS.index(up.step_schema_version)
     assert (up.ACCESS_ROLES, up.ACCESS_USERS) == ("T_Timesheet_AccessRoles", "T_Timesheet_AccessUsers")
+
+
+def test_contact_documents_get_an_access_table():
+    assert up.SCHEMA_VERSION >= 11 and up.step_contact_documents in up.STEPS
+    assert up.STEPS.index(up.step_contact_documents) < up.STEPS.index(up.step_schema_version)
+    assert up.CONTACT_DOCS == "T_ContactDocAttachments"
+
+
+class _FakeCur:
+    def __init__(self, conn):
+        self.conn = conn
+
+    def execute(self, sql, *a):
+        self.conn.sql.append(sql)
+        return self
+
+
+class _FakeConn:
+    def __init__(self):
+        self.sql = []
+
+    def cursor(self):
+        return _FakeCur(self)
+
+
+def test_contact_documents_step_creates_the_table_once_and_only_when_missing(monkeypatch):
+    conn = _FakeConn()
+    monkeypatch.setattr(up, "table_exists", lambda c, t: False)
+    assert up.step_contact_documents(conn, False, None) == 1 and conn.sql == []      # dry run changes nothing
+    assert up.step_contact_documents(conn, True, None) == 1
+    assert "CREATE TABLE [T_ContactDocAttachments]" in conn.sql[0]
+    for col in ("Contact_ID", "FileName", "FilePath", "DateAdded", "AddedBy"):
+        assert col in conn.sql[0]
+    assert "COUNTER" in conn.sql[0] and "CREATE INDEX" in conn.sql[1] and "(Contact_ID)" in conn.sql[1]
+    conn2 = _FakeConn()
+    monkeypatch.setattr(up, "table_exists", lambda c, t: True)
+    assert up.step_contact_documents(conn2, True, None) == 0 and conn2.sql == []
+
+
+@pytest.mark.skipif(not REAL, reason="set HUB_TEST_ACCDB to a COPY of the client's DBMS_be.accdb")
+def test_end_to_end_contact_documents_table(tmp_path):
+    db = tmp_path / "client.accdb"
+    shutil.copy2(REAL, db)
+    rdir = str(tmp_path / "r")
+    assert up.main(["--db", str(db), "--apply", "--yes", "--report-dir", rdir]) == 0
+    conn = up.connect(db)
+    try:
+        cols = up.col_info(conn, "T_ContactDocAttachments")
+        assert {"ID", "Contact_ID", "FileName", "FilePath", "DateAdded", "AddedBy"} <= set(cols)
+        assert up.index_exists(conn, "T_ContactDocAttachments", "idx_T_ContactDocAttachments_contact")
+    finally:
+        conn.close()

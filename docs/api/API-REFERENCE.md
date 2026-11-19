@@ -2,7 +2,7 @@
 
 > **Generated file — do not edit by hand.** Regenerate with `python access-hub/tools/gen_api_reference.py`; CI can verify it with `--check`. It is built from the live route table, so it matches the code.
 
-The Hub exposes **215 endpoints** over HTTP on port 8000 (interactive docs at `/docs`, schema at `/openapi.json`).
+The Hub exposes **221 endpoints** over HTTP on port 8000 (interactive docs at `/docs`, schema at `/openapi.json`).
 
 ## Authentication classes
 
@@ -135,8 +135,9 @@ Weekly grid, clock terminal, reports, change requests.
 | `GET` | `/api/timesheet/clock/log` | Timesheet token | Everyone's clock-in / clock-out over a date range, newest day first then by name, filtered by date, week and employee (blank |
 | `GET` | `/api/timesheet/clock/mine` | Timesheet token | A worker's own clock-in / clock-out log, a day per line, newest first, with each week's total. It is the Hub's copy of what Access |
 | `POST` | `/api/timesheet/clock/self` | Timesheet token | Clock in/out for whoever this Bearer token belongs to. No PIN. |
-| `GET` | `/api/timesheet/export.csv` | None | CSV export of timesheet lines with daily hours and employee clocked totals. |
+| `GET` | `/api/timesheet/export.csv` | None | Export of timesheet lines with daily hours and employee clocked totals: CSV by default, or `?format=xlsx\|pdf`. |
 | `GET` | `/api/timesheet/export.iif` | None | The same timesheet lines as /export.csv (same filters, same permission), as a QuickBooks .IIF file. |
+| `POST` | `/api/timesheet/export/render` | None | Render a table the page is already showing (job hours, employee hours, project status) as csv, xlsx or pdf. |
 | `GET` | `/api/timesheet/handbook` | Timesheet token | The Employee Handbook, for any signed-in worker: the PDF the owner uploaded on the dashboard, else the one that ships with the Hub. |
 | `GET` | `/api/timesheet/handbook/info` | Timesheet token | When the handbook was last updated (shown in the viewer). |
 | `GET` | `/api/timesheet/pto` | Timesheet token | The PTO page: balances, eligibility and time-off history. Always the signed-in worker's own. |
@@ -174,25 +175,26 @@ Owner-facing views and corrections.
 | `POST` | `/api/dashboard/change-requests/{req_id}/approve` | Console session | Apply the requested diff and mark the request approved. The write goes |
 | `POST` | `/api/dashboard/change-requests/{req_id}/decline` | Console session | Mark the request declined. No write to entries. |
 | `GET` | `/api/dashboard/clock` | Console session | Every punch in the range, newest first -- the audit trail behind the totals. |
-| `GET` | `/api/dashboard/clock.csv` | Console session | The same filter surface as GET /clock, exported as one CSV row per punch. |
+| `GET` | `/api/dashboard/clock.csv` | Console session | The same filter surface as GET /clock, exported as one row per punch (CSV, or `?format=xlsx\|pdf`). |
 | `PATCH` | `/api/dashboard/clock/{clock_id}` | Console session | Admin fix for a punch: correct a mistyped time, mark a lunch-skipped shift, |
 | `GET` | `/api/dashboard/employee-hours` | Console session | Weekly Project / Overhead / Training / PTO split. Opens on the last 90 days; filter by dates, person, job and active workers. |
 | `GET` | `/api/dashboard/employees` | Console session | Roster used by the filter dropdown on Timesheets and Clock, and the |
 | `POST` | `/api/dashboard/employees` | Console session | Register a new Timesheet worker with role and PIN. |
-| `GET` | `/api/dashboard/employees.csv` | Console session | Worker roster export as CSV for admin / payroll. |
+| `GET` | `/api/dashboard/employees.csv` | Console session | Worker roster export for admin / payroll: CSV by default, or `?format=xlsx\|pdf`. |
 | `PATCH` | `/api/dashboard/employees/{emp_id}` | Console session | Update a Timesheet worker's access level (role), sign-in PIN, or active status. |
+| `POST` | `/api/dashboard/export/render` | Console session | Render a table the page already shows (client-side data) as csv, xlsx or pdf. Owner session only; see export_formats.render_request. |
 | `GET` | `/api/dashboard/inventory` | Console session | Physical counts for one date, newest date by default. |
-| `GET` | `/api/dashboard/inventory.csv` | Console session | Physical counts for one date as CSV. Reuses `inventory_overview` so the two |
+| `GET` | `/api/dashboard/inventory.csv` | Console session | Physical counts for one date as CSV (or `?format=xlsx\|pdf`). Reuses `inventory_overview` so the two |
 | `GET` | `/api/dashboard/job-hours` | Console session | Shop-wide hours per job, task-by-task - the workbook's `Job Hours` sheet. Filter by dates, name and active jobs. |
 | `GET` | `/api/dashboard/project-status` | Console session | The release board, highest priority first - the workbook's `Project Release Status`. |
 | `POST` | `/api/dashboard/timesheet-session` | Console session | The owner's way into the workers' own timesheet screen, from the dashboard (Timesheets > Edit timesheets): the same grid, clock log, |
 | `GET` | `/api/dashboard/timesheets` | Console session | One row per employee for a week: what they logged, what the clock recorded, |
-| `GET` | `/api/dashboard/timesheets.csv` | Console session | Timesheet lines as CSV, for payroll or a spreadsheet. |
+| `GET` | `/api/dashboard/timesheets.csv` | Console session | Timesheet lines as CSV (or `?format=xlsx\|pdf`), for payroll or a spreadsheet. |
 | `GET` | `/api/dashboard/timesheets.iif` | Console session | The same timesheet lines as /timesheets.csv (same filters, same default of last week), as a QuickBooks .IIF file. |
 | `GET` | `/api/dashboard/timesheets/entries` | Console session | Every line the weekly overview aggregates -- exposed so the admin edit |
 | `PATCH` | `/api/dashboard/timesheets/entries/{entry_id}` | Console session | Admin correction of a single timesheet line. Day cells + notes only -- the |
 | `GET` | `/api/dashboard/timesheets/history` | Console session | Every timesheet line on file, years of it, with filters. Opens on the last 90 days. The page size only sets how much is sent to the |
-| `GET` | `/api/dashboard/timesheets/history.csv` | Console session | The same filtered lines as a spreadsheet file - every row, no page size. |
+| `GET` | `/api/dashboard/timesheets/history.csv` | Console session | The same filtered lines as a spreadsheet file - every row, no page size (CSV, or `?format=xlsx\|pdf`). |
 | `GET` | `/api/dashboard/timesheets/reconcile` | Console session | Proof that timesheet.db and MS Access agree for hours and clock punches. |
 | `GET` | `/api/dashboard/timesheets/summary` | Console session | Per-employee total hours across a date range — the "employee total hours" |
 
@@ -213,7 +215,7 @@ Create, disable and reset PINs for app users.
 | `GET` | `/api/admin/user-roles` | Console session | The role dropdown source. Merges the canonical shop list with whatever |
 | `GET` | `/api/admin/users` | Console session |  |
 | `POST` | `/api/admin/users` | Console session |  |
-| `GET` | `/api/admin/users.csv` | Console session | The roster as CSV. Shows role, password/PIN, and status. |
+| `GET` | `/api/admin/users.csv` | Console session | The roster as CSV (or `?format=xlsx\|pdf`). Shows role, password/PIN, and status. |
 | `PATCH` | `/api/admin/users/{user_id}` | Console session | Rename a user or change their role. Both fields optional; at least one required. |
 | `POST` | `/api/admin/users/{user_id}/clear-pin-reset` | Console session | Undo a forced PIN change. |
 | `POST` | `/api/admin/users/{user_id}/disable` | Console session | Soft-disable a mobile-app login. The Access row is preserved so history stays intact. |
@@ -232,7 +234,7 @@ The inquiry pipeline, reminder series and do-not-contact list.
 | `GET` | `/api/inquiries/do-not-contact` | Console session | List contacts excluded from quote reminders (Requirement B13). |
 | `POST` | `/api/inquiries/do-not-contact` | Console session | Flag a customer email as Do Not Contact and stop any active series. |
 | `DELETE` | `/api/inquiries/do-not-contact/{email}` | Console session | Remove an email from the Do Not Contact exclusion list. |
-| `GET` | `/api/inquiries/export/csv` | Console session | Export filtered inquiries to CSV format. Empty values are left blank, never written as 0 or None. |
+| `GET` | `/api/inquiries/export/csv` | Console session | Export filtered inquiries as CSV (or `?format=xlsx\|pdf`). Empty values are left blank, never written as 0 or None. |
 | `GET` | `/api/inquiries/filters` | Console session | Return distinct statuses, sources, and summary KPI metrics. |
 | `GET` | `/api/inquiries/ids` | Console session | Every inquiry id matching the filters (no paging) - backs "select all N matching" in the quotes table. |
 | `POST` | `/api/inquiries/refresh` | Console session | Re-read T_Inquiry (statuses, customers) from Access so the quotes page shows |
@@ -326,7 +328,7 @@ Interactive API docs generated by FastAPI.
 | `POST` | `/api/dashboard/admin-unlock/release` | Console session | Let a locked-out worker (or the admin unlock box for that worker) try again now. `all` releases every lock and clears the counters. |
 | `GET` | `/api/dashboard/contacts` | Console session |  |
 | `POST` | `/api/dashboard/contacts` | Console session |  |
-| `GET` | `/api/dashboard/contacts/export/csv` | Console session |  |
+| `GET` | `/api/dashboard/contacts/export/csv` | Console session | The filtered contacts as a download. csv (default) keeps its exact old bytes (every column, BOM, formula guard); |
 | `GET` | `/api/dashboard/contacts/lookup/zip/{zip5}` | Console session |  |
 | `GET` | `/api/dashboard/contacts/meta` | Console session |  |
 | `GET` | `/api/dashboard/contacts/summary` | Console session | Contacts per type for the current filters (the Pipeline view's columns). A typeless contact comes back as contact_type null; |
@@ -334,6 +336,10 @@ Interactive API docs generated by FastAPI.
 | `GET` | `/api/dashboard/contacts/{contact_id}` | Console session |  |
 | `PUT` | `/api/dashboard/contacts/{contact_id}` | Console session |  |
 | `POST` | `/api/dashboard/contacts/{contact_id}/deactivate` | Console session |  |
+| `GET` | `/api/dashboard/contacts/{contact_id}/documents` | Console session |  |
+| `POST` | `/api/dashboard/contacts/{contact_id}/documents` | Console session |  |
+| `DELETE` | `/api/dashboard/contacts/{contact_id}/documents/{doc_id}` | Console session |  |
+| `GET` | `/api/dashboard/contacts/{contact_id}/documents/{doc_id}/download` | Console session |  |
 | `GET` | `/api/dashboard/contacts/{contact_id}/references` | Console session |  |
 | `POST` | `/api/dashboard/contacts/{contact_id}/restore` | Console session |  |
 | `GET` | `/api/dashboard/pto` | Console session | Every person in the PTO tracker with their balances, plus time-off requests still waiting. |
@@ -368,6 +374,7 @@ These declare no auth dependency, so they are reachable by anyone who can reach 
 | `POST` | `/api/timesheet/clock` | Clock terminal: name + PIN in the body, no session issued; throttled. |
 | `GET` | `/api/timesheet/export.csv` | Checks the Timesheet token itself (header or `?token=`), so a plain download link works; the `?token=` form puts a token in a URL — see Security. |
 | `GET` | `/api/timesheet/export.iif` | Page or static route. |
+| `POST` | `/api/timesheet/export/render` | Page or static route. |
 | `GET` | `/api/timesheet/reference` | Names and job lists for the sign-in screen; no credentials. |
 | `GET` | `/dashboard` | Serves the console shell; redirects to login when unauthenticated. |
 | `GET` | `/dashboard/login` | Page or static route. |

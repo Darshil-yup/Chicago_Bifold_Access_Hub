@@ -4,15 +4,20 @@ QuickBooks .IIF timesheet export.
 A pure writer: it is handed the same `entries` rows the CSV export reads and
 returns the text of an IIF file. One TIMEACT line per entry per day that has
 hours (the CSV carries a week per row with a Sun..Sat split; QuickBooks wants a
-line per day). Tab separated, CRLF endings, no quoting - IIF has no quoting
-rules, so tabs and newlines inside a value are turned into spaces instead.
+line per day). Tab separated, CRLF endings. The layout follows the owner's real
+QuickBooks sample (Timesheet/tests/fixtures/free_timesheet_template.iif): no
+TIMERHDR lines, an HDR block, QuickBooks-style quoting (a field is wrapped in
+double quotes only when it holds a comma or a double quote, which is doubled),
+employees as "Last, First", plain decimal hours.
 
-The column set follows the standard QuickBooks timer export. It has not been
-verified against the client's QuickBooks: import one file there before relying
-on it.
+Env switches (read on every export, so a hub.env edit needs only a restart):
+  IIF_EMPLOYEE_FORMAT  last_first (default) | as_stored
+  IIF_DURATION_FORMAT  decimal (default) | hhmm
+  IIF_BILLING_STATUS   auto (default: 1 for FAB customer-project jobs, else 0) | 0 | 1
 """
 from __future__ import annotations
 
+import os
 import re
 import time
 from datetime import date, datetime, timedelta
@@ -20,7 +25,7 @@ from typing import Iterable, Mapping
 
 from . import weeks
 
-COMPANY = "Chicago BiFold"
+COMPANY = "Chicago BiFold"      # kept for callers; the sample's layout has no company line
 DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
 
 _SEP = re.compile(r"[\t\r\n]+")
@@ -54,10 +59,83 @@ def load_job_map(conn) -> dict[str, str]:
     return out
 
 
+def load_job_types(conn) -> dict[str, str]:
+    """{job_key(job_name): jobs.type} (FAB | OVHD | ADM | PTO | DMA); the first listing of a name wins."""
+    out: dict[str, str] = {}
+    for r in conn.execute("SELECT job_name, type FROM jobs ORDER BY active DESC, sq, id"):
+        key = job_key(r["job_name"])
+        if key and key not in out:
+            out[key] = str(r["type"] or "").strip().upper()
+    return out
+
+
+def _switch(name: str, allowed: tuple[str, ...], default: str) -> str:
+    v = os.getenv(name, "").strip().lower()
+    return v if v in allowed else default
+
+
+def quote(value) -> str:
+    """QuickBooks-style field quoting: wrapped in double quotes iff it holds a comma or a double quote (doubled inside)."""
+    v = "" if value is None else str(value)
+    if "," in v or '"' in v:
+        return '"' + v.replace('"', '""') + '"'
+    return v
+
+
+def row(cells: Iterable) -> str:
+    """One IIF line (no line ending): the cells quoted as needed and joined with tabs."""
+    return "\t".join(quote(c) for c in cells)
+
+
+_SUFFIXES = {"jr", "jr.", "sr", "sr.", "ii", "iii", "iv"}
+
+
+def employee_name(name) -> str:
+    """
+    The Hub's stored name as QuickBooks' "Last, First" (IIF_EMPLOYEE_FORMAT=last_first, the default):
+    'Joyce Mielcarek' -> 'Mielcarek, Joyce'; the last word is the last name, the rest the first name;
+    Jr/Sr/II/III/IV stay with the last name ('Trevor Parks Jr' -> 'Parks Jr, Trevor'); a one-word name or one that
+    already holds a comma is left alone. IIF_EMPLOYEE_FORMAT=as_stored writes the name as stored.
+    """
+    n = " ".join(clean(name).split())
+    if _switch("IIF_EMPLOYEE_FORMAT", ("last_first", "as_stored"), "last_first") == "as_stored":
+        return n
+    if "," in n:
+        return n
+    parts = n.split(" ")
+    if len(parts) < 2:
+        return n
+    last = [parts.pop()]
+    if last[0].lower() in _SUFFIXES and len(parts) > 1:
+        last.insert(0, parts.pop())
+    return f"{' '.join(last)}, {' '.join(parts)}"
+
+
 def duration(hours) -> str:
-    """Hours as QuickBooks wants a duration: H:MM, rounded to the nearest minute (7.5 -> 7:30)."""
-    minutes = int(round(float(hours) * 60))
-    return f"{minutes // 60}:{minutes % 60:02d}"
+    """
+    Hours as a QuickBooks duration. Default (IIF_DURATION_FORMAT=decimal): plain decimal hours rounded to 2 places with
+    trailing zeros trimmed (7, 7.5, 7.25, 0.25). IIF_DURATION_FORMAT=hhmm: H:MM to the nearest minute (7:30).
+    """
+    if _switch("IIF_DURATION_FORMAT", ("decimal", "hhmm"), "decimal") == "hhmm":
+        minutes = int(round(float(hours) * 60))
+        return f"{minutes // 60}:{minutes % 60:02d}"
+    text = f"{round(float(hours), 2):.2f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
+# jobs.type values that are time booked to a customer project (the others: OVHD overhead, ADM admin, PTO time off, DMA).
+BILLABLE_TYPES = ("FAB",)
+
+
+def billing_status(job_type) -> str:
+    """
+    BILLINGSTATUS: '1' for time booked to a customer project job (jobs.type FAB), '0' for overhead, admin, time off,
+    DMA and any job the jobs table does not know. IIF_BILLING_STATUS=0 or 1 forces that value; auto is the default.
+    """
+    mode = _switch("IIF_BILLING_STATUS", ("auto", "0", "1"), "auto")
+    if mode != "auto":
+        return mode
+    return "1" if str(job_type or "").strip().upper() in BILLABLE_TYPES else "0"
 
 
 def _us_date(d: date) -> str:
@@ -75,9 +153,12 @@ def build_iif(
     entries: Iterable[Mapping],
     jobs: Mapping[str, str] | None = None,
     *,
+    job_types: Mapping[str, str] | None = None,
     today: date | None = None,
     now: int | None = None,
-    company: str = COMPANY,
+    company: str = COMPANY,      # unused: the QuickBooks sample has no TIMERHDR/company line
+    date_from: date | None = None,
+    date_to: date | None = None,
 ) -> str:
     """
     The text of an IIF file for these timesheet entries.
@@ -85,10 +166,14 @@ def build_iif(
     `entries` are rows with employee, week_start (YYYY-MM-DD, a Sunday), job,
     service_item, notes and the sun..sat hours. `jobs` maps job_key(job name) to
     the QuickBooks "Customer:Job"; a job not in it is written as the entry holds
-    it, which is what the CSV shows. Lines with no hours are left out. Sorted by
-    date, then employee, then job.
+    it, which is what the CSV shows. `job_types` maps job_key(job name) to jobs.type
+    for BILLINGSTATUS. Lines with no hours are left out. Sorted by date, then
+    employee, then job. `date_from` / `date_to` (inclusive, either may be None) drop days outside a
+    custom range: entries are whole Sun..Sat weeks, so a range that starts or ends mid-week would
+    otherwise pull in the rest of those weeks.
     """
     jobs = jobs or {}
+    job_types = job_types or {}
     today = today or date.today()
     stamp = int(time.time()) if now is None else int(now)
 
@@ -99,26 +184,27 @@ def build_iif(
         except (ValueError, TypeError, KeyError):
             continue
         job = clean(jobs.get(job_key(e["job"]), e["job"]))
-        emp = clean(e["employee"])
+        emp = employee_name(e["employee"])
+        billing = billing_status(job_types.get(job_key(e["job"])))
         item = clean(e["service_item"])
         note = clean(e["notes"])
         for offset, col in enumerate(DAYS):
             h = _hours(e[col])
-            if h <= 0 or int(round(h * 60)) <= 0:
+            if round(h, 2) <= 0:
                 continue
             day = start + timedelta(days=offset)
-            acts.append((day, emp.casefold(), job.casefold(), day, job, emp, item, duration(h), note))
+            if (date_from is not None and day < date_from) or (date_to is not None and day > date_to):
+                continue
+            acts.append((day, emp.casefold(), job.casefold(), day, job, emp, item, duration(h), note, billing))
     acts.sort(key=lambda a: a[:3])
 
     lines = [
-        "!TIMERHDR\tVER\tREL\tCOMPANYNAME\tIMPORTEDBEFORE\tFROMTIMER\tCOMPANYCREATETIME",
-        f"TIMERHDR\t8\t0\t{clean(company)}\tN\tN\t{stamp}",
-        "!HDR\tPROD\tVER\tREL\tIIFVER\tDATE\tTIME\tACCNTNT\tACCNTNTSPLITTIME",
-        f"HDR\tQuickBooks Pro\tVersion 8\tRelease R1\t1\t{_us_date(today)}\t{stamp}\tN\t0",
-        "!TIMEACT\tDATE\tJOB\tEMP\tITEM\tPITEM\tDURATION\tPROJ\tNOTE\tXFERTOPAYROLL\tBILLINGSTATUS",
+        row(("!HDR", "PROD", "VER", "REL", "IIFVER", "DATE", "TIME", "ACCNTNT", "ACCNTNTSPLITTIME", "", "")),
+        row(("HDR", "QuickBooks Pro", "Version 20.0D", "Release R1", "1", _us_date(today), stamp, "N", "0", "", "")),     # the sample's HDR row also ends with two empty columns
+        row(("!TIMEACT", "DATE", "JOB", "EMP", "ITEM", "PITEM", "DURATION", "PROJ", "NOTE", "XFERTOPAYROLL", "BILLINGSTATUS")),
     ]
-    for _, _, _, day, job, emp, item, dur, note in acts:
-        lines.append("\t".join(("TIMEACT", _us_date(day), job, emp, item, "", dur, "", note, "N", "0")))
+    for _, _, _, day, job, emp, item, dur, note, billing in acts:
+        lines.append(row(("TIMEACT", _us_date(day), job, emp, item, "", dur, "", note, "N", billing)))
     return "\r\n".join(lines) + "\r\n"
 
 

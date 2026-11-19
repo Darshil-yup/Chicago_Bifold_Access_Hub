@@ -8,6 +8,31 @@ Shipped artefacts seen in `dist/`: installers **1.2.0, 1.3.0, 1.4.0, 1.4.1** · 
 
 ## [Unreleased]
 
+### 1.6.25 (update module: `exe` + `resources`, requires 1.5.0 or later; database change: run the Database Changes tool once for Contact documents; includes everything in 1.6.24)
+
+#### Added
+- **Contact documents.** The Contacts card is split into Notes | Documents: add (drag and drop or button, progress bar), view, download and delete documents per contact. Files live in the folder registered in Access `T_Directory` as "Contact Doc Attachements" (`Z:\Database\Documnts\Contact\<ContactID>\`); rows live in the new Access table `T_ContactDocAttachments`, created by the Database Changes tool (schema version 11). Endpoints `GET/POST /api/dashboard/contacts/{id}/documents`, `GET .../documents/{doc_id}/download` (`?inline=1` for pdf/png/jpg/gif/txt/csv only), `DELETE .../documents/{doc_id}`; 25 MB limit, allow-listed extensions, path-traversal safe (`contact_documents.py`). Without the table the box shows "Documents need the database update" and everything else works.
+- **One Export menu everywhere, CSV / Excel (.xlsx) / PDF** (plus IIF for the two timesheet-line exports): 12 menus across the dashboard and Timesheet app. New `export_formats.py` (openpyxl, reportlab); every export endpoint takes `?format=csv|xlsx|pdf`; `POST /api/dashboard/export/render` and `POST /api/timesheet/export/render` render the table the screen shows. PIN and password columns are left out of PDFs. CSV bytes are unchanged (golden-file tests). New libraries: openpyxl, reportlab, python-multipart (`requirements.txt`, `hub.spec`).
+- **Clock page:** default date range, quick range buttons, a summary line and an honest empty state that names the range.
+
+#### Changed
+- **QuickBooks .IIF layout retuned to the owner's real QuickBooks sample** (`Timesheet/iif.py`; fixture `Timesheet/tests/fixtures/free_timesheet_template.iif`): no TIMERHDR lines, `HDR` block `QuickBooks Pro / Version 20.0D / Release R1`, fields quoted only when they hold a comma or double quote, employee as `Last, First`, DURATION as decimal hours (`7`, `7.5`), BILLINGSTATUS 1 for customer-project (FAB) jobs else 0. hub.env switches: `IIF_EMPLOYEE_FORMAT` (`last_first` | `as_stored`), `IIF_DURATION_FORMAT` (`decimal` | `hhmm`), `IIF_BILLING_STATUS` (`auto` | `0` | `1`).
+- **PDF exports are limited to 1,500 rows** (HTTP 413 "Too many rows for PDF; export Excel or CSV"); Excel allows 200,000 rows.
+- Timesheet app: the "submit your week" button blinks on Thursday and Friday only.
+- Quotes page: the Reply-To and alert-recipient blocks are replaced by a link to the Email page (the settings and API are unchanged).
+- Fine-tune pass: tap targets, narrow-width overflow, contrast of muted text, control heights.
+
+#### Fixed
+- The owner admin session can now use the Timesheet app exports (it answered 401 before).
+- PDF generation is faster (cell wrapping is memoised).
+- Fixed: the .IIF export no longer includes days outside the chosen date range (a custom range that ended or started mid-week used to pull in the rest of that week).
+
+### 1.6.24 (update module: `exe` + `resources`, requires 1.5.0 or later; no database changes; includes everything in 1.6.23)
+
+#### Changed
+- **One Export button.** The dashboard Timesheets view and the Timesheet app each show a single "Export" button that opens a menu with CSV and QuickBooks (.IIF) choices, replacing the separate Export CSV and .IIF (QuickBooks) buttons (`dashboard.html`, `timesheet.html`; tests `access-hub/test_export_menu.py`, `Timesheet/tests/test_timesheet_export_menu.py`). The export endpoints are unchanged.
+- **Fixed:** the Previous / Next buttons under the time-off request history covered the last row.
+
 ### 1.6.23 (update module: `exe` + `resources`, requires 1.5.0 or later; no database changes)
 
 #### Added

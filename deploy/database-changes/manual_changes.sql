@@ -129,6 +129,9 @@ CREATE TABLE T_Timesheet_AccessRoles (ID COUNTER CONSTRAINT PrimaryKey PRIMARY K
 CREATE UNIQUE INDEX idx_T_Timesheet_AccessRoles_key ON T_Timesheet_AccessRoles (RoleName, Resource, Permission);
 CREATE TABLE T_Timesheet_AccessUsers (ID COUNTER CONSTRAINT PrimaryKey PRIMARY KEY, EmployeeName TEXT(100) NOT NULL, Resource TEXT(30) NOT NULL, Permission TEXT(30) NOT NULL, AllowSelf YESNO, AllowOthers YESNO, DateCreated DATETIME, DateModified DATETIME, CreatedBy TEXT(60), ModifiedBy TEXT(60));
 CREATE UNIQUE INDEX idx_T_Timesheet_AccessUsers_key ON T_Timesheet_AccessUsers (EmployeeName, Resource, Permission);
+-- Contact documents: one row per file attached to a contact (the file sits in the folder T_Directory names for "Contact Doc Attachements"; FilePath is the full path)
+CREATE TABLE T_ContactDocAttachments (ID COUNTER CONSTRAINT PrimaryKey PRIMARY KEY, Contact_ID INTEGER NOT NULL, FileName TEXT(255), FilePath TEXT(255), DateAdded DATETIME, AddedBy TEXT(255));
+CREATE INDEX idx_T_ContactDocAttachments_contact ON T_ContactDocAttachments (Contact_ID);
 CREATE TABLE T_Email_Templates (ID INTEGER CONSTRAINT PrimaryKey PRIMARY KEY, TemplateKind TEXT(40), TemplateName TEXT(120), Subject TEXT(255), BodyText MEMO, BodyHtml MEMO, IsDefault YESNO, DateCreated DATETIME, DateModified DATETIME, CreatedBy TEXT(60), ModifiedBy TEXT(60));
 ALTER TABLE T_Timeoff_logs ADD CONSTRAINT fk_timeoff_status FOREIGN KEY (ApprovalStatus_ID) REFERENCES T_Timeoff_ApprovalStatus (ID);
 -- History already taken is Approved (the tracker has no approval dates, so ApprovalDate stays empty):

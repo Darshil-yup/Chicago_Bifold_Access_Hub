@@ -10,10 +10,11 @@ import io
 import logging
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+import contact_documents as cd
 import contacts_access as ca
 import contacts_rules as rules
 import dashboard_auth
@@ -151,9 +152,50 @@ def zip_lookup(zip5: str):
     return hit or {"city": None, "state": None}
 
 
+# The datasheet's columns, in order: (label as in the table header, row key, kind). Row # is added first.
+DATASHEET_COLUMNS = [
+    ("#", "_n", "number"), ("Company", "company", "text"), ("Name", "name", "text"), ("Type", "contact_type", "text"),
+    ("Business phone", "business_phone", "text"), ("Mobile phone", "mobile_phone_1", "text"), ("Email", "email", "text"),
+    ("City", "city", "text"), ("State", "state", "text"), ("ZIP", "zip", "text"), ("Job title", "job_title", "text"),
+    ("Address 1", "address_1", "text"), ("Country", "country", "text"), ("Payment terms", "payment_terms", "text"),
+    ("Credit limit", "credit_limit", "money"), ("Active", "active", "text"), ("Date modified", "date_modified", "text"),
+    ("Modified by", "modified_by", "text"),
+]
+
+
+def _export_datasheet(fmt: str, rows: list, filters: dict):
+    import export_formats as ef
+    terms = {}
+    try:
+        for t in (mirror_store().get_meta("contacts_lookups") or {}).get("payment_terms", []):
+            terms[str(t.get("id"))] = t.get("name")
+    except Exception:  # noqa: BLE001 - the term names are a nicety; the id still exports
+        terms = {}
+    out = []
+    for i, r in enumerate(rows, 1):
+        d = _shape(r)
+        pt = d.get("payment_terms")
+        d["payment_terms"] = "" if pt in (None, "", 0, "0") else terms.get(str(pt), str(pt))
+        cl = d.get("credit_limit")
+        d["credit_limit"] = None if cl in (None, "", 0, "0") else cl
+        d["active"] = "Yes" if d.get("active") in (1, True, "1", "true", "True") else "No"
+        d["date_modified"] = str(d.get("date_modified") or "").replace("T", " ")
+        d["_n"] = i
+        out.append(d)
+    cols = [ef.Col(label, key, kind) for label, key, kind in DATASHEET_COLUMNS]
+    return ef.respond_export(fmt, "Contacts", cols, out, "contacts", {"filters": filters})
+
+
 @router.get("/export/csv")
 def export_csv(q: str = "", contact_type: str = "", state: str = "", active: str = Query("active", pattern="^(active|inactive|all)$"),
-               company: str = "", name: str = "", email: str = "", phone: str = "", city: str = ""):
+               company: str = "", name: str = "", email: str = "", phone: str = "", city: str = "",
+               format: str = Query("csv")):
+    """The filtered contacts as a download. csv (default) keeps its exact old bytes (every column, BOM, formula guard);
+    xlsx and pdf carry the datasheet's columns (row #, labels as in the table header)."""
+    import export_formats as ef
+    fmt = (format or "csv").strip().lower()
+    if fmt not in ef.FORMATS:
+        raise HTTPException(status_code=400, detail=f"Unknown export format '{format}'. Use csv, xlsx or pdf.")
     st, rows, page = mirror_store(), [], 1
     while True:
         res = st.list_contacts(q, contact_type, state, active, "company", False, page, 1000,
@@ -162,6 +204,10 @@ def export_csv(q: str = "", contact_type: str = "", state: str = "", active: str
         if not res["items"] or len(rows) >= res["total"]:
             break
         page += 1
+    if fmt != "csv":
+        return _export_datasheet(fmt, rows, {"Search": q, "Type": contact_type, "State": state,
+                                             "Show": "" if active == "all" else active.capitalize(),
+                                             "Company": company, "Name": name, "Email": email, "Phone": phone, "City": city})
     cols = ["id", *rules.KEYS, "active", "date_created", "date_modified", "created_by", "modified_by"]
 
     def safe(v):
@@ -232,3 +278,143 @@ def delete_contact(contact_id: int):
     _run(lambda: ca.delete_contact(contact_id), contact_id)
     mirror_store().remove_contact(contact_id)
     return {"deleted": contact_id}
+
+
+# -- documents ------------------------------------------------------------------------------------------------------------
+# Files live under the folder T_Directory names for contacts (contact_documents.base_dir()); T_ContactDocAttachments points at them.
+
+NO_TABLE = "Documents need the database update"
+
+
+def _doc_item(d: dict, base) -> dict:
+    size = None
+    real = cd.inside(base, d["path"]) if d.get("path") else None
+    try:
+        if real is not None and real.is_file():
+            size = real.stat().st_size
+    except OSError:
+        size = None
+    return {"id": d["id"], "name": d["name"], "size": size, "added": d.get("added"), "added_by": d.get("added_by")}
+
+
+@router.get("/{contact_id}/documents")
+def list_documents(contact_id: int):
+    _run(lambda: ca.require_contact(contact_id), contact_id)
+    if not _run(ca.documents_available):
+        return {"available": False, "items": [], "reason": NO_TABLE}
+    base = cd.base_dir()
+    items = [_doc_item(d, base) for d in _run(lambda: ca.list_documents(contact_id), contact_id)]
+    if not cd.reachable(base):
+        return {"available": False, "items": items, "reason": f"The documents folder cannot be reached ({base})."}
+    return {"available": True, "items": items, "reason": None}
+
+
+def _read_upload(upload: UploadFile) -> bytes:
+    chunks, total = [], 0
+    while True:
+        part = upload.file.read(1024 * 1024)
+        if not part:
+            break
+        total += len(part)
+        if total > cd.MAX_BYTES:
+            raise _err(413, "too_big", f"That file is larger than {cd.MAX_BYTES // (1024 * 1024)} MB.")
+        chunks.append(part)
+    return b"".join(chunks)
+
+
+@router.post("/{contact_id}/documents")
+def add_document(contact_id: int, file: UploadFile = File(...)):
+    _run(lambda: ca.require_contact(contact_id), contact_id)
+    if not _run(ca.documents_available):
+        raise _err(503, "no_documents_table", NO_TABLE)
+    base = cd.base_dir()
+    if not cd.reachable(base):
+        raise _err(503, "folder_unreachable", f"The documents folder cannot be reached ({base}), so nothing was saved.")
+    try:
+        name = cd.sanitize_name(file.filename or "")
+    except cd.BadName as e:
+        raise _err(422, "invalid", str(e))
+    if not cd.is_allowed(name):
+        raise _err(415, "bad_type", "That file type is not allowed. Allowed: " + ", ".join(sorted(cd.ALLOWED_EXTENSIONS)) + ".")
+    data = _read_upload(file)
+    if not data:
+        raise _err(422, "invalid", "The file is empty.")
+    folder = base / str(contact_id)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        logger.warning("cannot create %s: %s", folder, e)
+        raise _err(503, "folder_unreachable", f"The documents folder cannot be reached ({base}), so nothing was saved.")
+    taken = {d["name"].lower() for d in _run(lambda: ca.list_documents(contact_id), contact_id)}
+    target = None
+    for _ in range(100):
+        name = cd.unique_name(folder, name, taken)
+        target = folder / name
+        if len(str(target)) > cd.MAX_PATH:
+            raise _err(422, "invalid", "The folder path plus file name is too long. Use a shorter file name.")
+        try:
+            with open(target, "xb") as fh:
+                fh.write(data)
+            break
+        except FileExistsError:
+            taken.add(name.lower())
+        except OSError as e:
+            logger.warning("cannot write %s: %s", target, e)
+            raise _err(503, "folder_unreachable", "The file could not be written to the documents folder, so nothing was saved.")
+    else:
+        raise _err(409, "conflict", "Could not find a free file name. Try again.")
+    try:
+        row = _run(lambda: ca.add_document(contact_id, name, str(target)), contact_id)
+    except BaseException:
+        try:
+            target.unlink()
+        except OSError:
+            logger.warning("could not remove %s after a failed save", target)
+        raise
+    return _doc_item(row, base)
+
+
+def _doc_or_404(contact_id: int, doc_id: int) -> dict:
+    try:
+        return ca.get_document(contact_id, doc_id)
+    except ca.NotFound:
+        raise _err(404, "not_found", "No such document.")
+    except EmailConfigUnavailable as e:
+        raise _err(503, "access_down", f"Access is not reachable. {e}")
+
+
+INLINE_EXT = frozenset({"pdf", "png", "jpg", "jpeg", "gif", "txt", "csv"})
+
+
+@router.get("/{contact_id}/documents/{doc_id}/download")
+def download_document(contact_id: int, doc_id: int, inline: int = Query(0)):
+    d = _doc_or_404(contact_id, doc_id)
+    real = cd.inside(cd.base_dir(), d["path"]) if d.get("path") else None
+    if real is None:
+        logger.warning("document %s of contact %s points outside the documents folder: %s", doc_id, contact_id, d.get("path"))
+        raise _err(404, "not_found", "That file is not in the documents folder.")
+    if not real.is_file():
+        raise _err(404, "not_found", "The file is missing from the documents folder.")
+    from urllib.parse import quote
+    ascii_name = d["name"].encode("ascii", "replace").decode().replace('"', "").replace("?", "_")
+    # inline only for types a browser shows safely (never html/svg/script-capable types); everything else stays a download
+    viewable = bool(inline) and cd.extension_of(d["name"]) in INLINE_EXT
+    disp = '%s; filename="%s"; filename*=UTF-8%s%s' % ("inline" if viewable else "attachment", ascii_name, chr(39) * 2, quote(d["name"]))
+    return FileResponse(str(real), media_type=cd.media_type(d["name"]),
+                        headers={"Content-Disposition": disp, "X-Content-Type-Options": "nosniff"})
+
+
+@router.delete("/{contact_id}/documents/{doc_id}")
+def delete_document(contact_id: int, doc_id: int):
+    d = _doc_or_404(contact_id, doc_id)
+    real = cd.inside(cd.base_dir(), d["path"]) if d.get("path") else None
+    if real is not None:
+        try:
+            real.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            logger.warning("cannot delete %s: %s", real, e)
+            raise _err(409, "file_in_use", "The file could not be removed (it may be open). Close it and try again.")
+    _run(lambda: ca.remove_document(contact_id, doc_id), contact_id)
+    return {"deleted": doc_id}

@@ -1703,6 +1703,19 @@ def _ts_export_range(
     return current_wk, current_wk, False
 
 
+def _ts_clip_bounds(date_from: str | None, date_to: str | None) -> tuple[date | None, date | None]:
+    """The exact day bounds of a custom range (None per missing/invalid side); a single-week export has none."""
+    def _p(v):
+        try:
+            return date.fromisoformat(v[:10]) if v else None
+        except ValueError:
+            return None
+    df, dt = _p(date_from), _p(date_to)
+    if df and dt and df > dt:
+        df, dt = dt, df
+    return df, dt
+
+
 def _csv_hours(v):
     """A CSV hours cell: nothing entered (empty or 0) is left blank, so a spreadsheet does not show 0s."""
     if v is None or v == "" or v == 0:
@@ -1727,9 +1740,10 @@ def _export_load(request: Request, week, employee, date_from, date_to, token) ->
         row = conn.execute(
             "SELECT role, active FROM employees WHERE name = ?", (user["name"],)
         ).fetchone()
-        if row is None or not row["active"]:
+        owner_admin = row is None and (user.get("role") or "").lower() == "admin"   # the owner's admin session needs no worker row (same rule as /export/render)
+        if not owner_admin and (row is None or not row["active"]):
             raise HTTPException(status_code=401, detail="Account is deactivated or not found.")
-        db_role = (row["role"] or "employee").strip().lower()
+        db_role = "admin" if owner_admin else (row["role"] or "employee").strip().lower()
         user_role = "admin" if (user.get("role") or "").lower() == "admin" else db_role
     finally:
         conn.close()
@@ -1741,6 +1755,7 @@ def _export_load(request: Request, week, employee, date_from, date_to, token) ->
     names = [n.strip() for n in employee.split(",") if n.strip() and n.strip().lower() not in ("__all__", "all", "*")] if employee else []
 
     first_week, last_week, is_range = _ts_export_range(week, date_from, date_to)
+    clip_from, clip_to = _ts_clip_bounds(date_from, date_to) if is_range else (None, None)
     day_start = first_week
     day_end = last_week + timedelta(days=6)
     conn = tdb.get_connection()
@@ -1775,10 +1790,37 @@ def _export_load(request: Request, week, employee, date_from, date_to, token) ->
             for r in conn.execute("SELECT name, contact_id FROM employees")
         }
         job_map = iif.load_job_map(conn)
+        job_types = iif.load_job_types(conn)
     finally:
         conn.close()
     return {"entries": entries, "clocked": clocked, "contacts": contacts, "names": names,
-            "first_week": first_week, "last_week": last_week, "is_range": is_range, "job_map": job_map}
+            "first_week": first_week, "last_week": last_week, "is_range": is_range, "job_map": job_map,
+            "job_types": job_types,
+            "date_from": clip_from, "date_to": clip_to}
+
+
+@api.post("/export/render")
+async def export_render(request: Request, token: str | None = Query(default=None)):
+    """
+    Render a table the page is already showing (job hours, employee hours, project status) as csv, xlsx or pdf.
+    The server reads nothing for it: the page posts {title, columns, rows, format, ...} and gets the file back, so any
+    signed-in, active account may use it (it can only format what the caller already holds). Same limits as the Hub's
+    /api/dashboard/export/render; see export_formats.render_request.
+    """
+    auth_header = request.headers.get("authorization", "")
+    raw_token = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else token
+    user = auth.read_token(raw_token)
+    if user is None:
+        raise HTTPException(status_code=401, detail="Sign in to continue.")
+    if (user.get("role") or "").lower() != "admin":        # the owner's admin session needs no worker row (it could read these tables before)
+        conn = tdb.get_connection()
+        try:
+            row = conn.execute("SELECT active FROM employees WHERE name = ?", (user["name"],)).fetchone()
+        finally:
+            conn.close()
+        if row is None or not row["active"]:
+            raise HTTPException(status_code=401, detail="Account is deactivated or not found.")
+    return _hub_module("export_formats").render_request(await request.body())
 
 
 @api.get("/export.iif")
@@ -1792,7 +1834,8 @@ def export_timesheets_iif(
 ):
     """The same timesheet lines as /export.csv (same filters, same permission), as a QuickBooks .IIF file."""
     d = _export_load(request, week, employee, date_from, date_to, token)
-    text = iif.build_iif(d["entries"], d["job_map"])
+    text = iif.build_iif(d["entries"], d["job_map"], job_types=d["job_types"],
+                         date_from=d["date_from"], date_to=d["date_to"])
     filename = iif.filename(d["first_week"], d["last_week"], d["is_range"], d["names"])
     return Response(
         content=text.encode("utf-8"),
@@ -1809,27 +1852,27 @@ def export_timesheets_csv(
     date_from: str | None = Query(default=None, alias="from"),
     date_to: str | None = Query(default=None, alias="to"),
     token: str | None = Query(default=None),
+    fmt: str = Query(default="csv", alias="format"),
 ):
     """
-    CSV export of timesheet lines with daily hours and employee clocked totals.
+    Export of timesheet lines with daily hours and employee clocked totals: CSV by default, or `?format=xlsx|pdf`.
     Elevated roles (admin, payroll, manager, accountant) can export any or all workers.
     Standard employees can only export their own timesheets.
     """
-    import csv
-    import io
-
+    ef = _hub_module("export_formats")
     d = _export_load(request, week, employee, date_from, date_to, token)
     entries, clocked, contacts, names = d["entries"], d["clocked"], d["contacts"], d["names"]
     first_week, last_week, is_range = d["first_week"], d["last_week"], d["is_range"]
 
-    buf = io.StringIO()
-    w = csv.writer(buf, lineterminator="\n")
-    w.writerow([
-        "Week start", "Week end", "Week no", "Employee", "Employee ID",
-        "Job", "Service item", "Notes", "Status",
-        "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat",
-        "Line total", "Employee clocked total (range)",
-    ])
+    Col = ef.Col
+    columns = [
+        Col("Week start", kind="date"), Col("Week end", kind="date"), Col("Week no", kind="number"), Col("Employee"), Col("Employee ID"),
+        Col("Job"), Col("Service item"), Col("Notes"), Col("Status"),
+        Col("Sun", kind="hours"), Col("Mon", kind="hours"), Col("Tue", kind="hours"), Col("Wed", kind="hours"),
+        Col("Thu", kind="hours"), Col("Fri", kind="hours"), Col("Sat", kind="hours"),
+        Col("Line total", kind="hours"), Col("Employee clocked total (range)", kind="hours"),
+    ]
+    rows = []
     seen = set()
     for e in entries:
         name = e["employee"]
@@ -1840,7 +1883,7 @@ def export_timesheets_csv(
             we = (datetime.strptime(ws, "%Y-%m-%d").date() + timedelta(days=6)).isoformat()
         except (ValueError, TypeError):
             we = ""
-        w.writerow([
+        rows.append([
             ws, we, e["week_no"], name,
             contacts.get(name) or "",
             e["job"], e["service_item"], e["notes"] or "", e["status"] or "",
@@ -1854,13 +1897,9 @@ def export_timesheets_csv(
         tag = f"week-{weeks.week_number(first_week)}-{first_week.isoformat()}"
     if names:
         tag += "_" + "-".join(n.replace(" ", "") for n in names)[:40]
-    filename = f"timesheet-{tag}.csv"
-    buf.seek(0)
-    return StreamingResponse(
-        iter([buf.getvalue()]),
-        media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
+    return ef.respond_export(fmt, "Timesheet lines", columns, rows, f"timesheet-{tag}",
+                             {"filters": {"Weeks": f"{first_week.isoformat()} to {last_week.isoformat()}",
+                                          "Employees": ", ".join(names) if names else "everyone"}})
 
 
 # ── the page ────────────────────────────────────────────────────────────────

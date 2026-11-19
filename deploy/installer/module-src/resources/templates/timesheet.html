@@ -23,7 +23,7 @@
       --brand:#004485; --brand-dark:#00305E; --brand-hover:#003366; --brand-red:#BF161B;
       --bg:#F5F7FA; --card:#FFFFFF; --sunken:#F7F9FC;
       --border:#E4E9F0; --border-strong:#CFD8E3;
-      --text:#101828; --muted:#5A6B84; --faint:#8B9AAF;
+      --text:#101828; --muted:#5A6B84; --faint:#62728A;
       --ok:#046C4E; --ok-bg:#ECFDF3; --ok-bd:#A9E5C3;
       --warn:#B54708; --warn-bg:#FFFAEB; --warn-bd:#FDDCAB;
       --bad:#B42318; --bad-bg:#FEF3F2; --bad-bd:#FECDCA;
@@ -134,7 +134,7 @@
     .tabs button[aria-selected=true] { color:var(--brand); border-bottom-color:var(--brand); }
 
     /* ── buttons ───────────────────────────────────────────────────────── */
-    .btn { font:inherit; font-weight:600; font-size:13px; padding:10px 18px; min-height:var(--ctl-h);
+    .btn { font:inherit; font-weight:600; font-size:13px; padding:0 18px; min-height:var(--ctl-h);
            border-radius:8px; border:1px solid var(--border-strong); background:var(--card);
            color:var(--text); cursor:pointer;
            display:inline-flex; align-items:center; justify-content:center; gap:6px;
@@ -147,7 +147,7 @@
     .btn.primary:hover:not(:disabled) { background:var(--brand-hover); }
     .btn.ghost { border-color:transparent; color:var(--muted); }
     .btn.ghost:hover { background:var(--sunken); color:var(--text); }
-    .btn.sm { padding:7px 14px; font-size:12.5px; min-height:var(--ctl-h-sm); }
+    .btn.sm { padding:0 14px; font-size:12.5px; height:var(--ctl-h-sm); min-height:var(--ctl-h-sm); }
     .viewbar { display:flex; flex-wrap:wrap; gap:var(--sp-2); margin:0 0 var(--sp-3); }
     .viewbar .btn[aria-pressed="true"] { background:var(--sunken); color:var(--text); border-color:var(--border-strong); font-weight:650; }
     .btn.danger { color:var(--bad); border-color:var(--bad-bd); }
@@ -221,7 +221,7 @@
     .export-dropdown {
       position:absolute; top:calc(100% + 4px); right:0; z-index:25;
       background:var(--card); border:1px solid var(--border-strong); border-radius:8px;
-      box-shadow:var(--shadow-lg); min-width:230px; overflow:hidden; display:flex; flex-direction:column;
+      box-shadow:var(--shadow-lg); min-width:260px; overflow:hidden; display:flex; flex-direction:column;
     }
     .export-dropdown[hidden] { display:none; }
     .export-opt {
@@ -231,13 +231,36 @@
     }
     .export-opt:last-child { border-bottom:0; }
     .export-opt:hover { background:var(--sunken); color:var(--brand); }
-    .export-format { display:flex; gap:4px; padding:8px 10px; background:var(--sunken); border-bottom:1px solid var(--border); }
-    .export-fmt {
-      flex:1 1 0; min-width:0; padding:6px 8px; font:inherit; font-size:12px; font-weight:700; cursor:pointer;
-      background:var(--card); color:var(--muted); border:1px solid var(--border-strong); border-radius:6px;
+    .export-dropdown { max-width:calc(100vw - 32px); max-height:calc(100vh - 24px); overflow-y:auto; }
+    .export-dropdown.up { top:auto; bottom:calc(100% + 4px); }
+    .export-head {
+      padding:8px 14px 6px; background:var(--sunken); border-bottom:1px solid var(--border);
+      font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.05em; color:var(--muted);
     }
-    .export-fmt[aria-pressed="true"] { background:var(--brand); border-color:var(--brand); color:#fff; }
-    .export-fmt:focus-visible { outline:2px solid var(--brand); outline-offset:1px; }
+    .export-group + .export-group .export-head { border-top:1px solid var(--border); }
+    .export-group[hidden], .export-opt[hidden] { display:none; }
+    .export-opt:focus-visible, .export-wrap > .btn:focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
+    .export-dropdown.align-left { right:auto; left:0; }
+    .export-wrap > .btn[aria-busy="true"] { opacity:.65; cursor:progress; }
+    /* The scoped timesheet menu picks the file format first (a small row), then the scope. */
+    .export-fmt { display:flex; gap:4px; padding:6px 8px 8px; border-bottom:1px solid var(--border); }
+    .export-fmt-opt {
+      flex:1 1 0; min-height:32px; padding:4px 8px; font:inherit; font-size:12.5px; font-weight:600; cursor:pointer;
+      color:var(--text); background:var(--card); border:1px solid var(--border-strong); border-radius:6px; white-space:nowrap;
+    }
+    .export-fmt-opt:hover { background:var(--sunken); color:var(--brand); }
+    .export-fmt-opt[aria-checked="true"] { background:var(--brand); border-color:var(--brand); color:#fff; }
+    :root[data-theme="dark"] .export-fmt-opt[aria-checked="true"] { background:#2F6FB8; border-color:#2F6FB8; }
+    .export-fmt-opt:focus-visible { outline:2px solid var(--brand); outline-offset:1px; }
+    .export-opt { white-space:nowrap; }
+    /* An export that cannot finish says so here instead of failing silently. */
+    .xm-toast {
+      position:fixed; left:50%; bottom:20px; z-index:300; transform:translateX(-50%);
+      max-width:min(460px, calc(100vw - 32px)); padding:10px 14px; border-radius:9px;
+      background:var(--bad-bg); border:1px solid var(--bad-bd); color:var(--bad);
+      font-size:13px; font-weight:600; box-shadow:var(--shadow-lg);
+    }
+    .xm-toast[hidden] { display:none; }
 
     /* ── the entry grid ────────────────────────────────────────────────── */
     #grid td { padding:4px 5px; vertical-align:middle; }
@@ -436,7 +459,7 @@
     .sochip.approved { color:var(--ok); background:rgba(4,108,78,.10); border-color:rgba(4,108,78,.35); }
     .sochip.returned { color:var(--bad); background:rgba(191,22,27,.08); border-color:rgba(191,22,27,.35); }
     .sonote { font-size:12.5px; color:var(--muted); }
-    /* Friday reminder on the Submit week button: a ring that pulses about every 1.5 s until the week is submitted. */
+    /* Thursday/Friday reminder on the Submit week button: a ring that pulses about every 1.5 s until the week is submitted. */
     .btn.remind { border-color:var(--warn); animation:remindPulse 1.5s ease-out infinite; }
     @keyframes remindPulse {
       0%   { box-shadow:0 0 0 0 var(--warn); }
@@ -472,6 +495,8 @@
       .card .body, .pto-wrap { padding:var(--sp-4); }
       .card > .scroll table:not(#grid) th:first-child, .card > .scroll table:not(#grid) td:first-child { padding-left:var(--sp-4); }
       .facts { width:100%; margin-left:0; gap:18px; }
+      /* Phone: every tappable control reaches the 40px floor. */
+      .btn, .btn.sm, .toolbar select, .toolbar input { height:auto; min-height:40px; }
     }
 
     /* ── Industrial shop-floor polish ──────────────────────────────────────
@@ -683,15 +708,18 @@
           </button>
           <button class="btn sm" id="btnAddRow">Add row</button>
           <div class="export-wrap" id="exportWrap">
-            <button class="btn sm" id="btnExportMenu" type="button" title="Export timesheets as CSV or as a QuickBooks .IIF file">Export ▾</button>
-            <div class="export-dropdown" id="exportDropdown" hidden>
-              <div class="export-format" role="group" aria-label="File format">
-                <button type="button" class="export-fmt" id="optFmtCsv" data-fmt="csv" aria-pressed="true">CSV</button>
-                <button type="button" class="export-fmt" id="optFmtIif" data-fmt="iif" aria-pressed="false" title="QuickBooks time-activity import file">QuickBooks .IIF</button>
+            <button class="btn sm" id="btnExportMenu" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="exportDropdown" title="Export timesheets as CSV, Excel, PDF or a QuickBooks .IIF file">Export ▾</button>
+            <div class="export-dropdown" id="exportDropdown" role="menu" aria-label="Export format and scope" hidden>
+              <div class="export-head" id="exportFmtHead">Format</div>
+              <div class="export-fmt" role="group" aria-labelledby="exportFmtHead" data-row>
+                <button type="button" class="export-fmt-opt" role="menuitemradio" aria-checked="true" tabindex="-1" id="fmtCsv" data-fmt="csv" title="Spreadsheet (CSV)">CSV</button>
+                <button type="button" class="export-fmt-opt" role="menuitemradio" aria-checked="false" tabindex="-1" id="fmtXlsx" data-fmt="xlsx" title="Excel workbook (.xlsx)">Excel</button>
+                <button type="button" class="export-fmt-opt" role="menuitemradio" aria-checked="false" tabindex="-1" id="fmtPdf" data-fmt="pdf" title="Printable PDF">PDF</button>
+                <button type="button" class="export-fmt-opt" role="menuitemradio" aria-checked="false" tabindex="-1" id="fmtIif" data-fmt="iif" title="QuickBooks import file (.IIF)">IIF</button>
               </div>
-              <button type="button" class="export-opt" id="optExportWeekAll">This week — All workers</button>
-              <button type="button" class="export-opt" id="optExportWeekOne">This week — <span id="optExportOneName">Currently viewing</span></button>
-              <button type="button" class="export-opt" id="optExportCustom">Custom date range & worker selection…</button>
+              <button type="button" class="export-opt" role="menuitem" tabindex="-1" id="optWeekAll" data-scope="all">This week — All workers</button>
+              <button type="button" class="export-opt export-opt-one" role="menuitem" tabindex="-1" id="optWeekOne" data-scope="one">This week — <span class="export-one-name">Currently viewing</span></button>
+              <button type="button" class="export-opt" role="menuitem" tabindex="-1" id="optCustom" data-scope="custom">Custom date range &amp; worker selection…</button>
             </div>
           </div>
           <button class="btn primary" id="btnSave">Save timesheet</button>
@@ -745,7 +773,7 @@
         <label class="muted" style="font-size:12.5px;white-space:nowrap" title="Untick to see every project, including finished ones"><input type="checkbox" id="jhActive" checked> Active jobs only</label>
         <label class="muted" style="font-size:12.5px" for="jobDrill">Break down</label>
         <select id="jobDrill" class="btn sm"><option value="">Choose a job…</option></select>
-        <button class="btn sm" id="btnExportJobs" type="button" title="Export job hours table as CSV">Export CSV</button>
+        <button class="btn sm" id="btnExportJobs" type="button" title="Export the job hours table as CSV, Excel or PDF">Export ▾</button>
       </header>
       <div class="scroll"><table id="jobTable"></table></div>
     </div>
@@ -880,7 +908,7 @@
         </select>
         <select id="ehEmp" class="btn sm" data-admin="1" hidden title="One person"><option value="">All employees</option></select>
         <label class="muted" style="font-size:12.5px;white-space:nowrap" data-admin="1" id="ehActiveWrap" hidden title="Untick to include people who no longer work here"><input type="checkbox" id="ehActive" checked> Active only</label>
-        <button class="btn sm" id="btnExportPeople" type="button" title="Export employee hours table as CSV">Export CSV</button>
+        <button class="btn sm" id="btnExportPeople" type="button" title="Export the employee hours table as CSV, Excel or PDF">Export ▾</button>
       </header>
       <div class="scroll"><table id="peopleTable"></table></div>
     </div>
@@ -893,7 +921,7 @@
         <h2>Project release status</h2>
         <span class="spacer"></span>
         <label class="muted" style="font-size:12.5px;white-space:nowrap" title="Untick to see every project, including finished ones"><input type="checkbox" id="psActive" checked> Active projects only</label>
-        <button class="btn sm" id="btnExportStatus" type="button" title="Export project status table as CSV">Export CSV</button>
+        <button class="btn sm" id="btnExportStatus" type="button" title="Export the project status table as CSV, Excel or PDF">Export ▾</button>
       </header>
       <div class="scroll"><table id="statusTable"></table></div>
     </div>
@@ -947,6 +975,8 @@
         <label for="expFormat">Format</label>
         <select id="expFormat">
           <option value="csv">CSV (spreadsheet)</option>
+          <option value="xlsx">Excel (.xlsx)</option>
+          <option value="pdf">PDF (printable)</option>
           <option value="iif">QuickBooks .IIF</option>
         </select>
       </div>
@@ -1416,9 +1446,10 @@
     const want = normName(name);
     return (rows || []).filter((r) => want && normName(r.employee) === want);
   }
-  // Fridays (the viewer's own clock) are submit day.
-  function isSubmitReminderDay(date) { return (date || new Date()).getDay() === 5; }
-  // Nudge only when: it is Friday, the sheet is the viewer's own current week, not yet submitted, and the button works.
+  // Thursdays and Fridays (the viewer's own clock) are submit days.
+  function isSubmitReminderDay(date) { const d = (date || new Date()).getDay(); return d === 4 || d === 5; }
+  const reminderDayName = (date) => ((date || new Date()).getDay() === 4 ? "Thursday" : "Friday");
+  // Nudge only when: it is Thursday or Friday, the sheet is the viewer's own current week, not yet submitted, and the button works.
   function shouldRemindSubmit(o) {
     return !!(o.friday && o.own && (o.status === "open" || o.status === "returned")
       && o.weekStart && o.weekStart === o.currentWeek && o.canSubmit);
@@ -1580,12 +1611,12 @@
   }
 
   function syncExportNames() {
-    const optOne = $("#optExportWeekOne");
-    const optOneName = $("#optExportOneName");
-    if (!optOne || !optOneName) return;
     const m = exportMenuModel(state.viewing, state.user && state.user.name);
-    optOne.hidden = !m.one;                                // everyone combined: there is no single worker to export
-    if (m.one) optOneName.textContent = m.one.label;
+    for (const optOne of document.querySelectorAll(".export-opt-one")) {
+      optOne.hidden = !m.one;                              // everyone combined: there is no single worker to export
+      const nm = optOne.querySelector(".export-one-name");
+      if (m.one && nm) nm.textContent = m.one.label;
+    }
   }
 
   function selectWorker(emp) {
@@ -2220,7 +2251,7 @@
         armed = setTimeout(() => { armed = null; b.textContent = "Submit week" + name; }, 5000);
       });
       bar.append(b);
-      if (remind) bar.append(el("span", { class: "sonote remind-hint", text: "It's Friday: remember to submit your week." }));
+      if (remind) bar.append(el("span", { class: "sonote remind-hint", text: "It's " + reminderDayName(new Date()) + ": remember to submit your week." }));
     }
     if (isElevatedUser()) {
       if (sh.status === "submitted" || sh.status === "approved") btn("Reopen", "ghost", () => soAct("unlock"), "Let this week be corrected, then submitted again");
@@ -3839,116 +3870,245 @@
   for (const id of ["#jhFrom", "#jhTo", "#jhActive"]) $(id).addEventListener("change", reloadJobs);
   $("#psActive").addEventListener("change", () => loadStatus().catch((e) => reportError("status", e)));
 
-  // ── CSV / QuickBooks .IIF exports ───────────────────────────────────────
-  // One format choice (CSV by default) drives the three menu options and is
-  // offered again in the custom-range dialog; the server returns the same lines
-  // either way, only the file layout differs.
-  let exportFormat = "csv";
-  function setExportFormat(fmt) {
-    exportFormat = fmt === "iif" ? "iif" : "csv";
-    for (const b of document.querySelectorAll(".export-fmt")) {
-      b.setAttribute("aria-pressed", b.dataset.fmt === exportFormat ? "true" : "false");
+  // ── Exports: CSV, Excel and PDF everywhere; QuickBooks .IIF as well for the timesheet lines ──────────
+  // ONE helper, exportMenu(button, items), makes every "Export ▾" button a menu (aria menu button, arrow keys, Esc,
+  // click-outside, flips up / left near an edge). `items` is a list of {fmt, label, title, run(fmt)} it turns into a menu,
+  // or an existing .export-dropdown element (the scoped timesheet menu) it only wires up.
+  // Downloads go through fetch with the sign-in token, so a refusal (PDF too large, signed out) shows in a message.
+  const FMT_LABEL = { csv: "CSV", xlsx: "Excel", pdf: "PDF", iif: ".IIF" };
+  const EXPORT_FORMATS = [
+    { fmt: "csv", label: "CSV (spreadsheet)" },
+    { fmt: "xlsx", label: "Excel (.xlsx)" },
+    { fmt: "pdf", label: "PDF (printable)" }
+  ];
+  let xmToastEl = null, xmToastTimer = null;
+  function exportToast(msg) {
+    if (!xmToastEl) {
+      xmToastEl = document.createElement("div");
+      xmToastEl.className = "xm-toast";
+      xmToastEl.setAttribute("role", "status");
+      xmToastEl.setAttribute("aria-live", "polite");
+      xmToastEl.hidden = true;
+      document.body.appendChild(xmToastEl);
     }
-    const sel = $("#expFormat");
-    if (sel) sel.value = exportFormat;
-    const go = $("#btnRangeExportSubmit");
-    if (go) go.textContent = exportFormat === "iif" ? "Download .IIF" : "Download CSV";
+    xmToastEl.textContent = msg;
+    xmToastEl.hidden = false;
+    clearTimeout(xmToastTimer);
+    xmToastTimer = setTimeout(() => { xmToastEl.hidden = true; }, 7000);
   }
-  function triggerExport(params = {}, fmt = exportFormat) {
+  async function exportDownload(url, init = {}) {
+    try {
+      const headers = Object.assign({}, init.headers || {});
+      if (store.token) headers["Authorization"] = "Bearer " + store.token;
+      const res = await fetch(url, Object.assign({}, init, { headers }));
+      if (!res.ok) {
+        let msg = "";
+        try { const j = await res.json(); const d = j && j.detail; msg = typeof d === "string" ? d : (d && d.message) || ""; } catch (e) { /* not JSON */ }
+        if (res.status === 401) msg = "Your session has ended. Sign in again, then export.";
+        exportToast(msg || "The export failed (" + res.status + "). Try again.");
+        return false;
+      }
+      const blob = await res.blob();
+      const m = /filename="?([^";]+)"?/.exec(res.headers.get("Content-Disposition") || "");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = m ? m[1] : "export";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      return true;
+    } catch (e) {
+      exportToast("The export could not reach the server. Check the connection and try again.");
+      return false;
+    }
+  }
+  function exportMenu(button, items) {
+    if (!button) return null;
+    const adopt = items instanceof Element;
+    let menu = items;
+    let nodes = [];
+    if (!adopt) {
+      let wrap = button.parentNode;
+      if (!wrap.classList.contains("export-wrap")) {
+        wrap = document.createElement("span");
+        wrap.className = "export-wrap";
+        button.parentNode.insertBefore(wrap, button);
+        wrap.appendChild(button);
+      }
+      menu = document.createElement("div");
+      menu.className = "export-dropdown";
+      menu.id = (button.id || "export") + "Menu";
+      menu.setAttribute("role", "menu");
+      if (button.id) menu.setAttribute("aria-labelledby", button.id);
+      menu.hidden = true;
+      nodes = items.map((it) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "export-opt";
+        b.setAttribute("role", "menuitem");
+        b.tabIndex = -1;
+        b.dataset.fmt = it.fmt || "";
+        b.textContent = it.label;
+        if (it.title) b.title = it.title;
+        b.addEventListener("click", () => { api.close(true); it.run(it.fmt); });
+        menu.appendChild(b);
+        return b;
+      });
+      wrap.appendChild(menu);
+    }
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "false");
+    if (menu.id) button.setAttribute("aria-controls", menu.id);
+    const list = () => (adopt ? Array.from(menu.querySelectorAll('[role^="menuitem"]')).filter((b) => !b.hidden) : nodes);
+    const api = {
+      menu,
+      close(refocus) {
+        if (menu.hidden) return;
+        menu.hidden = true;
+        menu.classList.remove("up", "align-left");
+        button.setAttribute("aria-expanded", "false");
+        if (refocus) button.focus();
+      },
+      open(idx) {
+        menu.hidden = false;
+        button.setAttribute("aria-expanded", "true");
+        menu.classList.remove("up", "align-left");
+        const r = menu.getBoundingClientRect();
+        const b = button.getBoundingClientRect();
+        if (r.left < 8) menu.classList.add("align-left");
+        // Flip upward when there is more room above than below, so it is never cut off.
+        if (r.bottom > window.innerHeight - 8 && b.top > window.innerHeight - b.bottom) menu.classList.add("up");
+        const it = list();
+        if (idx !== null && it.length) (idx < 0 ? it[it.length - 1] : it[idx]).focus();
+      }
+    };
+    button.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (menu.hidden) api.open(e.detail === 0 ? 0 : null); else api.close(false);
+    });
+    button.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); api.open(e.key === "ArrowUp" ? -1 : 0); }
+      else if (e.key === "Escape" && !menu.hidden) { e.preventDefault(); api.close(true); }
+    });
+    menu.addEventListener("keydown", (e) => {
+      const it = list();
+      const cur = document.activeElement;
+      const i = it.indexOf(cur);
+      if (!it.length) return;
+      if (e.key === "ArrowDown") { e.preventDefault(); it[(i + 1) % it.length].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); it[(i - 1 + it.length) % it.length].focus(); }
+      else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && cur && cur.parentNode && cur.parentNode.hasAttribute("data-row")) {
+        e.preventDefault();
+        const row = Array.from(cur.parentNode.children);
+        row[(row.indexOf(cur) + (e.key === "ArrowRight" ? 1 : -1) + row.length) % row.length].focus();
+      }
+      else if (e.key === "Home") { e.preventDefault(); it[0].focus(); }
+      else if (e.key === "End") { e.preventDefault(); it[it.length - 1].focus(); }
+      else if (e.key === "Escape") { e.preventDefault(); api.close(true); }
+      else if (e.key === "Tab") api.close(false);
+    });
+    document.addEventListener("click", (e) => { if (!menu.hidden && !menu.contains(e.target) && e.target !== button) api.close(false); });
+    return api;
+  }
+
+  function setExportFormat(fmt) {
+    const f = FMT_LABEL[fmt] ? fmt : "csv";
+    const sel = $("#expFormat");
+    if (sel) sel.value = f;
+    const go = $("#btnRangeExportSubmit");
+    if (go) go.textContent = "Download " + FMT_LABEL[f];
+  }
+  function triggerExport(params = {}, fmt = "csv") {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) {
       if (v !== null && v !== undefined && v !== "") qs.set(k, v);
     }
-    if (store.token) qs.set("token", store.token);
+    if (fmt === "xlsx" || fmt === "pdf") qs.set("format", fmt);
     const url = API + "/export." + (fmt === "iif" ? "iif" : "csv") + "?" + qs.toString();
-    const a = document.createElement("a");
-    a.href = url;
-    a.setAttribute("download", "");
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    return exportDownload(url);
   }
 
-  function exportTableToCsv(table, filename) {
-    if (!table) return;
-    const lines = [];
+  // A table the page is already showing (job hours, employee hours, project status) -> csv / xlsx / pdf, rendered by the server
+  // from exactly the cells on screen (POST /export/render). Nothing entered shows as 0 or a dash on screen; in the file it is a blank cell.
+  const PLAIN_NUMBER = /^[+-]?\d[\d,]*(\.\d+)?$/;
+  function tableToPayload(table) {
+    const rows = [];
+    let head = null;
     table.querySelectorAll("tr").forEach((tr) => {
-      const cells = [];
-      tr.querySelectorAll("th, td").forEach((td) => {
+      const cells = Array.from(tr.querySelectorAll("th, td")).map((td) => {
         let text = (td.innerText || td.textContent || "").trim();
-        // Nothing entered shows as 0 or a dash on screen; in the file it is a blank cell.
         if (td.tagName === "TD" && /^(0+(\.0+)?|[—–-])$/.test(text)) text = "";
-        text = text.replace(/"/g, '""');
-        cells.push('"' + text + '"');
+        return text;
       });
-      if (cells.length) lines.push(cells.join(","));
+      if (!cells.length) return;
+      if (!head && tr.querySelector("th")) head = cells; else rows.push(cells);
     });
-    if (!lines.length) return;
-    const blob = new Blob([lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename || "report.csv";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (!head) return null;
+    const columns = head.map((label, i) => {
+      const vals = rows.map((r) => r[i]).filter((v) => v !== undefined && v !== "");
+      const numeric = vals.length > 0 && vals.every((v) => PLAIN_NUMBER.test(v));
+      return { label: label || "Column " + (i + 1), key: "c" + i, kind: numeric ? "number" : "text" };
+    });
+    return { columns, rows: rows.map((r) => columns.map((_, i) => (r[i] === undefined ? "" : r[i]))) };
+  }
+  async function exportTable(table, spec, fmt) {
+    const data = table && tableToPayload(table);
+    if (!data || !data.rows.length) { exportToast("There is nothing to export yet."); return; }
+    const filters = {};
+    for (const [k, v] of Object.entries(spec.filters || {})) if (v !== "" && v != null) filters[k] = String(v);
+    await exportDownload(API + "/export/render", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: spec.title, filename: spec.filename, format: fmt, columns: data.columns, rows: data.rows, meta: { filters } })
+    });
   }
 
-  for (const b of document.querySelectorAll(".export-fmt")) {
-    b.addEventListener("click", () => setExportFormat(b.dataset.fmt));
-  }
+  // Scoped timesheet menu: pick the format in its top row, then the scope. The custom dialog's Format select offers the same four.
   const expFormatSel = $("#expFormat");
   if (expFormatSel) expFormatSel.addEventListener("change", () => setExportFormat(expFormatSel.value));
 
   const expMenu = $("#btnExportMenu");
   const expDrop = $("#exportDropdown");
-  if (expMenu && expDrop) {
-    expMenu.addEventListener("click", (e) => {
-      e.stopPropagation();
-      expDrop.hidden = !expDrop.hidden;
-    });
-    document.addEventListener("click", () => {
-      if (!expDrop.hidden) expDrop.hidden = true;
-    });
-    expDrop.addEventListener("click", (e) => e.stopPropagation());
+  let expFmt = "csv";
+  try { const saved = localStorage.getItem("tsExportFmt"); if (saved && FMT_LABEL[saved]) expFmt = saved; } catch (e) { /* private mode */ }
+  function chooseExportFormat(fmt) {
+    expFmt = FMT_LABEL[fmt] ? fmt : "csv";
+    for (const f of document.querySelectorAll("#exportDropdown .export-fmt-opt")) f.setAttribute("aria-checked", String(f.dataset.fmt === expFmt));
+    try { localStorage.setItem("tsExportFmt", expFmt); } catch (e) { /* private mode */ }
   }
-
-  const optExportWeekAll = $("#optExportWeekAll");
-  if (optExportWeekAll) {
-    optExportWeekAll.addEventListener("click", () => {
-      if (expDrop) expDrop.hidden = true;
-      triggerExport({ week: state.weekStart, employee: "__all__" });
-    });
-  }
-
-  const optExportWeekOne = $("#optExportWeekOne");
-  if (optExportWeekOne) {
-    optExportWeekOne.addEventListener("click", () => {
-      if (expDrop) expDrop.hidden = true;
-      const m = exportMenuModel(state.viewing, state.user && state.user.name);
-      if (!m.one) return;
-      triggerExport({ week: state.weekStart, employee: m.one.employee });
-    });
-  }
-
-  const optExportCustom = $("#optExportCustom");
-  if (optExportCustom) {
-    optExportCustom.addEventListener("click", () => {
-      if (expDrop) expDrop.hidden = true;
-      const m = $("#rangeExportModal");
-      if (m) {
-        if (!$("#expFrom").value) {
-          $("#expFrom").value = shiftISO(state.ref ? state.ref.current_week : state.weekStart, -14);
+  chooseExportFormat(expFmt);
+  const expApi = expMenu && expDrop ? exportMenu(expMenu, expDrop) : null;
+  if (expApi) {
+    for (const f of expDrop.querySelectorAll(".export-fmt-opt")) f.addEventListener("click", () => chooseExportFormat(f.dataset.fmt));
+    for (const opt of expDrop.querySelectorAll(".export-opt")) {
+      opt.addEventListener("click", () => {
+        const fmt = expFmt;
+        const scope = opt.dataset.scope;
+        expApi.close(false);
+        if (scope === "all") {
+          triggerExport({ week: state.weekStart, employee: "__all__" }, fmt);
+        } else if (scope === "one") {
+          const m = exportMenuModel(state.viewing, state.user && state.user.name);
+          if (!m.one) return;
+          triggerExport({ week: state.weekStart, employee: m.one.employee }, fmt);
+        } else {
+          setExportFormat(fmt);
+          const modal = $("#rangeExportModal");
+          if (modal) {
+            if (!$("#expFrom").value) {
+              $("#expFrom").value = shiftISO(state.ref ? state.ref.current_week : state.weekStart, -14);
+            }
+            if (!$("#expTo").value) {
+              $("#expTo").value = shiftISO(state.ref ? state.ref.current_week : state.weekStart, 6);
+            }
+            const errEl = $("#expRangeError");
+            if (errEl) errEl.hidden = true;
+            modal.hidden = false;
+          }
         }
-        if (!$("#expTo").value) {
-          $("#expTo").value = shiftISO(state.ref ? state.ref.current_week : state.weekStart, 6);
-        }
-        const errEl = $("#expRangeError");
-        if (errEl) errEl.hidden = true;
-        m.hidden = false;
-      }
-    });
+      });
+    }
   }
 
   const expWho = $("#expWho");
@@ -4033,34 +4193,40 @@
       } else {
         params.employee = "__all__";
       }
-      triggerExport(params, $("#expFormat") ? $("#expFormat").value : exportFormat);
+      triggerExport(params, $("#expFormat") ? $("#expFormat").value : "csv");
       $("#rangeExportModal").hidden = true;
     });
   }
 
-  const btnExpJobs = $("#btnExportJobs");
-  if (btnExpJobs) {
-    btnExpJobs.addEventListener("click", () => {
-      const isDrill = $("#jobEmpCard") && !$("#jobEmpCard").hidden;
-      const tbl = isDrill ? $("#jobEmpTable") : $("#jobTable");
-      const name = isDrill ? "job-employee-hours.csv" : "job-hours.csv";
-      exportTableToCsv(tbl, name);
-    });
+  // Job hours, employee hours and project status: Export ▾ -> CSV / Excel / PDF of the table as shown.
+  function formatItems(spec) {
+    return EXPORT_FORMATS.map((f) => ({ fmt: f.fmt, label: f.label, run: (fmt) => exportTable(spec().table, spec(), fmt) }));
   }
-
-  const btnExpPeople = $("#btnExportPeople");
-  if (btnExpPeople) {
-    btnExpPeople.addEventListener("click", () => {
-      exportTableToCsv($("#peopleTable"), "employee-hours.csv");
-    });
-  }
-
-  const btnExpStatus = $("#btnExportStatus");
-  if (btnExpStatus) {
-    btnExpStatus.addEventListener("click", () => {
-      exportTableToCsv($("#statusTable"), "project-release-status.csv");
-    });
-  }
+  const yesNo = (id) => ($(id) && $(id).checked ? "Yes" : "No");
+  exportMenu($("#btnExportJobs"), formatItems(() => {
+    const drill = $("#jobEmpCard") && !$("#jobEmpCard").hidden;
+    return {
+      table: drill ? $("#jobEmpTable") : $("#jobTable"),
+      title: drill ? (($("#jobEmpTitle") && $("#jobEmpTitle").textContent.trim()) || "Job by employee") : "Job hours",
+      filename: drill ? "job-employee-hours" : "job-hours",
+      filters: { Search: $("#jhQ").value.trim(), From: $("#jhFrom").value, To: $("#jhTo").value, "Active jobs only": yesNo("#jhActive") }
+    };
+  }));
+  exportMenu($("#btnExportPeople"), formatItems(() => {
+    const range = $("#weeksBack");
+    return {
+      table: $("#peopleTable"),
+      title: "Employee hours",
+      filename: "employee-hours",
+      filters: {
+        Range: range && !$("#ehFrom").value && !$("#ehTo").value ? range.options[range.selectedIndex].text : "",
+        From: $("#ehFrom").value, To: $("#ehTo").value, Employee: $("#ehEmp") ? $("#ehEmp").value : "", "Active only": yesNo("#ehActive")
+      }
+    };
+  }));
+  exportMenu($("#btnExportStatus"), formatItems(() => ({
+    table: $("#statusTable"), title: "Project release status", filename: "project-release-status", filters: { "Active projects only": yesNo("#psActive") }
+  })));
 
   // ── boot ──────────────────────────────────────────────────────────────
   (async function boot() {

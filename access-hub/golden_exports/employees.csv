@@ -1,0 +1,4 @@
+Emp ID,Name,Role / Access Level,PIN,Active,Contact ID
+A1,Alpha,employee,0042,yes,101
+B1,Bravo,admin,,yes,
+C1,Zoë Charlie,employee,7777,no,103

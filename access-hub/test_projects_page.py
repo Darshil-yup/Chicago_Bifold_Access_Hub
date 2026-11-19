@@ -172,22 +172,20 @@ def test_narrow_width_chip_bar_scrolls_for_projects_too(page):
 
 
 # ── .IIF export button ───────────────────────────────────────────────────
-def test_iif_button_sits_next_to_export_csv(timesheets):
-    csv = timesheets.index('id="tse-export"')
-    iif = timesheets.index('id="tse-export-iif"')
-    assert 0 < iif - csv < 400
-    btn = timesheets[iif - 20:timesheets.index("</button>", iif)]
-    assert 'class="btn sm"' in btn and ">.IIF (QuickBooks)" in btn
-    assert 'class="btn sm" id="tse-export"' in timesheets                    # same style as the CSV button
+def test_iif_is_a_menu_entry_under_the_single_export_button(page):
+    # Deliberately changed (again): the menu is built by the shared exportMenu helper; IIF is the extra item of the timesheets wiring.
+    assert page.count('id="tse-export"') == 1 and 'class="btn sm" id="tse-export"' in page      # one button, same style as before
+    wire = page[page.index('exportWire("tse-export"'):]
+    wire = wire[:wire.index("}, { iif: true });")]
+    assert '"/api/dashboard/timesheets.iif"' in wire and '"/api/dashboard/timesheets.csv"' in wire
+    assert '"IIF (QuickBooks)"' in page and "opts.iif" in page
 
 
 def test_iif_button_uses_the_same_range_and_people_as_csv(page):
-    handler = page[page.index('getElementById("tse-export-iif").addEventListener'):]
-    handler = handler[:handler.index("});")]
-    assert "exportRangeParams()" in handler and '"/api/dashboard/timesheets.iif"' in handler
-    csv_handler = page[page.index('getElementById("tse-export").addEventListener'):]
-    csv_handler = csv_handler[:csv_handler.index("});")]
-    assert "exportRangeParams()" in csv_handler and '"/api/dashboard/timesheets.csv"' in csv_handler
+    # Deliberately changed: all formats share one URL builder that reads the range once.
+    wire = page[page.index('exportWire("tse-export"'):]
+    wire = wire[:wire.index("}, { iif: true });")]
+    assert wire.count("exportRangeParams()") == 1
 
 
 def test_iif_endpoint_the_button_calls_is_a_dashboard_route():

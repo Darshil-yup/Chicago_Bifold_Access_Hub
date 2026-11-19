@@ -28,10 +28,33 @@ def test_nav_links_to_contacts():
     assert "/dashboard#contacts" in _page()
 
 
+# The Access attachment-type columns (ProfilePicture / Documents) and anything password-like must never travel as DATA:
+# no payload/object key, no bracket lookup, no property read, no quoted column name.  The documents ENDPOINT urls
+# ("/documents", "/documents/<id>/download") and the visible label text "Documents" stay allowed.
+SECRET_DATA = re.compile(
+    r"password|profile_?picture"
+    r"|[{,]\s*[\"']?documents[\"']?\s*:"           # key in an object literal / payload body  ({Documents: ..}, {"documents": ..})
+    r"|\[\s*[\"']documents[\"']\s*\]"              # row["Documents"]
+    r"|[\[,]\s*[\"']documents[\"']\s*[\],]"        # a column-name list  ["Name", "Documents"]
+    r"|\.documents\b",                             # row.documents
+    re.I)
+
+
+def _secret_hits(js):
+    return [m.group(0) for m in SECRET_DATA.finditer(js)]
+
+
+def test_secret_guard_catches_the_bad_shapes_and_allows_the_endpoint():
+    for bad in ['{Documents: 1}', '{"documents": []}', "row['Documents']", 'c.documents', '"ProfilePicture"', "profile_picture", "password"]:
+        assert _secret_hits(bad), bad
+    for ok in ['url + "/documents"', '"/documents/" + id + "/download"', 'box("Documents", add)', 'text = "No documents yet."']:
+        assert not _secret_hits(ok), ok
+
+
 def test_script_never_asks_for_secret_fields():
     html = _page()
     block = html[html.index("/* contacts module */"):html.index("/* end contacts module */")]
-    assert not re.search(r"password|profile_picture|documents", block, re.I)
+    assert _secret_hits(block) == []
 
 
 def test_failed_first_load_can_be_retried():
@@ -139,7 +162,8 @@ def test_field_values_travel_with_every_list_summary_and_export_request():
     assert "FIELD_IDS" in qs and "p.set(k" in qs
     for key in ("company", "name", "email", "phone", "city"):
         assert f'{key}: "ct-f-{key}"' in b, key
-    assert "ct-export" in b and "export/csv?" in b and "qs()" in b[b.index('$("ct-export")'):][:200]
+    # Deliberately changed: the export is an exportWire menu (csv/xlsx/pdf) that builds its URL from the same qs().
+    assert 'exportWire("ct-export"' in b and "/export/csv" in b and "qs()" in b[b.index('exportWire("ct-export"'):][:200]
     tail = b[b.index("var timer;"):]                             # every field box is wired to the same debounce as the search
     assert "Object.keys(FIELD_IDS).forEach" in tail and "setTimeout(reload, 250)" in tail[tail.index("Object.keys(FIELD_IDS).forEach"):][:300]
 
@@ -275,3 +299,38 @@ def test_map_button_is_in_the_address_box_and_follows_unsaved_edits():
     assert 'addEventListener("input"' in form and "setMapLink(" in form
     zipjs = b[b.index('if (kind === "zip")'):b.index("return wrap;")]
     assert "dispatchEvent" in zipjs                      # a ZIP-filled city/state also refreshes the link
+
+
+# ── documents box (Notes | Documents split) ─────────────────────────────────
+
+def _docs_js():
+    b = _block()
+    return b[b.index("// ── Documents box"):b.index("function readRow(c)")]
+
+
+def test_notes_and_documents_are_two_boxes_in_one_split_row_for_view_and_edit():
+    b = _block()
+    assert b.count("splitRow(") == 3  # definition + read mode + edit mode
+    assert '["Notes", [["notes"' not in b  # notes no longer a full-width form group
+    assert 'box("Documents", add)' in b and "No notes." in b
+    html = _page()
+    assert "@media (min-width:720px) { .ct-split { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); } }" in html
+    assert ".ct-split { display:grid; grid-template-columns:minmax(0, 1fr);" in html
+
+
+def test_documents_box_has_its_ids_and_calls_the_four_endpoints():
+    js = _docs_js()
+    for i in ["ct-doc-box", "ct-doc-add", "ct-doc-drop", "ct-doc-file", "ct-doc-list", "ct-doc-msg", "ct-doc-note", "ct-doc-count"]:
+        assert f'"{i}"' in js, i
+    assert '"/documents"' in js and '"DELETE"' in js and "/download" in js and "?inline=1" in js
+    assert 'multiple: "multiple"' in js and 'rel: "noopener noreferrer"' in js
+    for text in ["Add document", "Drop files here or click Add document", "No documents yet.", "Save the contact first, then add documents.",
+                 "This removes the file from the shared folder.", "They are not part of Save."]:
+        assert text in js, text
+
+
+def test_documents_code_uses_progress_events_and_no_markup_strings():
+    js = _docs_js()
+    assert "xhr.upload.onprogress" in js and "new XMLHttpRequest()" in js
+    assert "innerHTML" not in js and "insertAdjacentHTML" not in js
+    assert _secret_hits(js) == []

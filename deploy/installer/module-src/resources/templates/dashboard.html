@@ -21,7 +21,7 @@
       --bg:#F5F7FA; --card:#FFFFFF; --sunken:#F7F9FC;
       --appbar-h:60px; --thead-top:60px;  /* both re-measured by layoutSticky() */
       --border:#E4E9F0; --border-strong:#CFD8E3;
-      --text:#101828; --muted:#5A6B84; --faint:#8B9AAF;
+      --text:#101828; --muted:#5A6B84; --faint:#62728A;
       --ok:#046C4E; --ok-bg:#ECFDF3; --ok-bd:#A9E5C3;
       --warn:#B54708; --warn-bg:#FFFAEB; --warn-bd:#FDDCAB;
       --bad:#B42318; --bad-bg:#FEF3F2; --bad-bd:#FECDCA;
@@ -40,7 +40,7 @@
       --brand:#3B82D6; --brand-dark:#0B2447; --brand-hover:#2F6FBF; --brand-red:#E0383D;
       --bg:#0E1420; --card:#161E2D; --sunken:#121A27;
       --border:#273348; --border-strong:#34445E;
-      --text:#E6ECF5; --muted:#9AA9BF; --faint:#6F8099;
+      --text:#E6ECF5; --muted:#9AA9BF; --faint:#7F92AE;
       --ok:#4ADE9A; --ok-bg:#0F2A20; --ok-bd:#1D5A41;
       --warn:#F5A04B; --warn-bg:#2B2012; --warn-bd:#5C4118;
       --bad:#FF7A70; --bad-bg:#2D1715; --bad-bd:#6B2A25;
@@ -269,7 +269,7 @@
     .as-pill input[type=checkbox] { width:14px; height:14px; accent-color:var(--brand); cursor:pointer; margin:0; }
     .as-pill .as-every { color:var(--muted); }
     .as-pill select {
-      border:1px solid var(--border); border-radius:6px; padding:2px 5px; font-size:12px;
+      border:1px solid var(--border); border-radius:6px; padding:0 5px; height:var(--ctl-h-xs); font-size:12px;
       background:var(--sunken); color:var(--text); cursor:pointer;
     }
     .as-pill.saving { opacity:.55; }
@@ -296,7 +296,7 @@
     }
     .toolbar input[type=search]:focus { outline:2px solid var(--brand); outline-offset:-1px; }
     .btn {
-      /* inline-flex so an <a class="btn"> (e.g. Export CSV) centres its label
+      /* inline-flex so an <a class="btn"> (e.g. a link-styled action) centres its label
          exactly like a <button>, and text-decoration:none kills the anchor
          underline that used to make those links read as raw hyperlinks. */
       display:inline-flex; align-items:center; justify-content:center; gap:6px;
@@ -798,6 +798,8 @@
     .pto-tile .s { font-size:12px; color:var(--muted); line-height:1.4; }
     .pto-tile.main { border-color:var(--brand-dark); box-shadow:inset 0 3px 0 var(--brand-dark); }
     .pto-sec .tablewrap { border:1px solid var(--border); border-radius:10px; overflow:hidden; }
+    /* The Users panel gives its tables a negative bottom margin; inside the PTO sections that pulled the pager up over the last row. */
+    .panel.panel--users .pto-sec .tablewrap { margin:0 0 12px; }
     .pto-sec thead th { position:static !important; top:auto !important; }
     .pto-wrap .pto-sec { margin-bottom:32px !important; }
     .pto-sec table { width:100%; }
@@ -949,6 +951,15 @@
       opacity:1; -webkit-mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M4 9L0 3h8z'/%3E%3C/svg%3E"); mask-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12'%3E%3Cpath d='M4 9L0 3h8z'/%3E%3C/svg%3E");
     }
     #ct-datasheet tbody tr:focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
+    /* Phone: every tappable control reaches the 40px floor (they sit at 36/34/31/16 on desktop). */
+    @media (max-width:720px) {
+      .btn, .btn.sm, .btn.xs, .iconbtn, .vseg button, .seg2 button, .em-cellin, .em-in--sm { min-height:40px; }
+      .em-in--sm, #hb-file { max-width:100%; }
+      #hb-file { min-height:40px; }
+      .iconbtn { width:40px; height:40px; }
+      .ds-sort { min-height:40px; min-width:40px; }
+      #inq-rows .inq-open-btn { min-height:40px; display:inline-flex; align-items:center; }
+    }
     .ct-board-status { font-size:12.5px; min-height:18px; margin:0 0 var(--sp-2); }
     .ct-board {
       display:flex; align-items:flex-start; gap:var(--sp-4); overflow:auto; max-width:100%;
@@ -988,11 +999,62 @@
     .ct-pin:hover { color:var(--brand); background:var(--sunken); border-color:var(--border-strong); }
     .ct-map[aria-disabled="true"] { opacity:.5; pointer-events:none; cursor:default; }
     .ct-ico { flex:none; }
+    .ct-split { display:grid; grid-template-columns:minmax(0, 1fr); gap:12px; margin-bottom:12px; }
+    .ct-split > .ct-secbox { margin-bottom:0 !important; min-width:0; }
+    @media (min-width:720px) { .ct-split { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); } }
+    .ct-doc-chip { display:inline-block; margin-left:6px; padding:0 7px; border-radius:999px; border:1px solid var(--border-strong); background:var(--card); color:var(--text); font-size:11px; font-weight:700; letter-spacing:0; text-transform:none; font-variant-numeric:tabular-nums; }
+    .ct-doc-drop { border:1px dashed var(--border-strong); border-radius:var(--ctl-r); padding:10px 12px; text-align:center; font-size:12.5px; color:var(--muted); cursor:pointer; transition:border-color .15s ease, background-color .15s ease; }
+    .ct-doc-drop:hover, .ct-doc-drop.over { border-color:var(--brand); color:var(--text); background:var(--card); }
+    .ct-doc-drop:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+    .ct-doc-drop[aria-disabled="true"] { opacity:.55; cursor:default; border-color:var(--border); }
+    .ct-doc-note, .ct-doc-msg { font-size:12.5px; line-height:1.45; margin:0 0 8px; }
+    .ct-doc-msg { margin:8px 0 0; }
+    .ct-doc-note { color:var(--warn); background:var(--warn-bg); border:1px solid var(--warn-bd); border-radius:var(--ctl-r); padding:6px 10px; }
+    .ct-doc-msg.bad { color:var(--bad); }
+    .ct-doc-prog { display:flex; flex-direction:column; gap:4px; margin-top:8px; font-size:12.5px; color:var(--muted); overflow-wrap:anywhere; }
+    .ct-doc-prog progress { width:100%; height:6px; accent-color:var(--brand); }
+    .ct-doc-list { list-style:none; margin:8px 0 0; padding:0; }
+    .ct-doc-empty { font-size:12.5px; color:var(--muted); padding:4px 0; }
+    .ct-doc-row { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:2px 8px; align-items:start; padding:8px 0; border-top:1px solid var(--border); }
+    .ct-doc-row .ct-doc-ico { margin-top:1px; color:var(--muted); }
+    .ct-doc-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:650; }
+    .ct-doc-meta { font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
+    .ct-doc-acts { grid-column:2; display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
+    .ct-doc-acts a.btn { text-decoration:none; }
+    .ct-doc-del:hover { color:var(--bad); }
+    .ct-doc-hint { margin-top:8px; font-size:11.5px; color:var(--muted); }
     @media (pointer:coarse) { .ct-pin { width:36px; height:36px; } }
     @media (max-width:520px) {
       .ct-fields { grid-template-columns:1fr 1fr; }
       .ct-col { flex-basis:min(280px, 82vw); width:min(280px, 82vw); }
     }
+    /* Payroll export: one button, a small format menu under it. */
+    .tse-export-wrap { position:relative; display:inline-block; }
+    .tse-export-menu {
+      position:absolute; z-index:40; top:calc(100% + 4px); right:0; min-width:190px; padding:4px;
+      background:var(--card); border:1px solid var(--border-strong); border-radius:9px; box-shadow:var(--shadow-lg);
+      display:flex; flex-direction:column;
+    }
+    .tse-export-menu[hidden] { display:none; }
+    .tse-export-menu.align-left { right:auto; left:0; }
+    .tse-export-menu.up { top:auto; bottom:calc(100% + 4px); }
+    .tse-export-menu button {
+      text-align:left; background:none; border:0; border-radius:6px; padding:8px 10px; min-height:32px;
+      font:inherit; font-size:13px; font-weight:600; color:var(--text); cursor:pointer;
+    }
+    .tse-export-menu button:hover { background:var(--sunken); color:var(--brand); }
+    .tse-export-menu button:focus-visible, .tse-export-wrap > .btn:focus-visible { outline:2px solid var(--brand); outline-offset:1px; }
+    .tse-export-menu { max-width:calc(100vw - 16px); }
+    .tse-export-menu button { white-space:nowrap; }
+    .tse-export-wrap > .btn[aria-busy="true"] { opacity:.65; cursor:progress; }
+    /* An export that cannot finish says so here instead of failing silently. */
+    .xm-toast {
+      position:fixed; left:50%; bottom:20px; z-index:300; transform:translateX(-50%);
+      max-width:min(460px, calc(100vw - 32px)); padding:10px 14px; border-radius:9px;
+      background:var(--bad-bg); border:1px solid var(--bad-bd); color:var(--bad);
+      font-size:13px; font-weight:600; box-shadow:var(--shadow-lg);
+    }
+    .xm-toast[hidden] { display:none; }
   </style>
   <link rel="stylesheet" href="/static/hub-polish.css?v={{ hub_css_v }}">
 </head>
@@ -1219,7 +1281,7 @@
 
       <!-- The only CSV export left on this page -- there used to be a second,
            simpler one right above (this week, whatever employee is picked
-           here), but it just duplicated this panel's own Export CSV a few
+           here), but it just duplicated this panel's own export a few
            pixels below it. Payroll / accountant export: any date range, one
            or several people,
            defaulting to last week. Totals can be previewed before download so
@@ -1244,8 +1306,9 @@
         <span style="flex:1"></span>
         <span class="note" id="tse-summary-note"></span>
         <button class="btn ghost sm" id="tse-show" title="Preview per-employee totals for the range">Show totals</button>
-        <button class="btn sm" id="tse-export" title="Download the selected range as a CSV">Export CSV</button>
-        <button class="btn sm" id="tse-export-iif" title="Download the selected range as a QuickBooks .IIF file (same range and people as the CSV)">.IIF (QuickBooks)</button>
+        <div class="tse-export-wrap">
+          <button type="button" class="btn sm" id="tse-export" title="Download the selected range as CSV, Excel, PDF or a QuickBooks .IIF file">Export &#9662;</button>
+        </div>
       </div>
       <div class="tablewrap" id="tse-summary-wrap" hidden style="margin-bottom:12px;">
         <table>
@@ -1418,7 +1481,7 @@
         <select id="hx-item" style="padding:6px 10px;border:1px solid var(--border-strong);border-radius:7px;max-width:170px;"><option value="">All service items</option></select>
         <input type="search" id="hx-q" placeholder="Search notes, job, item, name" style="padding:6px 10px;border:1px solid var(--border-strong);border-radius:7px;min-width:210px;">
         <span style="flex:1"></span>
-        <a class="btn sm" id="hx-csv" href="#" download>Export CSV</a>
+        <button type="button" class="btn sm" id="hx-csv" title="Download the filtered history as CSV, Excel or PDF">Export &#9662;</button>
       </div>
       <div class="note" id="hx-summary" style="margin-bottom:8px;"></div>
       <div class="tablewrap">
@@ -1554,12 +1617,18 @@
   <section class="hub-detail" data-anchor="clock" id="detail-clock" hidden>
   <div class="sec-head" id="clock">
     <h2>Clock</h2>
-    <span class="note">Every punch in the selected range. An open punch is someone still on the clock &mdash; or who forgot to clock out.</span>
+    <span class="note">Every punch in the range below. An open punch is someone still on the clock &mdash; or who forgot to clock out.</span>
     <span class="source-tag local" title="Clock punches live in the Hub's SQLite (clock_events table).">
       <span class="src-kind">Hub DB</span>clock_events</span>
   </div>
   <div class="panel">
     <div class="body">
+      <div class="toolbar" style="margin-bottom:6px;" role="group" aria-label="Quick ranges">
+        <button type="button" class="chip" data-clk-preset="today" aria-pressed="false">Today</button>
+        <button type="button" class="chip" data-clk-preset="week" aria-pressed="false">This week</button>
+        <button type="button" class="chip" data-clk-preset="last30" aria-pressed="false">Last 30 days</button>
+        <span id="clk-range" class="note" aria-live="polite"></span>
+      </div>
       <div class="toolbar" style="margin-bottom:10px;">
         <label class="note" for="clk-emp">Employee</label>
         <select id="clk-emp" style="padding:6px 10px;border:1px solid var(--border-strong);border-radius:7px;">
@@ -1570,10 +1639,11 @@
         <label class="note" for="clk-to">To</label>
         <input type="date" id="clk-to" style="padding:5px 8px;border:1px solid var(--border-strong);border-radius:7px;">
         <button class="btn ghost sm" id="clk-apply">Apply</button>
-        <button class="btn ghost sm" id="clk-reset" title="Clear range and return to this week">Clear</button>
+        <button class="btn ghost sm" id="clk-reset" title="Clear the dates and show this week">Clear</button>
         <span style="flex:1"></span>
-        <button class="btn sm" id="clk-export">Export CSV</button>
+        <button type="button" class="btn sm" id="clk-export" title="Download these punches as CSV, Excel or PDF">Export &#9662;</button>
       </div>
+      <div id="clk-summary" class="note" style="margin:0; padding:var(--sp-2) var(--gutter) var(--sp-4);" aria-live="polite"></div>
       <div class="tablewrap">
         <table>
           <thead>
@@ -1583,7 +1653,7 @@
           <tbody id="clock-rows"></tbody>
         </table>
       </div>
-      <div class="empty" id="clock-empty" hidden>No punches recorded for this range.</div>
+      <div class="empty" id="clock-empty" hidden>No punches in this range. Try a wider range.</div>
     </div>
   </div>
   </section>
@@ -1609,7 +1679,7 @@
                style="padding:6px 10px;border:1px solid var(--border-strong);border-radius:7px;min-width:min(330px,100%);" autocomplete="off">
         <span class="note" id="inv-note"></span>
         <span style="flex:1"></span>
-        <button class="btn sm" id="inv-export">Export CSV</button>
+        <button type="button" class="btn sm" id="inv-export" title="Download this count as CSV, Excel or PDF">Export &#9662;</button>
       </div>
       <div class="tablewrap">
         <table>
@@ -1662,7 +1732,7 @@
       </span>
       <span style="display:flex;gap:6px;">
         <button class="btn sm ghost" id="users-refresh" title="Re-read T_AppUsers from Access">Refresh</button>
-        <a class="btn sm ghost" href="/api/admin/users.csv" download>Export CSV</a>
+        <button type="button" class="btn sm ghost" id="users-export" title="Download the app users as CSV, Excel or PDF">Export &#9662;</button>
         <button class="btn sm" id="newuser-open">+ Add user</button>
       </span>
     </h2>
@@ -1695,7 +1765,7 @@
         <label class="swt" title="People who no longer work here stay hidden until this is on">
           <input type="checkbox" id="workers-show-inactive"><span class="trk" aria-hidden="true"></span><span class="txt">Show inactive</span></label>
         <button class="btn sm ghost" id="workers-refresh" title="Re-read workers from Timesheet DB">Refresh</button>
-        <a class="btn sm ghost" href="/api/dashboard/employees.csv" download>Export CSV</a>
+        <button type="button" class="btn sm ghost" id="workers-export" title="Download the timesheet workers as CSV, Excel or PDF">Export &#9662;</button>
         <button class="btn sm" id="newworker-open">+ Add worker</button>
       </span>
     </h2>
@@ -1723,7 +1793,7 @@
         out for a while. Set how strict that is, release someone who is locked out, and change the shared admin password here.
         The password itself is never shown or stored in the open (only a scrambled copy is kept, in the Hub and in Access).
       </p>
-      <div class="addr-grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));">
+      <div class="addr-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));">
         <section class="addr-block">
           <header><h3>Lock-out rule</h3><span class="hint">Applies to worker sign-in and to the admin unlock box</span></header>
           <div class="addr-row"><label for="al-tries">Wrong tries before a lock</label><input id="al-tries" type="number" min="1" max="50" class="u-in"></div>
@@ -2111,7 +2181,7 @@
         <button type="button" class="active" data-ct-view="datasheet" aria-pressed="true" title="Datasheet view, like the Access table">Datasheet</button>
       </div>
       <button id="ct-add" type="button" class="btn">Add contact</button>
-      <button id="ct-export" type="button" class="btn">Export CSV</button>
+      <button id="ct-export" type="button" class="btn" title="Download the filtered contacts as CSV, Excel or PDF">Export &#9662;</button>
       <span id="ct-synced" class="muted"></span>
       <div class="ct-fields" id="ct-fields" role="group" aria-label="Search by field">
         <input id="ct-f-company" type="text" class="ctl" placeholder="Company" aria-label="Search by company" autocomplete="off">
@@ -2199,34 +2269,7 @@
         </div>
       </div>
       <div id="inq-reply-box" style="padding:0 var(--gutter) var(--sp-4); font-size:12.5px;">
-        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px 18px;">
-          <div>Customers' replies go to: <b id="inq-reply-goes-to">…</b></div>
-          <div style="color:var(--muted);">Sent from: <span id="inq-reply-from">…</span></div>
-        </div>
-        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:8px;">
-          <label for="inq-reply-to" style="color:var(--muted);">Reply-To email</label>
-          <input type="email" id="inq-reply-to" placeholder="quotes@chicagobifold.com" class="ctl" style="min-width:260px;">
-          <button class="btn sm" id="inq-reply-save" type="button">Save</button>
-          <span id="inq-reply-msg" style="color:var(--muted);"></span>
-        </div>
-        <div style="color:var(--muted); margin-top:4px;">Leave blank and replies go to the From address.</div>
-        <div id="inq-reply-warn" hidden style="margin-top:8px; padding:8px 12px; border-radius:6px; border:1px solid var(--warn); color:var(--warn); background:var(--sunken);"></div>
-        <div id="inq-alert-box" style="margin-top:var(--sp-4); padding-top:var(--sp-3); border-top:1px solid var(--border);">
-          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px 18px;">
-            <div>Alerts when a customer answers go to: <b id="inq-alert-to">…</b></div>
-            <div id="inq-alert-viewonly-row" hidden style="color:var(--muted);">View-only copy to: <span id="inq-alert-viewonly"></span></div>
-          </div>
-          <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:8px;">
-            <label for="inq-alert-input" style="color:var(--muted);">Alert recipients</label>
-            <input type="text" id="inq-alert-input" placeholder="name@yourdomain.com, other@yourdomain.com" class="ctl" autocomplete="off" style="min-width:260px; flex:1 1 260px; max-width:440px;">
-            <button class="btn sm" id="inq-alert-save" type="button">Save</button>
-            <span id="inq-alert-msg" style="color:var(--muted);"></span>
-          </div>
-          <div style="color:var(--muted); margin-top:4px;">Separate several addresses with commas. The same list is on the <a href="#email">Email page</a>, next to the other alerts.</div>
-          <div id="inq-alert-none" class="em-banner" role="status" hidden style="margin:8px 0 0; padding:8px 12px;">No one is set to receive these alerts. Add an address above, or customers&rsquo; answers will arrive with nobody told.</div>
-          <div id="inq-alert-off" class="em-banner" role="status" hidden style="margin:8px 0 0; padding:8px 12px;">This alert is switched off on the Email page, so no one is told when a customer answers.</div>
-          <div id="inq-alert-testmode" class="em-banner bad" role="status" hidden style="margin:8px 0 0; padding:8px 12px;">Test mode is on: alerts go to <b id="inq-alert-testaddr"></b> instead.</div>
-        </div>
+        <div style="color:var(--muted);">Reply-To and the alert recipients are set on the <a href="#email">Email page</a>.</div>
       </div>
     </div>
 
@@ -2266,7 +2309,7 @@
           <button type="button" class="active" data-inq-view="pipeline" title="Pipeline view">Pipeline</button>
           <button type="button" data-inq-view="datasheet" title="Datasheet view, like the Access table">Datasheet</button>
         </div>
-        <button class="btn sm ghost" id="inq-export-btn" type="button" title="Download current filtered list as CSV">Export CSV</button>
+        <button class="btn sm ghost" id="inq-export-btn" type="button" title="Download the current filtered list as CSV, Excel or PDF">Export &#9662;</button>
         <button class="btn sm ghost" id="inq-refresh-btn" type="button" title="Re-read quotes and statuses from Access now">Refresh</button>
         <span id="inq-live" class="note" title="The list re-reads Access about every 30 seconds while this page is open">Live &middot; <span id="inq-live-at">&mdash;</span></span>
       </div>
@@ -3247,6 +3290,163 @@
   } ) | tojson }}</script>
 
 <script>
+/* Export menus: ONE helper for every "Export ▾" button on this page.
+   exportMenu(button, items) turns the button into a menu button (items: [{label, fmt, title, run(fmt)}]);
+   exportWire(button, urlFor, opts) is the usual case: CSV / Excel / PDF (+ IIF when opts.iif) that download urlFor(fmt).
+   Downloads go through fetch so a refusal (PDF too large, signed out) is shown in a message instead of a dead click. */
+(function () {
+  "use strict";
+  var FORMATS = [
+    { fmt: "csv", label: "CSV (spreadsheet)" },
+    { fmt: "xlsx", label: "Excel (.xlsx)" },
+    { fmt: "pdf", label: "PDF (printable)" }
+  ];
+  var toastEl = null, toastTimer = null;
+  function exportToast(msg) {
+    if (!toastEl) {
+      toastEl = document.createElement("div");
+      toastEl.className = "xm-toast";
+      toastEl.setAttribute("role", "status");
+      toastEl.setAttribute("aria-live", "polite");
+      toastEl.hidden = true;
+      document.body.appendChild(toastEl);
+    }
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.hidden = true; }, 7000);
+  }
+  function exportUrl(base, query, fmt) {
+    var q = query || "";
+    if (fmt && fmt !== "csv" && fmt !== "iif") q += (q ? "&" : "") + "format=" + encodeURIComponent(fmt);
+    return base + (q ? "?" + q : "");
+  }
+  async function exportDownload(url, init) {
+    try {
+      var res = await fetch(url, Object.assign({ credentials: "same-origin" }, init || {}));
+      if (!res.ok) {
+        var msg = "";
+        try {
+          var j = await res.json();
+          var d = j && j.detail;
+          msg = typeof d === "string" ? d : (d && d.message) || "";
+        } catch (e) { /* not JSON */ }
+        if (res.status === 401) msg = "Your session has ended. Sign in again, then export.";
+        exportToast(msg || "The export failed (" + res.status + "). Try again.");
+        return false;
+      }
+      var blob = await res.blob();
+      var m = /filename="?([^";]+)"?/.exec(res.headers.get("Content-Disposition") || "");
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = m ? m[1] : "export";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+      return true;
+    } catch (e) {
+      exportToast("The export could not reach the Hub. Check the connection and try again.");
+      return false;
+    }
+  }
+  function exportMenu(button, items) {
+    if (typeof button === "string") button = document.getElementById(button);
+    if (!button) return null;
+    var wrap = button.parentNode;
+    if (!wrap.classList.contains("tse-export-wrap")) {
+      wrap = document.createElement("span");
+      wrap.className = "tse-export-wrap";
+      button.parentNode.insertBefore(wrap, button);
+      wrap.appendChild(button);
+    }
+    var menu = document.createElement("div");
+    menu.className = "tse-export-menu";
+    menu.id = (button.id || "export") + "-menu";
+    menu.setAttribute("role", "menu");
+    if (button.id) menu.setAttribute("aria-labelledby", button.id);
+    menu.hidden = true;
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "false");
+    button.setAttribute("aria-controls", menu.id);
+    var nodes = (items || []).map(function (it) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("role", "menuitem");
+      b.tabIndex = -1;
+      b.dataset.fmt = it.fmt || "";
+      b.textContent = it.label;
+      if (it.title) b.title = it.title;
+      b.addEventListener("click", function () { close(true); it.run(it.fmt); });
+      menu.appendChild(b);
+      return b;
+    });
+    wrap.appendChild(menu);
+    function close(refocus) {
+      if (menu.hidden) return;
+      menu.hidden = true;
+      menu.classList.remove("up", "align-left");
+      button.setAttribute("aria-expanded", "false");
+      if (refocus) button.focus();
+    }
+    function open(idx) {
+      menu.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      menu.classList.remove("up", "align-left");
+      var r = menu.getBoundingClientRect(), b = button.getBoundingClientRect();
+      if (r.left < 8) menu.classList.add("align-left");
+      if (r.bottom > window.innerHeight - 8 && b.top > window.innerHeight - b.bottom) menu.classList.add("up");
+      if (idx !== null && nodes.length) (idx < 0 ? nodes[nodes.length - 1] : nodes[idx]).focus();
+    }
+    button.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (menu.hidden) open(e.detail === 0 ? 0 : null); else close(false);
+    });
+    button.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); open(e.key === "ArrowUp" ? -1 : 0); }
+      else if (e.key === "Escape" && !menu.hidden) { e.preventDefault(); close(true); }
+    });
+    menu.addEventListener("keydown", function (e) {
+      var i = nodes.indexOf(document.activeElement);
+      if (e.key === "ArrowDown") { e.preventDefault(); nodes[(i + 1) % nodes.length].focus(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); nodes[(i - 1 + nodes.length) % nodes.length].focus(); }
+      else if (e.key === "Home") { e.preventDefault(); nodes[0].focus(); }
+      else if (e.key === "End") { e.preventDefault(); nodes[nodes.length - 1].focus(); }
+      else if (e.key === "Escape") { e.preventDefault(); close(true); }
+      else if (e.key === "Tab") close(false);
+    });
+    document.addEventListener("click", function (e) {
+      if (!menu.hidden && !menu.contains(e.target) && e.target !== button) close(false);
+    });
+    return { open: open, close: close, menu: menu };
+  }
+  function exportWire(button, urlFor, opts) {
+    opts = opts || {};
+    var busy = false;
+    var items = FORMATS.map(function (f) { return { fmt: f.fmt, label: f.label, title: (opts.titles || {})[f.fmt] || "" }; });
+    if (opts.iif) items.push({ fmt: "iif", label: "IIF (QuickBooks)", title: "QuickBooks import file" });
+    items.forEach(function (it) {
+      it.run = async function (fmt) {
+        if (busy) return;
+        var url = urlFor(fmt);
+        if (!url) return;
+        busy = true;
+        var btn = typeof button === "string" ? document.getElementById(button) : button;
+        if (btn) btn.setAttribute("aria-busy", "true");
+        try { await exportDownload(url); } finally { busy = false; if (btn) btn.removeAttribute("aria-busy"); }
+      };
+    });
+    return exportMenu(button, items);
+  }
+  window.exportMenu = exportMenu;
+  window.exportWire = exportWire;
+  window.exportUrl = exportUrl;
+  window.exportDownload = exportDownload;
+  window.exportToast = exportToast;
+})();
+</script>
+
+<script>
 (function () {
   "use strict";
   var state = JSON.parse(document.getElementById("bootstrap").textContent);
@@ -3936,6 +4136,7 @@
   }
   function closeUserModal() { ubg.classList.remove("open"); editingUser = null; }
 
+  exportWire("users-export", function (fmt) { return exportUrl("/api/admin/users.csv", "", fmt); }, { titles: { pdf: "PIN and password columns are not included in the PDF" } });
   document.getElementById("newuser-open").addEventListener("click", function () {
     openUserModal("new");
   });
@@ -4291,6 +4492,7 @@
     editingWorker = null;
   }
 
+  exportWire("workers-export", function (fmt) { return exportUrl("/api/dashboard/employees.csv", "", fmt); }, { titles: { pdf: "PIN and password columns are not included in the PDF" } });
   document.getElementById("newworker-open").addEventListener("click", function () {
     openWorkerModal("new");
   });
@@ -4398,8 +4600,9 @@
   var tsWeek = null;
   var tsEmp = "";     // timesheet employee filter (blank = all active)
   var clkEmp = "";    // clock employee filter (blank = everyone)
-  var clkFrom = "";   // clock explicit range start (blank = use tsWeek)
+  var clkFrom = "";   // clock explicit range start (blank = this week so far, chosen by the Hub)
   var clkTo = "";
+  var clkPreset = ""; // quick range in force: today | week | last30 ("" = the dates in the boxes, or this week)
   var employeeRoster = null;   // {name, emp_id, role, active} rows, loaded once
   var tsEntryRows = {};        // employee -> entries list for the expand/edit view
 
@@ -4528,10 +4731,7 @@
           ' <button class="btn sm ghost" data-ts-lines="' + esc(r.employee) +
           '" style="margin-left:6px;">Lines</button></td></tr>';
       }).join("");
-      // Clock respects the same employee filter as timesheets when the range
-      // controls have not been touched; explicit from/to takes over otherwise.
-      if (!clkFrom && !clkTo && !clkEmp) clkEmp = tsEmp;
-      loadClock();
+      // The Clock page has its own range and employee filter; it is loaded when first opened (see showDetail).
       tsEntryRows = {};  // invalidate the per-employee entries cache -- week may have changed
     } catch (e) {
       // Leave the last good view up - a transient hiccup should not blank a
@@ -4541,14 +4741,48 @@
     }
   }
 
+  // "Mon, 9 Nov 2026" from an ISO day (built at noon local time so no timezone can move the date).
+  function clkFmt(iso) {
+    var p = String(iso || "").split("-");
+    if (p.length !== 3) return String(iso || "");
+    return new Date(+p[0], +p[1] - 1, +p[2], 12).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  }
+  function clkIso(x) { return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); }
+  // The range the table really shows: in the date boxes (so blank never looks broken), in words, on the
+  // quick buttons, plus a one-line summary of what is listed.
+  function showClockRange(d) {
+    var from = document.getElementById("clk-from"), to = document.getElementById("clk-to");
+    if (from && document.activeElement !== from) from.value = d.week_start;
+    if (to && document.activeElement !== to) to.value = d.week_end;
+    var t30 = new Date(d.today + "T12:00:00"); t30.setDate(t30.getDate() - 29);
+    var sun = new Date(d.today + "T12:00:00"); sun.setDate(sun.getDate() - sun.getDay());
+    var active = d.week_end !== d.today ? ""
+      : d.week_start === d.today ? "today"
+      : d.week_start === clkIso(t30) ? "last30"
+      : d.week_start === clkIso(sun) ? "week" : "";
+    Array.prototype.forEach.call(document.querySelectorAll("[data-clk-preset]"), function (b) {
+      var on = b.getAttribute("data-clk-preset") === active;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    var rng = document.getElementById("clk-range");
+    if (rng) rng.textContent = "Showing " + clkFmt(d.week_start) + (d.week_start === d.week_end ? "" : " to " + clkFmt(d.week_end));
+    var s = d.summary || { punches: 0, people: 0, hours: 0, open: 0 };
+    var sum = document.getElementById("clk-summary");
+    if (sum) sum.textContent = s.punches + (s.punches === 1 ? " punch" : " punches") + " \u00b7 " +
+      s.people + (s.people === 1 ? " person" : " people") + " \u00b7 " + hm(s.hours) + " h" +
+      (s.open ? " \u00b7 " + s.open + " still clocked in" : "");
+  }
+
   async function loadClock() {
     try {
+      // Blank dates mean "this week so far", decided by the Hub (its own calendar day) -- not by the
+      // browser's clock and not by whichever week the Timesheets tab is showing.
       var params = new URLSearchParams();
-      if (clkFrom || clkTo) {
+      if (clkPreset) params.set("preset", clkPreset);
+      else {
         if (clkFrom) params.set("from", clkFrom);
         if (clkTo)   params.set("to",   clkTo);
-      } else if (tsWeek) {
-        params.set("week", tsWeek);
       }
       if (clkEmp) params.set("employee", clkEmp);
       var r = await fetch("/api/dashboard/clock?" + params.toString());
@@ -4556,7 +4790,11 @@
       clearLoadError("clock-empty");
       var d = await r.json();
       var rows = d.rows || [];
-      document.getElementById("clock-empty").hidden = rows.length > 0;
+      var emptyEl = document.getElementById("clock-empty");
+      emptyEl.hidden = rows.length > 0;
+      emptyEl.textContent = "No punches " + (d.employee ? "for " + d.employee + " " : "") + "between " +
+        clkFmt(d.week_start) + " and " + clkFmt(d.week_end) + ". Try a wider range.";
+      showClockRange(d);
       document.getElementById("clock-rows").innerHTML = rows.map(function (r) {
         var note = r.open
           ? '<span class="schip needs_review">still open</span>'
@@ -5400,7 +5638,6 @@
         };
         fill("hx-emp", "All employees", d.employee_list); fill("hx-job", "All jobs", d.job_list); fill("hx-item", "All service items", d.service_item_list);
       }
-      document.getElementById("hx-csv").href = "/api/dashboard/timesheets/history.csv?" + historyQuery(true);
       var rows = d.rows || [];
       var size = Number(document.getElementById("hx-size").value);
       document.getElementById("hx-summary").textContent = nf(d.total_rows) + " line" + (d.total_rows === 1 ? "" : "s") + " · " + hm(d.total_hours) + " hours · " +
@@ -5422,6 +5659,7 @@
     } catch (e) { reportLoadError("hx-empty", "Could not load the history: " + e.message); }
   }
   function reloadHistory() { hx.offset = 0; loadHistory(); }
+  exportWire("hx-csv", function (fmt) { return exportUrl("/api/dashboard/timesheets/history.csv", historyQuery(true), fmt); });
   document.getElementById("hx-range").addEventListener("change", function () { document.getElementById("hx-from").value = ""; document.getElementById("hx-to").value = ""; reloadHistory(); });
   ["hx-from", "hx-to", "hx-emp", "hx-job", "hx-item", "hx-size"].forEach(function (id) { document.getElementById(id).addEventListener("change", reloadHistory); });
   var hxTimer = null;
@@ -5505,15 +5743,11 @@
       }
     });
 
-    document.getElementById("tse-export").addEventListener("click", function () {
+    // One Export button; its menu picks the format. Same range and people either way.
+    exportWire("tse-export", function (fmt) {
       var qs = exportRangeParams().toString();
-      window.location.href = "/api/dashboard/timesheets.csv" + (qs ? "?" + qs : "");
-    });
-    // Same range and people as the CSV, as a QuickBooks import file.
-    document.getElementById("tse-export-iif").addEventListener("click", function () {
-      var qs = exportRangeParams().toString();
-      window.location.href = "/api/dashboard/timesheets.iif" + (qs ? "?" + qs : "");
-    });
+      return exportUrl(fmt === "iif" ? "/api/dashboard/timesheets.iif" : "/api/dashboard/timesheets.csv", qs, fmt);
+    }, { iif: true });
   })();
 
   // ── Clock filter + export + edit ─────────────────────────────────────
@@ -5521,30 +5755,38 @@
     clkEmp = e.target.value; loadClock();
   });
   document.getElementById("clk-apply").addEventListener("click", function () {
+    clkPreset = "";
     clkFrom = document.getElementById("clk-from").value;
     clkTo   = document.getElementById("clk-to").value;
     loadClock();
   });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-clk-preset]"), function (b) {
+    b.addEventListener("click", function () {
+      clkPreset = b.getAttribute("data-clk-preset"); clkFrom = ""; clkTo = "";
+      loadClock();
+    });
+  });
   document.getElementById("clk-reset").addEventListener("click", function () {
-    clkFrom = ""; clkTo = "";
+    clkPreset = ""; clkFrom = ""; clkTo = "";
     document.getElementById("clk-from").value = "";
     document.getElementById("clk-to").value = "";
     loadClock();
   });
-  document.getElementById("clk-export").addEventListener("click", function () {
+  exportWire("clk-export", function (fmt) {
     var params = new URLSearchParams();
-    if (clkFrom) params.set("from", clkFrom);
-    if (clkTo)   params.set("to",   clkTo);
-    if (!clkFrom && !clkTo && tsWeek) params.set("week", tsWeek);
+    if (clkPreset) params.set("preset", clkPreset);
+    else {
+      if (clkFrom) params.set("from", clkFrom);
+      if (clkTo)   params.set("to",   clkTo);
+    }
     if (clkEmp)  params.set("employee", clkEmp);
-    var qs = params.toString();
-    window.location.href = "/api/dashboard/clock.csv" + (qs ? "?" + qs : "");
+    return exportUrl("/api/dashboard/clock.csv", params.toString(), fmt);
   });
 
   // ── Inventory export ────────────────────────────────────────────────
-  document.getElementById("inv-export").addEventListener("click", function () {
+  exportWire("inv-export", function (fmt) {
     var d = document.getElementById("inv-date").value;
-    window.location.href = "/api/dashboard/inventory.csv" + (d ? "?date=" + encodeURIComponent(d) : "");
+    return exportUrl("/api/dashboard/inventory.csv", d ? "date=" + encodeURIComponent(d) : "", fmt);
   });
 
   document.getElementById("inv-load").addEventListener("click", function () {
@@ -5768,7 +6010,7 @@
     inquiries:     ["Quotes", "Sales quotes pipeline & follow-up tracking"],
     timesheets:    ["Timesheets", "Hours logged against the clock, per employee"],
     projects:      ["Projects", "Jobs, job hours and project status"],
-    clock:         ["Clock", "Who's punched in today"],
+    clock:         ["Clock", "Punches, and who is on the clock"],
     inventory:     ["Inventory", "Parts and stock on hand"],
     contacts:      ["Contacts", "Customers, suppliers and other contacts"],
     users:         ["Users", "Worker accounts and access"],
@@ -5883,7 +6125,7 @@
       // .then handler would hand it the employee roster array as its `week`,
       // which serialised to a junk ?week= and pinned the view to this (empty)
       // week -- the whole tab then read zeros despite a full history.
-      loadEmployees().then(function () { loadTimesheets(); });
+      loadEmployees().then(function () { loadTimesheets(); loadClock(); });
     } else if (key === "inventory" && !loadedSections.inventory) {
       loadedSections.inventory = true;
       loadInventory();
@@ -5904,7 +6146,7 @@
     // Projects: opening the page shows (and, when needed, loads) the Jobs list, Job hours or Project status view.
     if (key === "projects") switchProjectsView(currentPjView);
     // Statuses are read live from Access every time the Quotes view is opened.
-    if (key === "inquiries") { setTimeout(inqLiveTick, 0); if (loadedSections.inquiries) loadAlertRecipients(); }  // who is told about answers can change on the Email page
+    if (key === "inquiries") setTimeout(inqLiveTick, 0);
   }
 
   window.addEventListener("hashchange", showDetail);
@@ -6088,7 +6330,6 @@
       var off = document.getElementById("test-mode-off");
       if (off) off.hidden = emailMode.email_enabled;
     }
-    renderAlertRecipients(false);
   }
   async function pollEmailMode() {
     try {
@@ -7306,7 +7547,6 @@
     loadInquiryFilters();
     loadReminderSummary();
     loadReplyTo();
-    loadAlertRecipients();
     fetchInquiries();
   }
 
@@ -7347,120 +7587,16 @@
       .catch(function () {});
   }
 
-  // Where customers' replies to the follow-up emails go (the Reply-To of the mailbox they are sent from).
+  // The send window note under the engine title (the Reply-To / alert-recipient settings live on the Email page).
   function showReplyTo(d) {
-    var goes = document.getElementById("inq-reply-goes-to");
-    var from = document.getElementById("inq-reply-from");
-    var input = document.getElementById("inq-reply-to");
-    var warn = document.getElementById("inq-reply-warn");
-    if (goes) goes.textContent = d.replies_go_to || "(no mailbox set up)";
-    if (from) from.textContent = d.from_address || "—";
     var wnote = document.getElementById("inq-window-note");
     if (wnote) wnote.textContent = remChicagoWindowNote(d.window_start_hour, d.window_end_hour);
-    if (input) input.value = d.reply_to || "";
-    if (warn) {
-      warn.hidden = !(d.replies_go_to_from && d.from_address);
-      warn.textContent = "Replies currently go to " + (d.from_address || "") + ". Set a Reply-To such as quotes@... so customers' replies reach the right inbox.";
-    }
   }
   function loadReplyTo() {
     fetch("/api/inquiries/reminders/settings")
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) { if (d) showReplyTo(d); })
       .catch(function () {});
-  }
-  // Who is told when a customer answers a follow-up (the customer_quote_response rule on the Email page).
-  // <inq-alert-view>
-  function inqSplitAddrs(s) { return String(s || "").split(/[,;]/).map(function (x) { return x.trim(); }).filter(Boolean); }
-  function inqAlertView(rule, redirect) {
-    return {
-      list: rule ? inqSplitAddrs(rule.recipients) : [],
-      viewOnly: rule ? inqSplitAddrs(rule.view_only_recipients) : [],
-      none: !rule || inqSplitAddrs(rule.recipients).length === 0,
-      off: !!rule && !rule.enabled,
-      testRedirect: redirect || ""
-    };
-  }
-  // </inq-alert-view>
-  var inqAlertRule = null;
-  function renderAlertRecipients(fillInput) {
-    var v = inqAlertView(inqAlertRule, emailMode.test_redirect);
-    var set = function (id, fn) { var el = document.getElementById(id); if (el) fn(el); };
-    set("inq-alert-to", function (el) { el.textContent = v.list.length ? v.list.join(", ") : "no one"; });
-    set("inq-alert-viewonly", function (el) { el.textContent = v.viewOnly.join(", "); });
-    set("inq-alert-viewonly-row", function (el) { el.hidden = !v.viewOnly.length; });
-    set("inq-alert-input", function (el) { if (fillInput && document.activeElement !== el) el.value = v.list.join(", "); });
-    set("inq-alert-none", function (el) { el.hidden = !v.none; });
-    set("inq-alert-off", function (el) { el.hidden = !v.off; });
-    set("inq-alert-testmode", function (el) { el.hidden = !v.testRedirect; });
-    set("inq-alert-testaddr", function (el) { el.textContent = v.testRedirect; });
-  }
-  function loadAlertRecipients() {
-    return fetch("/api/email/rules")
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (rules) {
-        if (!rules) return;
-        inqAlertRule = rules.filter(function (x) { return x.event === "customer_quote_response"; })[0] || null;
-        renderAlertRecipients(true);
-      })
-      .catch(function () {});
-  }
-  var inqAlertSaveBtn = document.getElementById("inq-alert-save");
-  if (inqAlertSaveBtn) {
-    inqAlertSaveBtn.addEventListener("click", function () {
-      var msg = document.getElementById("inq-alert-msg");
-      var list = inqSplitAddrs(document.getElementById("inq-alert-input").value);
-      var bad = list.filter(function (a) { return !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(a); });
-      if (bad.length) { if (msg) msg.textContent = "Not a valid email address: " + bad.join(", "); return; }
-      if (!inqAlertRule) { if (msg) msg.textContent = "Could not read the alert rule. Reload the page and try again."; return; }
-      inqAlertSaveBtn.disabled = true;
-      if (msg) msg.textContent = "Saving\u2026";
-      // Send the rest of the rule back unchanged, so saving the recipients never switches the alert off or drops the view-only list.
-      fetch("/api/email/rules/customer_quote_response", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: !!inqAlertRule.enabled, recipients: list.join(", "), mode: inqAlertRule.mode || "instant",
-                               view_only_recipients: inqAlertRule.view_only_recipients || "" })
-      })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, body: b }; }); })
-      .then(function (res) {
-        if (!res.ok) { if (msg) msg.textContent = typeof res.body.detail === "string" ? res.body.detail : "Could not save. Check the addresses."; return; }
-        inqAlertRule.recipients = list.join(", ");
-        renderAlertRecipients(true);
-        if (msg) msg.textContent = "Saved.";
-        if (loadedSections.email) loadEmailRules();
-      })
-      .catch(function () { if (msg) msg.textContent = "Could not save. Try again."; })
-      .finally(function () { inqAlertSaveBtn.disabled = false; });
-    });
-  }
-
-  var inqReplySaveBtn = document.getElementById("inq-reply-save");
-  if (inqReplySaveBtn) {
-    inqReplySaveBtn.addEventListener("click", function () {
-      var msg = document.getElementById("inq-reply-msg");
-      var value = document.getElementById("inq-reply-to").value.trim();
-      inqReplySaveBtn.disabled = true;
-      if (msg) msg.textContent = "Saving…";
-      fetch("/api/inquiries/reminders/settings", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reply_to: value })
-      })
-      .then(function (r) {
-        return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, body: b }; });
-      })
-      .then(function (res) {
-        if (res.ok && res.body.settings) {
-          showReplyTo(res.body.settings);
-          if (msg) msg.textContent = "Saved.";
-        } else if (msg) {
-          msg.textContent = typeof res.body.detail === "string" ? res.body.detail : "Enter a valid email address.";
-        }
-      })
-      .catch(function () { if (msg) msg.textContent = "Could not save. Try again."; })
-      .finally(function () { inqReplySaveBtn.disabled = false; });
-    });
   }
 
   var inqMasterToggleBtn = document.getElementById("inq-master-toggle-btn");
@@ -8467,20 +8603,17 @@
   }
   inqLiveTimer = setInterval(inqLiveTick, 30000);
 
-  var inqExportBtn = document.getElementById("inq-export-btn");
-  if (inqExportBtn) {
-    inqExportBtn.addEventListener("click", function () {
-      var params = new URLSearchParams({
-        q: inqState.q,
-        status: inqState.status,
-        source: inqState.source,
-        has_email: inqState.has_email,
-        year: inqState.year,
-        dnc: inqState.dnc
-      });
-      window.location.href = "/api/inquiries/export/csv?" + params.toString();
+  exportWire("inq-export-btn", function (fmt) {
+    var params = new URLSearchParams({
+      q: inqState.q,
+      status: inqState.status,
+      source: inqState.source,
+      has_email: inqState.has_email,
+      year: inqState.year,
+      dnc: inqState.dnc
     });
-  }
+    return exportUrl("/api/inquiries/export/csv", params.toString(), fmt);
+  });
 
   // Pipeline (the richer list) vs Datasheet (the Access-table look). The choice
   // is a per-browser preference, so it lives in localStorage, not the Hub DB.
@@ -8826,9 +8959,9 @@
     ["Email & web", [["email", "Email"], ["web_page", "Web page"]]],
     ["Address", [["address_1", "Address 1"], ["address_2", "Address 2"], ["zip", "ZIP", "zip"], ["city", "City"], ["state", "State", "state"],
                  ["country", "Country"]]],
-    ["Business", [["tax_status", "Tax status", "ro"], ["payment_terms", "Payment terms", "terms"], ["credit_limit", "Credit limit"]]],
-    ["Notes", [["notes", "Notes", "area"]]]
+    ["Business", [["tax_status", "Tax status", "ro"], ["payment_terms", "Payment terms", "terms"], ["credit_limit", "Credit limit"]]]
   ];
+  var NOTES_FIELD = ["notes", "Notes", "area"];
   var st = { page: 1, size: 50, sort: "company", desc: false, meta: null, current: null, loaded: false, view: "datasheet", cols: [] };
   var PAGE_CARDS = 25;
   var FIELD_IDS = { company: "ct-f-company", name: "ct-f-name", email: "ct-f-email", phone: "ct-f-phone", city: "ct-f-city" };
@@ -9091,6 +9224,154 @@
     return a;
   }
 
+  // ── Documents box: uploads and deletes act at once and are not part of the form Save ──
+  var DOC_ACCEPT = ".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.gif,.tif,.tiff,.msg,.eml,.zip";
+  var DOC_VIEW = { pdf: 1, png: 1, jpg: 1, jpeg: 1, gif: 1, txt: 1, csv: 1 };
+  var FILE_D = ["M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z", "M14 3v5h5"];
+  function svgIcon(paths, cls) {
+    var ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+    [["width", "16"], ["height", "16"], ["viewBox", "0 0 24 24"], ["fill", "none"], ["stroke", "currentColor"], ["stroke-width", "2"],
+     ["stroke-linecap", "round"], ["stroke-linejoin", "round"], ["aria-hidden", "true"], ["class", "ct-ico" + (cls ? " " + cls : "")]].forEach(function (a) { svg.setAttribute(a[0], a[1]); });
+    paths.forEach(function (d) { var p = document.createElementNS(ns, "path"); p.setAttribute("d", d); svg.appendChild(p); });
+    return svg;
+  }
+  function docExt(n) { var s = String(n || ""), i = s.lastIndexOf("."); return i < 0 ? "" : s.slice(i + 1).toLowerCase(); }
+  function docIcon(name) {
+    var e = docExt(name), mark;
+    if (/^(png|jpe?g|gif|tiff?)$/.test(e)) mark = "M8 17l3-3 2 2 3-3";
+    else if (/^(xlsx?|csv)$/.test(e)) mark = "M8 12h8M8 15h8M8 18h8";
+    else if (e === "zip") mark = "M12 10v2M12 14v2M12 18v1";
+    else if (e === "msg" || e === "eml") mark = "M8 13l4 3 4-3";
+    else mark = "M9 13h6M9 17h6";
+    return svgIcon(FILE_D.concat([mark]), "ct-doc-ico");
+  }
+  function fmtSize(n) {
+    n = Number(n) || 0;
+    if (n < 1024) return n + " B";
+    if (n < 1048576) return Math.round(n / 1024) + " KB";
+    return (n / 1048576).toFixed(1) + " MB";
+  }
+  function errText(xhr, name) {
+    var j = {}; try { j = JSON.parse(xhr.responseText); } catch (e) { /* not JSON */ }
+    var m = j && j.detail && typeof j.detail.message === "string" ? j.detail.message : "The upload failed (error " + xhr.status + ").";
+    return name + ": " + m;
+  }
+
+  function docsBox(c) {
+    var add = el("button", { type: "button", "class": "btn sm", id: "ct-doc-add" });
+    add.appendChild(svgIcon(["M21.4 11.1l-8.5 8.5a5.5 5.5 0 0 1-7.8-7.8l8.5-8.5a3.7 3.7 0 0 1 5.2 5.2l-8.5 8.5a1.8 1.8 0 0 1-2.6-2.6l7.8-7.8"]));
+    add.appendChild(document.createTextNode(" Add document"));
+    var b = box("Documents", add), root = b.box;
+    root.classList.add("ct-secbox", "ct-doc-box"); root.id = "ct-doc-box"; b.grid.style.display = "block";
+    var chip = el("span", { "class": "ct-doc-chip", id: "ct-doc-count" }); root.firstChild.firstChild.appendChild(chip);
+    var note = el("div", { "class": "ct-doc-note", id: "ct-doc-note" }); note.hidden = true;
+    var drop = el("div", { "class": "ct-doc-drop", id: "ct-doc-drop", role: "button", tabindex: "0" }, "Drop files here or click Add document");
+    var input = el("input", { type: "file", multiple: "multiple", hidden: "hidden", id: "ct-doc-file", accept: DOC_ACCEPT, "aria-label": "Choose documents to add" });
+    var prog = el("div", { "class": "ct-doc-prog" }); prog.hidden = true;
+    var bar = el("progress", { max: "100", value: "0" }), progText = el("span", {});
+    prog.appendChild(progText); prog.appendChild(bar);
+    var list = el("ul", { "class": "ct-doc-list", id: "ct-doc-list" });
+    var msg = el("div", { "class": "ct-doc-msg", id: "ct-doc-msg", role: "status" }); msg.hidden = true;
+    var hint = el("div", { "class": "ct-doc-hint" }, "Files are added and deleted right away. They are not part of Save.");
+    [note, drop, input, prog, list, msg, hint].forEach(function (n) { b.grid.appendChild(n); });
+
+    var items = [], available = true, busy = false, loaded = false, noteReason = "";
+    function canAdd() { return !!c.id && available && !busy; }
+    function setMsg(text, kind) {
+      msg.textContent = text || ""; msg.hidden = !text; msg.className = "ct-doc-msg" + (kind ? " " + kind : "");
+      msg.setAttribute("role", kind === "bad" ? "alert" : "status");
+    }
+    function render() {
+      chip.textContent = c.id ? String(items.length) : ""; chip.hidden = !c.id;
+      chip.title = items.length + " document" + (items.length === 1 ? "" : "s");
+      var reason = !c.id ? "Save the contact first, then add documents." : (!available ? (noteReason || "Documents are not available yet.") : "");
+      note.textContent = reason; note.hidden = !reason;
+      add.disabled = !canAdd();
+      drop.setAttribute("aria-disabled", canAdd() ? "false" : "true"); drop.tabIndex = canAdd() ? 0 : -1;
+      list.textContent = "";
+      if (!items.length && c.id && loaded && available) list.appendChild(el("li", { "class": "ct-doc-empty" }, "No documents yet."));
+      items.forEach(function (it) {
+        var name = String(it.name || ""), ext = docExt(name), base = API + "/" + c.id + "/documents/" + it.id + "/download";
+        var li = el("li", { "class": "ct-doc-row" });
+        li.appendChild(docIcon(name));
+        var main = el("div", { "class": "ct-doc-main" });
+        main.appendChild(el("div", { "class": "ct-doc-name", title: name }, name));
+        main.appendChild(el("div", { "class": "ct-doc-meta" }, [fmtSize(it.size), stamp(it.added).slice(0, 10), has(it.added_by) ? "by " + it.added_by : ""].filter(has).join(" · ")));
+        li.appendChild(main);
+        var acts = el("div", { "class": "ct-doc-acts" });
+        var view = el("a", { "class": "btn sm ghost", href: DOC_VIEW[ext] ? base + "?inline=1" : base, target: "_blank", rel: "noopener noreferrer",
+                             "aria-label": (DOC_VIEW[ext] ? "View " : "Open ") + name + (DOC_VIEW[ext] ? " (opens in a new tab)" : " (downloads the file)") }, "View");
+        var dl = el("a", { "class": "btn sm ghost", href: base, download: name, "aria-label": "Download " + name }, "Download");
+        var del = cbtn("Delete", "btn sm ghost ct-doc-del", function () { askRemove(it); }); del.setAttribute("aria-label", "Delete " + name);
+        acts.appendChild(view); acts.appendChild(dl); acts.appendChild(del);
+        li.appendChild(acts); list.appendChild(li);
+      });
+    }
+    function refresh() {
+      if (!c.id) { render(); return Promise.resolve(); }
+      return api("GET", API + "/" + c.id + "/documents").then(function (r) {
+        if (!root.isConnected) return;
+        items = r.items || []; available = r.available !== false; noteReason = r.reason || ""; loaded = true; render();
+      }).catch(function (e) {
+        if (!root.isConnected) return;
+        loaded = true; setMsg("Could not load documents: " + e.message, "bad"); render();
+      });
+    }
+    function askRemove(it) {
+      dialog("Delete " + it.name + "?", "This removes the file from the shared folder.", [["Delete", function () {
+        api("DELETE", API + "/" + c.id + "/documents/" + it.id).then(function () { setMsg("", ""); return refresh(); })
+          .then(function () { if (root.isConnected) add.focus(); })
+          .catch(function (e) { setMsg("Could not delete " + it.name + ": " + e.message, "bad"); });
+      }], ["Cancel", null]]);
+    }
+    function send(f, k, n) {
+      return new Promise(function (resolve) {
+        var xhr = new XMLHttpRequest(), fd = new FormData(), label = (n > 1 ? "File " + k + " of " + n + ": " : "") + f.name;
+        fd.append("file", f, f.name);
+        prog.hidden = false; progText.textContent = "Uploading " + label; bar.value = 0;
+        xhr.open("POST", API + "/" + c.id + "/documents"); xhr.withCredentials = true;
+        xhr.upload.onprogress = function (ev) {
+          if (!ev.lengthComputable) return;
+          var pct = Math.round(ev.loaded * 100 / ev.total); bar.value = pct; progText.textContent = "Uploading " + label + " (" + pct + "%)";
+        };
+        xhr.onload = function () { resolve(xhr.status >= 200 && xhr.status < 300 ? "" : errText(xhr, f.name)); };
+        xhr.onerror = function () { resolve(f.name + ": the connection was lost before the upload finished."); };
+        xhr.send(fd);
+      });
+    }
+    function upload(files) {
+      files = Array.prototype.slice.call(files || []);
+      if (!files.length || !canAdd()) return;
+      var n = files.length, k = 0, errs = [];
+      busy = true; setMsg("", ""); render();
+      (function next() {
+        if (!files.length) {
+          busy = false; prog.hidden = true;
+          refresh().then(function () { if (root.isConnected && errs.length) setMsg(errs.join(" "), "bad"); });
+          return;
+        }
+        k += 1;
+        send(files.shift(), k, n).then(function (err) { if (err) errs.push(err); next(); });
+      })();
+    }
+    function pick() { if (canAdd()) { input.value = ""; input.click(); } }
+    add.addEventListener("click", pick);
+    drop.addEventListener("click", pick);
+    drop.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+    input.addEventListener("change", function () { upload(input.files); });
+    root.addEventListener("dragover", function (e) { e.preventDefault(); if (canAdd()) drop.classList.add("over"); });
+    root.addEventListener("dragleave", function (e) { if (!root.contains(e.relatedTarget)) drop.classList.remove("over"); });
+    root.addEventListener("drop", function (e) { e.preventDefault(); drop.classList.remove("over"); if (e.dataTransfer) upload(e.dataTransfer.files); });
+    render(); refresh();
+    return root;
+  }
+  // Notes and Documents sit side by side on wide screens, stacked below 720px
+  function splitRow(notesBox, c) {
+    var row = el("div", { "class": "ct-split" });
+    notesBox.classList.add("ct-secbox"); row.appendChild(notesBox); row.appendChild(docsBox(c));
+    return row;
+  }
+
   function readRow(c) {
     var frag = document.createDocumentFragment();
     var term = ((st.meta && st.meta.payment_terms) || []).filter(function (t) { return String(t.id) === String(c.payment_terms); })[0];
@@ -9122,11 +9403,10 @@
       });
       frag.appendChild(b.box);
     });
-    if (has(c.notes)) {
-      var nb = box("Notes"); nb.grid.style.display = "block";
-      nb.grid.appendChild(el("div", { style: "white-space:pre-wrap; word-break:break-word;" }, String(c.notes)));
-      frag.appendChild(nb.box);
-    }
+    var nb = box("Notes"); nb.grid.style.display = "block";
+    nb.grid.appendChild(has(c.notes) ? el("div", { style: "white-space:pre-wrap; word-break:break-word;" }, String(c.notes))
+                                     : el("div", { style: "color:var(--muted);" }, "No notes."));
+    frag.appendChild(splitRow(nb.box, c));
     var metaText = [metaPart("Created", c.date_created, c.created_by), metaPart("Last changed", c.date_modified, c.modified_by)]
       .filter(Boolean).join(" · ");
     if (metaText) frag.appendChild(el("div", { style: "font-size:12px; color:var(--muted); padding:4px 2px; margin-bottom:12px;" }, metaText));
@@ -9267,6 +9547,10 @@
       });
       if (b.grid.children.length) form.appendChild(b.box);
     });
+    var nbx = box("Notes"); nbx.grid.style.display = "block";
+    var nf = field(NOTES_FIELD, c.notes, errors);
+    nbx.grid.appendChild(nf);
+    form.appendChild(splitRow(nbx.box, c));
     var typeSel = form.querySelector('[data-key="contact_type"]');
     if (typeSel) typeSel.addEventListener("change", function () { linkNote(typeSel.value); });
     function syncMap() { if (mapA) setMapLink(mapA, collect(form)); }
@@ -9378,7 +9662,7 @@
   $("ct-prev").addEventListener("click", function () { st.page -= 1; load(); });
   $("ct-next").addEventListener("click", function () { st.page += 1; load(); });
   $("ct-add").addEventListener("click", function () { openCard(null, $("ct-add")); });
-  $("ct-export").addEventListener("click", function () { window.location.href = API + "/export/csv?" + qs().toString(); });
+  exportWire("ct-export", function (fmt) { return exportUrl(API + "/export/csv", qs().toString(), fmt); });
   Array.prototype.forEach.call(document.querySelectorAll("#detail-contacts th[data-sort]"), function (th) {
     th.addEventListener("click", function () {
       var k = th.getAttribute("data-sort"); st.desc = (st.sort === k) ? !st.desc : false; st.sort = k; st.page = 1; markSort(); load();

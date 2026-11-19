@@ -120,19 +120,17 @@ def test_banner_is_driven_by_the_mode_endpoint_and_dismissible_only_until_reload
 
 # ── who gets the "customer replied" alert ────────────────────────────────────
 
-def test_alert_recipients_markup(page):
+def test_alert_recipients_and_reply_to_are_not_on_the_quotes_page_any_more(page):
+    """Owner decision: both settings live on the Email page; the Quotes page only points there."""
     for el in ("inq-alert-to", "inq-alert-input", "inq-alert-save", "inq-alert-msg", "inq-alert-none", "inq-alert-off",
-               "inq-alert-testmode", "inq-alert-testaddr", "inq-alert-viewonly"):
-        assert f'id="{el}"' in page, el
-    assert "Alerts when a customer answers go to:" in page
-    assert "No one is set to receive these alerts" in page
-    assert "Test mode is on: alerts go to" in page and "instead." in page
-    assert "/api/email/rules/customer_quote_response" in page
-
-
-def test_alert_line_sits_inside_the_follow_up_reply_box(page):
-    box = page.index('id="inq-reply-box"')
-    assert box < page.index('id="inq-alert-to"') < page.index("<!-- Inquiry List & Controls -->")
+               "inq-alert-testmode", "inq-alert-testaddr", "inq-alert-viewonly",
+               "inq-reply-to", "inq-reply-save", "inq-reply-goes-to", "inq-reply-warn"):
+        assert f'id="{el}"' not in page, el
+    assert "Alerts when a customer answers go to:" not in page and "Customers' replies go to:" not in page
+    box = page[page.index('id="inq-reply-box"'):page.index("<!-- Inquiry List & Controls -->")]
+    assert "Reply-To and the alert recipients are set on the" in box and 'href="#email"' in box
+    assert "<input" not in box and "<button" not in box
+    assert 'id="inq-window-note"' in page and "Sends only 8am" in page        # the send-hours line stays
 
 
 def test_the_rule_the_line_reads_comes_from_the_existing_rules_api():
@@ -150,25 +148,6 @@ def test_inline_save_is_validated_by_the_server_like_the_email_page():
     r = client.put("/api/email/rules/customer_quote_response",
                    json={"enabled": True, "recipients": "good@example.com, not-an-address", "mode": "instant", "view_only_recipients": ""})
     assert r.status_code == 422 and "not-an-address" in r.json()["detail"]
-
-
-@needs_node
-def test_alert_view_reads_the_rule(page):
-    fn = _block(page, "inq-alert-view")
-    code = fn + """
-      var rule = { enabled: 1, recipients: "a@x.com; b@y.com ,", view_only_recipients: "v@z.com" };
-      console.log(JSON.stringify([
-        inqAlertView(rule, ""),
-        inqAlertView({ enabled: 1, recipients: "", view_only_recipients: "" }, ""),
-        inqAlertView({ enabled: 0, recipients: "a@x.com" }, ""),
-        inqAlertView(null, "dev@example.com")
-      ]));
-    """
-    full, empty, off, missing = json.loads(_node(code))
-    assert full == {"list": ["a@x.com", "b@y.com"], "viewOnly": ["v@z.com"], "none": False, "off": False, "testRedirect": ""}
-    assert empty["none"] is True and empty["list"] == [] and empty["off"] is False
-    assert off["off"] is True and off["none"] is False
-    assert missing["none"] is True and missing["testRedirect"] == "dev@example.com"
 
 
 # ── time follows the viewer ──────────────────────────────────────────────────

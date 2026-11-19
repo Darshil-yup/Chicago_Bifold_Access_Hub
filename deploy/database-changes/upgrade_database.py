@@ -17,7 +17,8 @@ What it does (every step checks first, so re-running is harmless):
   6. Time off              T_Timeoff_logs (+ lookup tables) for approved / partial-day
                            absences with an approval status and date, Joining Date + Probation Days on T_Contacts, and the
                            PTO Tracker history imported once (built in)
-  7. T_HubSchema           records the version applied
+  7. Contact documents     T_ContactDocAttachments (files attached to a contact)
+  8. T_HubSchema           records the version applied
 
 Safety
   * Dry run unless --apply. A dry run changes nothing and lists what would change.
@@ -49,7 +50,7 @@ from typing import Callable, List
 import pyodbc
 
 TOOL = "upgrade_database.py"
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 DRIVER = "Microsoft Access Driver (*.mdb, *.accdb)"
 
 DAY_COLUMNS = ("Time_Sunday", "Time_Monday", "Time_Tuesday", "Time_Wednesday",
@@ -133,6 +134,8 @@ TIMESHEET_WEEKS = "T_Timesheet_Weeks"
 #   T_Timesheet_AccessUsers  the changes an admin made for one worker
 ACCESS_ROLES = "T_Timesheet_AccessRoles"
 ACCESS_USERS = "T_Timesheet_AccessUsers"
+# Documents attached to a contact (the file itself sits in the folder T_Directory names for "Contact Doc Attachements").
+CONTACT_DOCS = "T_ContactDocAttachments"
 FOLLOWUP_LOG = "T_Followup_SendLog"      # one row per reminder email queued / sent / failed
 # Workers' employment dates live on the contact, next to the person.
 CONTACT_EMPLOYMENT_COLUMNS = (
@@ -982,13 +985,28 @@ def step_timesheet_access(conn, apply: bool, ctx) -> int:
     return n
 
 
+def step_contact_documents(conn, apply: bool, ctx) -> int:
+    say("\n[6j] Contact documents (files attached to a contact; the file lives on the share, this table points to it)")
+    n, cur = 0, conn.cursor()
+    if not table_exists(conn, CONTACT_DOCS):
+        say(f"    {'CREATE ' if apply else 'would create'} {CONTACT_DOCS}  (Contact_ID, FileName, FilePath, DateAdded, AddedBy)")
+        if apply:
+            cur.execute(f"CREATE TABLE [{CONTACT_DOCS}] (ID COUNTER CONSTRAINT PrimaryKey PRIMARY KEY, Contact_ID INTEGER NOT NULL, "
+                        "FileName TEXT(255), FilePath TEXT(255), DateAdded DATETIME, AddedBy TEXT(255))")
+            cur.execute(f"CREATE INDEX idx_{CONTACT_DOCS}_contact ON [{CONTACT_DOCS}] (Contact_ID)")
+        n += 1
+    else:
+        say(f"    ok      {CONTACT_DOCS}")
+    return n
+
+
 # Service items the timesheet offers that older databases lack (the Hub also adds these by itself on its next refresh).
 SERVICE_ITEMS_NEEDED = [("CNC", "FAB"), ("Vinyl", "FAB"), ("Loading-Unloading", "FAB"), ("Shop Work", "OHD"), ("Training", "OHD"),
                         ("Miscellaneous", "OHD"), ("Admin", "ADM"), ("Cold Calling", "ADM"), ("Holiday pay", "TOF")]
 
 
 def step_service_items(conn, apply: bool, ctx) -> int:
-    say("\n[6j] Timesheet service items (Training, Holiday pay, ...)")
+    say("\n[6k] Timesheet service items (Training, Holiday pay, ...)")
     n, cur = 0, conn.cursor()
     if not table_exists(conn, "T_TimeSheetServiceItems"):
         say("    skip    T_TimeSheetServiceItems is not in this database")
@@ -1029,7 +1047,7 @@ STEPS: List[Callable] = [
     step_app_users, step_timesheet_columns, step_timesheet_list,
     step_employee_contacts, step_worker_mapping, step_inquiry_columns,
     step_contact_employment_columns, step_timeoff_tables, step_timeoff_history, step_timeoff_status,
-    step_timeoff_balances, step_email_settings, step_followup_schedules, step_timesheet_weeks, step_timesheet_access, step_service_items, step_schema_version,
+    step_timeoff_balances, step_email_settings, step_followup_schedules, step_timesheet_weeks, step_timesheet_access, step_contact_documents, step_service_items, step_schema_version,
 ]
 
 

@@ -22,13 +22,13 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field, field_validator
 from typing import Optional
 
 import app_users
 import dashboard_auth
+from export_formats import Col, respond_export
 import hub_auth
 import login_throttle
 
@@ -127,29 +127,19 @@ def list_roles():
 
 
 @router.get("/users.csv")
-def users_export():
-    """The roster as CSV. Shows role, password/PIN, and status."""
-    import csv
-    import io
-    buf = io.StringIO()
-    w = csv.writer(buf, lineterminator="\n")
-    w.writerow(["User ID", "Name", "Role", "Password/PIN", "PIN set", "PIN set at",
-                "Disabled", "Must change PIN"])
-    for u in app_users.list_users_admin():
-        w.writerow([
-            u["user_id"], u["name"], u["role"] or "",
-            u.get("password") or "",
-            "yes" if u.get("has_pin") else ("unknown" if u.get("has_pin") is None else "no"),
-            u.get("pin_set_at") or "",
-            "yes" if u.get("is_disabled") else "no",
-            "yes" if u.get("must_change_pin") else "no",
-        ])
-    buf.seek(0)
-    return StreamingResponse(
-        iter([buf.getvalue()]),
-        media_type="text/csv",
-        headers={"Content-Disposition": 'attachment; filename="app-users.csv"'},
-    )
+def users_export(fmt: str = Query(default="csv", alias="format")):
+    """The roster as CSV (or `?format=xlsx|pdf`). Shows role, password/PIN, and status."""
+    rows = [[
+        u["user_id"], u["name"], u["role"] or "",
+        u.get("password") or "",
+        "yes" if u.get("has_pin") else ("unknown" if u.get("has_pin") is None else "no"),
+        u.get("pin_set_at") or "",
+        "yes" if u.get("is_disabled") else "no",
+        "yes" if u.get("must_change_pin") else "no",
+    ] for u in app_users.list_users_admin()]
+    columns = [Col("User ID", kind="number"), Col("Name"), Col("Role"), Col("Password/PIN", sensitive=True), Col("PIN set"), Col("PIN set at"),
+               Col("Disabled"), Col("Must change PIN")]
+    return respond_export(fmt, "App users", columns, rows, "app-users")
 
 
 @router.post("/users", status_code=201)

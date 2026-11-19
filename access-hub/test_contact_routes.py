@@ -334,3 +334,59 @@ def test_a_typeless_contact_is_reachable_from_the_pipeline(env):
     assert client.get(f"{BASE}/summary").json() == [{"contact_type": None, "count": 1}]
     got = client.get(BASE, params={"contact_type": "__none__"}).json()
     assert got["total"] == 1 and got["items"][0]["company"] == "No Type Inc"
+
+
+# ── contacts export in three formats ──────────────────────────────────────
+def test_contacts_export_xlsx_and_pdf_use_the_datasheet_columns(env):
+    import io
+    from openpyxl import load_workbook
+    store, _mem = env
+    store.set_meta("contacts_lookups", {"types": ["Vendor"], "states": [], "payment_terms": [{"id": 2, "name": "Net 30"}]})
+    _add(city="Chicago", payment_terms=2, credit_limit=1500)
+    client.post(BASE, json={"values": {"contact_type": "Vendor", "company": "=cmd|' /C calc'!A0"}})
+    r = client.get(f"{BASE}/export/csv", params={"format": "xlsx"})
+    assert r.status_code == 200 and r.content[:2] == b"PK"
+    assert r.headers["content-disposition"] == 'attachment; filename="contacts.xlsx"'
+    ws = load_workbook(io.BytesIO(r.content)).worksheets[0]
+    head = [c.value for c in ws[1]]
+    assert head == ["#", "Company", "Name", "Type", "Business phone", "Mobile phone", "Email", "City", "State", "ZIP", "Job title",
+                    "Address 1", "Country", "Payment terms", "Credit limit", "Active", "Date modified", "Modified by"]
+    by_company = {row[1].value: [x.value for x in row] for row in ws.iter_rows(min_row=2)}
+    acme = by_company["Acme Supply"]
+    assert acme[0] in (1, 2) and acme[13] == "Net 30" and acme[14] == 1500 and acme[15] == "Yes"
+    cmd = next(row[1] for row in ws.iter_rows(min_row=2) if str(row[1].value).startswith("=cmd"))
+    assert cmd.data_type == "s"                                        # never a live formula
+    pdf = client.get(f"{BASE}/export/csv", params={"format": "pdf"})
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+
+
+def test_contacts_export_honours_the_filters_in_every_format(env):
+    import io
+    from openpyxl import load_workbook
+    _add(city="Chicago")
+    client.post(BASE, json={"values": {"contact_type": "Vendor", "company": "Other Co", "city": "Gary"}})
+    ws = load_workbook(io.BytesIO(client.get(f"{BASE}/export/csv", params={"format": "xlsx", "city": "gary"}).content)).worksheets[0]
+    assert [r[1].value for r in ws.iter_rows(min_row=2)] == ["Other Co"]
+
+
+def test_contacts_csv_keeps_bom_and_formula_guard_with_explicit_format(env):
+    client.post(BASE, json={"values": {"contact_type": "Vendor", "company": "=1+1"}})
+    plain = client.get(f"{BASE}/export/csv").content
+    assert plain == client.get(f"{BASE}/export/csv", params={"format": "csv"}).content
+    assert plain.startswith("﻿".encode("utf-8")) and b"'=1+1" in plain
+
+
+def test_contacts_export_unknown_format_400_and_pdf_limit_413(env, monkeypatch):
+    _add()
+    assert client.get(f"{BASE}/export/csv", params={"format": "docx"}).status_code == 400
+    import export_formats
+    monkeypatch.setattr(export_formats, "PDF_MAX_ROWS", 0)
+    r = client.get(f"{BASE}/export/csv", params={"format": "pdf"})
+    assert r.status_code == 413 and "Too many rows for PDF" in r.json()["detail"]
+    assert client.get(f"{BASE}/export/csv", params={"format": "xlsx"}).status_code == 200
+
+
+def test_contacts_export_needs_login_in_every_format(env, monkeypatch):
+    monkeypatch.setattr(config, "DASHBOARD_PASSWORD", "pw")
+    for f in ("csv", "xlsx", "pdf"):
+        assert client.get(f"{BASE}/export/csv", params={"format": f}).status_code == 401

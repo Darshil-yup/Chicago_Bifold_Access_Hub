@@ -92,6 +92,8 @@ PART_IMAGE_BASE_DIR: str = os.getenv(
 PART_DOC_BASE_DIR: str = os.getenv(
     "PART_DOC_BASE_DIR", r"Z:\Database\Documnts\Part"
 )
+# Contact documents live in the folder T_Directory lists as "Contact Doc Attachements"; set this to override it (blank = use T_Directory).
+CONTACT_DOC_BASE_DIR: str = os.getenv("CONTACT_DOC_BASE_DIR", "")
 IMAGE_CACHE_TTL_SECONDS: int = _int("IMAGE_CACHE_TTL_SECONDS", 86_400)
 
 # ── Projects: which ones are "active" (shown in the app dropdown by default) ──

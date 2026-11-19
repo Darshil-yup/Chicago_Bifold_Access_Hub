@@ -39,6 +39,11 @@ REFERENCE_COLUMNS = [
     "Packager", "Crater", "Loader")]
 
 
+DOCS_TABLE = "T_ContactDocAttachments"       # created by the Database Changes tool, never by the Hub; may be absent on an un-upgraded database
+_DOCS_FALSE_RECHECK = 60.0                   # seconds before an absent table is looked for again (an upgrade needs no restart)
+_docs_table: dict = {"exists": None, "until": 0.0}
+
+
 class NotFound(Exception):
     pass
 
@@ -195,6 +200,76 @@ class AccessBackend:
         finally:
             conn.close()
 
+    # -- documents (T_ContactDocAttachments; the table is absent until the Database Changes tool has run) ---------------------
+
+    def documents_available(self) -> bool:
+        """Whether T_ContactDocAttachments exists. Looked up in the catalog (not by catching a failed query); a yes is remembered for the
+        life of the process, a no for a minute."""
+        import time
+        now = time.monotonic()
+        if _docs_table["exists"] or (_docs_table["exists"] is False and now < _docs_table["until"]):
+            return bool(_docs_table["exists"])
+        conn = self._conn()
+        try:
+            found = any(True for _ in conn.cursor().tables(table=DOCS_TABLE, tableType="TABLE"))
+        finally:
+            conn.close()
+        _docs_table.update(exists=found, until=now + _DOCS_FALSE_RECHECK)
+        return found
+
+    def count_documents(self, cid: int) -> int:
+        if not self.documents_available():
+            return 0
+        conn = self._conn()
+        try:
+            return int(conn.cursor().execute(f"SELECT COUNT(*) FROM {DOCS_TABLE} WHERE Contact_ID = ?", (int(cid),)).fetchone()[0])
+        finally:
+            conn.close()
+
+    def list_documents(self, cid: int) -> list:
+        if not self.documents_available():
+            return []
+        conn = self._conn()
+        try:
+            return [_doc_from_access(r) for r in
+                    conn.cursor().execute(_DOC_SELECT + " WHERE Contact_ID = ? ORDER BY ID", (int(cid),)).fetchall()]
+        finally:
+            conn.close()
+
+    def get_document(self, cid: int, doc_id: int) -> Optional[dict]:
+        if not self.documents_available():
+            return None
+        conn = self._conn()
+        try:
+            r = conn.cursor().execute(_DOC_SELECT + " WHERE ID = ? AND Contact_ID = ?", (int(doc_id), int(cid))).fetchone()
+            return _doc_from_access(r) if r else None
+        finally:
+            conn.close()
+
+    def add_document(self, cid: int, name: str, path: str, user: str) -> dict:
+        conn = self._conn()
+        try:
+            cur = conn.cursor()
+            now = _now()
+            cur.execute(f"INSERT INTO {DOCS_TABLE} (Contact_ID, FileName, FilePath, DateAdded, AddedBy) VALUES (?, ?, ?, ?, ?)",
+                        (int(cid), name, path, now, user))
+            conn.commit()
+            r = cur.execute(_DOC_SELECT + " WHERE ID = (SELECT MAX(ID) FROM " + DOCS_TABLE + " WHERE Contact_ID = ? AND FilePath = ?)",
+                            (int(cid), path)).fetchone()
+            if r is None:
+                raise SavedNotReread(path)
+            return _doc_from_access(r)
+        finally:
+            conn.close()
+
+    def remove_document(self, cid: int, doc_id: int) -> None:
+        conn = self._conn()
+        try:
+            conn.cursor().execute(f"DELETE FROM {DOCS_TABLE} WHERE ID = ? AND Contact_ID = ?", (int(doc_id), int(cid)))
+            conn.commit()
+        finally:
+            conn.close()
+
     def similar(self, company: Optional[str], email: Optional[str]) -> list:
         conn = self._conn()
         try:
@@ -219,6 +294,14 @@ class AccessBackend:
             conn.close()
 
 
+def _doc_from_access(r) -> dict:
+    return {"id": int(r[0]), "contact_id": int(r[1]), "name": (r[2] or "").strip(), "path": (r[3] or "").strip(),
+            "added": _iso(r[4]), "added_by": (r[5] or "").strip() or None}
+
+
+_DOC_SELECT = f"SELECT ID, Contact_ID, FileName, FilePath, DateAdded, AddedBy FROM {DOCS_TABLE}"
+
+
 class MemoryBackend:
     """The same interface held in memory, for tests."""
 
@@ -228,6 +311,9 @@ class MemoryBackend:
         self.zips: dict = {}
         self.refs: dict = {}
         self.refs_fail = False
+        self.docs: dict = {}
+        self.docs_table = True
+        self._next_doc = 1
         self._next = max(self.rows, default=0) + 1
         self._tick = 0
 
@@ -273,6 +359,37 @@ class MemoryBackend:
         if self.refs_fail:
             raise RuntimeError("lookup failed")
         return list(self.refs.get(int(cid), []))
+
+    # -- documents ------------------------------------------------------------------------------------------------------------
+
+    def documents_available(self):
+        self._check()
+        return self.docs_table
+
+    def count_documents(self, cid):
+        self._check()
+        return sum(1 for d in self.docs.values() if d["contact_id"] == int(cid)) if self.docs_table else 0
+
+    def list_documents(self, cid):
+        self._check()
+        return [dict(d) for d in self.docs.values() if d["contact_id"] == int(cid)] if self.docs_table else []
+
+    def get_document(self, cid, doc_id):
+        self._check()
+        d = self.docs.get(int(doc_id)) if self.docs_table else None
+        return dict(d) if d and d["contact_id"] == int(cid) else None
+
+    def add_document(self, cid, name, path, user):
+        self._check()
+        did, self._next_doc = self._next_doc, self._next_doc + 1
+        self.docs[did] = {"id": did, "contact_id": int(cid), "name": name, "path": path, "added": self._stamp(), "added_by": user}
+        return dict(self.docs[did])
+
+    def remove_document(self, cid, doc_id):
+        self._check()
+        d = self.docs.get(int(doc_id))
+        if d and d["contact_id"] == int(cid):
+            del self.docs[int(doc_id)]
 
     def similar(self, company, email):
         self._check()
@@ -376,19 +493,54 @@ def restore(cid: int, *, backend: Any = None) -> dict:
 
 
 def list_references(cid: int, *, backend: Any = None) -> list:
-    """Where this contact is used. Fails safe: if the check cannot finish, the contact counts as in use."""
+    """Where this contact is used. Fails safe: if the check cannot finish, the contact counts as in use.
+    Attached documents count too; a database without T_ContactDocAttachments simply has none."""
     be = _be(backend)
     row = _require(cid, be)
     try:
         refs = be.references(cid)
+        n = be.count_documents(cid)
     except EmailConfigUnavailable:
         raise
     except Exception as e:  # noqa: BLE001 - any failing lookup means we cannot prove it is unused
         logger.warning("reference check for contact %s failed: %s", cid, e)
         return [{"where": "reference check could not finish", "count": 1}]
+    if n:
+        refs.append({"where": f"Has {n} document{'s' if n != 1 else ''}; remove them first or deactivate instead", "count": n})
     if rules.is_person_type(row.get("contact_type")):
         refs.append({"where": "Employee contact", "count": 1})
     return refs
+
+
+# -- documents (service layer; the file itself is handled by contact_documents / contact_routes) ------------------
+
+def require_contact(cid: int, *, backend: Any = None) -> dict:
+    return _require(cid, _be(backend))
+
+
+def documents_available(*, backend: Any = None) -> bool:
+    return bool(_be(backend).documents_available())
+
+
+def list_documents(cid: int, *, backend: Any = None) -> list:
+    be = _be(backend)
+    _require(cid, be)
+    return be.list_documents(cid)
+
+
+def get_document(cid: int, doc_id: int, *, backend: Any = None) -> dict:
+    d = _be(backend).get_document(cid, doc_id)
+    if d is None:
+        raise NotFound(doc_id)
+    return d
+
+
+def add_document(cid: int, name: str, path: str, *, backend: Any = None) -> dict:
+    return _be(backend).add_document(cid, name, path, USER)
+
+
+def remove_document(cid: int, doc_id: int, *, backend: Any = None) -> None:
+    _be(backend).remove_document(cid, doc_id)
 
 
 def delete_contact(cid: int, *, backend: Any = None) -> None:
