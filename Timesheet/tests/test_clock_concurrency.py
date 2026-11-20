@@ -81,6 +81,8 @@ def test_the_same_person_double_tapping_does_not_error_or_duplicate(many):
         gate.wait()
         try:
             timesheets.punch("Worker 0", "in")
+        except timesheets.PunchExists:
+            pass                    # the later taps are asked before replacing (see test_clock_punch_history.py)
         except Exception as e:  # noqa: BLE001
             errors.append(f"{type(e).__name__}: {e}")
 

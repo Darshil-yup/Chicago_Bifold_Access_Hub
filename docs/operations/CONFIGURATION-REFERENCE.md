@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Current — every variable below is read by the code as of 2026-10-08 |
+| **Status** | Current — every variable below is read by the code as of 2026-11-20 (through `464b8c1`); a script compared every `os.getenv` / `_int` / `_bool` name in `access-hub/`, `Timesheet/` and `deploy/` against this file |
 | **Audience** | Operators and engineers |
 | **Source of truth** | `access-hub/config.py` (and the launcher for installer-only variables) |
 
@@ -12,7 +12,7 @@
 
 Highest precedence first:
 
-1. **Runtime settings** stored in the queue database and edited live in the console — a small set only: auto-sync on/off and interval, worker-app URL, admin email-link URL, and every email setting (enabled, rules, test-mode redirect, sender profiles). They win over the matching environment values and need no restart.
+1. **Runtime settings** edited live in the console. Since 1.6.22 their **record is in Access** (`T_Hub_Settings`, `T_Email_*`, `T_Followup_*`, `T_Timesheet_Access*`; [ADR-0013](../architecture/adr/0013-access-holds-hub-records-hub-keeps-a-refreshed-copy.md)) and the Hub keeps a copy it re-reads about once a minute, so a value can also be changed *in Access*. They win over the matching environment values and need no restart. The full list is in section 11.
 2. **Process environment** (including variables set on the Windows service by the installer).
 3. **`hub.env`** — `C:\ProgramData\Chicago BiFold Access Hub\hub.env`, written by the first-run wizard as `KEY="value"` lines. The launcher loads it with *set-if-absent* semantics, so a real environment variable beats the file.
 4. **`.env` files** (development): `access-hub/.env`, then the repo-root `.env`; `load_dotenv(override=False)`.
@@ -46,6 +46,7 @@ Changing a value in `hub.env` needs a service restart (`nssm restart ChicagoAcce
 | `PROJECT_OPEN_STATUSES` | empty | — | Comma list of status names for `status_in` mode. |
 | `PART_IMAGE_BASE_DIR` | `Z:\Database\Part Images` | — | Flat folder of `<CBFPartNumber>.jpg`. |
 | `PART_DOC_BASE_DIR` | `Z:\Database\Documnts\Part` | — | Root of `T_PartDocAttachments` paths. Use a UNC path for a service. |
+| `CONTACT_DOC_BASE_DIR` | blank | — | Where contact documents are stored. Blank = use the folder Access `T_Directory` lists as "Contact Doc Attachements" (`...\Documnts\Contact\<ContactID>\`, keep the spelling). |
 | `IMAGE_CACHE_DIR` | `access-hub/image_cache` | — | Image cache. |
 | `IMAGE_CACHE_TTL_SECONDS` | `86400` | — | Cache lifetime. |
 
@@ -57,6 +58,7 @@ Changing a value in `hub.env` needs a service restart (`nssm restart ChicagoAcce
 | `AUTO_SYNC_SECONDS` | `15` | `15` | Drain interval; bounds 5–3600. |
 | `SYNC_MAX_ATTEMPTS` | `8` | — | Transient failures before a row moves to `needs_review`. |
 | `TS_WRITE_THROUGH` | `1` | — | Push timesheet/clock saves to Access immediately. Leave on in production; tests force it off. |
+| `TS_LIMIT_LOGGED_TO_CLOCKED` | `1` | — | Logged hours may not exceed clocked hours; a save that would add hours beyond the clocked time is refused (HTTP 422). `0` / `false` / `no` / `off` turns the rule off. |
 | `TS_AUTO_PROVISION` | `0` | — | `1` lets the timesheet writer create a job (Job-Location contact) or service item in Access when a line names one Access does not have. Off by default: such lines are parked for review so a typo never becomes a permanent record. |
 | `FOLLOWUP_SECRET` | blank | — | Signs the answer links in quote follow-up emails; must equal the hosted follow-up page's value. Set together with `FOLLOWUP_PULL_KEY`. |
 | `FOLLOWUP_PULL_KEY` | blank | — | Lets the Hub collect customer answers from the hosted follow-up page. |
@@ -72,7 +74,7 @@ Changing a value in `hub.env` needs a service restart (`nssm restart ChicagoAcce
 | `DASHBOARD_SESSION_HOURS` | `12` | Console session length. |
 | `REQUIRE_WORKER_AUTH` | `0` | `1` makes worker-API writes require a valid token — see [ADR-0010](../architecture/adr/0010-staged-enforcement-of-worker-auth.md). |
 | `LOGIN_MAX_ATTEMPTS` | `5` | App-user failures before lockout. |
-| `LOGIN_LOCKOUT_MINUTES` | `15` | App-user lockout length. (Timesheet lockout is fixed at 5 failures / 10 min in `Timesheet/auth.py`.) |
+| `LOGIN_LOCKOUT_MINUTES` | `15` | App-user lockout length. (Timesheet staff and the admin-unlock box use `ts_lock_max_failures` / `ts_lock_minutes`, defaults 5 failures / 10 min, now **editable on the dashboard** — section 11.) |
 | `OFFLINE_LOGIN_DAYS` | `14` | Life of the offline sign-in verifier cached on a device; `0` disables. |
 | `LEGACY_PIN_SECRET` | built-in string | Must equal the retired server's `PIN_SECRET` until every account has migrated off the legacy hash. |
 | `HUB_SECRET`, `SECRET_KEY` | unset | Optional dedicated signing secrets read by `worker_auth` and `mailer/action_token`; if absent they fall back to the dashboard password, then a built-in string ([Security S-4](../security/SECURITY.md#7-known-gaps-and-accepted-risks)). |
@@ -81,6 +83,7 @@ Changing a value in `hub.env` needs a service restart (`nssm restart ChicagoAcce
 
 | Variable | Default | Purpose |
 |---|---|---|
+| `FOLLOWUP_PUBLIC_URL` | empty | Public address of the customer follow-up page (a Netlify site or a company domain). The dashboard setting (`followup_public_url`) wins. |
 | `PUBLIC_APP_URL` | empty | URL phones open and the onboarding QR encodes. The wizard fills it with the PC's LAN IPv4; also editable on the dashboard (stored setting wins). Must not be `localhost`. |
 | `CORS_ALLOW_ORIGINS` | `*` | Comma list. Narrow it to the Hub's own origin. |
 | `HUB_BIND_HOST` | `0.0.0.0` | Listen address (packaged launcher). |
@@ -128,8 +131,37 @@ the console; defaults are 08:00–17:00 `America/Chicago`, Monday–Friday.
 | `HUB_ALLOW_PROD_ACCESS_TESTS` | `1` opts out of the production-database guard. **Do not set this.** |
 | `HUB_MANUAL_TESTS` | `1` enables deliberately-manual load tests. |
 | `HUB_SERVICE_NAME` | Service name used by `hub-db-upgrade.exe` (default `ChicagoAccessHub`). |
+| `HUB_QUIET_RESOLVE` | `1` silences the "employee mapping lookup failed" debug line; set by the data-merge tool, which has no Hub database beside it. |
 
-## 10. Example `hub.env` (as written by the wizard)
+## 10. Exports
+
+Read from `hub.env` by `Timesheet/iif.py` (QuickBooks `.IIF`); the layout was matched to the owner's own QuickBooks sample.
+
+| Variable | Default | Values |
+|---|---|---|
+| `IIF_EMPLOYEE_FORMAT` | `last_first` | `last_first` writes the employee as `Last, First`; `as_stored` writes the Hub's stored name |
+| `IIF_DURATION_FORMAT` | `decimal` | `decimal` (`7.5`) or `hhmm` |
+| `IIF_BILLING_STATUS` | `auto` | `auto` = 1 for customer-project (FAB) jobs, else 0; or force `0` / `1` |
+
+CSV, Excel and PDF exports have no settings; their limits are fixed in `export_formats.py` (PDF 1 500 rows, Excel 200 000 rows).
+
+## 11. Runtime settings held in Access
+
+Edited on the dashboard (or directly in Access), recorded in **`T_Hub_Settings`** and copied into the Hub, which re-reads them about once a minute. They win over `hub.env`.
+
+| Key | Meaning | Edited at |
+|---|---|---|
+| `public_app_url` | Worker app address the QR and phones use | Dashboard, *Add a worker device* panel |
+| `admin_link_url`, `admin_url_local`, `admin_url_tailscale`, `admin_url_mode` | The address used in links in admin emails: the office-Wi-Fi address, the Tailscale address, and which one is in use | Dashboard (admin link addresses; `PUT /api/settings/admin-urls`) |
+| `followup_public_url` | Customer follow-up page address | Users → Customer follow-up page |
+| `hours_display` | `decimal` (8.27, default) or `hhmm` (8:16) | **In Access only** — no dashboard control was found; edit the row in `T_Hub_Settings` |
+| `ts_lock_max_failures`, `ts_lock_minutes` | Wrong PINs (or wrong admin-unlock attempts) before lock-out, and for how long (defaults 5 and 10) | Users → Worker timesheet lock-out |
+| `ts_admin_password_hash` | PBKDF2 hash of the shared admin-unlock password (write-only) | Users → admin unlock |
+
+Email settings (`enabled`, `provider`, `smtp_*`, `from_address`, `reply_to`, `dev_redirect`, `company_holidays`) live in `T_Email_Settings`; mailboxes in `T_Email_Mailboxes`; the mailbox passwords, encrypted for the Hub PC, in `T_Email_Secrets`; reminder
+settings in `T_Followup_Settings`; auto-sync on/off and interval remain Hub-local (`app_settings`). Timesheet access levels are in `T_Timesheet_AccessRoles` / `T_Timesheet_AccessUsers` ([Access control](../security/ACCESS-CONTROL-AND-ROLES.md)).
+
+## 12. Example `hub.env` (as written by the wizard)
 
 ```ini
 ACCESS_DB_PATH="\\SERVER\Database\DBMS_be.accdb"

@@ -459,6 +459,21 @@
     .sochip.approved { color:var(--ok); background:rgba(4,108,78,.10); border-color:rgba(4,108,78,.35); }
     .sochip.returned { color:var(--bad); background:rgba(191,22,27,.08); border-color:rgba(191,22,27,.35); }
     .sonote { font-size:12.5px; color:var(--muted); }
+    /* Punch history: a small chip on a clock-log day that was replaced or corrected, and the panel it opens */
+    .phchip { margin-left:8px; padding:1px 9px; border-radius:999px; font:inherit; font-size:11.5px; font-weight:700; line-height:1.6; cursor:pointer;
+              color:var(--warn); background:var(--warn-bg); border:1px solid var(--warn-bd); white-space:nowrap; }
+    .phchip:hover { background:var(--card); }
+    .phchip:focus-visible, .modal .btn:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+    .ph-list { list-style:none; margin:12px 0 0; padding:0; display:flex; flex-direction:column; gap:8px; max-height:min(52vh,420px); overflow:auto; }
+    .ph-rec { padding:9px 12px; border:1px solid var(--border); border-radius:8px; background:var(--card); }
+    .ph-rec.live { background:var(--ok-bg); border-color:var(--ok-bd); }
+    .ph-top { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; }
+    .ph-val { margin-top:2px; font-size:14px; font-variant-numeric:tabular-nums; }
+    .ph-rec.old .ph-val { text-decoration:line-through; color:var(--muted); }
+    .ph-tag { font-size:11px; font-weight:800; letter-spacing:.02em; padding:1px 8px; border-radius:999px; border:1px solid var(--border-strong); color:var(--muted); }
+    .ph-rec.live .ph-tag { color:var(--ok); border-color:var(--ok-bd); }
+    .ph-meta { margin-top:2px; font-size:12px; color:var(--muted); }
+    .modal .card.wide { max-width:440px; }
     /* Thursday/Friday reminder on the Submit week button: a ring that pulses about every 1.5 s until the week is submitted. */
     .btn.remind { border-color:var(--warn); animation:remindPulse 1.5s ease-out infinite; }
     @keyframes remindPulse {
@@ -1123,6 +1138,34 @@
       <div style="margin-top:14px">
         <button class="btn" id="btnClockModalClose" style="width:100%">Close</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- A repeat clock-in / clock-out asks before it replaces the earlier punch (the server answers 409 punch_exists).
+     Keep is the default; used by the clock modal above and by the name + PIN clock screen. -->
+<div class="modal" id="punchExistsModal" hidden role="dialog" aria-modal="true" aria-labelledby="peTitle">
+  <div class="card">
+    <header><h2 id="peTitle">Already clocked in</h2></header>
+    <div class="body">
+      <p id="peMessage" style="margin:0 0 14px;font-size:14px;line-height:1.5"></p>
+      <div class="clock-btns">
+        <button class="btn primary" id="peKeep" type="button">Keep</button>
+        <button class="btn danger" id="peReplace" type="button">Replace</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Every kept record for one person's day: opened from the history chip on the clock logs. An audit trail; hours use the highlighted value. -->
+<div class="modal" id="punchHistoryModal" hidden role="dialog" aria-modal="true" aria-labelledby="phTitle">
+  <div class="card wide">
+    <header><h2 id="phTitle">Punch history</h2></header>
+    <div class="body">
+      <p class="muted" id="phWho" style="margin:0;font-size:13px"></p>
+      <ul class="ph-list" id="phList"></ul>
+      <p class="hint" style="text-align:left">Replaced times stay here for the record. Hours and the timesheet use the highlighted time.</p>
+      <div style="margin-top:12px"><button class="btn" id="phClose" type="button" style="width:100%">Close</button></div>
     </div>
   </div>
 </div>
@@ -2330,6 +2373,45 @@
     btn.disabled = false;
   });
 
+  // Punch history: the chip on a day that was replaced or corrected, and the panel listing every kept record in time order.
+  function punchChip(r, employee, dateNode) {
+    if (!(r.replaced || r.edited)) return dateNode;
+    const label = r.replaced ? (r.punches + " punches") : "edited";
+    return el("span", {}, dateNode, el("button", { class: "phchip", type: "button", text: label,
+      title: "See every punch recorded for this day", "aria-label": "Punch history for " + employee + ", " + r.date + ": " + label,
+      onclick: () => openPunchHistory(employee, r.date) }));
+  }
+  const PH_SOURCE = { self: "signed in", pin: "name and PIN", edit: "correction", "access-sync": "changed in Access" };
+  async function openPunchHistory(employee, date) {
+    const list = $("#phList");
+    list.replaceChildren(el("li", { class: "muted", text: "Loading…" }));
+    $("#phWho").textContent = employee + " · " + new Date(date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+    $("#punchHistoryModal").hidden = false;
+    $("#phClose").focus();
+    let d;
+    try { d = await call("/clock/history?employee=" + encodeURIComponent(employee) + "&date=" + encodeURIComponent(date)); }
+    catch (e) { list.replaceChildren(el("li", { class: "note bad", text: e.message })); return; }
+    const when = (iso) => { const t = new Date(iso); return isNaN(t) ? "" : t.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + ", " + punchClock(iso); };
+    const eff = d.effective || {};
+    const rows = d.records.map((rec) => {
+      const field = rec.field || (rec.action === "edit" ? "" : rec.action);
+      const live = !rec.replaced && rec.new_value && rec.new_value === (field === "in" ? eff.clock_in : eff.clock_out);
+      const name = rec.action === "edit" ? "Edit " + (field === "in" ? "clock-in" : "clock-out") : (rec.action === "in" ? "Clock in" : "Clock out");
+      const val = rec.action === "edit"
+        ? (rec.old_value ? punchClock(rec.old_value) : "none") + " → " + (rec.new_value ? punchClock(rec.new_value) : "cleared")
+        : punchClock(rec.new_value);
+      return el("li", { class: "ph-rec" + (rec.replaced ? " old" : "") + (live ? " live" : "") },
+        el("div", { class: "ph-top" }, el("b", { text: name }),
+          rec.replaced ? el("span", { class: "ph-tag", text: "replaced" }) : (live ? el("span", { class: "ph-tag", text: "in effect" }) : null)),
+        el("div", { class: "ph-val", text: val }),
+        el("div", { class: "ph-meta", text: (rec.actor || "") + " · " + (PH_SOURCE[rec.source] || rec.source) + " · " + when(rec.logged_at) }));
+    });
+    list.replaceChildren(...(rows.length ? rows : [el("li", { class: "muted", text: "No punch records were kept for this day (it was recorded before the history began)." })]));
+  }
+  $("#phClose").addEventListener("click", () => { $("#punchHistoryModal").hidden = true; });
+  $("#punchHistoryModal").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); $("#punchHistoryModal").hidden = true; } });
+  $("#punchHistoryModal").addEventListener("click", (e) => { if (e.target.id === "punchHistoryModal") e.target.hidden = true; });
+
   // Clock log: everyone's punches over a range (this week to start with), filtered by date, week and employee, a page at a time.
   // (/clock/daily still serves a single day; this tab uses /clock/log, which also lists who did not clock in when one day is shown.)
   const clLog = { from: "", to: "", employee: "", page: 1 };
@@ -2358,7 +2440,7 @@
     $("#clPageInfo").textContent = "Page " + data.page + " of " + data.pages;
     $("#clPagePrev").disabled = data.page <= 1; $("#clPageNext").disabled = data.page >= data.pages;
     const head = [
-      { label: "Date", cell: (r) => el("b", { text: dd(r.date, true) }) },
+      { label: "Date", cell: (r) => punchChip(r, r.employee, el("b", { text: dd(r.date, true) })) },
       { label: "Day", cell: (r) => r.weekday },
       { label: "Worker", cell: (r) => el("b", { text: r.employee }) },
       { label: "Clocked in", cell: (r) => tm(r.clock_in) },
@@ -2393,7 +2475,7 @@
     $("#myClockSummary").textContent = data.days + " day" + (data.days === 1 ? "" : "s") + " clocked · " + hrs(data.total_hours) + " h" +
       (data.clamped ? " · earlier weeks need the 'View previous weeks' permission, so the log starts at this week." : "");
     const head = [
-      { label: "Date", cell: (r) => el("b", { text: dd(r.date) }) },
+      { label: "Date", cell: (r) => punchChip(r, data.employee, el("b", { text: dd(r.date) })) },
       { label: "Day", cell: (r) => r.weekday },
       { label: "Clocked in", cell: (r) => tm(r.clock_in) },
       { label: "Clocked out", cell: (r) => r.open ? el("span", { class: "sochip submitted", text: "Still in" }) : tm(r.clock_out) },
@@ -2877,6 +2959,37 @@
       " · out " + punchTime(punch.clock_out) + worked;
   }
 
+  // A punch that would replace an earlier one: the server answers 409 punch_exists and changes nothing. Ask the worker; "Replace"
+  // sends the same request again with confirm_overwrite, "Keep" leaves the earlier time and ends quietly (returns null).
+  const punchClock = (iso) => { const d = new Date(iso); return iso && !isNaN(d) ? d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : ""; };
+  function askPunchReplace(d) {
+    return new Promise((resolve) => {
+      const m = $("#punchExistsModal"), keep = $("#peKeep"), rep = $("#peReplace");
+      const had = d.attempted === "in" ? d.existing.clock_in : d.existing.clock_out;
+      $("#peTitle").textContent = d.attempted === "in" ? "Already clocked in" : "Already clocked out";
+      $("#peMessage").textContent = d.message;
+      keep.textContent = "Keep " + punchClock(had);
+      const done = (yes) => { m.hidden = true; m.removeEventListener("keydown", onKey); keep.onclick = rep.onclick = null; resolve(yes); };
+      const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); done(false); } };
+      keep.onclick = () => done(false);
+      rep.onclick = () => done(true);
+      m.addEventListener("keydown", onKey);
+      m.hidden = false;
+      keep.focus();
+    });
+  }
+  async function punchWithAsk(path, payload) {
+    try {
+      return await call(path, { method: "POST", body: JSON.stringify(payload) });
+    } catch (e) {
+      if (e.status !== 409 || !e.detail || e.detail.code !== "punch_exists") throw e;
+      if (!(await askPunchReplace(e.detail))) return null;
+      const res = await call(path, { method: "POST", body: JSON.stringify(Object.assign({}, payload, { confirm_overwrite: true })) });
+      res.replaced_time = e.detail.attempted === "in" ? e.detail.existing.clock_in : e.detail.existing.clock_out;
+      return res;
+    }
+  }
+
   // The clock screen: name + PIN + a punch, and nothing is retained.
   async function doPunch(kind) {
     const name = $("#signinName").value;
@@ -2895,13 +3008,14 @@
     const btnIn = $("#btnClockIn"), btnOut = $("#btnClockOut");
     btnIn.disabled = btnOut.disabled = true;
     try {
-      const res = await call("/clock", { method: "POST", body: JSON.stringify({
-        name: name, pin: pin, kind: kind, no_lunch: $("#chkNoLunch").checked
-      })});
+      const noLunch = $("#chkNoLunch").checked;
+      const res = await punchWithAsk("/clock", { name: name, pin: pin, kind: kind, no_lunch: noLunch });
+      if (!res) { ok.textContent = "No change. " + name + "’s earlier clock-" + kind + " is kept."; ok.hidden = false; return; }
       const worked = (res.duration === null || res.duration === undefined)
         ? "" : " — " + fmt(res.duration) + " hours today";
       ok.textContent = name + " clocked " + kind + " at " +
-        punchTime(kind === "in" ? res.clock_in : res.clock_out) + worked;
+        punchTime(kind === "in" ? res.clock_in : res.clock_out) + worked +
+        (res.replaced_time ? " (replaced " + punchTime(res.replaced_time) + ")" : "");
       ok.hidden = false;
     } catch (e) {
       err.textContent = e.message;
@@ -2937,13 +3051,13 @@
     const btnIn = $("#btnClockModalIn"), btnOut = $("#btnClockModalOut");
     btnIn.disabled = btnOut.disabled = true;
     try {
-      const res = await call("/clock/self", { method: "POST", body: JSON.stringify({
-        kind: kind, no_lunch: $("#clockModalNoLunch").checked
-      })});
+      const res = await punchWithAsk("/clock/self", { kind: kind, no_lunch: $("#clockModalNoLunch").checked });
+      if (!res) { ok.textContent = "No change. Your earlier clock-" + kind + " is kept."; ok.hidden = false; return; }
       const worked = (res.duration === null || res.duration === undefined)
         ? "" : " — " + fmt(res.duration) + " hours today";
       ok.textContent = "Clocked " + kind + " at " +
-        punchTime(kind === "in" ? res.clock_in : res.clock_out) + worked;
+        punchTime(kind === "in" ? res.clock_in : res.clock_out) + worked +
+        (res.replaced_time ? " (replaced " + punchTime(res.replaced_time) + ")" : "");
       ok.hidden = false;
       renderClock();
     } catch (e) {

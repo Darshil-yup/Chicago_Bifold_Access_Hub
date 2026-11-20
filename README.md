@@ -33,8 +33,10 @@ The **Hub** is the single process that talks to Access. Everything else talks to
   stays quick regardless of file-server latency.
 - **Bad data is parked, not blocking.** A row that cannot be resolved lands in a "needs review" list the owner clears
   from the dashboard; the rest of the queue keeps flowing.
-- **Timesheet module.** Replaces the shared workbook with PBKDF2-hashed PINs, rate limiting, a clock-in/out terminal,
-  a weekly grid and job/employee reports, written back into Access.
+- **Timesheet module.** Replaces the shared workbook: a clock-in/out terminal, a weekly grid, weekly sign-off, time off with balances and approvals, role-based access levels, reports and exports (CSV, Excel, PDF, QuickBooks `.IIF`) — all recorded in Access.
+- **Quotes and customer follow-up.** The inquiry pipeline from Access, scheduled reminder emails, and a small hosted page where customers answer; the Hub pulls answers outbound, so the shop network is never exposed to the internet.
+- **Contacts.** The company's `T_Contacts` list with search, edit, attached documents and export.
+- **Access holds the records.** Hub settings, email, follow-ups, access levels, sign-off and time off are recorded in Access, so losing the Hub PC loses very little.
 - **One-click Windows installer.** Inno Setup + PyInstaller + NSSM: no Python, no batch files, a first-run wizard,
   a post-install health check, and in-place `.hubpkg` updates that are hash-verified and roll back automatically on failure.
 
@@ -48,8 +50,8 @@ The **Hub** is the single process that talks to Access. Everything else talks to
 | **Reliability** | Idempotent sync, mid-sync-kill recovery, bad-row isolation, `/health` endpoint, rotating logs |
 | **Frontend** | React Native / Expo app (web build served by the Hub), QR scanner, searchable part picker |
 | **Operations** | Owner dashboard, sync preview and control, user and PIN administration, runbook |
-| **Delivery** | Windows installer, database upgrade tool with reports, client install guide, update packages |
-| **Quality** | Unit, end-to-end, auth, load and concurrency tests; tests are isolated from the dev database |
+| **Delivery** | Windows installer, update packages applied through a windowed Manager, database upgrade and data-merge tools with backups, client install guide and go-live checklist |
+| **Quality** | ~2,300 automated tests across the Hub, Timesheet, installer/updater/Manager and the hosted page; tests are isolated from the dev database |
 
 ## Screenshots
 

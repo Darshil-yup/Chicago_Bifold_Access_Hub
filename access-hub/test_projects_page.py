@@ -189,5 +189,6 @@ def test_iif_button_uses_the_same_range_and_people_as_csv(page):
 
 
 def test_iif_endpoint_the_button_calls_is_a_dashboard_route():
-    paths = {getattr(r, "path", "") for r in app.routes}
+    # OpenAPI lists nested/included routers; app.routes hides them on newer FastAPI.
+    paths = set(app.openapi()["paths"])
     assert "/api/dashboard/timesheets.iif" in paths and "/api/dashboard/timesheets.csv" in paths

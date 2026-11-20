@@ -189,6 +189,12 @@
     button.submit.punch.out { background: var(--brand-red); }
     button.submit.punch.out:hover { background: #9B1115; }
     button.submit:disabled { opacity: .65; cursor: progress; }
+    /* A repeat clock-in / out asks before it replaces the earlier punch; Keep is the first, default choice. */
+    .ck-exists { margin: 2px 0 0; }
+    .punch-row[hidden], .ck-exists[hidden] { display: none; }
+    .ck-exists p { margin: 0 0 12px; font-size: .95rem; line-height: 1.45; font-weight: 600; }
+    button.submit.keep { background: #fff; color: var(--brand); border: 1.5px solid var(--brand); }
+    button.submit.keep:hover { background: #F0F5FB; }
     .ok {
       margin: 0 0 16px; padding: 10px 12px; border-radius: 9px; font-size: .88rem; font-weight: 600;
       background: #ECFDF3; border: 1px solid #ABEFC6; color: #067647;
@@ -254,9 +260,16 @@
         <label class="check" for="ckNoLunch"><input type="checkbox" id="ckNoLunch"> No lunch taken (do not deduct 30 minutes)</label>
         <p class="err" id="ckErr" hidden></p>
         <p class="ok" id="ckOk" hidden></p>
-        <div class="punch-row">
+        <div class="punch-row" id="ckRow">
           <button type="button" class="submit punch in" id="ckIn">Clock in</button>
           <button type="button" class="submit punch out" id="ckOut">Clock out</button>
+        </div>
+        <div class="ck-exists" id="ckExists" hidden role="alertdialog" aria-labelledby="ckExistsMsg">
+          <p id="ckExistsMsg"></p>
+          <div class="punch-row">
+            <button type="button" class="submit punch keep" id="ckKeep">Keep</button>
+            <button type="button" class="submit punch out" id="ckReplace">Replace</button>
+          </div>
         </div>
       </div>
     </div>
@@ -289,6 +302,7 @@
         var isClock = mode === "clock";
         signin.hidden = isClock; clock.hidden = !isClock;
         err.hidden = ok.hidden = true;
+        hideAsk();
         if (isClock) {
           loadNames();
           (nameSel.value ? pin : nameSel).focus();
@@ -311,25 +325,52 @@
         if (!iso) return "";
         var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
       }
+      var asking = null, exists = document.getElementById("ckExists"), row = document.getElementById("ckRow");
+      function hideAsk() { asking = null; exists.hidden = true; row.hidden = false; }
+      function resetIdentity() { pin.value = ""; nameSel.value = ""; document.getElementById("ckNoLunch").checked = false; }   // never leave the next person holding this identity
+      function send(payload, replacedAt) {
+        btnIn.disabled = btnOut.disabled = true;
+        fetch("/api/timesheet/clock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j }; }); })
+          .then(function (res) {
+            var d = res.body && res.body.detail;
+            if (res.status === 409 && d && d.code === "punch_exists") {      // the earlier punch is kept unless they say Replace
+              var had = d.attempted === "in" ? d.existing.clock_in : d.existing.clock_out;
+              asking = { payload: payload, had: had };
+              document.getElementById("ckExistsMsg").textContent = d.message;
+              document.getElementById("ckKeep").textContent = "Keep " + clockTime(had);
+              row.hidden = true; exists.hidden = false;
+              document.getElementById("ckKeep").focus();
+              return;
+            }
+            if (!res.ok) throw new Error(typeof d === "string" ? d : "That did not work. Try again.");
+            var j = res.body, worked = (j.duration === null || j.duration === undefined) ? "" : " — " + Number(j.duration).toFixed(2) + " hours today";
+            ok.textContent = payload.name + " clocked " + payload.kind + " at " + clockTime(payload.kind === "in" ? j.clock_in : j.clock_out) + worked +
+              (replacedAt ? " (replaced " + clockTime(replacedAt) + ")" : "");
+            ok.hidden = false;
+            resetIdentity();
+          })
+          .catch(function (e) { err.textContent = e.message; err.hidden = false; pin.value = ""; hideAsk(); })
+          .then(function () { btnIn.disabled = btnOut.disabled = false; });
+      }
       function punch(kind) {
         var name = nameSel.value;
         err.hidden = ok.hidden = true;
         if (!name) { err.textContent = "Select your name first."; err.hidden = false; return; }
         if (!pin.value) { err.textContent = "Enter your PIN."; err.hidden = false; return; }
-        btnIn.disabled = btnOut.disabled = true;
-        fetch("/api/timesheet/clock", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name: name, pin: pin.value, kind: kind, no_lunch: document.getElementById("ckNoLunch").checked }) })
-          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, body: j }; }); })
-          .then(function (res) {
-            if (!res.ok) { var d = res.body && res.body.detail; throw new Error(typeof d === "string" ? d : "That did not work. Try again."); }
-            var j = res.body, worked = (j.duration === null || j.duration === undefined) ? "" : " \u2014 " + Number(j.duration).toFixed(2) + " hours today";
-            ok.textContent = name + " clocked " + kind + " at " + clockTime(kind === "in" ? j.clock_in : j.clock_out) + worked;
-            ok.hidden = false;
-            pin.value = ""; nameSel.value = ""; document.getElementById("ckNoLunch").checked = false;   // never leave the next person holding this identity
-          })
-          .catch(function (e) { err.textContent = e.message; err.hidden = false; pin.value = ""; })
-          .then(function () { btnIn.disabled = btnOut.disabled = false; });
+        send({ name: name, pin: pin.value, kind: kind, no_lunch: document.getElementById("ckNoLunch").checked }, null);
       }
+      document.getElementById("ckKeep").addEventListener("click", function () {
+        if (!asking) return;
+        ok.textContent = asking.payload.name + "’s earlier clock-" + asking.payload.kind + " at " + clockTime(asking.had) + " is kept.";
+        ok.hidden = false; hideAsk(); resetIdentity();
+      });
+      document.getElementById("ckReplace").addEventListener("click", function () {
+        if (!asking) return;
+        var a = asking; hideAsk();
+        send(Object.assign({}, a.payload, { confirm_overwrite: true }), a.had);
+      });
+      exists.addEventListener("keydown", function (e) { if (e.key === "Escape") document.getElementById("ckKeep").click(); });
       btnIn.addEventListener("click", function () { punch("in"); });
       btnOut.addEventListener("click", function () { punch("out"); });
       pin.addEventListener("keydown", function (e) { if (e.key === "Enter") e.preventDefault(); });   // Enter must not guess in or out

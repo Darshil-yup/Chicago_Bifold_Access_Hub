@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Accepted — **supersedes** the original Timesheet design |
+| **Status** | Accepted — **supersedes** the original Timesheet design. Its consequence "`timesheet.db` still holds data with no Access home" is **partly superseded by [ADR-0013](0013-access-holds-hub-records-hub-keeps-a-refreshed-copy.md)**: PINs, time off, sign-off and access levels now have Access tables; timesheet change requests are still Hub-only. |
 | **Date** | 2026-10 (landed with `dc390f6`) |
 | **Relates to** | [ADR-0002](0002-durable-sqlite-queue-with-idempotent-sync.md) |
 

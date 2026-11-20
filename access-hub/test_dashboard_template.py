@@ -26,6 +26,7 @@ client = TestClient(app)
 # Element ids the inline JS reads. If the markup drops one, the console breaks
 # at runtime in a way no other test would see.
 REQUIRED_IDS = [
+    "punchHistoryModal", "phList", "phClose", "phWho",
     "status", "status-word", "status-why", "status-facts",
     "tiles", "rows", "empty", "history", "users", "updated",
     "as-pill", "as-enabled", "as-interval", "search",

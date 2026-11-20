@@ -92,6 +92,8 @@ comes back with the queue intact.
 > **Do not re-run Setup over a live install to update it.** The wizard rewrites `hub.env` and recreates the service, so
 > configuration is lost. Ship updates as `.hubpkg` modules (below).
 
+Updates are normally applied with the **Access Hub Manager** (`deploy/manager/`) or `Apply-Update.bat`; see [Deployment §10](../../docs/release/DEPLOYMENT-AND-RELEASE.md). The database tools (upgrade, merge) are in `deploy/database-changes/`.
+
 Further reading: [Deployment and release](../../docs/release/DEPLOYMENT-AND-RELEASE.md) ·
 [ADR-0007](../../docs/architecture/adr/0007-packaged-windows-service-installer.md) ·
 [ADR-0008](../../docs/architecture/adr/0008-hubpkg-update-modules-with-snapshot-and-rollback.md) ·

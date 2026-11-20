@@ -348,10 +348,10 @@ class TestClock:
         out = timesheets.punch("Chris", "out", when=day.replace(hour=16), no_lunch=True)
         assert out["duration"] == 8.0
 
-    def test_second_punch_overwrites_the_same_day(self, db):
+    def test_confirmed_second_punch_overwrites_the_same_day(self, db):
         day = datetime(2026, 7, 6, 8, 0)
         timesheets.punch("Chris", "in", when=day)
-        again = timesheets.punch("Chris", "in", when=day.replace(hour=9))
+        again = timesheets.punch("Chris", "in", when=day.replace(hour=9), confirm_overwrite=True)
         assert again["clock_in"].endswith("09:00:00")
         assert timesheets.today_punch("Chris", on=date(2026, 7, 6))["clock_in"].endswith("09:00:00")
 

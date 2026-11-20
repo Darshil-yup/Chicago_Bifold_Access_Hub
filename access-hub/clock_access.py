@@ -177,7 +177,7 @@ def sync_cache(since: Optional[date] = None, full: bool = False) -> Optional[dic
     except EmailConfigUnavailable as e:
         logger.info("clock pull skipped: %s", e)
         return None
-    from Timesheet import db as tdb
+    from Timesheet import db as tdb, timesheets as tsheets
     conn = tdb.get_connection()
     waiting = _waiting_in_queue()
     res = {"read": len(rows), "added": 0, "updated": 0, "unchanged": 0, "unmapped": 0, "waiting": 0}
@@ -224,6 +224,10 @@ def sync_cache(since: Optional[date] = None, full: bool = False) -> Optional[dic
                 pass
             conn.execute("UPDATE clock_events SET clock_in = ?, clock_out = ?, no_lunch = ?, duration = ?, updated_at = ? WHERE id = ?",
                          (a["clock_in"], a["clock_out"], a["no_lunch"], dur, now.isoformat(), cur["id"]))
+            for field, old, new in (("in", cur["clock_in"], a["clock_in"]), ("out", cur["clock_out"], a["clock_out"])):
+                if (old or "")[:16] != (new or "")[:16]:         # a change made in Access: kept in the Hub's punch history
+                    tsheets.log_clock_change(conn, name, a["work_date"], "edit", field, old, new, source="access-sync", actor="Access",
+                                             at=now.isoformat())
             res["updated"] += 1
         conn.commit()
     except Exception:

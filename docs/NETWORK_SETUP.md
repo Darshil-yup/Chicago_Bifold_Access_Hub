@@ -84,6 +84,10 @@ When outbound email alerting is enabled:
   - Configure DKIM signing on your email tenant so alert and notification emails do not land in spam or junk folders.
   - Use a dedicated service account or application-specific password rather than a personal user login.
 
+## 7. Outbound web access for the customer follow-up page
+
+If the hosted follow-up page is used ([ADR-0014](architecture/adr/0014-hosted-follow-up-page-with-outbound-pull.md)), the Hub PC must be able to reach the page over **outbound TCP 443** (`*.netlify.app` or the company's own domain), about once a minute. No inbound rule is needed and the Hub PC is never reachable from the internet. If a proxy or content filter is in the way, answers simply wait on the hosted page until it is reachable. See [Integrations](architecture/INTEGRATIONS-AND-DEPENDENCIES.md).
+
 ## Troubleshooting
 
 | Symptom | Cause |
@@ -95,3 +99,4 @@ When outbound email alerting is enabled:
 | Works for you, not as a service | A mapped drive letter in `ACCESS_DB_PATH`: use the UNC path |
 | Email test fails with timeout | Outbound port 587 / 465 blocked on Hub PC firewall or router; or incorrect SMTP hostname |
 | Email test fails with auth error | Incorrect SMTP username/password, or provider requires an App Password / 2FA exception |
+| Customers answered but nothing changed in the Hub | The Hub cannot reach the follow-up page (outbound 443 blocked), or `FOLLOWUP_PULL_KEY` / `FOLLOWUP_SECRET` differ between the Hub and Netlify — check the *Customer follow-up page* status on the Users tab |

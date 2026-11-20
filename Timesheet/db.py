@@ -77,6 +77,20 @@ def _drop_pre_access_pto_cache(conn) -> None:
 EXTRA_SERVICE_ITEMS = (("PTO", "Holiday pay"),)
 
 
+PUNCH_LOG_DDL = (
+    "CREATE TABLE IF NOT EXISTS clock_punch_log (id INTEGER PRIMARY KEY AUTOINCREMENT, employee TEXT NOT NULL, "
+    "work_date TEXT NOT NULL, action TEXT NOT NULL, field TEXT NULL, old_value TEXT NULL, new_value TEXT NULL, "
+    "replaced INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'self', actor TEXT NULL, logged_at TEXT NOT NULL)",
+    "CREATE INDEX IF NOT EXISTS idx_punch_log_day ON clock_punch_log (employee, work_date, id)",
+)
+
+
+def ensure_punch_log(conn) -> None:
+    """Create the punch history table on a database that predates it (init_db does the same at start-up)."""
+    for stmt in PUNCH_LOG_DDL:
+        conn.execute(stmt)
+
+
 def init_db(db_path: str | None = None) -> None:
     """Create the schema if absent. Idempotent — safe on every startup."""
     conn = get_connection(db_path)
@@ -242,6 +256,24 @@ def init_db(db_path: str | None = None) -> None:
                 );
                 CREATE UNIQUE INDEX IF NOT EXISTS idx_clock_emp_date
                     ON clock_events (employee, work_date);
+
+                -- Append-only audit trail of every clock-in / clock-out / correction. NOT a source of hours: clock_events
+                -- holds the one effective value per day that hours, week sign-off and the Access sync read.
+                -- Only `replaced` is ever updated (set to 1 when a later record supersedes this one).
+                CREATE TABLE IF NOT EXISTS clock_punch_log (
+                    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+                    employee   TEXT NOT NULL,
+                    work_date  TEXT NOT NULL,              -- 'YYYY-MM-DD'
+                    action     TEXT NOT NULL,              -- in | out | edit
+                    field      TEXT NULL,                  -- in | out: which time this record is about
+                    old_value  TEXT NULL,                  -- ISO datetime before (NULL for a first punch)
+                    new_value  TEXT NULL,                  -- ISO datetime after (NULL when a time was cleared)
+                    replaced   INTEGER NOT NULL DEFAULT 0, -- 1 = a later record superseded this value
+                    source     TEXT NOT NULL DEFAULT 'self',   -- self | pin | edit | access-sync
+                    actor      TEXT NULL,
+                    logged_at  TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_punch_log_day ON clock_punch_log (employee, work_date, id);
 
                 CREATE TABLE IF NOT EXISTS settings (
                     key   TEXT PRIMARY KEY,

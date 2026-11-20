@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Current — verified against the code on 2026-10-08 |
+| **Status** | Current — verified against the code on 2026-11-20 (through `464b8c1`) |
 | **Audience** | Operators, the maintainer |
 | **Companion docs** | [Runbook](../RUNBOOK.md) · [Network setup](../NETWORK_SETUP.md) · [Backup and DR](BACKUP-AND-DISASTER-RECOVERY.md) |
 
@@ -56,8 +56,9 @@ Unauthenticated, no personal data, safe to expose to monitoring.
 
 ### What `/health` does not cover
 
-- The **email sender** and **reminder scheduler** threads are not reported in `workers`. A dead email thread is invisible here; check the
-  Email page's outbox for rows stuck in `pending`/`failed`.
+- The **email sender**, **reminder scheduler** and **follow-up pull** threads are not reported in `workers` (only `auto_sync` and `mirror_refresh` are). A dead email thread is invisible here; check the
+  Email page's outbox for rows stuck in `pending`/`failed`. A dead follow-up pull looks like "customers answered but nothing changed": check the *Customer follow-up page* status line on the Users tab and `followup_pull_last`.
+- **Access-backed cache freshness.** The mirror's age is reported, but the ~1-minute re-read of the Access-backed domains (settings, email, sign-off, time off, access levels…) has no age or success signal. If Access is read-only or a table is missing, one feature degrades quietly and the cause is in `hub.log`.
 - **Queue age** is not reported — only counts. A single `pending` row that has been stuck for a day looks the same as a fresh one.
 - **Backup freshness** is not reported ([Backup and DR](BACKUP-AND-DISASTER-RECOVERY.md) §2).
 - The **write-through** push for timesheets has no health signal; use Timesheets → Reconcile.
@@ -74,6 +75,9 @@ Unauthenticated, no personal data, safe to expose to monitoring.
 | Timesheet agreement with Access | Console → Timesheets → Reconcile | all weeks/days `match`; differences labelled `queued` clear on their own |
 | Email delivery | Console → Email → Outbox; `/api/email/status` | no `failed` rows; `status: ok` |
 | Reminder activity | Console → Inquiries → Reminders summary | series advancing; none stuck |
+| Customer answers arriving | Users tab *Customer follow-up page* status; the `customer_quote_response` alert; `T_Inquiry.Customer_Response_Date` | An answer is applied within ~`FOLLOWUP_PULL_SECONDS` of the customer clicking |
+| Weekly sign-off | Timesheets → week status; `timesheet_missing_submission` alert | Everyone with hours has submitted by the end of the week |
+| Pending time-off requests | Timesheets → PTO; `time_off_pending_reminder` | None older than a day |
 | Application log | `…\ProgramData\…\logs\hub.log` (+ `.1`–`.10`) | no repeating `ERROR` |
 | Service output | `logs\service-stdout.log`, `service-stderr.log` | no tracebacks at start-up |
 | Unauthenticated writes | `hub.log`: `UNAUTHENTICATED worker request` | none once `REQUIRE_WORKER_AUTH` is on |
@@ -93,24 +97,33 @@ These are proposals to agree with the owner, expressed so each can be measured f
 | Mirror freshness | `parts_age_seconds` | < 2 × refresh interval |
 | Timesheet integrity | mismatches (not `queued`) found by Reconcile | 0 |
 | Alert latency | outage start → admin email | < 10 minutes (needs the §1 poller) |
+| Customer-answer latency | customer clicks → applied in the Hub | < 2 minutes (`FOLLOWUP_PULL_SECONDS` plus a pull cycle) |
+| Access-change latency | edit in Access → visible in the Hub | < 2 minutes (`MIRROR_REFRESH_SECONDS`) |
 
 ## 5. Alerts
 
 ### Sent today (email, when email is enabled)
 
-| Event | When | De-duplication |
+There are **14 alert events**, seeded into Access `T_Email_AlertRules` (the rules are recorded in Access and re-read about once a minute — [ADR-0013](../architecture/adr/0013-access-holds-hub-records-hub-keeps-a-refreshed-copy.md)). All are enabled by default with **no recipients configured**, so nothing is delivered until an administrator adds recipients on the Email page.
+
+| Event | When | De-duplication / cadence |
 |---|---|---|
 | `queue_needs_review` | a queued transaction cannot sync and is parked | per row |
 | `hub_degraded` | `/health` transitions into `degraded` (**needs the §1 poller**) | one per 30 minutes |
 | `hub_recovered` | `/health` returns to `ok` from `degraded` | one per 30 minutes |
 | `pin_reset_requested` | a worker taps "Forgot PIN" | per request |
 | `change_request_submitted` / `change_request_decided` | a timesheet change is requested / approved / declined | per request |
+| `customer_quote_response` | a customer answered a quote follow-up email | per answer; set the recipient on the Email page |
+| `time_off_pending_reminder` | time-off requests still waiting for a decision after a day | one reminder a day until decided |
+| `time_off_revoked` | a worker revoked approved time off (a notice; the hours return to their balance) | per revocation |
+| `time_off_changed` | a manager edited or revoked a worker's request (the worker is also emailed at the address on their Access contact) | per change |
+| `timesheet_week_submitted` | a worker submitted their week (a notice; submitting locks the week) | per submission |
+| `timesheet_week_decided` | a week was reopened or locked again by a manager | per decision |
+| `timesheet_missing_submission` | workers with hours who have not submitted | once a day until submitted |
 | `test_message` | "Send test email" in the console | — |
-| Follow-up reminders | per series schedule, inside the business-hours window | once per due date |
+| Follow-up reminders (to customers) | per series schedule, inside the business-hours window (default 08:00–17:00 Chicago, Monday–Friday) | once per due date |
 
-All seven events are enabled by default with no recipients configured, so nothing is delivered until an administrator adds recipients on the Email page.
-
-Per-event recipients and on/off are edited in Console → Email → Rules. With **Send everything to** (test mode) set, all of them go
+Alerts with a "full copy and a view-only copy" recipient split are configured per rule. Per-event recipients and on/off are edited in Console → Email → Rules. With **Send everything to** (test mode) set, all of them go
 only to that address.
 
 ### Recommended additions

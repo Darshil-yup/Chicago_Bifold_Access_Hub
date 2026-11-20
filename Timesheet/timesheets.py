@@ -570,15 +570,51 @@ def save_week(employee: str, week_start: date, rows: list[dict], *, conn=None, t
 
 # ── clock in / out ──────────────────────────────────────────────────────────
 
+class PunchExists(Exception):
+    """
+    A clock-in (or clock-out) was tapped when that day already has one. Nothing was changed: the caller shows the worker the
+    earlier time and, if they confirm, repeats the punch with confirm_overwrite=True.
+    """
+
+    def __init__(self, attempted: str, existing: dict, at: str):
+        super().__init__(f"clock-{attempted} already recorded for the day")
+        self.attempted, self.existing, self.at = attempted, existing, at
+
+
+def _exec_log(conn, sql: str, args: tuple) -> None:
+    try:
+        conn.execute(sql, args)
+    except Exception as e:  # noqa: BLE001 - a database that predates the table: create it, then go on
+        if "no such table" not in str(e):
+            raise
+        tdb.ensure_punch_log(conn)
+        conn.execute(sql, args)
+
+
+def log_clock_change(conn, employee: str, work_date: str, action: str, field: str, old: str | None, new: str | None, *,
+                     source: str, actor: str | None, at: str | None = None) -> None:
+    """
+    Append one record to the punch history (clock_punch_log), in the caller's transaction. When a value is being replaced, the
+    earlier records for that time are flagged `replaced` (the only column ever updated). The history is an audit trail only: hours
+    are always read from clock_events.
+    """
+    at = at or datetime.now().isoformat(timespec="seconds")
+    if old is not None:
+        _exec_log(conn, "UPDATE clock_punch_log SET replaced = 1 WHERE employee = ? AND work_date = ? AND field = ? AND replaced = 0",
+                  (employee, work_date, field))
+    _exec_log(conn, "INSERT INTO clock_punch_log (employee, work_date, action, field, old_value, new_value, replaced, source, actor, logged_at) "
+                    "VALUES (?,?,?,?,?,?,0,?,?,?)", (employee, work_date, action, field, old, new, source, actor, at))
+
+
 def punch(employee: str, kind: str, *, no_lunch: bool = False, when: datetime | None = None,
-          conn=None) -> dict:
+          conn=None, confirm_overwrite: bool = False, source: str = "self", actor: str | None = None) -> dict:
     """
     Record a clock-in or clock-out for today.
 
-    One row per employee per day, as the workbook enforced: punching twice
-    overwrites, which is what its "you have already clocked-in today, overwrite?"
-    prompt did once the user said yes. Duration follows the workbook formula —
-    (out − in) less a half-hour lunch unless `no_lunch`.
+    One row per employee per day, as the workbook enforced. The workbook asked "you have already clocked-in today, overwrite?"
+    before a second punch replaced the first; here that question is `PunchExists`, raised (and nothing changed) when the day
+    already has that punch and `confirm_overwrite` is False. Every punch is also appended to the history (clock_punch_log) in the
+    same transaction. Duration follows the workbook formula - (out - in) less a half-hour lunch unless `no_lunch`.
     """
     if kind not in ("in", "out"):
         raise ValueError("kind must be 'in' or 'out'")
@@ -606,6 +642,9 @@ def punch(employee: str, kind: str, *, no_lunch: bool = False, when: datetime | 
 
             clock_in = row["clock_in"] if row else None
             clock_out = row["clock_out"] if row else None
+            previous = clock_in if kind == "in" else clock_out
+            if previous and not confirm_overwrite:
+                raise PunchExists(kind, {"clock_in": clock_in, "clock_out": clock_out}, stamp)
             if kind == "in":
                 clock_in = stamp
             else:
@@ -639,12 +678,55 @@ def punch(employee: str, kind: str, *, no_lunch: bool = False, when: datetime | 
                     (next_id, employee, today, clock_in, clock_out,
                      int(no_lunch), duration, stamp),
                 )
+            log_clock_change(conn, employee, today, kind, kind, previous, stamp, source=source, actor=actor or employee, at=stamp)
 
         return {
             "employee": employee, "work_date": today,
             "clock_in": clock_in, "clock_out": clock_out,
             "no_lunch": no_lunch, "duration": duration,
         }
+    finally:
+        if own:
+            conn.close()
+
+
+def punch_flags(conn, start: date, end: date, employee: str | None = None) -> dict:
+    """{(employee lower-cased, 'YYYY-MM-DD'): (records kept, any replaced, any correction)} for the days in a range, for the history chip."""
+    sql = ("SELECT lower(trim(employee)) AS e, work_date, COUNT(*) AS n, MAX(replaced) AS r, MAX(action = 'edit') AS ed FROM clock_punch_log "
+           "WHERE work_date BETWEEN ? AND ?")
+    args: list = [start.isoformat(), end.isoformat()]
+    if employee:
+        sql += " AND lower(trim(employee)) = ?"
+        args.append(employee.strip().lower())
+    try:
+        return {(r["e"], r["work_date"]): (r["n"], bool(r["r"]), bool(r["ed"])) for r in conn.execute(sql + " GROUP BY e, work_date", args)}
+    except Exception:  # noqa: BLE001            # a database from before the history existed
+        return {}
+
+
+def flag_fields(flags: dict, employee: str, work_date: str) -> dict:
+    """The history-chip fields a clock log row carries: records kept, whether a value was replaced, whether it was corrected."""
+    n, replaced, edited = flags.get((str(employee).strip().lower(), work_date), (0, False, False))
+    return {"punches": n, "replaced": replaced, "edited": edited}
+
+
+def punch_history(employee: str, work_date: str, *, conn=None) -> dict:
+    """The kept records for one employee-day, oldest first (newest last), with the effective clock-in / clock-out beside them."""
+    own = conn is None
+    conn = conn or tdb.get_connection()
+    try:
+        eff = conn.execute("SELECT clock_in, clock_out FROM clock_events WHERE employee = ? AND work_date = ? COLLATE NOCASE",
+                           (employee, work_date)).fetchone()
+        try:
+            recs = [dict(r) for r in conn.execute(
+                "SELECT id, action, field, old_value, new_value, replaced, source, actor, logged_at FROM clock_punch_log "
+                "WHERE lower(trim(employee)) = ? AND work_date = ? ORDER BY id", (employee.strip().lower(), work_date))]
+        except Exception:  # noqa: BLE001 - a database from before the history existed
+            recs = []
+        for r in recs:
+            r["replaced"] = bool(r["replaced"])
+        return {"employee": employee, "date": work_date, "records": recs,
+                "effective": {"clock_in": eff["clock_in"] if eff else None, "clock_out": eff["clock_out"] if eff else None}}
     finally:
         if own:
             conn.close()

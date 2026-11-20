@@ -8,14 +8,21 @@ in a VBA module.
 
 Open it at **`http://<hub-host>:8000/timesheet`**.
 
-> **Status (2026-10-09).** This module began as a self-contained replacement with its own SQLite file as the system of
-> record. That is **no longer true**: Access is now the record for hours and clock punches. Every save is queued and pushed to
-> Access immediately (write-through), read back and verified, and can be cross-checked with the console's *Reconcile* view.
-> `timesheet.db` is the working copy the screens read, and the only home of timesheet PIN hashes and change requests.
-> See [ADR-0004](../docs/architecture/adr/0004-access-is-the-record-for-timesheets-write-through-and-reconcile.md) and
-> [Data architecture](../docs/architecture/DATA-ARCHITECTURE.md). The design notes below (weeks, validation, the workbook
-> deviations) remain accurate. Where this file says the module "owns" its database or that `timesheet.db` is "the system of
-> record", read it with this status in mind.
+> **Status (2026-11-20).** This module began as a self-contained replacement with its own SQLite file as the system of
+> record. That is **no longer true**: **Access is the record** for hours, punches, time off, weekly sign-off, access levels and
+> workers' PINs. `timesheet.db` is the copy the screens read (refreshed from Access about once a minute), and it is the home only of
+> timesheet **change requests** and the session-signing key. Every save is queued and pushed to Access immediately (write-through),
+> read back and verified, and can be cross-checked with the console's *Reconcile* view.
+> See [ADR-0004](../docs/architecture/adr/0004-access-is-the-record-for-timesheets-write-through-and-reconcile.md),
+> [ADR-0013](../docs/architecture/adr/0013-access-holds-hub-records-hub-keeps-a-refreshed-copy.md) and
+> [Data architecture](../docs/architecture/DATA-ARCHITECTURE.md).
+>
+> **Added since the workbook was replaced:** weekly sign-off (submit, lock, reopen), time off / PTO with balances and approvals,
+> a role × resource access-level table (editable per worker), a clock log with ranges and filters, logged ≤ clocked and 15-minute
+> paid-hour rules, Admin / Self view, an Employee Handbook link, and CSV / Excel / PDF / QuickBooks `.IIF` exports.
+> **Removed:** bank-hours recall (1.6.0). The workbook mapping table and design notes below remain accurate for what they describe;
+> where they say the module "owns" its database, read this banner. Everything is described in
+> [Functional overview](../docs/product/FUNCTIONAL-OVERVIEW.md).
 
 ---
 
@@ -41,8 +48,8 @@ stateDiagram-v2
 | `Clock_In-Out` table + `UF_ClkPswd` form | `/timesheet/clock` — name + PIN every punch, one row per person per day |
 | Column `O` error messages, `M33 <> 0` save guard | Per-row validation, shown live and re-checked on save |
 | `SaveTimesheet` macro writing the hidden `DB` sheet | `PUT /api/timesheet/week`, one transaction |
-| `PreviousWeek` / `NextWeek` macros | Week arrows (admin only) |
-| `RecallBankHours` macro | **Recall** on a banked row (admin only) |
+| `PreviousWeek` / `NextWeek` macros | Week arrows; which weeks a person may open is decided by their access level (*View current week* / *View previous weeks*) |
+| `RecallBankHours` macro | *Removed in 1.6.0* (legacy Bank/Pay values still round-trip to Access) |
 | `Job Hours` sheet | **Job hours** tab |
 | `Job-Emp Hours` sheet | The **Break down** picker on that tab |
 | `Employee Hours` sheet | **Employee hours** tab |
@@ -74,22 +81,19 @@ mate's clock. Failures are rate-limited exactly like a sign-in.
 > inside that session, without re-entering the PIN (the shared-terminal risk above does not apply on their own open page). The
 > walk-up terminal at `/timesheet/clock` is unchanged and still asks for name + PIN every time.
 
-| | Employee | Admin |
-|---|---|---|
-| Read / write **own** current week | yes | yes |
-| Read / write **anyone's** week | no | yes |
-| Move to another week | no | yes |
-| Edit a **past** week | no | yes |
-| Recall banked hours | no | yes |
-| Clock in / out | own clock only (PIN each time) | own clock only (PIN each time) |
+**Who can do what** is no longer a two-column Employee/Admin table. It is a table of role × resource × permission
+(Employee, Supervisor, Accountant, Sales, Data Entry, Admin), recorded in Access and editable per worker, checked on every request:
+see [Access control and roles](../docs/security/ACCESS-CONTROL-AND-ROLES.md). By default an Employee reads and writes their own current
+week and time off and sees their own clock; a Supervisor can *view* everyone's time, clock and time off; an Accountant can also
+*edit* other people's current week; only an Admin can edit past weeks or anyone's clock. A submitted week is locked until a manager
+reopens it.
 
 Scoping is enforced on every request, not by hiding buttons. The workbook's
 equivalent — `WSt.Protect "CBFTimesheet21&"` and hidden columns — protected
 nothing, since the password was a literal in `TimeSht.bas`.
 
-Admin is still one shared password, as it was in Excel. Promoting individual
-people to an admin role is a schema change away (`employees.role`) whenever
-that is wanted.
+Admin unlock is still one shared password, as it was in Excel; the owner can now set a new one on the dashboard (it is stored
+as a hash in Access `T_Hub_Settings`). Individual people can hold the Admin **role** through the access-level table.
 
 ---
 

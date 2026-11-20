@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Accepted for the worker app (`T_AppUsers`). **Narrowed for timesheet staff by [ADR-0015](0015-owner-visible-timesheet-pins-shared-with-access.md)**: their 4-digit PIN is also kept in clear text and shared with Access. Lock-out limits are now editable on the dashboard (`T_Hub_Settings`), defaults unchanged. |
 | **Date** | 2026-09-05 (`1f4e272`, `84638b4`) |
 
 ## Context

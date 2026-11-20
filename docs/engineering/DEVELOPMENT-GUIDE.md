@@ -13,20 +13,27 @@
 ```
 .
 ├── access-hub/            The Hub: FastAPI app, auth, queue, mirror, Access writer, console, tests
-│   ├── mailer/            Email outbox, providers, reminders, templates, DPAPI secrets
-│   ├── mirror/            Read mirror: store, refresh from Access, routes, images
-│   ├── migrations/        Numbered, idempotent scripts applied to the client's Access DB
+│   ├── *_access.py        One module per Access-backed domain (email, outbox, follow-up, access levels,
+│   │                      sign-off, time off, workers, entries, clock, contacts, board, service items)
+│   ├── mailer/            Email outbox, providers, reminders, templates, DPAPI secrets, follow-up pull
+│   ├── mirror/            Read mirror: store, refresh (also re-reads every Access-backed domain), routes, images
+│   ├── migrations/        The first nine numbered Access scripts (later changes: deploy/database-changes)
+│   ├── golden_exports/    Saved CSVs the export tests compare against
 │   ├── tools/             CLIs: load test, schema introspection, DB preparation, API-reference generator
-│   ├── templates/ static/ Console pages and assets
-│   └── test_*.py          54 test modules
-├── Timesheet/             Timesheet module: routes, auth, weeks, reports, importer, page, tests
+│   ├── templates/ static/ Console pages (dashboard.html is ~9,700 lines) and assets
+│   └── test_*.py          111 test modules
+├── Timesheet/             Timesheet module: routes, auth, access levels, weeks, sign-off, PTO, IIF, importer, page, tests (14 modules)
+├── followup/              The hosted customer follow-up page: site/ (Netlify), email layout, preview, build_site.py
 ├── inventory/frontend/    Worker app (React Native / Expo, TypeScript)
 ├── inventory/backend/     LEGACY Google Sheets server (retired; kept for reference)
 ├── deploy/
-│   ├── installer/         Inno Setup script, PyInstaller spec, wizard, updater (hub_update/), DB-upgrade CLI
+│   ├── installer/         Inno Setup script, PyInstaller spec, wizard, updater (hub_update/), DB-upgrade CLI,
+│   │                      delivery/ (client-facing files), module-src/ (update-module sources), seed/
+│   ├── database-changes/  The Access upgrade tool (schema version 11) and the data-merge tool, with their tests
+│   ├── manager/           Access Hub Manager (windowed Update / Merge data / Follow-up keys program)
 │   ├── webroot/           Built worker web bundle served by the Hub (tracked)
 │   └── *.ps1, *.bat      Older PowerShell install path, backup, network checks
-├── docs/                  This documentation
+├── docs/                  This documentation (index: docs/README.md)
 ├── production/ dist/ build/   Local build and client data — gitignored, never commit
 └── .env                   Local secrets — gitignored
 ```
@@ -126,6 +133,21 @@ Touch every place that enumerates types, or `GET /api/queue` will start returnin
 3. Add it to `CLIENT_DATABASE_CHANGES.md` and to the upgrade tool, with preview and verify.
 4. Apply to the **dev copy**, then ship in a `migrations` module. A rollback cannot undo it.
 
+### Add an Access-backed domain (a new kind of Hub-owned record)
+
+The standing rule is that business data and settings live in Access; the Hub keeps a refreshed copy ([ADR-0013](../architecture/adr/0013-access-holds-hub-records-hub-keeps-a-refreshed-copy.md)). **Ask the owner before adding a Hub-only store.**
+
+1. Add the Access table(s) to `deploy/database-changes/upgrade_database.py` and `manual_changes.sql`, bump `SCHEMA_VERSION`, and add them to [ACCESS-DATABASE-CHANGES-LIST.md](../ACCESS-DATABASE-CHANGES-LIST.md).
+2. Write `<domain>_access.py` with a real ODBC backend, an in-memory `MemoryBackend` for tests, and a `sync_cache()`. Probe for the table and **degrade one feature** when it is missing — never fail start-up.
+3. Choose the write order deliberately and say so in the docstring: *Access first* (settings, rules) or *Hub first with an `access_dirty` mark* (anything saved on a worker's request path).
+4. Never overwrite a row changed in the last 30 seconds or still marked dirty; Access wins any other conflict.
+5. Register `sync_cache` in `mirror/refresh.py` (`refresh_all`) **and** in `lifespan()` in `main.py` (each in its own `try`).
+6. Test it against the in-memory backend, including "Access unavailable" and "table missing".
+
+### Add an export
+
+Build `(title, columns, rows, meta)` once and return `export_formats.respond_export(fmt, …)` with `?format=csv|xlsx|pdf` (csv by default). Add a golden file if the CSV is consumed elsewhere. Do not hand-roll `csv.writer` in a route. See [ADR-0016](../architecture/adr/0016-one-export-engine-with-byte-stable-csv.md); note the CSV formula-injection gap.
+
 ### Add a setting
 
 Add it to `config.py` with `_bool`/`_int` and a safe default; add it to [CONFIGURATION-REFERENCE.md](../operations/CONFIGURATION-REFERENCE.md). If an operator should change it live, store it in `app_settings` and read it per use, as auto-sync does.
@@ -156,6 +178,11 @@ Never `Path(__file__).parent / "templates"` on its own. In the frozen exe, data 
 | When verifying Access contents, read from a **new process**. | A long-lived connection serves stale pages. |
 | A queued row that has left `pending` (superseded) must never be written. | Stale snapshots erased clock-outs. |
 | Tests must never reach the live Access file. | It has happened once; see [Testing strategy](TESTING-STRATEGY.md#4-hermetic-by-construction-conftestpy). |
+| Business data and settings live in Access; the Hub caches and never becomes a second place people maintain. | Owner's standing rule ([ADR-0013](../architecture/adr/0013-access-holds-hub-records-hub-keeps-a-refreshed-copy.md), [Roadmap R-25](../ROADMAP.md)). |
+| A timesheet line naming an unknown job or service item is **parked for review**, not created. | A typo must never become a permanent contact in the client's database (`TS_AUTO_PROVISION=0`). |
+| Mirror and settings changes are visible in the Hub only after the next refresh (~60 s installed). | Do not write a test or a screen that expects an Access edit to appear instantly. |
+| Fail one feature, never start-up. | A missing Access table (older schema) must degrade that feature only. |
+| The hosted page and the Hub share one token format. | Changing `mailer/action_token.py` without `followup/site/lib/shared.mjs` silently breaks every emailed link. |
 | Pre-validate before touching Access; one transaction per document. | Orphan header rows. |
 
 ## 7. Debugging

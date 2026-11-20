@@ -110,11 +110,13 @@ class PunchRequest(BaseModel):
     pin: str = Field(min_length=1)
     kind: str = Field(pattern="^(in|out)$")
     no_lunch: bool = False
+    confirm_overwrite: bool = False          # the worker saw the "replace it?" question and said yes
 
 
 class SelfPunchRequest(BaseModel):
     kind: str = Field(pattern="^(in|out)$")
     no_lunch: bool = False
+    confirm_overwrite: bool = False
 
 
 class TimeOffDay(BaseModel):
@@ -1352,6 +1354,22 @@ def clock_daily(day: str | None = Query(default=None, alias="date"), user: dict 
         conn.close()
 
 
+@api.get("/clock/history")
+def clock_history(employee: str | None = None, day: str | None = Query(default=None, alias="date"), user: dict = Depends(current_user)):
+    """
+    Every punch record kept for one person on one day, oldest first (newest last): clock-ins, clock-outs and corrections, with the
+    earlier value of each replaced one, who made it and when. `effective` is the value the timesheet uses. Same permission as the
+    clock log: your own day, or someone else's where the access level allows (an earlier week needs "View previous weeks").
+    This is an audit trail; the hours are always worked out from `effective`.
+    """
+    try:
+        the_day = date.fromisoformat(day) if day else date.today()
+    except ValueError:
+        raise HTTPException(status_code=400, detail=f"'{day}' is not a date (YYYY-MM-DD).")
+    who = _scoped(user, employee, resource=CLOCK, week=weeks.week_start(the_day))
+    return timesheets.punch_history(who, the_day.isoformat())
+
+
 DEFAULT_LOG_DAYS = 90        # the clock log and the history open on the last 90 days; the person can widen it
 
 
@@ -1387,6 +1405,7 @@ def my_clock_log(employee: str | None = None, date_from: str | None = Query(defa
     try:
         rows = []
         by_week: dict = {}
+        flags = timesheets.punch_flags(conn, start, end, who)
         for r in conn.execute("SELECT work_date, clock_in, clock_out, no_lunch, duration FROM clock_events "
                               "WHERE employee = ? AND work_date BETWEEN ? AND ? ORDER BY work_date DESC",
                               (who, start.isoformat(), end.isoformat())):
@@ -1395,7 +1414,8 @@ def my_clock_log(employee: str | None = None, date_from: str | None = Query(defa
             wk = weeks.week_start(d).isoformat()
             rows.append({"date": r["work_date"], "weekday": d.strftime("%a"), "week_start": wk, "clock_in": r["clock_in"],
                          "clock_out": r["clock_out"], "lunch_taken": not bool(r["no_lunch"]), "hours": hours,
-                         "open": bool(r["clock_in"] and not r["clock_out"])})
+                         "open": bool(r["clock_in"] and not r["clock_out"]),
+                         **timesheets.flag_fields(flags, who, r["work_date"])})
             by_week[wk] = round(by_week.get(wk, 0.0) + (hours or 0.0), 2)
         return {"employee": who, "from": start.isoformat(), "to": end.isoformat(), "clamped": clamped, "rows": rows,
                 "week_totals": by_week, "total_hours": round(sum(by_week.values()), 2), "days": len(rows)}
@@ -1440,6 +1460,7 @@ def clock_log(employee: str | None = None, date_from: str | None = Query(default
     try:
         punches = []
         by_week: dict = {}
+        flags = timesheets.punch_flags(conn, start, end, who or None)
         for r in conn.execute(sql, args):
             d = date.fromisoformat(r["work_date"])
             wk = weeks.week_start(d).isoformat()
@@ -1447,7 +1468,8 @@ def clock_log(employee: str | None = None, date_from: str | None = Query(default
             punches.append({"employee": r["employee"], "date": r["work_date"], "weekday": d.strftime("%a"), "week_start": wk,
                             "clock_in": r["clock_in"], "clock_out": r["clock_out"], "lunch_taken": not bool(r["no_lunch"]),
                             "hours": hours, "open": bool(r["clock_in"] and not r["clock_out"]),
-                            "state": "none" if not r["clock_in"] else ("out" if r["clock_out"] else "in")})
+                            "state": "none" if not r["clock_in"] else ("out" if r["clock_out"] else "in"),
+                            **timesheets.flag_fields(flags, r["employee"], r["work_date"])})
             by_week[wk] = round(by_week.get(wk, 0.0) + (hours or 0.0), 2)
         rows = list(punches)
         if start == end and not who:                    # one day: show who did not clock in
@@ -1535,11 +1557,41 @@ def edit_clock_day(body: ClockEditBody, user: dict = Depends(current_user)):
                 nid = conn.execute("SELECT COALESCE(MAX(id), 0) + 1 FROM clock_events").fetchone()[0]
                 conn.execute("INSERT INTO clock_events (id, employee, work_date, clock_in, clock_out, no_lunch, duration, updated_at) VALUES (?,?,?,?,?,?,?,?)",
                              (nid, who, day.isoformat(), cin, cout, int(no_lunch), duration, stamp))
+            # a deliberate correction: no prompt, but every time it changes is kept in the punch history
+            for field, old, new in (("in", row["clock_in"] if row else None, cin), ("out", row["clock_out"] if row else None, cout)):
+                if old != new:
+                    timesheets.log_clock_change(conn, who, day.isoformat(), "edit", field, old, new, source="edit", actor=user["name"], at=stamp)
     finally:
         conn.close()
     log.info("clock for %s on %s set to %s - %s by %s", who, day, cin, cout, user["name"])
     queued = _enqueue_clock(who, day, actor=user["name"])
     return {"employee": who, "work_date": day.isoformat(), "clock_in": cin, "clock_out": cout, "no_lunch": no_lunch, "hours": duration, "queued": queued}
+
+
+def _clock_time_text(iso: str | None) -> str:
+    """'2026-07-06T07:02:00' as '7:02 AM'."""
+    try:
+        d = datetime.fromisoformat(iso)
+    except (TypeError, ValueError):
+        return ""
+    return f"{d.hour % 12 or 12}:{d.minute:02d} {'AM' if d.hour < 12 else 'PM'}"
+
+
+def _punch_or_ask(name: str, body, *, source: str) -> dict:
+    """
+    Punch for `name`. A second clock-in (or clock-out) on a day that already has one is not applied silently: the reply is a 409
+    carrying the earlier time, and the worker's confirmation (the same request with confirm_overwrite=true) replaces it. The person is
+    always the one who signed in / gave the PIN, so a confirmation can only ever replace their own punch for today.
+    """
+    try:
+        return timesheets.punch(name, body.kind, no_lunch=body.no_lunch, confirm_overwrite=body.confirm_overwrite, source=source, actor=name)
+    except timesheets.PunchExists as e:
+        word = "clocked in" if e.attempted == "in" else "clocked out"
+        had = e.existing["clock_in" if e.attempted == "in" else "clock_out"]
+        raise HTTPException(status_code=409, detail={
+            "code": "punch_exists",
+            "message": f"You already {word} today at {_clock_time_text(had)}. Clock {e.attempted} again at {_clock_time_text(e.at)} and replace it?",
+            "existing": e.existing, "attempted": e.attempted, "at": e.at})
 
 
 @api.post("/clock")
@@ -1577,7 +1629,7 @@ def post_clock(body: PunchRequest):
         raise HTTPException(status_code=401, detail="Incorrect name or PIN.")
 
     auth.record_success(name)
-    punched = timesheets.punch(row["name"], body.kind, no_lunch=body.no_lunch)
+    punched = _punch_or_ask(row["name"], body, source="pin")
     _enqueue_clock(row["name"], punched["work_date"])
     return punched
 
@@ -1600,7 +1652,7 @@ def post_clock_self(body: SelfPunchRequest, user: dict = Depends(current_user)):
     `?employee=` - an admin looking at someone else's week must not be able
     to punch that person's clock without their PIN.
     """
-    punched = timesheets.punch(user["name"], body.kind, no_lunch=body.no_lunch)
+    punched = _punch_or_ask(user["name"], body, source="self")
     _enqueue_clock(user["name"], punched["work_date"])
     return punched
 

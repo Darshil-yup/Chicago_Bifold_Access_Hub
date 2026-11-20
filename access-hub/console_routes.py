@@ -28,6 +28,7 @@ import dashboard_auth
 from export_formats import Col, render_request, respond_export
 from Timesheet import db as tdb
 from Timesheet import iif as tsiif
+from Timesheet import timesheets as tsheets
 from Timesheet import weeks
 from Timesheet import reports as tsreports
 
@@ -712,11 +713,13 @@ def clock_detail(
             params.append(emp)
         sql += " ORDER BY work_date DESC, employee, clock_in"
 
+        flags = tsheets.punch_flags(conn, start, end, emp or None)
         rows = [
             {
                 "id": r["id"],
                 "employee": r["employee"],
                 "work_date": r["work_date"],
+                **tsheets.flag_fields(flags, r["employee"], r["work_date"]),
                 "clock_in": r["clock_in"],
                 "clock_out": r["clock_out"],
                 "no_lunch": bool(r["no_lunch"]),
@@ -742,6 +745,21 @@ def clock_detail(
                 "open": sum(1 for r in rows if r["open"]),
             },
         }
+    finally:
+        conn.close()
+
+
+@router.get("/clock/history")
+def clock_history(employee: str = Query(min_length=1), day: str = Query(alias="date")):
+    """
+    Every punch record kept for one person on one day, oldest first (newest last): who punched or corrected what, the earlier value
+    of each replaced one, and the effective clock-in / clock-out the hours use. An audit trail; it never feeds the hours.
+    """
+    d = _parse_iso_date(day)
+    conn = _conn()
+    try:
+        name = conn.execute("SELECT name FROM employees WHERE name = ? COLLATE NOCASE", (employee.strip(),)).fetchone()
+        return tsheets.punch_history(name["name"] if name else employee.strip(), d.isoformat(), conn=conn)
     finally:
         conn.close()
 
@@ -825,6 +843,12 @@ def clock_patch(clock_id: int, body: ClockPatch):
                 (merged["clock_in"], merged["clock_out"], int(merged["no_lunch"]),
                  merged["work_date"], duration, datetime.now().isoformat(timespec="seconds"), clock_id),
             )
+            # a deliberate correction: no prompt, every changed time is kept in the punch history
+            same_day = merged["work_date"] == row["work_date"]
+            for field, old, new in (("in", row["clock_in"], merged["clock_in"]), ("out", row["clock_out"], merged["clock_out"])):
+                if (old != new or not same_day) and (old is not None or new is not None):
+                    tsheets.log_clock_change(conn, row["employee"], merged["work_date"], "edit", field, old if same_day else None, new,
+                                             source="edit", actor="Sunil")
         logger.info("Admin edited clock event %s (%s)", clock_id, row["employee"])
         # Access is the record for punches: push the corrected day, and if the
         # punch moved to another day, clear the day it left.

@@ -2,7 +2,7 @@
 
 > **Generated file — do not edit by hand.** Regenerate with `python access-hub/tools/gen_api_reference.py`; CI can verify it with `--check`. It is built from the live route table, so it matches the code.
 
-The Hub exposes **221 endpoints** over HTTP on port 8000 (interactive docs at `/docs`, schema at `/openapi.json`).
+The Hub exposes **223 endpoints** over HTTP on port 8000 (interactive docs at `/docs`, schema at `/openapi.json`).
 
 ## Authentication classes
 
@@ -12,9 +12,8 @@ The Hub exposes **221 endpoints** over HTTP on port 8000 (interactive docs at `/
 | Console session | `cbf_hub_dash` cookie (HMAC-signed) — or request IP on `DASHBOARD_IP_ALLOWLIST` | `POST /dashboard/login`, `POST /login` | `DASHBOARD_SESSION_HOURS` (12 h) |
 | Worker token* | `Authorization: Bearer <name>.<role>.<expiry>.<mac>` | `POST /api/auth/login` | 12 h |
 | Timesheet token | `Authorization: Bearer <b64 payload>.<mac>` | `POST /api/timesheet/auth/login` | 12 h |
-| Timesheet elevated | Timesheet token whose role is admin, manager, payroll or accountant | as above | 12 h |
-| Timesheet viewer | Timesheet token whose role is supervisor, admin, manager, payroll or accountant (may see everyone's hours) | as above | 12 h |
-| Timesheet admin | Timesheet token whose role is admin | `POST /api/timesheet/auth/admin` or admin login | 12 h |
+| Timesheet access level: … | Timesheet token **and** the role's permission on that resource, from the role x resource table recorded in Access (edit others' time log, view others' time log, view job hours, view clock log, view project status) — see [Access control and roles](../security/ACCESS-CONTROL-AND-ROLES.md) | as above | 12 h |
+| Timesheet admin | Timesheet token whose role is admin | `POST /api/timesheet/auth/admin` (shared admin-unlock password) or admin login | 12 h |
 
 \* **Worker token is accepted, not required, by default.** While `REQUIRE_WORKER_AUTH` is off (the shipped default) these endpoints let an unauthenticated caller through and log a warning. See [Security](../security/SECURITY.md#7-known-gaps-and-accepted-risks) and [ADR-0010](../architecture/adr/0010-staged-enforcement-of-worker-auth.md).
 
@@ -121,7 +120,7 @@ Weekly grid, clock terminal, reports, change requests.
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| `GET` | `/api/timesheet/approvals` | Timesheet viewer | Every worker's sign-off state for one week, with the hours on it. |
+| `GET` | `/api/timesheet/approvals` | Timesheet access level: view others | Every worker's sign-off state for one week, with the hours on it. |
 | `POST` | `/api/timesheet/auth/admin` | Timesheet token | Upgrade the current session to admin — the workbook's ADMIN-LK padlock. |
 | `POST` | `/api/timesheet/auth/change-pin` | Timesheet token | A worker resets their own PIN. |
 | `POST` | `/api/timesheet/auth/login` | None | Employee sign-in. Same answer for a bad name and a bad PIN. |
@@ -130,9 +129,10 @@ Weekly grid, clock terminal, reports, change requests.
 | `POST` | `/api/timesheet/change-requests` | Timesheet token | Submit a timesheet change request for the Access Hub Server Admin to review. |
 | `GET` | `/api/timesheet/clock` | Timesheet token | Today's punch for an employee, or null if they have not clocked in. |
 | `POST` | `/api/timesheet/clock` | None | Clock in or out. Name and PIN every time, and no session is created. |
-| `GET` | `/api/timesheet/clock/daily` | Timesheet token | Everyone's clock-in and clock-out for one day, for the roles that may see the whole shop (supervisor, manager, payroll, |
+| `GET` | `/api/timesheet/clock/daily` | Timesheet access level: view clock log | Everyone's clock-in and clock-out for one day, for the roles that may see the whole shop (supervisor, manager, payroll, |
 | `PUT` | `/api/timesheet/clock/day` | Timesheet token | Correct (or add) one person's clock-in / clock-out for one day. Allowed for whoever the access level says may edit the Clock Log, for |
-| `GET` | `/api/timesheet/clock/log` | Timesheet token | Everyone's clock-in / clock-out over a date range, newest day first then by name, filtered by date, week and employee (blank |
+| `GET` | `/api/timesheet/clock/history` | Timesheet token | Every punch record kept for one person on one day, oldest first (newest last): clock-ins, clock-outs and corrections, with the |
+| `GET` | `/api/timesheet/clock/log` | Timesheet access level: view clock log | Everyone's clock-in / clock-out over a date range, newest day first then by name, filtered by date, week and employee (blank |
 | `GET` | `/api/timesheet/clock/mine` | Timesheet token | A worker's own clock-in / clock-out log, a day per line, newest first, with each week's total. It is the Hub's copy of what Access |
 | `POST` | `/api/timesheet/clock/self` | Timesheet token | Clock in/out for whoever this Bearer token belongs to. No PIN. |
 | `GET` | `/api/timesheet/export.csv` | None | Export of timesheet lines with daily hours and employee clocked totals: CSV by default, or `?format=xlsx\|pdf`. |
@@ -144,10 +144,10 @@ Weekly grid, clock terminal, reports, change requests.
 | `POST` | `/api/timesheet/pto/confirm` | Timesheet token | The worker agrees with their beginning balance for the year (open 1 to 15 January). |
 | `GET` | `/api/timesheet/reference` | None | Everything the entry screen's dropdowns need, in one call. |
 | `GET` | `/api/timesheet/reports/employee-hours` | Timesheet token | Weekly Project / Overhead / Training / PTO split. |
-| `GET` | `/api/timesheet/reports/job-employee-hours` | Timesheet token |  |
-| `GET` | `/api/timesheet/reports/job-hours` | Timesheet token | Hours per job. All time unless a date range is given; `q` matches job or customer; `active_only` keeps the jobs on the Access job list. |
+| `GET` | `/api/timesheet/reports/job-employee-hours` | Timesheet access level: view job hours |  |
+| `GET` | `/api/timesheet/reports/job-hours` | Timesheet access level: view job hours | Hours per job. All time unless a date range is given; `q` matches job or customer; `active_only` keeps the jobs on the Access job list. |
 | `GET` | `/api/timesheet/reports/my-job-hours` | Timesheet token | Jobs the worker has logged hours on, with each job's allotted hours against what it has used (green / red). |
-| `GET` | `/api/timesheet/reports/project-status` | Timesheet token |  |
+| `GET` | `/api/timesheet/reports/project-status` | Timesheet access level: view project status |  |
 | `GET` | `/api/timesheet/time-off-requests` | Timesheet token | The signed-in worker's own time-off requests, newest first (from Access, through the Hub's cache). |
 | `POST` | `/api/timesheet/time-off-requests` | Timesheet token | Ask for time off. One request is stored per timesheet week (the approval adds a "Time Off" line |
 | `GET` | `/api/timesheet/time-off-requests/all` | Timesheet token | Every worker's time-off requests (who, which days, how many hours, the decision) for a supervisor - filtered by worker and by |
@@ -156,9 +156,9 @@ Weekly grid, clock terminal, reports, change requests.
 | `POST` | `/api/timesheet/time-off-requests/{request_id}/revoke` | Timesheet token | Give back a time-off request in any state (waiting, approved or declined). A worker revokes their own; a manager with "edit others" |
 | `GET` | `/api/timesheet/week` | Timesheet token | One employee-week: lines, daily totals, clock figures. |
 | `PUT` | `/api/timesheet/week` | Timesheet token | Replace an employee-week. Refuses on any validation error, as Excel did. |
-| `POST` | `/api/timesheet/week/lock` | Timesheet elevated | Close an unlocked past week again. |
+| `POST` | `/api/timesheet/week/lock` | Timesheet access level: edit others | Close an unlocked past week again. |
 | `POST` | `/api/timesheet/week/submit` | Timesheet token | Submit the week (from Friday, or the last working day before a Friday holiday). Final: it locks the sheet and the owner is told. A manager may submit for a worker. |
-| `POST` | `/api/timesheet/week/unlock` | Timesheet elevated | Reopen a submitted or past week so it can be corrected directly; it is submitted again afterwards. |
+| `POST` | `/api/timesheet/week/unlock` | Timesheet access level: edit others | Reopen a submitted or past week so it can be corrected directly; it is submitted again afterwards. |
 | `GET` | `/timesheet` ⟡ | None | The single-page app. Everything else it needs it fetches from /api/timesheet. |
 | `GET` | `/timesheet/clock` ⟡ | None | The same app opened straight onto the clock. |
 
@@ -176,6 +176,7 @@ Owner-facing views and corrections.
 | `POST` | `/api/dashboard/change-requests/{req_id}/decline` | Console session | Mark the request declined. No write to entries. |
 | `GET` | `/api/dashboard/clock` | Console session | Every punch in the range, newest first -- the audit trail behind the totals. |
 | `GET` | `/api/dashboard/clock.csv` | Console session | The same filter surface as GET /clock, exported as one row per punch (CSV, or `?format=xlsx\|pdf`). |
+| `GET` | `/api/dashboard/clock/history` | Console session | Every punch record kept for one person on one day, oldest first (newest last): who punched or corrected what, the earlier value |
 | `PATCH` | `/api/dashboard/clock/{clock_id}` | Console session | Admin fix for a punch: correct a mistyped time, mark a lunch-skipped shift, |
 | `GET` | `/api/dashboard/employee-hours` | Console session | Weekly Project / Overhead / Training / PTO split. Opens on the last 90 days; filter by dates, person, job and active workers. |
 | `GET` | `/api/dashboard/employees` | Console session | Roster used by the filter dropdown on Timesheets and Clock, and the |
@@ -205,6 +206,74 @@ The job list workers book hours to.
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | `GET` | `/api/dashboard/jobs` | Console session | Every job the Hub knows, with whether Access still lists it and how many timesheet lines use it. |
+
+## Console: contacts and contact documents
+
+List, search, add, edit, deactivate, restore, delete, ZIP lookup, export, and files attached to a contact.
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/api/dashboard/contacts` | Console session |  |
+| `POST` | `/api/dashboard/contacts` | Console session |  |
+| `GET` | `/api/dashboard/contacts/export/csv` | Console session | The filtered contacts as a download. csv (default) keeps its exact old bytes (every column, BOM, formula guard); |
+| `GET` | `/api/dashboard/contacts/lookup/zip/{zip5}` | Console session |  |
+| `GET` | `/api/dashboard/contacts/meta` | Console session |  |
+| `GET` | `/api/dashboard/contacts/summary` | Console session | Contacts per type for the current filters (the Pipeline view's columns). A typeless contact comes back as contact_type null; |
+| `DELETE` | `/api/dashboard/contacts/{contact_id}` | Console session |  |
+| `GET` | `/api/dashboard/contacts/{contact_id}` | Console session |  |
+| `PUT` | `/api/dashboard/contacts/{contact_id}` | Console session |  |
+| `POST` | `/api/dashboard/contacts/{contact_id}/deactivate` | Console session |  |
+| `GET` | `/api/dashboard/contacts/{contact_id}/documents` | Console session |  |
+| `POST` | `/api/dashboard/contacts/{contact_id}/documents` | Console session |  |
+| `DELETE` | `/api/dashboard/contacts/{contact_id}/documents/{doc_id}` | Console session |  |
+| `GET` | `/api/dashboard/contacts/{contact_id}/documents/{doc_id}/download` | Console session |  |
+| `GET` | `/api/dashboard/contacts/{contact_id}/references` | Console session |  |
+| `POST` | `/api/dashboard/contacts/{contact_id}/restore` | Console session |  |
+
+## Console: time off (PTO)
+
+Managers' view of everyone's paid time off, requests and history.
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/api/dashboard/pto` | Console session | Every person in the PTO tracker with their balances, plus time-off requests still waiting. |
+| `GET` | `/api/dashboard/pto/requests-history` | Console session | Every time-off request the Hub holds (waiting and past), newest first, for the dashboard's History table. |
+| `POST` | `/api/dashboard/pto/requests/{request_id}/approve` | Console session |  |
+| `POST` | `/api/dashboard/pto/requests/{request_id}/decline` | Console session |  |
+| `GET` | `/api/dashboard/pto/worker` | Console session | One worker's PTO page, exactly as the worker sees it, plus that worker's time-off requests. |
+
+## Console: admin-unlock password and lock-out
+
+The timesheet lock-out limits, the shared admin-unlock password (write-only) and who is locked out.
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/api/dashboard/admin-unlock` | Console session |  |
+| `PUT` | `/api/dashboard/admin-unlock/limits` | Console session |  |
+| `PUT` | `/api/dashboard/admin-unlock/password` | Console session | A new shared admin unlock password. It is stored as a hash in the timesheet file and in Access, and takes effect at once. |
+| `POST` | `/api/dashboard/admin-unlock/release` | Console session | Let a locked-out worker (or the admin unlock box for that worker) try again now. `all` releases every lock and clears the counters. |
+
+## Console: employee handbook
+
+Upload the handbook every worker's menu links to.
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `DELETE` | `/api/dashboard/handbook` | Console session | Put back the handbook that ships with the Hub. |
+| `GET` | `/api/dashboard/handbook` | Console session |  |
+| `POST` | `/api/dashboard/handbook` | Console session | The new handbook, as the raw PDF in the request body (the page sends the chosen file; the file name is in X-File-Name). |
+| `GET` | `/api/dashboard/handbook/file` | Console session |  |
+
+## Inventory drafts
+
+Counts a worker saved for review before sending.
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/api/inventory/drafts` | Worker token* | The signed-in worker's saved counts, oldest first, with each part's description. |
+| `POST` | `/api/inventory/drafts/submit` | Worker token* | Send the reviewed counts on: each becomes an ordinary pending transaction, and the usual sync writes it to Access. |
+| `DELETE` | `/api/inventory/drafts/{draft_id}` | Worker token* | Throw away a saved count (it never reached Access). |
+| `PATCH` | `/api/inventory/drafts/{draft_id}` | Worker token* | Correct a saved count before it is submitted (part, location, quantity or date). |
 
 ## Console: app-user administration
 
@@ -288,6 +357,15 @@ Sender profiles, templates, rules, outbox, status.
 | `POST` | `/api/email/templates/{event}/preview` | Console session | Render a live preview of an event template using provided or sample parameters. |
 | `POST` | `/api/email/test` | Console session | Send an immediate test email to verify credentials and SMTP connectivity. |
 
+## Customer follow-up answer page (Hub fallback)
+
+The page a customer reaches from a quote follow-up email when it is served by the Hub itself. Normally the hosted page on Netlify is used instead (ADR-0014).
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/notifications/quote/{token}` | None |  |
+| `POST` | `/notifications/quote/{token}` | None |  |
+
 ## Email decision links
 
 One-click approve/decline of worker requests from an email.
@@ -310,46 +388,6 @@ Interactive API docs generated by FastAPI.
 | `GET` | `/openapi.json` ⟡ | None |  |
 | `GET` | `/redoc` ⟡ | None |  |
 
-## Other
-
-| Method | Path | Auth | Purpose |
-|---|---|---|---|
-| `GET` | `/api/inventory/drafts` | Worker token* | The signed-in worker's saved counts, oldest first, with each part's description. |
-| `POST` | `/api/inventory/drafts/submit` | Worker token* | Send the reviewed counts on: each becomes an ordinary pending transaction, and the usual sync writes it to Access. |
-| `DELETE` | `/api/inventory/drafts/{draft_id}` | Worker token* | Throw away a saved count (it never reached Access). |
-| `PATCH` | `/api/inventory/drafts/{draft_id}` | Worker token* | Correct a saved count before it is submitted (part, location, quantity or date). |
-| `DELETE` | `/api/dashboard/handbook` | Console session | Put back the handbook that ships with the Hub. |
-| `GET` | `/api/dashboard/handbook` | Console session |  |
-| `POST` | `/api/dashboard/handbook` | Console session | The new handbook, as the raw PDF in the request body (the page sends the chosen file; the file name is in X-File-Name). |
-| `GET` | `/api/dashboard/handbook/file` | Console session |  |
-| `GET` | `/api/dashboard/admin-unlock` | Console session |  |
-| `PUT` | `/api/dashboard/admin-unlock/limits` | Console session |  |
-| `PUT` | `/api/dashboard/admin-unlock/password` | Console session | A new shared admin unlock password. It is stored as a hash in the timesheet file and in Access, and takes effect at once. |
-| `POST` | `/api/dashboard/admin-unlock/release` | Console session | Let a locked-out worker (or the admin unlock box for that worker) try again now. `all` releases every lock and clears the counters. |
-| `GET` | `/api/dashboard/contacts` | Console session |  |
-| `POST` | `/api/dashboard/contacts` | Console session |  |
-| `GET` | `/api/dashboard/contacts/export/csv` | Console session | The filtered contacts as a download. csv (default) keeps its exact old bytes (every column, BOM, formula guard); |
-| `GET` | `/api/dashboard/contacts/lookup/zip/{zip5}` | Console session |  |
-| `GET` | `/api/dashboard/contacts/meta` | Console session |  |
-| `GET` | `/api/dashboard/contacts/summary` | Console session | Contacts per type for the current filters (the Pipeline view's columns). A typeless contact comes back as contact_type null; |
-| `DELETE` | `/api/dashboard/contacts/{contact_id}` | Console session |  |
-| `GET` | `/api/dashboard/contacts/{contact_id}` | Console session |  |
-| `PUT` | `/api/dashboard/contacts/{contact_id}` | Console session |  |
-| `POST` | `/api/dashboard/contacts/{contact_id}/deactivate` | Console session |  |
-| `GET` | `/api/dashboard/contacts/{contact_id}/documents` | Console session |  |
-| `POST` | `/api/dashboard/contacts/{contact_id}/documents` | Console session |  |
-| `DELETE` | `/api/dashboard/contacts/{contact_id}/documents/{doc_id}` | Console session |  |
-| `GET` | `/api/dashboard/contacts/{contact_id}/documents/{doc_id}/download` | Console session |  |
-| `GET` | `/api/dashboard/contacts/{contact_id}/references` | Console session |  |
-| `POST` | `/api/dashboard/contacts/{contact_id}/restore` | Console session |  |
-| `GET` | `/api/dashboard/pto` | Console session | Every person in the PTO tracker with their balances, plus time-off requests still waiting. |
-| `GET` | `/api/dashboard/pto/requests-history` | Console session | Every time-off request the Hub holds (waiting and past), newest first, for the dashboard's History table. |
-| `POST` | `/api/dashboard/pto/requests/{request_id}/approve` | Console session |  |
-| `POST` | `/api/dashboard/pto/requests/{request_id}/decline` | Console session |  |
-| `GET` | `/api/dashboard/pto/worker` | Console session | One worker's PTO page, exactly as the worker sees it, plus that worker's time-off requests. |
-| `GET` | `/notifications/quote/{token}` | None |  |
-| `POST` | `/notifications/quote/{token}` | None |  |
-
 ⟡ = not part of the public OpenAPI schema (HTML page or internal route).
 
 ## Endpoints with no authentication
@@ -365,7 +403,7 @@ These declare no auth dependency, so they are reachable by anyone who can reach 
 | `POST` | `/api/heartbeat` | Worker presence ping. |
 | `GET` | `/api/mirror/health` | Mirror freshness for monitoring. |
 | `POST` | `/api/notifications/decide` | Authorised by a signed single-purpose token in the request. |
-| `POST` | `/api/notifications/time-off` | Page or static route. |
+| `POST` | `/api/notifications/time-off` | Authorised by a signed token bound to `time-off`, or by a console session. |
 | `GET` | `/api/parts` | Read-only parts catalogue (LAN-only deployment). |
 | `GET` | `/api/parts/{cbf_part_no}/image` | Read-only part image. |
 | `GET` | `/api/projects` | Read-only project list (LAN-only deployment). |
@@ -373,8 +411,8 @@ These declare no auth dependency, so they are reachable by anyone who can reach 
 | `POST` | `/api/timesheet/auth/login` | This *is* the sign-in; throttled by lockout. |
 | `POST` | `/api/timesheet/clock` | Clock terminal: name + PIN in the body, no session issued; throttled. |
 | `GET` | `/api/timesheet/export.csv` | Checks the Timesheet token itself (header or `?token=`), so a plain download link works; the `?token=` form puts a token in a URL — see Security. |
-| `GET` | `/api/timesheet/export.iif` | Page or static route. |
-| `POST` | `/api/timesheet/export/render` | Page or static route. |
+| `GET` | `/api/timesheet/export.iif` | Checks the Timesheet token itself (header or `?token=`); same access rules as `export.csv`. |
+| `POST` | `/api/timesheet/export/render` | Checks the Timesheet token itself and that the account is active; it only formats a table the caller posts. |
 | `GET` | `/api/timesheet/reference` | Names and job lists for the sign-in screen; no credentials. |
 | `GET` | `/dashboard` | Serves the console shell; redirects to login when unauthenticated. |
 | `GET` | `/dashboard/login` | Page or static route. |
@@ -386,9 +424,9 @@ These declare no auth dependency, so they are reachable by anyone who can reach 
 | `GET` | `/login` | Unified sign-in page / form. |
 | `POST` | `/login` | Unified sign-in page / form. |
 | `GET` | `/notifications/decide` | Authorised by a signed single-purpose token in the link. |
-| `GET` | `/notifications/quote/{token}` | Page or static route. |
-| `POST` | `/notifications/quote/{token}` | Page or static route. |
-| `GET` | `/notifications/time-off` | Page or static route. |
+| `GET` | `/notifications/quote/{token}` | Public customer page; the link is signed (purpose `quote-response`). GET shows the choice, POST records it — a mail scanner opening the link cannot unsubscribe anyone. |
+| `POST` | `/notifications/quote/{token}` | Public customer page; the link is signed (purpose `quote-response`). GET shows the choice, POST records it — a mail scanner opening the link cannot unsubscribe anyone. |
+| `GET` | `/notifications/time-off` | Review card; authorised by a signed `time-off` token or a console session, otherwise shows "Access Denied". |
 | `GET` | `/timesheet` | Page or static route. |
 | `GET` | `/timesheet/clock` | Page or static route. |
 | `GET` | `/{full_path:path}` | Page or static route. |

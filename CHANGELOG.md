@@ -4,7 +4,7 @@ All notable changes to the Chicago BiFold Access Hub. Format follows [Keep a Cha
 Entries are reconstructed from the git history (`git log`) and the release notes kept with the project; version numbers appear only
 where there is direct evidence tying a change to a build. The repository carries no release tags yet ([Roadmap R-12](docs/ROADMAP.md)).
 
-Shipped artefacts seen in `dist/`: installers **1.2.0, 1.3.0, 1.4.0, 1.4.1** · update modules **1.1.0, 1.3.0, 1.4.0, 1.4.1, 1.5.0, 1.6.0, 1.6.1** (installer 1.6.1 as well).
+Shipped artefacts seen in `dist/` on 2026-11-20: full installers (delivery folders) up to **1.6.17**; update modules from **1.1.0** through **1.6.25** (`v1.6.24` and `v1.6.25` each with a `.sha256`). Whether a given client has applied a given module is not recorded in the repository.
 
 ## [Unreleased]
 
@@ -14,6 +14,7 @@ Shipped artefacts seen in `dist/`: installers **1.2.0, 1.3.0, 1.4.0, 1.4.1** · 
 - **Contact documents.** The Contacts card is split into Notes | Documents: add (drag and drop or button, progress bar), view, download and delete documents per contact. Files live in the folder registered in Access `T_Directory` as "Contact Doc Attachements" (`Z:\Database\Documnts\Contact\<ContactID>\`); rows live in the new Access table `T_ContactDocAttachments`, created by the Database Changes tool (schema version 11). Endpoints `GET/POST /api/dashboard/contacts/{id}/documents`, `GET .../documents/{doc_id}/download` (`?inline=1` for pdf/png/jpg/gif/txt/csv only), `DELETE .../documents/{doc_id}`; 25 MB limit, allow-listed extensions, path-traversal safe (`contact_documents.py`). Without the table the box shows "Documents need the database update" and everything else works.
 - **One Export menu everywhere, CSV / Excel (.xlsx) / PDF** (plus IIF for the two timesheet-line exports): 12 menus across the dashboard and Timesheet app. New `export_formats.py` (openpyxl, reportlab); every export endpoint takes `?format=csv|xlsx|pdf`; `POST /api/dashboard/export/render` and `POST /api/timesheet/export/render` render the table the screen shows. PIN and password columns are left out of PDFs. CSV bytes are unchanged (golden-file tests). New libraries: openpyxl, reportlab, python-multipart (`requirements.txt`, `hub.spec`).
 - **Clock page:** default date range, quick range buttons, a summary line and an honest empty state that names the range.
+- **Clock:** a repeat clock-in/out asks before replacing the earlier punch; every punch is kept in a history shown in the clock logs. A second punch that would replace the day's clock-in (or clock-out) now gets HTTP 409 `punch_exists` and a Keep / Replace dialog (Timesheet app, sign-in page Clock tab); Replace repeats the request with `confirm_overwrite`. New append-only table `clock_punch_log` in the timesheet database (created on start-up, no Access change; an audit trail only, hours still use the single effective value), history chip and panel on the Clock log, My clock log and the dashboard Clock page, `GET /api/timesheet/clock/history` and `GET /api/dashboard/clock/history`.
 
 #### Changed
 - **QuickBooks .IIF layout retuned to the owner's real QuickBooks sample** (`Timesheet/iif.py`; fixture `Timesheet/tests/fixtures/free_timesheet_template.iif`): no TIMERHDR lines, `HDR` block `QuickBooks Pro / Version 20.0D / Release R1`, fields quoted only when they hold a comma or double quote, employee as `Last, First`, DURATION as decimal hours (`7`, `7.5`), BILLINGSTATUS 1 for customer-project (FAB) jobs else 0. hub.env switches: `IIF_EMPLOYEE_FORMAT` (`last_first` | `as_stored`), `IIF_DURATION_FORMAT` (`decimal` | `hhmm`), `IIF_BILLING_STATUS` (`auto` | `0` | `1`).
@@ -68,7 +69,7 @@ Shipped artefacts seen in `dist/`: installers **1.2.0, 1.3.0, 1.4.0, 1.4.1** · 
 - Spacing, control-height and alignment polish across the dashboard, Timesheet and shared CSS (`hub.css` tokens); narrow-width layout fixes.
 
 ### Added
-- Documentation set under `docs/`: architecture (C4 + arc42), data architecture, 12 architecture decision records, security and threat model, generated API reference, configuration reference, backup and disaster recovery, monitoring and alerting, testing strategy, development guide, deployment and release, roadmap and technical-debt register, glossary.
+- Documentation set under `docs/` (rewritten 2026-11-20 for 1.6.25): architecture (C4 + arc42), data architecture, integrations and dependencies, **16** architecture decision records (0013–0016 are new), functional overview, security and threat model (known gaps S-0…S-22), access control and roles, data privacy, generated API reference (221 endpoints), configuration reference, backup and disaster recovery, monitoring and alerting, testing strategy, development guide, deployment and release, roadmap and technical-debt register (R-0…R-37), glossary.
 - `access-hub/tools/gen_api_reference.py` — generates `docs/api/API-REFERENCE.md` from the live route table; `--check` fails when the committed file is stale.
 - `SECURITY.md` and `CONTRIBUTING.md` at the repository root.
 

@@ -15,7 +15,10 @@ Access for the worker app and the timesheet; everything else talks to the Hub.
 | **Timesheet and clock** | Weekly grid, clock terminal, reports, change requests; saved locally, **written through to Access** and verified. | `../Timesheet/`, `ts_queue.py`, `timesheet_reconcile.py`, `job_sync.py` |
 | **Authentication** | Worker PINs (PBKDF2 + lockout) against `T_AppUsers`; console login; timesheet sessions; signed email-decision links. | `auth_routes.py`, `hub_auth.py`, `worker_auth.py`, `dashboard_auth.py`, `login_throttle.py` |
 | **Operations console** | Queue triage, sync control and history, users, timesheets, inquiries, email service, reminders. | `main.py`, `console_routes.py`, `templates/` |
-| **Email and reminders** | Durable outbox, SMTP/console/fake providers, DPAPI-encrypted secrets, quote follow-up series. | `mailer/` |
+| **Email and reminders** | Durable outbox, SMTP/console/fake providers, DPAPI-encrypted secrets, quote follow-up series, collection of customer answers from the hosted page. | `mailer/` |
+| **Access-backed records** | Settings, email, follow-ups, access levels, weekly sign-off, time off, workers' PINs and contacts are *recorded in Access*; the Hub keeps a copy re-read about once a minute ([ADR-0013](../docs/architecture/adr/0013-access-holds-hub-records-hub-keeps-a-refreshed-copy.md)). | `*_access.py` |
+| **Contacts and documents** | The whole `T_Contacts` list with search, edit, guarded delete and attached files. | `contact_routes.py`, `contacts_access.py`, `contact_documents.py` |
+| **Exports** | CSV, Excel, PDF and QuickBooks `.IIF`. | `export_formats.py`, `../Timesheet/iif.py` |
 | **Serving the worker app** | Serves the built Expo bundle at `/` and the console at `/dashboard`. | `main.py`, `../deploy/webroot/` |
 | **Health** | `GET /health` — queue counts, Access reachability, mirror freshness, worker-thread liveness. | `main.health` |
 
@@ -44,7 +47,7 @@ Without `DASHBOARD_PASSWORD` the console is open (and shows a warning banner).
 
 ```powershell
 cd access-hub
-..\.venv\Scripts\python -m pytest -q          # fast, hermetic default: ~670 tests (slow/access suites deselected)
+..\.venv\Scripts\python -m pytest -q          # fast, hermetic default: ~1,800 tests, about 10 minutes (slow/access suites deselected)
 ```
 
 `conftest.py` forces every path away from the live database and switches write-through off, so the default run cannot touch production.
@@ -68,7 +71,10 @@ access-hub/
   timesheet_reconcile.py   cross-check timesheet.db against Access
   migrations/              numbered, idempotent scripts for the client's Access file
   tools/                   load test, schema introspection, DB preparation, reconcile CLI, API-reference generator
-  test_*.py                54 test modules
+  *_access.py              one module per Access-backed domain (email, outbox, follow-up, access levels, sign-off,
+                           time off, workers, entries, clock, contacts, board, service items)
+  export_formats.py        one engine for CSV / Excel / PDF downloads
+  test_*.py                111 test modules
 ```
 
 ## Command-line tools

@@ -6,13 +6,14 @@ Worker devices talk to it over the LAN; nothing else touches Access directly.
 - Repo: https://github.com/Darshil-yup/Chicago_Hub-Server
 - Code: `access-hub/`  · Deploy helpers: `deploy/`
 
-> **Status (2026-10-09).** Client installs now use the packaged installer (`AccessHub-Setup-<ver>.exe`), which runs the Hub as the
+> **Status (2026-11-20).** Client installs now use the packaged installer (`AccessHub-Setup-<ver>.exe`), which runs the Hub as the
 > service `ChicagoAccessHub` with its data under `C:/ProgramData/Chicago BiFold Access Hub/`. The PowerShell path described in §2
 > (`deploy/install.ps1`, `run-hub.bat`) is the **development / legacy** route, and paths such as `access-hub/pending_transactions.db`
 > below mean *that folder* on an installer install. For the current procedures see
 > [Deployment and release](release/DEPLOYMENT-AND-RELEASE.md), [Monitoring](operations/MONITORING-AND-ALERTING.md),
 > [Backup and DR](operations/BACKUP-AND-DISASTER-RECOVERY.md) and [Configuration](operations/CONFIGURATION-REFERENCE.md).
-> **Two things to do on every site:** poll `/health` from outside (the "degraded" email depends on it), and back up `timesheet.db`.
+> **Three things to do on every site:** poll `/health` from outside (the "degraded" email depends on it); back up the **Access database** (it now holds the Hub's records as well as the business data) plus `hub.env`; and change the timesheet admin-unlock password.
+> New since this runbook was written: the quote follow-up page ([Go-live checklist](GO-LIVE-CHECKLIST.md) Part 4), the Access Hub Manager, contacts, time off and weekly sign-off — see the [Functional overview](product/FUNCTIONAL-OVERVIEW.md).
 
 ---
 

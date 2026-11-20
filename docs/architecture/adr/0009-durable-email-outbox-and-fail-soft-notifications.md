@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Accepted |
+| **Status** | Accepted — the **delivery design** (fail-soft notify, outbox, backoff, DPAPI, signed links) stands. Its **storage statements are superseded by [ADR-0013](0013-access-holds-hub-records-hub-keeps-a-refreshed-copy.md)**: rules, templates, mailboxes, settings, the outbox and reminder schedules are now recorded in Access, with the Hub keeping a refreshed copy. The "zero modifications to the MS Access database" statement no longer holds. |
 | **Date** | 2026-10-05 (plan, `ab8730f`) → 2026-10-08 (implementation, `c7df744`) — see [EMAIL-INTEGRATION-PLAN](../../EMAIL-INTEGRATION-PLAN.md) |
 
 ## Context

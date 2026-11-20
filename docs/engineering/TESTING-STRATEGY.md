@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Current — suite results below were measured on 2026-10-08/09 |
+| **Status** | Current — suite results below were measured on 2026-11-19/20 on a clean tree at `464b8c1` |
 | **Audience** | Engineers, reviewers, anyone deciding whether a change is safe to ship |
 | **Companion docs** | [Development guide](DEVELOPMENT-GUIDE.md) · [Manual test plan](../MANUAL-TEST-PLAN.md) · [Deployment](../release/DEPLOYMENT-AND-RELEASE.md) |
 
@@ -29,26 +29,36 @@ flowchart TB
 
 ## 3. Suites and current results
 
-Measured with the repo's `.venv` (Python 3.10.11, pytest 9.1.1) on the developer's **working tree** on 2026-10-08/09 — the last commit plus
-uncommitted work in progress, not a clean checkout. Counts move as tests are added (667 Hub tests were collected earlier the same day, 671 passed
-in the final run), so treat them as a snapshot and re-measure before quoting them.
+Measured with the repo's `.venv` (Python 3.10.11, pytest 9.1.1) and Node v25.2.1 on 2026-11-19/20, working tree clean at `464b8c1`. Counts move as tests are added, so treat them as a snapshot and re-measure
+before quoting them. The previous snapshot (2026-10-08) had 671 Hub tests; the suite is now almost three times larger.
 
 | Suite | Command | Result | Notes |
 |---|---|---|---|
-| **Hub — default** | `cd access-hub && python -m pytest -q` | **671 passed, 0 failed**, 46 deselected, 139 s | Default `addopts` deselect `slow` and `access`. |
+| **Hub — default** | `cd access-hub && python -m pytest -q` | **1824 passed, 4 failed**, 46 deselected, 10 min 30 s | Default `addopts` deselect `slow` and `access`. Three crossed midnight; one is a stale test (below). |
 | Hub — Access-backed | `python -m pytest -m access` | not run in this review | Needs a dev copy of the database. |
 | Hub — load / stress | `python -m pytest -m slow` | not run in this review | Script-style suites; they leave marker rows in the Access dev copy and have a `--cleanup` pass. |
-| **Timesheet** | `python -m pytest Timesheet/tests -q` (from repo root) | **137 passed, 1 failed**, 120 s | The failure comes from uncommitted edits in the working tree, not from the committed code — see below. |
-| **Updater** | `python -m pytest deploy/installer/hub_update -q` | **38 passed**, 1 s | Manifest, verification, snapshot, apply, migrate, orchestrator, service. |
-| **Installer DB-upgrade CLI** | `python -m pytest deploy/installer -q` | **46 passed**, 1 s | Preview/apply/refuse-while-running paths. |
-| Worker app (TypeScript) | `npm run lint` in `inventory/frontend` | no automated tests | Only the linter exists. |
+| **Timesheet** | `python -m pytest Timesheet/tests -q` (from the repo root) | **351 passed**, 6 min 20 s | Includes golden-file export tests and the QuickBooks `.IIF` layout against the owner's sample. |
+| **Installer, updater, Manager** | `python -m pytest deploy/installer deploy/manager/tests -q` | **141 passed**, 7 s | Updater (manifest, hashes, snapshot, apply, migrate, orchestrator, service), DB-upgrade CLI, Access Hub Manager. |
+| Database upgrade and merge tools | `deploy/database-changes/test_*.py` | not run in this review | They exercise Access; run them against a copy. |
+| **Hosted follow-up page** | `cd followup/site && npm test` | **7 passed** | Node's built-in runner; token verification and text clipping. No network. |
+| Worker app (TypeScript) | `npm run lint` in `inventory/frontend` | no automated test runner | `utils/rackGroups.test.ts` exists but `package.json` has no test script. |
 | API reference | `python access-hub/tools/gen_api_reference.py --check` | up to date | Fails if the committed file drifts from the code. |
 
-### Open items found while measuring
+### The four Hub failures (all at `464b8c1`, none a product defect found)
 
-- **`Timesheet/tests/test_timesheet.py::TestPage::test_the_recall_form_replaced_its_prompts` fails** because the *working copy* of `Timesheet/templates/timesheet.html` (uncommitted edits) no longer contains the bank-recall modal (`id="recallModal"`, `recallDay`, `recallHours`). The committed version at `HEAD` has all of them (4 occurrences), so this test is expected to pass on a clean checkout; that was not re-run on one. Either the removal is unintended, or the test must change with it. Resolve before that file is committed.
-- **One intermittent failure** was seen once: `test_pin_reset_requests.py::TestApprove::test_each_approval_mints_a_different_pin` got `409` instead of `200` in a run stopped with `-x`. It passed alone (20/20) and in the next full run. Not yet explained; the Access read-cache delay (a fresh commit can be invisible to a new reader for a few seconds) is the first suspect. Treat as flaky, not as noise.
+| Test | What it shows | Cause (observed vs inferred) |
+|---|---|---|
+| `test_history_and_filters.py::test_history_opens_on_the_last_90_days` and `::test_employee_hours_defaults_to_90_days_and_filters` | The endpoint returned `2026-08-22`; the test expected `2026-08-21` | **Observed:** the run started at about 23:55 on Nov 19 and finished at 00:06 on Nov 20, so it **crossed local midnight**. The test module captures `TODAY = date.today()` once, at import (Nov 19); the endpoint evaluates "today" per request (Nov 20 by then). Both failing modules sort late in the run, after midnight. **Confirmed by re-run:** the same tests passed (18 passed) once the date had settled. |
+| `test_my_clock_log.py::test_it_lists_my_punches_newest_first_with_a_week_total` | The endpoint returned `2026-11-20`; the test expected `2026-11-19` | Same midnight rollover; passed on re-run. |
+| `test_projects_page.py::test_iif_endpoint_the_button_calls_is_a_dashboard_route` | `/api/dashboard/timesheets.iif` "not in" the route set | **Stale test, not a missing route.** The route exists (`console_routes.py`) and appears in the generated API reference; the test reads only top-level `app.routes`, which does not see routers that current FastAPI nests. The same trap was noted when the stats-route test was fixed in September. |
+
+Until the date-capturing tests are fixed, **do not start the suite within about 15 minutes of midnight**. Fix the first three by computing today inside each test (or freezing time), and the fourth by walking the nested routers as `tools/gen_api_reference.py` does.
+
+### Earlier open items
+
+- **One intermittent failure** was seen once on 2026-10-08: `test_pin_reset_requests.py::TestApprove::test_each_approval_mints_a_different_pin` got `409` instead of `200` in a run stopped with `-x`. It passed alone and in every later full run. Not explained; the Access read-cache delay is the first suspect.
 - **`no such table: email_settings`** appears in the logs of several tests: the mailer is initialised only in `lifespan`, which `TestClient(app)` without a context manager does not run. `notify()` is fail-soft so nothing fails, but those tests do not exercise the email path they appear to.
+- The Timesheet recall-modal failure from October is gone: bank recall was removed from the app (`0e6e5fa`) together with its test.
 
 ## 4. Hermetic by construction: `conftest.py`
 
@@ -81,6 +91,12 @@ The Timesheet suite has its own `conftest.py` with the same intent.
 | Timesheet write-through, reconcile, console views | `test_timesheet_writer`, `test_clock_writeback`, `test_console_*`, `test_job_sync`, `test_timesheet_projects_and_services` |
 | Email, reminders, decisions | `test_mailer`, `test_mailer_events`, `test_email_routes`, `test_reminder_*`, `test_notification_decision`, `test_inquiry_routes` |
 | Whole user journeys and redirects | `test_flow_journeys` |
+| Access-backed domains (settings, outbox, follow-ups, access levels, sign-off, PTO, contacts) | `test_email_access.py`, `test_outbox_access.py`, `test_followup_access.py`, `test_access_levels.py`, `test_employees_access.py`, `test_entries_access.py`, `test_clock_access.py`, `test_service_items_access.py`, `test_pto*.py`, `test_contacts_*.py`, `test_contact_*.py` (each domain has an in-memory backend) |
+| Exports: CSV bytes unchanged, Excel, PDF, IIF | `test_export_formats*.py`, `test_export_render.py`, `test_export_menus_everywhere.py`, `access-hub/golden_exports/*.csv`, `Timesheet/tests/test_iif_*.py`, `Timesheet/tests/golden_export_timesheet.csv` |
+| Customer follow-up (signed links, answers, pull) | `test_quote_response.py`, `test_followup_pull.py`, `test_followup_reply_to.py`, `followup/site/test/token.test.mjs` |
+| Page structure guards (every inline script syntax-checked, layout, menus) | `test_dashboard_template.py`, `Timesheet/tests/test_timesheet_layout_guards.py`, `test_ui_polish.py` |
+| Database upgrade and merge | `deploy/database-changes/test_upgrade_database.py`, `test_merge_*.py` |
+| Access Hub Manager | `deploy/manager/tests/` |
 | Serving: SPA fallback, reserved prefixes, overlay | `test_app_serving`, `test_app_url`, `test_resource_overlay`, `test_dashboard_template`, `test_health` |
 | Auth against a real `.accdb` | `test_auth_access_e2e`, `test_project_access_e2e` (`access`) |
 | Capacity and concurrency | `test_load_concurrency`, `test_integration_stress` (`slow`, `access`), `tools/loadtest.py` |
@@ -95,11 +111,13 @@ against a copy, not in CI.
 
 | Gap | Risk | Suggestion |
 |---|---|---|
-| **No CI.** There is no `.github/workflows`, pre-commit, or lint config for Python. The only gate is a developer remembering to run the suite. | A broken commit reaches the shared branch; the failing Timesheet test above went unnoticed. | A Windows GitHub Actions job running the three default suites and `gen_api_reference.py --check` (all hermetic). |
+| **No CI.** There is no `.github/workflows`, pre-commit, or committed lint config for Python (a local `.ruff_cache` suggests ruff is run by hand). The only gate is a developer remembering to run the suite. | A broken commit reaches the shared branch; the failing Timesheet test above went unnoticed. | A Windows GitHub Actions job running the three default suites and `gen_api_reference.py --check` (all hermetic). |
 | No automated tests for the worker app, including the on-device outbox. | The offline guarantee is verified by hand. | Jest tests for `lib/outbox.ts` with a fake storage and fake `fetch`. |
 | Access-backed and load suites are not hermetic and are excluded by default. | Regressions in the real write path are found late. | A CI job with its own Access copy (`HUB_TEST_ACCESS_DB`). |
 | No test of the packaged `.exe` end to end. | A frozen-bundle problem (templates, env) appears only on install. | A sandbox smoke test: build, install silently, hit `/health`. |
-| Manual test plan is dated 2026-09-06 and predates unified login, email, inquiries, reminders and the installer. | It under-tests the newest features. | Refresh it; see the [Roadmap](../ROADMAP.md). |
+| The manual test plan was last edited 2026-09-19 and predates contacts, PTO, weekly sign-off, exports, the hosted follow-up page and the Manager. | It under-tests the newest features; [GO-LIVE-CHECKLIST](../GO-LIVE-CHECKLIST.md) covers the client-facing flow. | Refresh it; see the [Roadmap](../ROADMAP.md). |
+| Some tests capture `date.today()` once at import. | A run that crosses midnight fails three of them (above). | Compute today inside the test or freeze time. |
+| Suite time has grown to ~10 minutes (Hub) plus ~6 (Timesheet). | People stop running it before commits. | Mark the slowest modules, parallelise (`pytest-xdist`), or split the console/page guards out. |
 | `requirements.txt` mixes runtime and test dependencies and is not locked. | A new dependency release can change results. | Split `requirements-dev.txt`; add a lock file. |
 
 ## 7. Definition of done for a change

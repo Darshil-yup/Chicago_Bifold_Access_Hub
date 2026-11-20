@@ -420,6 +420,20 @@
       text-transform:uppercase; letter-spacing:.03em;
     }
     .schip.pending { background:var(--brand); color:#fff; opacity:.9; }
+    /* Punch history chip on a clock row that was replaced or corrected, and the list it opens */
+    button.phchip { font:inherit; font-size:11.5px; font-weight:700; line-height:1.6; padding:1px 9px; margin-left:6px; border-radius:999px; cursor:pointer;
+                    color:var(--warn); background:var(--warn-bg); border:1px solid var(--warn-bd); white-space:nowrap; }
+    button.phchip:hover { background:var(--card); }
+    button.phchip:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+    .ph-list { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+    .ph-rec { padding:9px 12px; border:1px solid var(--border); border-radius:8px; background:var(--card); }
+    .ph-rec.live { background:var(--ok-bg); border-color:var(--ok-bd); }
+    .ph-top { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; }
+    .ph-val { margin-top:2px; font-size:14px; font-variant-numeric:tabular-nums; }
+    .ph-rec.old .ph-val { text-decoration:line-through; color:var(--muted); }
+    .ph-tag { font-size:11px; font-weight:800; padding:1px 8px; border-radius:999px; border:1px solid var(--border-strong); color:var(--muted); }
+    .ph-rec.live .ph-tag { color:var(--ok); border-color:var(--ok-bd); }
+    .ph-meta { margin-top:2px; font-size:12px; color:var(--muted); }
     .schip.needs_review { background:var(--warn-bg); color:var(--warn); border:1px solid var(--warn-bd); }
     .schip.synced { background:var(--ok-bg); color:var(--ok); border:1px solid var(--ok-bd); }
     .schip.discarded { background:var(--sunken); color:var(--muted); border:1px solid var(--border-strong); }
@@ -1017,7 +1031,7 @@
     .ct-doc-empty { font-size:12.5px; color:var(--muted); padding:4px 0; }
     .ct-doc-row { display:grid; grid-template-columns:auto minmax(0, 1fr); gap:2px 8px; align-items:start; padding:8px 0; border-top:1px solid var(--border); }
     .ct-doc-row .ct-doc-ico { margin-top:1px; color:var(--muted); }
-    .ct-doc-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:650; }
+    .ct-doc-name { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-clamp:2; overflow:hidden; overflow-wrap:anywhere; font-size:13px; font-weight:650; line-height:1.35; }
     .ct-doc-meta { font-size:11.5px; color:var(--muted); font-variant-numeric:tabular-nums; }
     .ct-doc-acts { grid-column:2; display:flex; flex-wrap:wrap; gap:6px; margin-top:4px; }
     .ct-doc-acts a.btn { text-decoration:none; }
@@ -2625,6 +2639,21 @@
     <div class="m-foot">
       <button class="btn ghost" id="w-cancel">Cancel</button>
       <button class="btn" id="w-save">Save worker</button>
+    </div>
+  </div>
+</div>
+
+<!-- Every kept record for one person's day (opened from the history chip on the Clock page). An audit trail: hours use the highlighted time. -->
+<div class="modal-bg" id="punchHistoryModal" role="dialog" aria-modal="true" aria-labelledby="phTitle">
+  <div class="modal" style="max-width:460px;">
+    <h3 id="phTitle">Punch history</h3>
+    <div class="m-body">
+      <p id="phWho" style="margin:0 0 10px; color:var(--muted); font-size:12.5px;"></p>
+      <ul class="ph-list" id="phList"></ul>
+      <p style="margin:12px 0 0; color:var(--faint); font-size:11.5px;">Replaced times stay here for the record. Hours use the highlighted time.</p>
+    </div>
+    <div class="m-foot">
+      <button class="btn ghost" id="phClose" type="button">Close</button>
     </div>
   </div>
 </div>
@@ -4799,6 +4828,11 @@
         var note = r.open
           ? '<span class="schip needs_review">still open</span>'
           : (r.no_lunch ? '<span class="note">no lunch</span>' : "");
+        if (r.replaced || r.edited) {
+          var chipText = r.replaced ? (r.punches + " punches") : "edited";
+          note += '<button type="button" class="phchip" data-clk-hist="' + esc(r.employee) + '" data-clk-day="' + esc(r.work_date) + '" ' +
+            'title="See every punch recorded for this day" aria-label="Punch history for ' + esc(r.employee) + ', ' + esc(r.work_date) + ': ' + chipText + '">' + chipText + "</button>";
+        }
         return '<tr data-cid="' + r.id + '"><td class="mono">' + esc(r.work_date) + "</td>" +
           '<td class="who">' + esc(r.employee) + "</td>" +
           "<td>" + hhmm(r.clock_in) + "</td><td>" + hhmm(r.clock_out) + "</td>" +
@@ -5823,9 +5857,47 @@
 
   // ── Clock row: Edit button opens the clock modal ────────────────────
   document.getElementById("clock-rows").addEventListener("click", function (e) {
+    var hist = e.target.closest("button[data-clk-hist]");
+    if (hist) { openPunchHistory(hist.dataset.clkHist, hist.dataset.clkDay); return; }
     var btn = e.target.closest("button[data-clk-edit]");
     if (btn) openClockModal(Number(btn.dataset.clkEdit));
   });
+
+  // Punch history: every kept record for one person's day, oldest first; replaced ones struck through, the one in effect highlighted.
+  var phBg = document.getElementById("punchHistoryModal");
+  var PH_SOURCE = { self: "signed in", pin: "name and PIN", edit: "correction", "access-sync": "changed in Access" };
+  function closePunchHistory() { phBg.classList.remove("open"); }
+  async function openPunchHistory(employee, day) {
+    var list = document.getElementById("phList");
+    list.innerHTML = '<li style="color:var(--muted);font-size:13px;">Loading…</li>';
+    document.getElementById("phWho").textContent = employee + " · " + clkFmt(day);
+    phBg.classList.add("open");
+    document.getElementById("phClose").focus();
+    try {
+      var r = await fetch("/api/dashboard/clock/history?employee=" + encodeURIComponent(employee) + "&date=" + encodeURIComponent(day));
+      if (!r.ok) throw new Error("the server said " + r.status);
+      var d = await r.json(), eff = d.effective || {};
+      list.innerHTML = (d.records || []).map(function (rec) {
+        var field = rec.field || (rec.action === "edit" ? "" : rec.action);
+        var live = !rec.replaced && rec.new_value && rec.new_value === (field === "in" ? eff.clock_in : eff.clock_out);
+        var name = rec.action === "edit" ? "Edit " + (field === "in" ? "clock-in" : "clock-out") : (rec.action === "in" ? "Clock in" : "Clock out");
+        var val = rec.action === "edit"
+          ? (rec.old_value ? hhmm(rec.old_value) : "none") + " → " + (rec.new_value ? hhmm(rec.new_value) : "cleared")
+          : hhmm(rec.new_value);
+        var when = String(rec.logged_at || "").replace("T", " ").slice(0, 16);
+        return '<li class="ph-rec' + (rec.replaced ? " old" : "") + (live ? " live" : "") + '">' +
+          '<div class="ph-top"><b>' + esc(name) + "</b>" +
+          (rec.replaced ? '<span class="ph-tag">replaced</span>' : (live ? '<span class="ph-tag">in effect</span>' : "")) + "</div>" +
+          '<div class="ph-val">' + esc(val) + "</div>" +
+          '<div class="ph-meta">' + esc((rec.actor || "") + " · " + (PH_SOURCE[rec.source] || rec.source) + " · " + when) + "</div></li>";
+      }).join("") || '<li style="color:var(--muted);font-size:13px;">No punch records were kept for this day (it was recorded before the history began).</li>';
+    } catch (e) {
+      list.innerHTML = '<li style="color:var(--bad);font-size:13px;">Could not load the history: ' + esc(e.message) + "</li>";
+    }
+  }
+  document.getElementById("phClose").addEventListener("click", closePunchHistory);
+  phBg.addEventListener("click", function (e) { if (e.target === phBg) closePunchHistory(); });
+  phBg.addEventListener("keydown", function (e) { if (e.key === "Escape") { e.preventDefault(); closePunchHistory(); } });
 
   // ── Clock modal ─────────────────────────────────────────────────────
   var cbg = document.getElementById("clock-modal-bg");
