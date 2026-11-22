@@ -8,6 +8,22 @@ Shipped artefacts seen in `dist/` on 2026-11-20: full installers (delivery folde
 
 ## [Unreleased]
 
+### Security
+- Removed the hard-coded worker PIN list from `Timesheet/db.py` (it re-seeded PINs on every start).
+- Owner dashboard with no `DASHBOARD_PASSWORD` now answers only to this PC; other machines are refused until a password is set.
+- CSV exports prefix text starting with `=`, `+`, `-` or `@` with `'` so Excel cannot run it as a formula.
+- A save conflict no longer overwrites the cached part/contact with an older Access copy.
+
+### Parts module (not yet released)
+
+#### Added
+- **Parts module (Parts page).** List, card, add/edit/discontinue/delete, documents, picture, and a price list with CSV / Excel / PDF export. CBF part numbers are generated per part type (Tubelite rule included). Finishes are read from `DnM DB.accdb` (read-only, path `DNM_DB_PATH`, last cached list used if it is unavailable). No database change.
+
+### Purchasing module (not yet released)
+
+#### Added
+- **Purchasing page.** List of every purchase document (quote requests, purchase orders and the six vendor document types) with type chips, filters, sort and CSV / Excel / PDF export; goods-received records from the inventory app are hidden unless asked for and are read-only. Card with header, part lines (part picker fills unit and price), live total, attachments, Close / Reopen, guarded delete and a printable PDF filed as `<Vendor Documents>\<vendor>\<type folder>\<yyyymmdd> - <number> - <job>.pdf`. PO and QR numbers are generated (`PO<yy>NNNN`, never below Access's own counter) and checked for duplicates. Reads and writes `T_PurchasingDocs`, `T_PurchaseDocDetails` and `T_PurchaseDocAttachments`; the line set is saved in one Access transaction. No database change. New settings `PURCHASE_DOC_DIR_OVERRIDE` and `VENDOR_DOC_DIR_OVERRIDE` (tests and scratch only).
+
 ### 1.6.25 (update module: `exe` + `resources`, requires 1.5.0 or later; database change: run the Database Changes tool once for Contact documents; includes everything in 1.6.24)
 
 #### Added
@@ -17,6 +33,7 @@ Shipped artefacts seen in `dist/` on 2026-11-20: full installers (delivery folde
 - **Clock:** a repeat clock-in/out asks before replacing the earlier punch; every punch is kept in a history shown in the clock logs. A second punch that would replace the day's clock-in (or clock-out) now gets HTTP 409 `punch_exists` and a Keep / Replace dialog (Timesheet app, sign-in page Clock tab); Replace repeats the request with `confirm_overwrite`. New append-only table `clock_punch_log` in the timesheet database (created on start-up, no Access change; an audit trail only, hours still use the single effective value), history chip and panel on the Clock log, My clock log and the dashboard Clock page, `GET /api/timesheet/clock/history` and `GET /api/dashboard/clock/history`.
 
 #### Changed
+- **QuickBooks .IIF matches the client's real QuickBooks** (a file the client imported successfully): employees are written as `First Middle Last` from their Access contact (`Emanuel H Ivy`), not `Last, First`; the payroll item column is `Hourly` (`IIF_PAYROLL_ITEM`); a name that cannot be built from the contact is written as stored and listed in the `X-IIF-Warnings` header; `IIF_EMPLOYEE_NAMES` in `hub.env` overrides a name. Both exports (`/api/timesheet/export.iif`, `/api/dashboard/timesheets.iif`).
 - **QuickBooks .IIF layout retuned to the owner's real QuickBooks sample** (`Timesheet/iif.py`; fixture `Timesheet/tests/fixtures/free_timesheet_template.iif`): no TIMERHDR lines, `HDR` block `QuickBooks Pro / Version 20.0D / Release R1`, fields quoted only when they hold a comma or double quote, employee as `Last, First`, DURATION as decimal hours (`7`, `7.5`), BILLINGSTATUS 1 for customer-project (FAB) jobs else 0. hub.env switches: `IIF_EMPLOYEE_FORMAT` (`last_first` | `as_stored`), `IIF_DURATION_FORMAT` (`decimal` | `hhmm`), `IIF_BILLING_STATUS` (`auto` | `0` | `1`).
 - **PDF exports are limited to 1,500 rows** (HTTP 413 "Too many rows for PDF; export Excel or CSV"); Excel allows 200,000 rows.
 - Timesheet app: the "submit your week" button blinks on Thursday and Friday only.

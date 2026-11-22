@@ -73,6 +73,7 @@ _INQUIRY_COLUMNS = (
     "recipient_override",
 )
 import contacts_rules as _contact_rules  # noqa: E402  (column list only; no I/O)
+import purchasing_rules as _purchasing_rules  # noqa: E402  (no I/O)
 
 _CONTACT_COLUMNS = ("id",) + tuple(_contact_rules.KEYS) + ("active", "date_created", "date_modified", "created_by", "modified_by")
 _CONTACT_SEARCH = ("company", "first_name", "middle_name", "last_name", "email", "business_phone", "direct_phone_1", "direct_phone_2",
@@ -87,6 +88,22 @@ _CONTACT_SORTS = {"company": "company COLLATE NOCASE", "name": "last_name COLLAT
                   "zip": "zip", "country": "country COLLATE NOCASE", "credit_limit": "credit_limit", "active": "active",
                   "modified_by": "modified_by COLLATE NOCASE"}
 
+_PART_TEXT = ("cbf_part_no", "vendor_part_no", "manufacturer_part_no", "part_type", "vendor", "manufacturer", "finish", "finish_code",
+              "part_description", "purpose", "price_uom", "price_section", "finish_setup_cost", "makeup", "thermal_performance",
+              "weight_uom", "standard_warranty", "extended_warranty", "extended_warranty_cost", "notes", "website", "part_picture",
+              "date_created", "date_modified", "created_by", "modified_by")
+_PART_INT = ("part_type_id", "vendor_id", "manufacturer_id", "price_uom_id", "finish_id", "finish_multiplier", "thickness", "width",
+             "breadth", "length", "weight", "lead_time_days", "reorder_level", "target_level", "quantity_per_unit",
+             "minimum_order_quantity", "discontinued", "has_image")
+_PART_REAL = ("list_purchase_price", "effective_purchase_price", "sales_price", "purchase_price")
+_PART_COLUMNS = ("id",) + _PART_TEXT + _PART_INT + _PART_REAL
+_PART_SEARCH = ("cbf_part_no", "vendor_part_no", "manufacturer_part_no", "part_type", "vendor", "finish", "finish_code", "part_description")
+_PART_SORTS = {"cbf": "cbf_part_no COLLATE NOCASE", "type": "part_type COLLATE NOCASE", "vendor": "vendor COLLATE NOCASE",
+               "vendor_part": "vendor_part_no COLLATE NOCASE", "finish": "finish COLLATE NOCASE",
+               "description": "part_description COLLATE NOCASE", "purchase": "purchase_price", "sales": "sales_price"}
+_PURCHASE_SORTS = {"date": "doc_date", "type": "doc_type COLLATE NOCASE", "number": "doc_no COLLATE NOCASE", "vendor": "vendor COLLATE NOCASE",
+                   "job": "job COLLATE NOCASE", "status": "status", "lines": "line_count", "total": "total"}
+_PURCHASE_SEARCH = ("doc_no", "ref_po", "vendor", "job", "doc_type", "doc_code", "notes", "ref_doc1_no", "ref_doc2_no", "ref_doc3_no")
 
 NO_CONTACT_TYPE = "__none__"   # contact_type filter value meaning "contacts that have no type"
 
@@ -114,6 +131,8 @@ class MirrorStore:
         self.db_path = _sqlite_path_from_url(db_url or config.MIRROR_DB_URL)
         self._lock = threading.Lock()
         self._contact_tombstones: dict = {}   # id -> when the Hub deleted it (hides Access's read lag)
+        self._part_tombstones: dict = {}
+        self._purchase_tombstones: dict = {}
         if self.db_path not in (":memory:",):
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
@@ -230,6 +249,21 @@ class MirrorStore:
                 for r in self._conn.execute("SELECT * FROM contacts").fetchall():
                     d = self._contact_derived(dict(r))
                     self._conn.execute(f"UPDATE contacts SET {', '.join(c + ' = :' + c for c in d)} WHERE id = :id", {**d, "id": r["id"]})
+            self._conn.execute(
+                "CREATE TABLE IF NOT EXISTS part_cards (id INTEGER PRIMARY KEY, "
+                + ", ".join(f"{c} TEXT DEFAULT ''" for c in _PART_TEXT)
+                + ", " + ", ".join(f"{c} INTEGER" for c in _PART_INT)
+                + ", " + ", ".join(f"{c} REAL" for c in _PART_REAL)
+                + ", search_text TEXT DEFAULT '')")
+            self._conn.execute("CREATE INDEX IF NOT EXISTS idx_part_cards_cbf ON part_cards(cbf_part_no COLLATE NOCASE)")
+            self._conn.execute("CREATE TABLE IF NOT EXISTS finishes (id INTEGER PRIMARY KEY, code TEXT, color TEXT, description TEXT, "
+                               "multiplier REAL, warranty TEXT, std_warranty TEXT, extended_warranty REAL, tubelite_setup_cost REAL)")
+            # the Purchasing list: the columns it filters and sorts on, plus the whole header as JSON (lines are read live from Access)
+            self._conn.execute("CREATE TABLE IF NOT EXISTS purchase_docs (id INTEGER PRIMARY KEY, doc_type_id INTEGER, doc_type TEXT DEFAULT '', "
+                               "doc_no TEXT DEFAULT '', vendor_id INTEGER, vendor TEXT DEFAULT '', project_id INTEGER, job TEXT DEFAULT '', "
+                               "status TEXT DEFAULT '', doc_date TEXT DEFAULT '', line_count INTEGER DEFAULT 0, total REAL DEFAULT 0, "
+                               "received INTEGER DEFAULT 0, date_created TEXT, date_modified TEXT, search_text TEXT DEFAULT '', data TEXT NOT NULL)")
+            self._conn.execute("CREATE INDEX IF NOT EXISTS idx_purchase_docs_no ON purchase_docs(doc_no COLLATE NOCASE)")
 
     # ── meta ────────────────────────────────────────────────────────────────
     def set_meta(self, key: str, value: Any) -> None:
@@ -405,6 +439,273 @@ class MirrorStore:
             states = [r[0] for r in self._conn.execute(
                 "SELECT DISTINCT state FROM contacts WHERE state IS NOT NULL AND state <> '' ORDER BY state COLLATE NOCASE")]
         return {"types": types, "states": states}
+
+    # ── part cards (the Parts module) ──────────────────────────────────────────────────────────────
+    @staticmethod
+    def _part_values(r: dict) -> dict:
+        v = {"id": int(r["id"])}
+        for c in _PART_TEXT:
+            x = r.get(c)
+            v[c] = "" if x is None else str(x)
+        for c in _PART_INT:
+            x = r.get(c)
+            v[c] = None if x is None else (1 if x is True else 0 if x is False else int(x))
+        for c in _PART_REAL:
+            x = r.get(c)
+            v[c] = None if x is None else float(x)
+        v["search_text"] = " ".join(str(r.get(k) or "") for k in _PART_SEARCH).lower()
+        return v
+
+    def _put_part(self, r: dict) -> None:
+        v = self._part_values(r)
+        cols = list(v)
+        self._conn.execute(f"INSERT OR REPLACE INTO part_cards ({', '.join(cols)}) VALUES ({', '.join(':' + c for c in cols)})", v)
+
+    def replace_part_cards(self, rows: Iterable[dict], now: Optional[datetime] = None) -> int:
+        """Full swap from Access, except a row the Hub saved a moment ago is kept while Access still shows the older version, a row the
+        Hub created in the last 60 seconds is kept even if Access does not list it yet, and a deleted row stays hidden for 60 seconds."""
+        incoming = [r for r in rows if r.get("id") is not None]
+        cutoff = (now or datetime.now()) - timedelta(seconds=60)
+        with self._lock, self._conn:
+            self._part_tombstones = {k: t for k, t in self._part_tombstones.items() if t >= cutoff}
+            incoming = [r for r in incoming if int(r["id"]) not in self._part_tombstones]
+            local = {r["id"]: r["date_modified"] or "" for r in self._conn.execute("SELECT id, date_modified FROM part_cards")}
+            keep = set()
+            for r in incoming:
+                mine = local.get(int(r["id"])) or ""
+                if mine > (r.get("date_modified") or ""):
+                    try:
+                        if datetime.fromisoformat(str(mine)) >= cutoff:
+                            keep.add(int(r["id"]))
+                    except (ValueError, TypeError):
+                        pass
+            incoming_ids = {int(r["id"]) for r in incoming}
+            fresh = set()
+            for pid, created in self._conn.execute("SELECT id, date_created FROM part_cards").fetchall():
+                if pid in incoming_ids or not created:
+                    continue
+                try:
+                    if datetime.fromisoformat(str(created)) >= cutoff:
+                        fresh.add(int(pid))
+                except (ValueError, TypeError):
+                    pass
+            for pid in [p for p in local if int(p) not in incoming_ids and int(p) not in fresh]:
+                self._conn.execute("DELETE FROM part_cards WHERE id = ?", (int(pid),))
+            for r in incoming:
+                if int(r["id"]) not in keep:
+                    self._put_part(r)
+        return len(incoming)
+
+    def upsert_part_card(self, row: dict) -> None:
+        with self._lock, self._conn:
+            self._put_part(row)
+
+    def remove_part_card(self, pid: int, now: Optional[datetime] = None) -> None:
+        with self._lock, self._conn:
+            self._part_tombstones[int(pid)] = now or datetime.now()
+            self._conn.execute("DELETE FROM part_cards WHERE id = ?", (int(pid),))
+
+    @staticmethod
+    def _part_out(r) -> dict:
+        d = {k: r[k] for k in _PART_COLUMNS}
+        for k in ("part_picture", "notes", "website", "purpose"):
+            d[k] = d[k] or None
+        d["discontinued"], d["has_image"] = bool(d["discontinued"]), bool(d["has_image"])
+        d["duplicate_number"] = bool(r["duplicate_number"])
+        return d
+
+    _PART_SELECT = ("SELECT p.*, (p.cbf_part_no <> '' AND (SELECT COUNT(*) FROM part_cards d "
+                    "WHERE d.cbf_part_no = p.cbf_part_no COLLATE NOCASE) > 1) AS duplicate_number FROM part_cards p")
+
+    def part_numbers(self) -> list:
+        with self._lock:
+            return [{"id": r[0], "cbf_part_no": r[1]} for r in self._conn.execute("SELECT id, cbf_part_no FROM part_cards WHERE cbf_part_no <> ''")]
+
+    def get_part_card(self, pid: int) -> Optional[dict]:
+        with self._lock:
+            r = self._conn.execute(self._PART_SELECT + " WHERE p.id = ?", (int(pid),)).fetchone()
+        return self._part_out(r) if r else None
+
+    @staticmethod
+    def _part_where(q, part_type_id, vendor_id, finish_id, cbf, vendor_part, description, discontinued) -> tuple:
+        where, args = [], []
+        like = MirrorStore._like
+        for word in (q or "").lower().split():
+            where.append("p.search_text LIKE ? ESCAPE '\\'")
+            args.append(like(word))
+        for col, text in (("p.cbf_part_no", cbf), ("p.vendor_part_no", vendor_part), ("p.part_description", description)):
+            for word in (text or "").lower().split():
+                where.append(f"LOWER({col}) LIKE ? ESCAPE '\\'")
+                args.append(like(word))
+        for col, val in (("p.part_type_id", part_type_id), ("p.vendor_id", vendor_id), ("p.finish_id", finish_id)):
+            if val not in (None, ""):
+                where.append(f"{col} = ?")
+                args.append(int(val))
+        if discontinued == "no":
+            where.append("p.discontinued = 0")
+        elif discontinued == "yes":
+            where.append("p.discontinued = 1")
+        return ((" WHERE " + " AND ".join(where)) if where else ""), args
+
+    def list_part_cards(self, q: str = "", part_type_id=None, vendor_id=None, finish_id=None, cbf: str = "", vendor_part: str = "",
+                        description: str = "", discontinued: str = "no", sort: str = "cbf", desc: bool = False, page: int = 1,
+                        page_size: int = 50) -> dict:
+        where, args = self._part_where(q, part_type_id, vendor_id, finish_id, cbf, vendor_part, description, discontinued)
+        order = _PART_SORTS.get(sort, _PART_SORTS["cbf"])
+        page, page_size = max(1, int(page)), max(1, min(int(page_size), 5000))
+        with self._lock:
+            total = self._conn.execute("SELECT COUNT(*) FROM part_cards p" + where, args).fetchone()[0]
+            rows = self._conn.execute(f"{self._PART_SELECT}{where} ORDER BY {order} {'DESC' if desc else 'ASC'}, p.id LIMIT ? OFFSET ?",
+                                      [*args, page_size, (page - 1) * page_size]).fetchall()
+        return {"items": [self._part_out(r) for r in rows], "total": total}
+
+    def part_type_counts(self, q: str = "", part_type_id=None, vendor_id=None, finish_id=None, cbf: str = "", vendor_part: str = "",
+                         description: str = "", discontinued: str = "no") -> list:
+        """Parts per type for the filters (the type filter itself is ignored so the chips always show every type)."""
+        where, args = self._part_where(q, None, vendor_id, finish_id, cbf, vendor_part, description, discontinued)
+        with self._lock:
+            rows = self._conn.execute(f"SELECT p.part_type_id AS i, p.part_type AS t, COUNT(*) AS n FROM part_cards p{where} "
+                                      "GROUP BY p.part_type_id, p.part_type", args).fetchall()
+        out = [{"part_type_id": r["i"], "part_type": r["t"] or "No type", "count": r["n"]} for r in rows]
+        out.sort(key=lambda g: (-g["count"], g["part_type"].lower()))
+        return out
+
+    def replace_finishes(self, rows: Iterable[dict]) -> int:
+        rows = [r for r in rows if r.get("id") is not None]
+        with self._lock, self._conn:
+            self._conn.execute("DELETE FROM finishes")
+            for r in rows:
+                self._conn.execute("INSERT INTO finishes (id, code, color, description, multiplier, warranty, std_warranty, extended_warranty, "
+                                   "tubelite_setup_cost) VALUES (:id, :code, :color, :description, :multiplier, :warranty, :std_warranty, "
+                                   ":extended_warranty, :tubelite_setup_cost)",
+                                   {k: r.get(k) for k in ("id", "code", "color", "description", "multiplier", "warranty", "std_warranty",
+                                                          "extended_warranty", "tubelite_setup_cost")})
+        return len(rows)
+
+    def get_finishes(self) -> list:
+        with self._lock:
+            return [dict(r) for r in self._conn.execute("SELECT * FROM finishes ORDER BY id").fetchall()]
+
+    # ── purchase documents (the Purchasing module) ─────────────────────────────────────────────────────
+    @staticmethod
+    def _purchase_values(r: dict) -> dict:
+        return {"id": int(r["id"]), "doc_type_id": r.get("doc_type_id"), "doc_type": r.get("doc_type") or "", "doc_no": r.get("doc_no") or "",
+                "vendor_id": r.get("vendor_id"), "vendor": r.get("vendor") or "", "project_id": r.get("project_id"), "job": r.get("job") or "",
+                "status": r.get("status") or "", "doc_date": str(r.get("doc_date") or ""), "line_count": int(r.get("line_count") or 0),
+                "total": float(r.get("total") or 0), "received": 1 if _purchasing_rules.is_receiving(r) else 0,
+                "date_created": r.get("date_created"), "date_modified": r.get("date_modified"),
+                "search_text": " ".join(str(r.get(k) or "") for k in _PURCHASE_SEARCH).lower(), "data": json.dumps(r, default=str)}
+
+    def _put_purchase(self, r: dict) -> None:
+        v = self._purchase_values(r)
+        cols = list(v)
+        self._conn.execute(f"INSERT OR REPLACE INTO purchase_docs ({', '.join(cols)}) VALUES ({', '.join(':' + c for c in cols)})", v)
+
+    def replace_purchase_docs(self, rows: Iterable[dict], now: Optional[datetime] = None) -> int:
+        """Full swap from Access, except a row the Hub saved a moment ago is kept while Access still shows the older version, a row the
+        Hub created in the last 60 seconds is kept even if Access does not list it yet, and a deleted row stays hidden for 60 seconds."""
+        incoming = [r for r in rows if r.get("id") is not None]
+        cutoff = (now or datetime.now()) - timedelta(seconds=60)
+        with self._lock, self._conn:
+            self._purchase_tombstones = {k: t for k, t in self._purchase_tombstones.items() if t >= cutoff}
+            incoming = [r for r in incoming if int(r["id"]) not in self._purchase_tombstones]
+            local = {r["id"]: r["date_modified"] or "" for r in self._conn.execute("SELECT id, date_modified FROM purchase_docs")}
+            keep = set()
+            for r in incoming:
+                mine = local.get(int(r["id"])) or ""
+                if mine > (r.get("date_modified") or ""):
+                    try:
+                        if datetime.fromisoformat(str(mine)) >= cutoff:
+                            keep.add(int(r["id"]))
+                    except (ValueError, TypeError):
+                        pass
+            incoming_ids = {int(r["id"]) for r in incoming}
+            fresh = set()
+            for did, created in self._conn.execute("SELECT id, date_created FROM purchase_docs").fetchall():
+                if did in incoming_ids or not created:
+                    continue
+                try:
+                    if datetime.fromisoformat(str(created)) >= cutoff:
+                        fresh.add(int(did))
+                except (ValueError, TypeError):
+                    pass
+            for did in [d for d in local if int(d) not in incoming_ids and int(d) not in fresh]:
+                self._conn.execute("DELETE FROM purchase_docs WHERE id = ?", (int(did),))
+            for r in incoming:
+                if int(r["id"]) not in keep:
+                    self._put_purchase(r)
+        return len(incoming)
+
+    def upsert_purchase_doc(self, row: dict) -> None:
+        with self._lock, self._conn:
+            self._put_purchase(row)
+
+    def remove_purchase_doc(self, doc_id: int, now: Optional[datetime] = None) -> None:
+        with self._lock, self._conn:
+            self._purchase_tombstones[int(doc_id)] = now or datetime.now()
+            self._conn.execute("DELETE FROM purchase_docs WHERE id = ?", (int(doc_id),))
+
+    @staticmethod
+    def _purchase_out(r) -> dict:
+        d = json.loads(r["data"])
+        d.update(line_count=r["line_count"], total=r["total"], received=bool(r["received"]))
+        return d
+
+    def get_purchase_doc(self, doc_id: int) -> Optional[dict]:
+        with self._lock:
+            r = self._conn.execute("SELECT * FROM purchase_docs WHERE id = ?", (int(doc_id),)).fetchone()
+        return self._purchase_out(r) if r else None
+
+    def purchase_doc_numbers(self) -> list:
+        with self._lock:
+            return [{"id": r[0], "doc_type_id": r[1], "doc_no": r[2]}
+                    for r in self._conn.execute("SELECT id, doc_type_id, doc_no FROM purchase_docs WHERE doc_no <> ''")]
+
+    @staticmethod
+    def _purchase_where(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received) -> tuple:
+        where, args = [], []
+        for word in (q or "").lower().split():
+            where.append("search_text LIKE ? ESCAPE '\\'")
+            args.append(MirrorStore._like(word))
+        for col, val in (("doc_type_id", doc_type_id), ("vendor_id", vendor_id), ("project_id", project_id)):
+            if val not in (None, ""):
+                where.append(f"{col} = ?")
+                args.append(int(val))
+        if status:
+            where.append("status = ?")
+            args.append(status)
+        if date_from:
+            where.append("substr(doc_date, 1, 10) >= ?")
+            args.append(str(date_from)[:10])
+        if date_to:
+            where.append("substr(doc_date, 1, 10) <= ?")
+            args.append(str(date_to)[:10])
+        if not received:
+            where.append("received = 0")
+        return ((" WHERE " + " AND ".join(where)) if where else ""), args
+
+    def list_purchase_docs(self, q: str = "", doc_type_id=None, vendor_id=None, project_id=None, status: str = "", date_from: str = "",
+                           date_to: str = "", received: bool = False, sort: str = "date", desc: bool = True, page: int = 1,
+                           page_size: int = 50) -> dict:
+        where, args = self._purchase_where(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received)
+        order = _PURCHASE_SORTS.get(sort, _PURCHASE_SORTS["date"])
+        page, page_size = max(1, int(page)), max(1, min(int(page_size), 5000))
+        with self._lock:
+            total = self._conn.execute("SELECT COUNT(*) FROM purchase_docs" + where, args).fetchone()[0]
+            rows = self._conn.execute(f"SELECT * FROM purchase_docs{where} ORDER BY {order} {'DESC' if desc else 'ASC'}, id LIMIT ? OFFSET ?",
+                                      [*args, page_size, (page - 1) * page_size]).fetchall()
+        return {"items": [self._purchase_out(r) for r in rows], "total": total}
+
+    def purchase_type_counts(self, q: str = "", doc_type_id=None, vendor_id=None, project_id=None, status: str = "", date_from: str = "",
+                             date_to: str = "", received: bool = False) -> list:
+        """Documents per type for the filters (the type filter itself is ignored so the chips always show every type), in type order."""
+        where, args = self._purchase_where(q, None, vendor_id, project_id, status, date_from, date_to, received)
+        with self._lock:
+            rows = self._conn.execute(f"SELECT doc_type_id AS i, doc_type AS t, COUNT(*) AS n FROM purchase_docs{where} "
+                                      "GROUP BY doc_type_id, doc_type", args).fetchall()
+        out = [{"doc_type_id": r["i"], "doc_type": r["t"] or "No type", "count": r["n"]} for r in rows]
+        out.sort(key=lambda g: (g["doc_type_id"] is None, g["doc_type_id"] or 0))
+        return out
 
     # ── writes (full swap) ──────────────────────────────────────────────────
     def replace_parts(self, rows: Iterable[dict]) -> int:

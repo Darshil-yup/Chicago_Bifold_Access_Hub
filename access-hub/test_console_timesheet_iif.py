@@ -143,3 +143,19 @@ def test_iif_single_week_export_is_unchanged_by_clipping():
     _add_future_row(_week_iso(2), tue=4)
     r = _authed().get(f"/api/dashboard/timesheets.iif?week={_week_iso(2)}")
     assert len(_acts(r.text)) == 1
+
+
+def test_iif_names_employees_from_their_contact_and_warns_about_the_rest(monkeypatch):
+    """Alpha's contact has First/Middle/Last -> 'Alice B Alpha'; Bravo's has no last name -> written as stored and named in
+    the X-IIF-Warnings header. Every line carries the Hourly payroll item."""
+    import types
+    import mirror.store as ms
+    book = {101: {"first_name": "Alice", "middle_name": "B", "last_name": "Alpha"},
+            102: {"first_name": "Bravo", "middle_name": None, "last_name": None}}
+    monkeypatch.setattr(ms, "mirror_store", lambda: types.SimpleNamespace(get_contact=book.get))
+    r = _authed().get("/api/dashboard/timesheets.iif")
+    assert r.status_code == 200
+    acts = _acts(r.text)
+    assert {a[3] for a in acts} == {"Alice B Alpha", "Bravo"}
+    assert all(a[5] == "Hourly" for a in acts)
+    assert "Bravo" in r.headers["x-iif-warnings"] and "Alice" not in r.headers["x-iif-warnings"]

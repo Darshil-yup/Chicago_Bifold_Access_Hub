@@ -405,6 +405,14 @@
       font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; font-weight:700;
       border-bottom:1px solid var(--border); white-space:nowrap;
     }
+    /* Clock page: a range can hold thousands of punches, so the table scrolls inside its own box with a scrollbar you can grab
+       (the page's themed scrollbar is thin and pale), and its column headers stay at the top of that box. */
+    #detail-clock .tablewrap { max-height:calc(100vh - 330px); min-height:120px; overflow:auto; scrollbar-width:auto; scrollbar-color:#7F93AB #E6ECF3; }
+    #detail-clock .tablewrap::-webkit-scrollbar { width:14px; height:14px; }
+    #detail-clock .tablewrap::-webkit-scrollbar-track { background:#E6ECF3; border-radius:8px; }
+    #detail-clock .tablewrap::-webkit-scrollbar-thumb { background:#7F93AB; border-radius:8px; border:3px solid #E6ECF3; }
+    #detail-clock .tablewrap::-webkit-scrollbar-thumb:hover { background:#5F7590; }
+    #detail-clock table thead th { position:sticky; top:0; z-index:5; }
     tbody td { padding:16px var(--gutter); border-bottom:1px solid var(--border); vertical-align:top; line-height:1.5; }
     tbody tr:last-child td { border-bottom:0; }
     tbody tr:hover { background:var(--sunken); }
@@ -2233,6 +2241,68 @@
     <dialog id="ct-dialog"></dialog>
   </section>
 
+  <section class="hub-detail" data-anchor="parts" id="detail-parts" hidden>
+    <div class="toolbar sticky-tools">
+      <input id="pt-search" type="search" placeholder="Search part no, vendor part no, description, vendor" autocomplete="off" class="ctl" style="min-width:260px;">
+      <select id="pt-type" class="ctl" aria-label="Part type"><option value="">All types</option></select>
+      <select id="pt-vendor" class="ctl" aria-label="Vendor"><option value="">All vendors</option></select>
+      <select id="pt-finish" class="ctl" aria-label="Finish"><option value="">All finishes</option></select>
+      <select id="pt-disc" class="ctl" aria-label="Show"><option value="no">Active</option><option value="yes">Discontinued</option><option value="all">All</option></select>
+      <div class="vseg" role="group" aria-label="View">
+        <button type="button" id="pt-tab-list" class="active" aria-pressed="true">Parts</button>
+        <button type="button" id="pt-tab-price" aria-pressed="false">Price list</button>
+      </div>
+      <button id="pt-add" type="button" class="btn">Add part</button>
+      <button id="pt-export" type="button" class="btn" title="Download this list as CSV, Excel or PDF">Export &#9662;</button>
+    </div>
+    <div id="pt-notice" class="note" role="status" hidden></div>
+    <div id="pt-chips" class="pt-chips" aria-label="Parts by type"></div>
+    <div class="panel" id="pt-table-view">
+      <div class="dsheet-wrap"><table class="dsheet">
+        <thead><tr><th class="rs">#</th><th data-sort="cbf">CBF part no</th><th data-sort="type">Type</th><th data-sort="vendor">Vendor</th>
+          <th data-sort="vendor_part">Vendor part no</th><th data-sort="finish">Finish</th><th data-sort="description">Description</th></tr></thead>
+        <tbody id="pt-rows"></tbody></table></div>
+      <div class="empty" id="pt-empty" hidden>No parts match these filters.</div>
+      <div class="pt-pager"><span id="pt-count">Showing 0 of 0</span>
+        <div><button class="btn sm ghost" id="pt-prev" type="button" disabled>Previous</button>
+        <button class="btn sm ghost" id="pt-next" type="button" disabled>Next</button></div></div>
+    </div>
+    <div class="panel" id="pt-price-view" hidden>
+      <div class="dsheet-wrap"><table class="dsheet">
+        <thead><tr><th class="rs">#</th><th>Type</th><th>Vendor</th><th>CBF part no</th><th>Vendor part no</th><th>Finish</th>
+          <th>Description</th><th style="text-align:right">Purchase price</th><th style="text-align:right">Sales price</th></tr></thead>
+        <tbody id="pt-price-rows"></tbody></table></div>
+    </div>
+  </section>
+
+  <section class="hub-detail" data-anchor="purchasing" id="detail-purchasing" hidden>
+    <div class="toolbar sticky-tools">
+      <input id="pu-search" type="search" placeholder="Search number, vendor, job, notes" autocomplete="off" class="ctl" style="min-width:240px;">
+      <select id="pu-type" class="ctl" aria-label="Document type"><option value="">All types</option></select>
+      <select id="pu-vendor" class="ctl" aria-label="Vendor"><option value="">All vendors</option></select>
+      <select id="pu-job" class="ctl" aria-label="Job"><option value="">All jobs</option></select>
+      <select id="pu-status" class="ctl" aria-label="Status"><option value="">Open and closed</option><option value="Open">Open</option><option value="Close">Closed</option></select>
+      <label class="pu-date">From <input id="pu-from" type="date" class="ctl"></label>
+      <label class="pu-date">To <input id="pu-to" type="date" class="ctl"></label>
+      <label class="pu-check"><input id="pu-received" type="checkbox"> Include received goods</label>
+      <button id="pu-add" type="button" class="btn">New document</button>
+      <button id="pu-export" type="button" class="btn" title="Download this list as CSV, Excel or PDF">Export &#9662;</button>
+    </div>
+    <div id="pu-notice" class="note" role="status" hidden></div>
+    <div id="pu-chips" class="pu-chips" aria-label="Documents by type"></div>
+    <div class="panel">
+      <div class="dsheet-wrap"><table class="dsheet">
+        <thead><tr><th class="rs">#</th><th data-sort="date">Date</th><th data-sort="type">Type</th><th data-sort="number">Number</th>
+          <th data-sort="vendor">Vendor</th><th data-sort="job">Job</th><th data-sort="status">Status</th>
+          <th data-sort="lines" class="pu-num">Lines</th><th data-sort="total" class="pu-num">Total</th></tr></thead>
+        <tbody id="pu-rows"></tbody></table></div>
+      <div class="empty" id="pu-empty" hidden>No documents match these filters.</div>
+      <div class="pu-pager"><span id="pu-count">Showing 0 of 0</span>
+        <div><button class="btn sm ghost" id="pu-prev" type="button" disabled>Previous</button>
+        <button class="btn sm ghost" id="pu-next" type="button" disabled>Next</button></div></div>
+    </div>
+  </section>
+
   <!-- ── inquiries pipeline (Phase 1) ────────────────────────────────── -->
   <section class="hub-detail" data-anchor="inquiries" id="detail-inquiries" hidden>
     <!-- KPI Summary Tiles -->
@@ -2755,6 +2825,13 @@
     </div>
   </div>
 </div>
+
+<!-- part card (built by parts.js; outside the page sections so it centres on the viewport) -->
+<div class="modal-bg" id="pt-modal-bg"><div class="modal" id="pt-modal" role="dialog" aria-modal="true" aria-labelledby="pt-title" tabindex="-1"></div></div>
+    <dialog id="pt-dialog"></dialog>
+<!-- purchase document card (built by purchasing.js; outside the page sections so it centres on the viewport) -->
+<div class="modal-bg" id="pu-modal-bg"><div class="modal" id="pu-modal" role="dialog" aria-modal="true" aria-labelledby="pu-title" tabindex="-1"></div></div>
+    <dialog id="pu-dialog"></dialog>
 
 <!-- contact card (view / edit / create) -->
 <div class="modal-bg" id="ct-modal-bg">
@@ -6052,7 +6129,7 @@
   var HASH_TO_SECTION = {
     timesheets: "timesheets", projects: "projects", clock: "clock",
     inventory: "inventory", appusers: "users", notifications: "notifications",
-    email: "email", inquiries: "inquiries", contacts: "contacts"
+    email: "email", inquiries: "inquiries", contacts: "contacts", parts: "parts", purchasing: "purchasing"
   };
   var detailSections = Array.prototype.slice.call(document.querySelectorAll(".hub-detail"));
   var loadedSections = {};  // section key -> true once its on-demand data has been fetched
@@ -6085,6 +6162,8 @@
     clock:         ["Clock", "Punches, and who is on the clock"],
     inventory:     ["Inventory", "Parts and stock on hand"],
     contacts:      ["Contacts", "Customers, suppliers and other contacts"],
+    parts:         ["Parts", "Part list, part cards and the price list"],
+    purchasing:    ["Purchasing", "Purchase orders, quote requests and vendor documents"],
     users:         ["Users", "Worker accounts and access"],
     notifications: ["Notifications", "Pending review requests"],
     email:         ["Email", "Outbound alerts, SMTP settings, rules & delivery log"]
@@ -9752,6 +9831,8 @@
 })();
 /* end contacts module */
 </script>
+  <script src="/static/parts.js?v={{ hub_css_v }}" defer></script>
+  <script src="/static/purchasing.js?v={{ hub_css_v }}" defer></script>
   </div><!-- /.hub-content -->
 </div><!-- /.hub-body -->
 <script src="/static/vendor/motion.js" defer></script>

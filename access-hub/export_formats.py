@@ -105,6 +105,18 @@ def _exported_at(meta: Mapping) -> str:
 
 
 # ── CSV ───────────────────────────────────────────────────────────────────
+_CSV_NUMBER = re.compile(r"[+-]?\d+(\.\d+)?")
+
+
+def _csv_safe(v):
+    """Blank for None; text that Excel would run as a formula (=, +, -, @) gets a leading apostrophe."""
+    if v is None:
+        return ""
+    if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r") and v != "-" and not _CSV_NUMBER.fullmatch(v):
+        return "'" + v
+    return v
+
+
 def to_csv(title: str, columns, rows, meta: Mapping | None = None) -> bytes:
     import csv
     meta = meta or {}
@@ -113,7 +125,7 @@ def to_csv(title: str, columns, rows, meta: Mapping | None = None) -> bytes:
     w = csv.writer(buf, lineterminator=meta.get("csv_lineterminator", "\n"))
     w.writerow([c.label for c in cols])
     for r in _norm_rows(cols, rows):
-        w.writerow(["" if v is None else v for v in r])
+        w.writerow([_csv_safe(v) for v in r])
     text = buf.getvalue()
     if meta.get("csv_bom"):
         text = "﻿" + text

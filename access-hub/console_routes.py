@@ -1130,14 +1130,20 @@ def timesheet_export_iif(
 ):
     """The same timesheet lines as /timesheets.csv (same filters, same default of last week), as a QuickBooks .IIF file."""
     d = _ts_export_load(week, employee, date_from, date_to)
+    used = sorted({e["employee"] for e in d["entries"]})
+    try:
+        from mirror.store import mirror_store
+        lookup = mirror_store().get_contact
+    except Exception:  # noqa: BLE001 - no contact copy: the stored names are used
+        lookup = lambda cid: None  # noqa: E731
+    qb_names, no_qb_name = tsiif.resolve_employee_names({n: d["contacts"].get(n) for n in used}, lookup)
     text = tsiif.build_iif(d["entries"], d["job_map"], job_types=d["job_types"],
-                           date_from=d["date_from"], date_to=d["date_to"])
+                           date_from=d["date_from"], date_to=d["date_to"], qb_names=qb_names)
     filename = tsiif.filename(d["first_week"], d["last_week"], d["is_range"], d["names"])
-    return Response(
-        content=text.encode("utf-8"),
-        media_type="text/plain; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+    if no_qb_name:
+        headers["X-IIF-Warnings"] = tsiif.warning_header(no_qb_name)
+    return Response(content=text.encode("utf-8"), media_type="text/plain; charset=utf-8", headers=headers)
 
 
 TS_EXPORT_COLUMNS = [

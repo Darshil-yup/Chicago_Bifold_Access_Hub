@@ -501,6 +501,104 @@ def refresh_jobs(
     return result
 
 
+def refresh_finishes(store: Optional[MirrorStore] = None, reader: Optional[Callable] = None) -> Optional[dict]:
+    """Copy the finish list from DnM DB.accdb (read-only). A file that cannot be opened keeps the last good list; returns None then."""
+    import parts_access
+    store = store or mirror_store()
+    try:
+        rows = (reader or (lambda: parts_access.read_finishes(config.DNM_DB_PATH)))()
+    except Exception as e:  # noqa: BLE001 - the Parts page still works from the last copy
+        store.set_meta("finishes_error", str(e)[:200])
+        log.info("mirror: finishes not refreshed (%s)", e)
+        return None
+    n = store.replace_finishes(rows)
+    store.set_meta("finishes_error", "")
+    store.set_meta("finishes_synced_at", datetime.now(timezone.utc).isoformat())
+    return {"finishes": n}
+
+
+def refresh_part_cards(store: Optional[MirrorStore] = None, conn_factory: Optional[ConnFactory] = None) -> dict:
+    """Copy every part (names resolved, purchase price worked out) and the lookup lists into the mirror for the Parts screen."""
+    import parts_access
+    import parts_rules
+    store = store or mirror_store()
+    conn = (conn_factory or _default_conn_factory)()
+    try:
+        cur = conn.cursor()
+        rows = parts_access.read_all_rows(cur)
+        prices = parts_access.invoice_prices(cur)
+        look = {"types": [], "vendors": [], "uoms": []}
+        prev = store.get_meta("part_lookups") or {}
+        for key, sql in (("types", "SELECT ID, Part_Type FROM T_PartType ORDER BY Part_Type"),
+                         ("vendors", "SELECT ID, Company FROM T_Contacts WHERE [Contact Type] = 'Vendor' ORDER BY Company"),
+                         ("uoms", "SELECT ID, UOM FROM T_UOM ORDER BY UOM")):
+            try:
+                cur.execute(sql)
+                look[key] = [{"id": int(r[0]), "name": (r[1] or "").strip()} for r in cur.fetchall()]
+            except Exception as e:  # noqa: BLE001 - keep the last good list
+                look[key] = list(prev.get(key) or [])
+                log.info("mirror: part lookup %s skipped (%s)", key, e)
+        names = {}
+        try:
+            cur.execute("SELECT ID, Company FROM T_Contacts")
+            names = {int(r[0]): (r[1] or "").strip() for r in cur.fetchall()}
+        except Exception as e:  # noqa: BLE001
+            log.info("mirror: contact names for parts skipped (%s)", e)
+    finally:
+        conn.close()
+    types = {t["id"]: t["name"] for t in look["types"]}
+    uoms = {u["id"]: u["name"] for u in look["uoms"]}
+    fin = {f["id"]: f for f in store.get_finishes()}
+    stems = _scan_image_folder()
+    for r in rows:
+        f = fin.get(r.get("finish_id"))
+        r["part_type"] = types.get(r.get("part_type_id"), "")
+        r["vendor"] = names.get(r.get("vendor_id"), "")
+        r["manufacturer"] = names.get(r.get("manufacturer_id"), "")
+        r["price_uom"] = uoms.get(r.get("price_uom_id"), "")
+        r["finish"] = (f or {}).get("color") or (f or {}).get("description") or ""
+        r["finish_code"] = (f or {}).get("code") or ""
+        r["purchase_price"] = parts_rules.list_price(prices.get(r["id"]), r.get("effective_purchase_price"))
+        r["has_image"] = bool(r.get("part_picture")) or (stems is not None and (r.get("cbf_part_no") or "").lower() in stems)
+    n = store.replace_part_cards(rows)
+    store.set_meta("part_lookups", look)
+    store.set_meta("part_contact_names", {str(k): v for k, v in names.items()})
+    store.set_meta("parts_synced_at", datetime.now(timezone.utc).isoformat())
+    return {"part_cards": n}
+
+
+def refresh_purchase_docs(store: Optional[MirrorStore] = None, conn_factory: Optional[ConnFactory] = None) -> dict:
+    """Copy every purchase document header (names, line count and total worked out) and the purchasing lookup lists into the mirror
+    for the Purchasing screen. Lines are not copied: the card reads them live from Access."""
+    import purchasing_access
+    import purchasing_rules
+    store = store or mirror_store()
+    conn = (conn_factory or _default_conn_factory)()
+    try:
+        cur = conn.cursor()
+        rows = purchasing_access.read_all_docs(cur)
+        totals = purchasing_access.read_totals(cur)
+        look = purchasing_access.read_lookups(cur, store.get_meta("purchasing_lookups") or {})
+        try:
+            cur.execute(purchasing_access.CONTACT_NAMES_SQL)
+            names = {str(int(r[0])): (r[1] or "").strip() for r in cur.fetchall()}
+        except Exception as e:  # noqa: BLE001 - keep the last good names
+            names = store.get_meta("purchasing_contact_names") or {}
+            log.info("mirror: contact names for purchasing skipped (%s)", e)
+    finally:
+        conn.close()
+    maps = purchasing_rules.name_maps(look, names)
+    out = []
+    for r in rows:
+        n, total = totals.get(r["id"], (0, 0.0))
+        out.append({**purchasing_rules.with_names(r, maps), "line_count": n, "total": total})
+    count = store.replace_purchase_docs(out)
+    store.set_meta("purchasing_lookups", look)
+    store.set_meta("purchasing_contact_names", names)
+    store.set_meta("purchasing_synced_at", datetime.now(timezone.utc).isoformat())
+    return {"purchase_docs": count}
+
+
 def refresh_contacts(
     store: Optional[MirrorStore] = None,
     conn_factory: Optional[ConnFactory] = None,
@@ -617,8 +715,8 @@ def refresh_access_levels(store: Optional[MirrorStore] = None) -> Optional[dict]
 def refresh_all(store: Optional[MirrorStore] = None) -> dict:
     """Refresh parts, projects, inquiries and the timesheet job list. Each stage is independent; one failing does not block the others."""
     store = store or mirror_store()
-    result: dict[str, Any] = {"parts": None, "projects": None, "inquiries": None, "jobs": None, "board": None, "service_items": None, "timeoff": None, "email": None, "followups": None, "outbox": None, "weeks": None, "access": None, "clock": None, "workers": None, "entries": None, "contacts": None, "errors": []}
-    stages = (("parts", refresh_parts), ("projects", refresh_projects),
+    result: dict[str, Any] = {"parts": None, "projects": None, "inquiries": None, "jobs": None, "board": None, "service_items": None, "timeoff": None, "email": None, "followups": None, "outbox": None, "weeks": None, "access": None, "clock": None, "workers": None, "entries": None, "contacts": None, "part_cards": None, "finishes": None, "purchasing": None, "errors": []}
+    stages = (("parts", refresh_parts), ("finishes", refresh_finishes), ("part_cards", refresh_part_cards), ("purchasing", refresh_purchase_docs), ("projects", refresh_projects),
               ("inquiries", refresh_inquiries), ("jobs", refresh_jobs), ("board", refresh_board), ("service_items", refresh_service_items), ("timeoff", refresh_timeoff),
               ("email", refresh_email_settings), ("followups", refresh_followups), ("outbox", refresh_outbox), ("weeks", refresh_weeks), ("access", refresh_access_levels), ("workers", refresh_workers), ("clock", refresh_clock), ("entries", refresh_entries), ("contacts", refresh_contacts))
     for stage, fn in stages:

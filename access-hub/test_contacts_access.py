@@ -232,8 +232,9 @@ def test_update_and_set_active_whose_reread_is_empty_raise_not_found(monkeypatch
         be.set_active(3, False, "u")
 
 
-def test_references_cover_purchasing_docs_project():
-    assert ("T_PurchasingDocs", "Project_ID") in ca.REFERENCE_COLUMNS
+def test_purchasing_project_id_is_not_a_contact_reference():
+    # T_PurchasingDocs.Project_ID holds T_Inquiry ids, not contact ids
+    assert ("T_PurchasingDocs", "Project_ID") not in ca.REFERENCE_COLUMNS
 
 
 _NEW_REFS = [("T_PurchasingDocs", c) for c in ("Vendor_ID", "BillingAddrs_ID", "ShippingAddrs_ID", "CreatedBy_ID", "SubmittedBy_ID", "ApprovedBy_ID")] + [
@@ -242,7 +243,7 @@ _NEW_REFS = [("T_PurchasingDocs", c) for c in ("Vendor_ID", "BillingAddrs_ID", "
 
 
 def test_reference_columns_include_purchase_followup_timeoff_and_weekly_links():
-    for pair in _NEW_REFS + [("T_PurchasingDocs", "Project_ID")]:
+    for pair in _NEW_REFS:
         assert pair in ca.REFERENCE_COLUMNS, pair
     norm = [(t, c.strip("[]")) for t, c in ca.REFERENCE_COLUMNS]
     assert len(norm) == len(set(norm))

@@ -1875,6 +1875,16 @@ async def export_render(request: Request, token: str | None = Query(default=None
     return _hub_module("export_formats").render_request(await request.body())
 
 
+def _iif_quickbooks_names(d) -> tuple[dict, list]:
+    """{Hub name: 'First Middle Last'} from each exported employee's Access contact, and the names QuickBooks cannot be given that way."""
+    used = sorted({e["employee"] for e in d["entries"]})
+    try:
+        lookup = _hub_module("mirror.store").mirror_store().get_contact
+    except Exception:  # noqa: BLE001 - the timesheet app running on its own has no contact copy: the stored names are used
+        lookup = lambda cid: None  # noqa: E731
+    return iif.resolve_employee_names({n: d["contacts"].get(n) for n in used}, lookup)
+
+
 @api.get("/export.iif")
 def export_timesheets_iif(
     request: Request,
@@ -1886,14 +1896,14 @@ def export_timesheets_iif(
 ):
     """The same timesheet lines as /export.csv (same filters, same permission), as a QuickBooks .IIF file."""
     d = _export_load(request, week, employee, date_from, date_to, token)
+    qb_names, no_qb_name = _iif_quickbooks_names(d)
     text = iif.build_iif(d["entries"], d["job_map"], job_types=d["job_types"],
-                         date_from=d["date_from"], date_to=d["date_to"])
+                         date_from=d["date_from"], date_to=d["date_to"], qb_names=qb_names)
     filename = iif.filename(d["first_week"], d["last_week"], d["is_range"], d["names"])
-    return Response(
-        content=text.encode("utf-8"),
-        media_type="text/plain; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+    if no_qb_name:
+        headers["X-IIF-Warnings"] = iif.warning_header(no_qb_name)
+    return Response(content=text.encode("utf-8"), media_type="text/plain; charset=utf-8", headers=headers)
 
 
 @api.get("/export.csv")

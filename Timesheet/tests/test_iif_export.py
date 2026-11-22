@@ -72,8 +72,8 @@ def test_one_timeact_line_per_day_with_hours():
     lines = _lines(_build([_entry(mon=8, wed=7.5)]))
     acts = [l for l in lines if l.startswith("TIMEACT")]
     assert acts == [
-        "TIMEACT\t7/6/2026\tMen Of Nehemiah\tChris\tCutting\t\t8\t\t\tN\t0",
-        "TIMEACT\t7/8/2026\tMen Of Nehemiah\tChris\tCutting\t\t7.5\t\t\tN\t0",
+        "TIMEACT\t7/6/2026\tMen Of Nehemiah\tChris\tCutting\tHourly\t8\t\t\tN\t0",
+        "TIMEACT\t7/8/2026\tMen Of Nehemiah\tChris\tCutting\tHourly\t7.5\t\t\tN\t0",
     ]
     for a in acts:
         assert len(a.split("\t")) == 11
@@ -106,7 +106,7 @@ def test_tabs_and_newlines_in_values_become_spaces():
     act = [l for l in _lines(_build([entry])) if l.startswith("TIMEACT")][0]
     cells = act.split("\t")
     assert len(cells) == 11
-    assert cells[2] == "Job One" and cells[3] == '"L, Chris"' and cells[4] == "Cut ting"
+    assert cells[2] == "Job One" and cells[3] == "Chris L" and cells[4] == "Cut ting"
     assert cells[8] == "line one line two three"
 
 
@@ -150,9 +150,9 @@ def test_sorted_by_date_then_employee_then_job():
     ]
 
 
-def test_payroll_item_and_project_are_blank_and_flags_fixed():
+def test_payroll_item_is_hourly_project_is_blank_and_flags_fixed():
     act = [l for l in _lines(_build([_entry(mon=1)])) if l.startswith("TIMEACT")][0].split("\t")
-    assert act[5] == "" and act[7] == "" and act[9] == "N" and act[10] == "0"    # unknown job: BILLINGSTATUS 0
+    assert act[5] == "Hourly" and act[7] == "" and act[9] == "N" and act[10] == "0"    # unknown job: BILLINGSTATUS 0
 
 
 def test_filename_matches_the_csv_naming():
@@ -383,3 +383,33 @@ def test_export_url_follows_the_chosen_format_and_defaults_to_csv(page):
 def test_packaged_page_is_the_same_file():
     if PACKED.exists():
         assert PACKED.read_bytes() == TEMPLATE.read_bytes()
+
+
+def test_route_names_employees_from_their_contact_and_warns_about_the_rest(client, db, monkeypatch):
+    """Emanuel's contact has First/Middle/Last, so the file says 'Emanuel H Ivy'; Chris's contact has only a first name, so he is
+    written as stored and named in the X-IIF-Warnings header. Every line carries the Hourly payroll item."""
+    import types
+    from Timesheet import routes
+
+    conn = tdb.get_connection()
+    for name, cid in (("Chris", 5074), ("Emanuel", 4438)):
+        if conn.execute("UPDATE employees SET contact_id = ? WHERE name = ?", (cid, name)).rowcount == 0:
+            conn.execute("INSERT INTO employees (emp_id, name, role, active, pin_hash, pin, contact_id) VALUES (?,?,?,?,?,?,?)",
+                         ("T" + name, name, "employee", 1, "x", "", cid))
+    conn.commit()
+    conn.close()
+    book = {4438: {"first_name": "Emanuel", "middle_name": "H", "last_name": "Ivy"},
+            5074: {"first_name": "Chris", "middle_name": None, "last_name": None}}
+    real = routes._hub_module
+    fake = types.SimpleNamespace(mirror_store=lambda: types.SimpleNamespace(get_contact=book.get))
+    monkeypatch.setattr(routes, "_hub_module", lambda n: fake if n == "mirror.store" else real(n))
+    r = client.get("/api/timesheet/export.iif?week=2026-07-05", headers=_hdr("Anna", "employee"))
+    assert r.status_code == 200
+    acts = _acts(r.text)
+    assert {a[3] for a in acts} == {"Emanuel H Ivy", "Chris"}
+    assert all(a[5] == "Hourly" for a in acts)
+    assert "Chris" in r.headers["x-iif-warnings"] and "Emanuel" not in r.headers["x-iif-warnings"]
+    monkeypatch.setenv("IIF_EMPLOYEE_NAMES", "Chris=Christopher J Lentowski")
+    r = client.get("/api/timesheet/export.iif?week=2026-07-05", headers=_hdr("Anna", "employee"))
+    assert {a[3] for a in _acts(r.text)} == {"Emanuel H Ivy", "Christopher J Lentowski"}
+    assert "x-iif-warnings" not in r.headers

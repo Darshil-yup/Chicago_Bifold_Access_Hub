@@ -364,23 +364,6 @@ def init_db(db_path: str | None = None) -> None:
                     "INSERT OR IGNORE INTO service_items (type, item, position) "
                     "VALUES (?, ?, (SELECT COALESCE(MAX(position), -1) + 1 FROM service_items WHERE type = ?))",
                     (job_type, item, job_type))
-
-            # Seed / populate known worker PINs for admin visibility and login
-            from . import auth
-            KNOWN_PINS = {
-                "Chris": "8026", "Emanuel": "8018", "Frank T.": "6121", "Greg": "7182",
-                "James": "1004", "Jordon": "5012", "Joyce": "1014", "Les": "1579",
-                "Hector": "2043", "Daniel": "1026", "Benjamin G.": "2883", "Jonathan": "2045",
-                "Sergio": "2050", "David L": "2051", "David U": "2052", "Jessica": "2053",
-                "Douglas": "3771", "Caleb": "3772", "Jesse": "3773"
-            }
-            for name, pin in KNOWN_PINS.items():
-                row = conn.execute("SELECT pin, pin_hash FROM employees WHERE name = ?", (name,)).fetchone()
-                if row and not row["pin"]:
-                    p_hash = row["pin_hash"]
-                    if not p_hash or not auth.verify_secret(pin, p_hash):
-                        p_hash = auth.hash_secret(pin)
-                    conn.execute("UPDATE employees SET pin = ?, pin_hash = ? WHERE name = ?", (pin, p_hash, name))
     finally:
         conn.close()
 

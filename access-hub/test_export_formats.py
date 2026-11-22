@@ -42,7 +42,7 @@ def _pdf_text(pdf: bytes) -> str:
 
 # ── csv ───────────────────────────────────────────────────────────────────
 def test_csv_matches_csv_writer_with_unix_line_endings_by_default():
-    rows = [["a", 1, None, 'q"uote, comma'], ["=SUM(A1)", 2.5, "", "x"]]
+    rows = [["a", 1, None, 'q"uote, comma'], ["SUM(A1)", 2.5, "", "x"]]
     cols = [Col("A"), Col("B"), Col("C"), Col("D")]
     expected = io.StringIO()
     w = csv.writer(expected, lineterminator="\n")
@@ -56,8 +56,8 @@ def test_csv_can_use_the_csv_module_default_crlf():
     assert out == b"A\r\nx\r\n"
 
 
-def test_csv_does_not_alter_formula_looking_text_so_existing_files_stay_identical():
-    assert ef.to_csv("T", [Col("A")], [["=1+1"]]) == b"A\n=1+1\n"
+def test_csv_prefixes_formula_looking_text_so_excel_does_not_run_it():
+    assert ef.to_csv("T", [Col("A")], [["=1+1"]]) == b"A\n'=1+1\n"
 
 
 def test_csv_accepts_mapping_rows():

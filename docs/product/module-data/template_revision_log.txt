@@ -1,0 +1,9 @@
+Revised 8/5/21 Added 3P finish; Deleted automatic Deposit Invoice date; Removed Crate Weight Calc; Removed auto-fill Installed By field
+Revised 5/14/21 Removed "Date Authorized" from ACH form, added Crt Weight Calc, Minor formatting mods on Invoices & Packing Slip
+Revised 8/11/20 Crate Number column automatically pupulates.
+Revised 6/29/20 "Final Invoice" title changes if no Deposit Invoice number issued
+Revised 9/4/19 invoice terms - FOB, intormational/submittal drawing
+Revised 7/9/19 to add non-bifold pricing columns, youtube name template, minor tweaks
+Revised 7/8/19 - mods to shipping methods/terms, invoice form changes re: payment/ACH/sales tax notes
+Revised Build 9/4/18
+Revised 3/1/2

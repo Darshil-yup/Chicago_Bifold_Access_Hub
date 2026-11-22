@@ -63,7 +63,7 @@ def _acts(text):
 
 @pytest.fixture(autouse=True)
 def _clean_env(monkeypatch):
-    for k in ("IIF_EMPLOYEE_FORMAT", "IIF_DURATION_FORMAT", "IIF_BILLING_STATUS"):
+    for k in ("IIF_EMPLOYEE_FORMAT", "IIF_DURATION_FORMAT", "IIF_BILLING_STATUS", "IIF_EMPLOYEE_NAMES", "IIF_PAYROLL_ITEM"):
         monkeypatch.delenv(k, raising=False)
 
 
@@ -107,7 +107,9 @@ def test_round_trip_of_the_sample_is_byte_identical():
     assert "\r\n".join(lines) + "\r\n" == SAMPLE.read_bytes().decode("utf-8")
 
 
-def test_a_generated_timeact_line_matches_the_sample_layout():
+def test_a_generated_timeact_line_matches_the_sample_layout(monkeypatch):
+    monkeypatch.setenv("IIF_EMPLOYEE_FORMAT", "last_first")      # the sample company lists "Last, First" and has no payroll item
+    monkeypatch.setenv("IIF_PAYROLL_ITEM", "")
     jobs = {iif.job_key("Elm Wood Drive"): "Peacock Home Builders:Elm Wood Drive"}
     text = iif.build_iif([_entry("Jonathan Graham", "Elm Wood Drive", "Labor", mon=7)], jobs,
                          job_types={iif.job_key("Elm Wood Drive"): "FAB"}, today=date(2026, 7, 8), now=1)
@@ -150,25 +152,75 @@ def test_tabs_and_newlines_still_become_spaces_then_quoting_applies():
     ("  Joyce   Mielcarek ", "Mielcarek, Joyce"),
     ("", ""),
 ])
-def test_employee_last_first(name, expected):
+def test_employee_last_first(monkeypatch, name, expected):
+    monkeypatch.setenv("IIF_EMPLOYEE_FORMAT", "last_first")      # the older sample's "Last, First" style, kept as a switch
     assert iif.employee_name(name) == expected
 
 
 def test_employee_format_switch(monkeypatch):
+    assert iif.employee_name("Joyce Mielcarek") == "Joyce Mielcarek"          # default (quickbooks): no contact name known, the stored name
     monkeypatch.setenv("IIF_EMPLOYEE_FORMAT", "as_stored")
     assert iif.employee_name("Joyce Mielcarek") == "Joyce Mielcarek"
     monkeypatch.setenv("IIF_EMPLOYEE_FORMAT", "last_first")
     assert iif.employee_name("Joyce Mielcarek") == "Mielcarek, Joyce"
     monkeypatch.setenv("IIF_EMPLOYEE_FORMAT", "garbage")          # an unknown value falls back to the default
-    assert iif.employee_name("Joyce Mielcarek") == "Mielcarek, Joyce"
+    assert iif.employee_name("Joyce Mielcarek") == "Joyce Mielcarek"
 
 
 def test_employee_column_is_converted_and_quoted_in_the_file(monkeypatch):
+    monkeypatch.setenv("IIF_EMPLOYEE_FORMAT", "last_first")
     text = iif.build_iif([_entry("Joyce Mielcarek", mon=1)], today=date(2026, 7, 8), now=1)
     assert '\t"Mielcarek, Joyce"\t' in text
     monkeypatch.setenv("IIF_EMPLOYEE_FORMAT", "as_stored")
     text = iif.build_iif([_entry("Joyce Mielcarek", mon=1)], today=date(2026, 7, 8), now=1)
     assert "\tJoyce Mielcarek\t" in text
+
+
+# -- the client's real QuickBooks: "First Middle Last", payroll item Hourly -------------------------------------
+
+def test_quickbooks_name_is_first_middle_last_from_the_contact():
+    assert iif.quickbooks_name("Emanuel", "H", "Ivy") == "Emanuel H Ivy"
+    assert iif.quickbooks_name(" James ", "M.", " Dick ") == "James M Dick"
+    assert iif.quickbooks_name("Joyce", None, "Mielcarek") == "Joyce Mielcarek"
+    assert iif.quickbooks_name("Chris", "", "") == ""            # no last name: cannot be built
+    assert iif.quickbooks_name("", "J", "Lentowski") == ""
+
+
+def test_resolve_employee_names_builds_from_contacts_and_lists_who_is_missing():
+    contacts = {4438: {"first_name": "Emanuel", "middle_name": "H", "last_name": "Ivy"},
+                5074: {"first_name": "Chris", "middle_name": None, "last_name": None}}
+    built, missing = iif.resolve_employee_names(
+        {"Emanuel Ivy": 4438, "Chris": 5074, "Nobody": None, "Gone": 999}, contacts.get)
+    assert built == {"Emanuel Ivy": "Emanuel H Ivy"}
+    assert missing == ["Chris", "Gone", "Nobody"]
+
+
+def test_override_beats_the_contact_and_clears_the_warning(monkeypatch):
+    monkeypatch.setenv("IIF_EMPLOYEE_NAMES", "Chris=Christopher J Lentowski; jordon = Jordan S Ferrel")
+    contacts = {5074: {"first_name": "Chris", "middle_name": None, "last_name": None}}
+    built, missing = iif.resolve_employee_names({"Chris": 5074, "Jordon": None}, contacts.get)
+    assert missing == [] and built == {}
+    assert iif.employee_name("Chris") == "Christopher J Lentowski"
+    assert iif.employee_name("Jordon", {"Jordon": "ignored"}) == "Jordan S Ferrel"
+
+
+def test_the_file_uses_the_contact_name_and_the_hourly_payroll_item():
+    text = iif.build_iif([_entry("Emanuel Ivy", mon=2)], today=date(2026, 7, 8), now=1, qb_names={"Emanuel Ivy": "Emanuel H Ivy"})
+    cells = [l.split("\t") for l in text.split("\r\n") if l.startswith("TIMEACT")][0]
+    assert cells[3] == "Emanuel H Ivy" and cells[5] == "Hourly" and cells[6] == "2" and cells[9] == "N"
+
+
+def test_payroll_item_can_be_changed_or_left_empty(monkeypatch):
+    assert iif.payroll_item() == "Hourly"
+    monkeypatch.setenv("IIF_PAYROLL_ITEM", "Regular Pay")
+    assert iif.payroll_item() == "Regular Pay"
+    monkeypatch.setenv("IIF_PAYROLL_ITEM", "")
+    assert iif.payroll_item() == ""
+
+
+def test_warning_header_is_ascii_and_names_the_people():
+    h = iif.warning_header(["Chris", "Jordon"])
+    assert "Chris, Jordon" in h and h.isascii() and len(h) < 500
 
 
 # -- duration -----------------------------------------------------------------

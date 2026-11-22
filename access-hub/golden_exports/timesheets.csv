@@ -1,4 +1,4 @@
 Week start,Week end,Week no,Employee,Employee ID,Job,Service item,Notes,Status,Sun,Mon,Tue,Wed,Thu,Fri,Sat,Line total,Employee clocked total (range)
 2026-09-06,2026-09-12,37,Alpha,101,Job One,FAB,"Cut ""glass"", then pack",Submitted,,8.0,7.5,,,,,15.5,15.5
-2026-09-06,2026-09-12,37,Alpha,101,Job Two,INSTALL,=1+1,,,,,2.0,,,,2.0,
+2026-09-06,2026-09-12,37,Alpha,101,Job Two,INSTALL,'=1+1,,,,,2.0,,,,2.0,
 2026-09-06,2026-09-12,37,Bravo,NOT LINKED,Job One,FAB,"Zoë – notes, more",Approved,,4.0,,,,,,4.0,

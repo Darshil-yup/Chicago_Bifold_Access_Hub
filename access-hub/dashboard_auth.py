@@ -4,8 +4,9 @@ extra dependencies.
 
 Rules (checked in order):
   1. request IP in DASHBOARD_IP_ALLOWLIST      -> allowed
-  2. no DASHBOARD_PASSWORD configured          -> allowed, but flagged 'unprotected'
-                                                  (the UI shows a red banner)
+  2. no DASHBOARD_PASSWORD configured          -> allowed from this PC only (loopback), flagged
+                                                  'unprotected' (red banner); anyone else on the
+                                                  network is denied until a password is set
   3. valid session cookie                      -> allowed
   4. otherwise                                 -> denied (redirect to login / 401)
 """
@@ -20,6 +21,8 @@ from fastapi import HTTPException, Request
 import config
 
 COOKIE_NAME = "cbf_hub_dash"
+# "testclient" is Starlette's TestClient host; a real socket always reports an IP.
+_LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost", "testclient"}
 
 
 def _mac(expiry_s: str) -> str:
@@ -62,7 +65,8 @@ def auth_state(request: Request) -> dict:
     if config.DASHBOARD_IP_ALLOWLIST and _client_ip(request) in config.DASHBOARD_IP_ALLOWLIST:
         return {"allowed": True, "reason": "ip-allowlist", "unprotected": False}
     if not config.DASHBOARD_PASSWORD:
-        return {"allowed": True, "reason": "no-password", "unprotected": True}
+        local = _client_ip(request) in _LOCAL_HOSTS
+        return {"allowed": local, "reason": "no-password" if local else "no-password-remote", "unprotected": True}
     if cookie_valid(request.cookies.get(COOKIE_NAME)):
         return {"allowed": True, "reason": "session", "unprotected": False}
     return {"allowed": False, "reason": "unauthenticated", "unprotected": False}

@@ -55,6 +55,9 @@ def _int(name: str, default: int) -> int:
 # MS Access — the system of record
 # ─────────────────────────────────────────────────────────────
 ACCESS_DB_PATH: str | None = os.getenv("ACCESS_DB_PATH")
+# The finish list the Access forms use is linked from a separate file; the Parts module reads it read-only.
+DNM_DB_PATH: str = os.getenv("DNM_DB_PATH") or (
+    os.path.join(os.path.dirname(ACCESS_DB_PATH), "DnM DB.accdb") if ACCESS_DB_PATH else r"Z:\Database\DnM DB.accdb")
 ACCESS_ODBC_DRIVER: str = os.getenv(
     "ACCESS_ODBC_DRIVER", "Microsoft Access Driver (*.mdb, *.accdb)"
 )

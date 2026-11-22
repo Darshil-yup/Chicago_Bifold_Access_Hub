@@ -46,7 +46,10 @@ Changing a value in `hub.env` needs a service restart (`nssm restart ChicagoAcce
 | `PROJECT_OPEN_STATUSES` | empty | — | Comma list of status names for `status_in` mode. |
 | `PART_IMAGE_BASE_DIR` | `Z:\Database\Part Images` | — | Flat folder of `<CBFPartNumber>.jpg`. |
 | `PART_DOC_BASE_DIR` | `Z:\Database\Documnts\Part` | — | Root of `T_PartDocAttachments` paths. Use a UNC path for a service. |
+| `DNM_DB_PATH` | `DnM DB.accdb` beside the back end | — | The separate Access file that holds the finish list the Parts module reads, read-only. |
 | `CONTACT_DOC_BASE_DIR` | blank | — | Where contact documents are stored. Blank = use the folder Access `T_Directory` lists as "Contact Doc Attachements" (`...\Documnts\Contact\<ContactID>\`, keep the spelling). |
+| `PURCHASE_DOC_DIR_OVERRIDE` | blank | — | Where purchase document attachments are stored. Blank = the folder Access `T_Directory` lists as "Purchase Doc Attachements" (`...\Documnts\Purchase`, keep the spelling); files are `<document ID> - <file name>` in that one folder, as Access saves them. Set only for tests and the scratch Hub. |
+| `VENDOR_DOC_DIR_OVERRIDE` | blank | — | Where purchase PDFs are filed. Blank = the folder `T_Directory` lists as "Vendor Documents" (`Z:\Database\Vendor`), as `<vendor>\<type folder>\<yyyymmdd> - <number> - <job>.pdf`. Set only for tests and the scratch Hub. |
 | `IMAGE_CACHE_DIR` | `access-hub/image_cache` | — | Image cache. |
 | `IMAGE_CACHE_TTL_SECONDS` | `86400` | — | Cache lifetime. |
 
@@ -139,7 +142,9 @@ Read from `hub.env` by `Timesheet/iif.py` (QuickBooks `.IIF`); the layout was ma
 
 | Variable | Default | Values |
 |---|---|---|
-| `IIF_EMPLOYEE_FORMAT` | `last_first` | `last_first` writes the employee as `Last, First`; `as_stored` writes the Hub's stored name |
+| `IIF_EMPLOYEE_FORMAT` | `quickbooks` | `quickbooks` writes the employee as QuickBooks lists them, `First Middle Last` taken from the employee's Access contact (First Name, Middle Name, Last Name; `Christopher J Lentowski`). A name that cannot be built from the contact is written as stored and named in the `X-IIF-Warnings` response header. `last_first` writes `Last, First` (the older sample's style); `as_stored` writes the Hub's stored name |
+| `IIF_EMPLOYEE_NAMES` | empty | The QuickBooks name for a Hub name, used before anything else: `Chris=Christopher J Lentowski;Jordon=Jordan S Ferrel` (separate entries with `;` or a new line) |
+| `IIF_PAYROLL_ITEM` | `Hourly` | The payroll item written on every line (the client's QuickBooks timesheet shows Payroll Item = Hourly); set it empty to leave it blank |
 | `IIF_DURATION_FORMAT` | `decimal` | `decimal` (`7.5`) or `hhmm` |
 | `IIF_BILLING_STATUS` | `auto` | `auto` = 1 for customer-project (FAB) jobs, else 0; or force `0` / `1` |
 

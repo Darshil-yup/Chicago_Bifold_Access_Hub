@@ -27,7 +27,7 @@ _META = {"id": "ID", "active": "Active", "date_created": "DateCreated", "date_mo
 REFERENCE_COLUMNS = [
     ("T_Inquiry", "Customer_ID"), ("T_Inquiry", "Project_ID"), ("T_Inquiry", "Shipping_ID"),
     ("T_MTODocs", "Project_ID"), ("T_MTODocs", "RequestedBy_ID"), ("T_MTODocs", "PulledBy_ID"),
-    ("T_PartsVendor", "Vendor_ID"), ("T_PurchasingDocs", "Project_ID"),
+    ("T_PartsVendor", "Vendor_ID"),
     ("T_PurchasingDocs", "Vendor_ID"), ("T_PurchasingDocs", "BillingAddrs_ID"), ("T_PurchasingDocs", "ShippingAddrs_ID"),
     ("T_PurchasingDocs", "CreatedBy_ID"), ("T_PurchasingDocs", "SubmittedBy_ID"), ("T_PurchasingDocs", "ApprovedBy_ID"),
     ("T_MTODocDetails", "RequestedBy_ID"), ("T_MTODocDetails", "PulledBy_ID"), ("T_Followup_Schedules", "Customer_ID"),

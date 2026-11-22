@@ -97,8 +97,11 @@ def _run(fn, cid: Optional[int] = None):
         raise _err(409, "duplicate", "A similar contact already exists.", matches=[_shape(m) for m in e.matches])
     except ca.ConflictError as e:
         who = e.modified_by or "someone else"
-        if e.current:
-            mirror_store().upsert_contact(e.current)
+        # ACE can serve a copy a few seconds old: only refresh the cache when it is not older than ours
+        st, cur = mirror_store(), e.current
+        have = st.get_contact(cur["id"]) if cur and cur.get("id") is not None else None
+        if cur and (have is None or str(cur.get("date_modified") or "") >= str(have.get("date_modified") or "")):
+            st.upsert_contact(cur)
         when = str(e.date_modified or "").replace("T", " ")
         raise _err(409, "conflict", f"This contact was changed by {who} ({when}). Reload it and try again.",
                    modified_by=e.modified_by, date_modified=e.date_modified)

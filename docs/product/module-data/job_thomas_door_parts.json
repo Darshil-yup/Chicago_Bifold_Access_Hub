@@ -1,0 +1,131 @@
+{
+  "source_file": "2026-1116-02 - Parts (Thomas Door).xlsx",
+  "project": "Parts",
+  "job_number": "2026-1126-02",
+  "pos": {
+    "tubelite_alm": "Tubelite PO: CBF-2026-1126-02ALM",
+    "glass_gls": "Glass PO: CBF-2026-1126-02GLS",
+    "select_hng": "Select PO: CBF-2026-1126-02HNG",
+    "craters_crt": "Craters PO: CBF-2026-1126-02CRT"
+  },
+  "bill_to": {
+    "name": "Thomas Door",
+    "address": "4196 Indianola Avenue",
+    "city_state_zip": "Columbus, OH 43214",
+    "attention": "Brian Bolyard",
+    "phone": 6146431922,
+    "email": "brian@thomasdoor.com"
+  },
+  "ship_via": "Common Carrier",
+  "ship_terms": "Customer Prepaid and Add",
+  "customer_po": null,
+  "invoice": {
+    "deposit_invoice_no": null,
+    "deposit_invoice_date": null,
+    "deposit_received_date": null,
+    "final_invoice_no": "50720",
+    "final_invoice_date": "2026-11-16T00:00:00",
+    "received_date": null,
+    "ship_date": null
+  },
+  "financials": {
+    "project_subtotal": 155.04,
+    "deposit_invoice_amount": 77.52,
+    "deposit_received": null,
+    "freight_charge": 24,
+    "freight_markup": 0,
+    "freight_billable": 24,
+    "final_before_tax": 179.04,
+    "sales_tax": 0,
+    "final_after_tax": 179.04,
+    "project_total": 179.04
+  },
+  "credit_card": {
+    "invoice_amount": 179.04,
+    "variable_fee_percent": 3.4,
+    "fixed_fee": 0.3,
+    "billed_amount": 185.66,
+    "charges": 6.6200000000000045
+  },
+  "tax_rates_percent": {
+    "state": 6.25,
+    "county": 0.75,
+    "district": 0.5,
+    "total": 7.5
+  },
+  "final_invoice_breakup": {
+    "mat_dep": 0,
+    "mat_final": 155.04,
+    "lab": 0,
+    "frt": 24,
+    "tax_total": 0,
+    "total": 179.04
+  },
+  "install_cover": {
+    "configuration": null,
+    "finish": null,
+    "frame_type": null,
+    "panel_type": null,
+    "sill_type": null,
+    "glass_type": null,
+    "installed_by": " "
+  },
+  "line_items": [
+    {
+      "qty": 2,
+      "left": null,
+      "right": null,
+      "swing": null,
+      "door_window": null,
+      "panels": null,
+      "width": null,
+      "height": null,
+      "dim_type": null,
+      "alum_finish": null,
+      "finish_desc": null,
+      "glass_type": null,
+      "top_rail": null,
+      "bottom_rail": null,
+      "stile": null,
+      "frame_type": null,
+      "sill_type": null,
+      "misc": null,
+      "elevation": null,
+      "youtube": null,
+      "non_bifold_description": "Bifold Lever Handle in C2 Finish",
+      "purchase_price_each": 29,
+      "markup_percent": 2,
+      "sale_price_each": 29.580000000000002,
+      "price_ext": 59.160000000000004
+    },
+    {
+      "qty": 2,
+      "left": null,
+      "right": null,
+      "swing": null,
+      "door_window": null,
+      "panels": null,
+      "width": null,
+      "height": null,
+      "dim_type": null,
+      "alum_finish": null,
+      "finish_desc": null,
+      "glass_type": null,
+      "top_rail": null,
+      "bottom_rail": null,
+      "stile": null,
+      "frame_type": null,
+      "sill_type": null,
+      "misc": null,
+      "elevation": null,
+      "youtube": null,
+      "non_bifold_description": "Bifold Twinbolt Lock Mechanism",
+      "purchase_price_each": 47,
+      "markup_percent": 2,
+      "sale_price_each": 47.94,
+      "price_ext": 95.88
+    }
+  ],
+  "crates": [],
+  "note": "Row 22 of the Basics sheet holds a template example line (2 x In-Swing door, 150 x 84, C2) in every workbook; it is not part of this job."
+}
