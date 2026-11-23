@@ -1,0 +1,277 @@
+# access-hub/test_invoice_access_db.py
+"""The tables tool and AccessBackend against a COPY of the scratch Access database made inside the test (never the live share,
+never the scratch file itself). Skipped when the scratch file is not there."""
+import shutil
+import sys
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+
+import invoice_access as ia
+import invoice_rules as rules
+
+sys.path.insert(0, str(Path(__file__).parent / "tools"))
+import add_invoice_tables_to_access as tool  # noqa: E402
+
+SCRATCH = Path(r"D:\HubDev\e2e\DBMS_be.e2e.accdb")
+pytestmark = pytest.mark.skipif(not SCRATCH.is_file(), reason="scratch Access database not available")
+
+
+def _factory(path):
+    import pyodbc
+
+    def make():
+        # autocommit like the Hub's real connection (access_bridge_test.get_connection): proves the save transaction switches it off
+        return pyodbc.connect(f"DRIVER={{Microsoft Access Driver (*.mdb, *.accdb)}};DBQ={path};", autocommit=True)
+    return make
+
+
+def _invoice_tables(conn):
+    return {r.table_name for r in conn.cursor().tables(tableType="TABLE")} & {"T_Invoices", "T_InvoiceLines", "T_InvoicePayments"}
+
+
+@pytest.fixture(scope="module")
+def copy(tmp_path_factory):
+    dst = tmp_path_factory.mktemp("inv") / "scratch.accdb"
+    shutil.copy2(SCRATCH, dst)
+    return dst
+
+
+@pytest.fixture(scope="module")
+def ready(copy):
+    assert tool.main(["--be", str(copy)]) == 0
+    return copy
+
+
+@pytest.fixture()
+def be(ready, monkeypatch):
+    import mirror.store as ms
+    monkeypatch.setattr(ms, "mirror_store", lambda: (_ for _ in ()).throw(RuntimeError("no mirror")))   # Access alone
+    return ia.AccessBackend(conn_factory=_factory(ready))
+
+
+@pytest.fixture()
+def look(be):
+    conn = be._conn()
+    try:
+        return ia.read_lookups(conn.cursor(), {})
+    finally:
+        conn.close()
+
+
+def test_before_the_tool_every_call_says_the_tables_are_missing(tmp_path):
+    raw = tmp_path / "raw.accdb"
+    shutil.copy2(SCRATCH, raw)
+    with pytest.raises(ia.TablesMissing) as e:
+        ia.AccessBackend(conn_factory=_factory(raw)).numbers()
+    assert e.value.missing == ["T_Invoices", "T_InvoiceLines", "T_InvoicePayments"]
+
+
+def test_tool_made_a_backup_the_tables_the_folder_row_and_the_settings(ready, capsys):
+    backups = list(ready.parent.glob("scratch.backup-*-invoices.accdb"))
+    assert backups
+    old = _factory(backups[0])()                                                     # the backup predates the DDL: no invoice tables in it
+    try:
+        assert _invoice_tables(old) == set()
+    finally:
+        old.close()
+    conn = _factory(ready)()
+    try:
+        assert _invoice_tables(conn) == {"T_Invoices", "T_InvoiceLines", "T_InvoicePayments"}
+        cur = conn.cursor()
+        cols = {c.column_name: c.type_name for c in cur.columns(table="T_Invoices")}
+        assert cols["ID"] == "COUNTER" and cols["TotalDue"] == "CURRENCY" and cols["CCPercent"] == "CURRENCY" and cols["Notes"] == "LONGCHAR"
+        assert {c.column_name for c in cur.columns(table="T_InvoiceLines")} == {"ID", "Invoice_ID", "Item_No", "Qty", "Description",
+                                                                                "Unit_Price", "Amount", "Notes"}
+        assert cur.execute("SELECT [Path] FROM [T_Directory] WHERE [Purpose] = ?", ("Invoice Documents",)).fetchone()[0] == r"Z:\Database\Invoice"
+        got = dict(cur.execute("SELECT [SettingName], [SettingValue] FROM [T_Hub_Settings] WHERE [SettingName] LIKE 'invoice%'").fetchall())
+    finally:
+        conn.close()
+    assert got["invoice_cc_percent"] == "3.4" and got["invoice_cc_fixed"] == "0.30" and got["invoice_freight_markup"] == "15"
+    assert rules.settings(got)["company_header"].splitlines()[0] == "Chicago BiFold"
+    capsys.readouterr()
+    assert tool.main(["--be", str(ready), "--no-backup"]) == 0                       # second run: nothing to do
+    assert "everything was already in place" in capsys.readouterr().out
+
+
+def test_tool_refuses_a_file_that_is_open_or_missing(tmp_path, capsys):
+    raw = tmp_path / "open.accdb"
+    shutil.copy2(SCRATCH, raw)
+    held = _factory(raw)()                                                           # someone has the database open
+    try:
+        assert tool.main(["--be", str(raw)]) == 1
+    finally:
+        held.close()
+    chk = _factory(raw)()
+    try:
+        assert _invoice_tables(chk) == set()                                         # refusal left the file untouched
+    finally:
+        chk.close()
+    assert "Close Access" in capsys.readouterr().out and not list(tmp_path.glob("*.backup-*"))
+    assert tool.main(["--be", str(tmp_path / "nope.accdb")]) == 1
+
+
+def test_lookups_jobs_contacts_and_tax_statuses_read_from_the_real_tables(look):
+    assert len(look["jobs"]) > 1000 and {"id", "name", "customer", "customer_id", "inquiry_no"} == set(look["jobs"][0])
+    assert len(look["contacts"]) > 1000 and set(look["contacts"][0]) == {"id", "name", "contact", "place"}   # never the Password column
+    assert look["tax_statuses"][0] == {"id": 1, "name": "Non Excempt"}
+
+
+def test_create_save_and_delete_round_trip_with_exact_money(be, look):
+    job = look["jobs"][0]
+    head = {"inquiry_id": job["id"], "invoice_type": "Credit Card", "invoice_no": "ZZPLAN-50720", "invoice_date": "2026-11-16",
+            "bill_to_id": look["contacts"][0]["id"], "freight_cost": 24, "freight_markup": 0, "cc_percent": 3.4, "cc_fixed": 0.3,
+            "notes": "n" * 3000}
+    row, lines = ia.create_invoice(head, [{"qty": 2, "description": "Bifold Lever Handle in C2 Finish", "unit_price": 29.58},
+                                          {"qty": 2, "description": "Bifold Twinbolt Lock Mechanism", "unit_price": 47.94}], backend=be)
+    assert (row["subtotal"], row["freight_billed"], row["cc_charge"], row["total_due"]) == (155.04, 24.0, 6.62, 185.66)
+    assert row["created_by"] == ia.USER and row["invoice_date"].startswith("2026-11-16") and len(row["notes"]) == 3000
+    assert [(ln["item_no"], ln["amount"]) for ln in lines] == [(1, 59.16), (2, 95.88)]
+    a, b = lines
+    row, lines = ia.save_invoice(row["id"], {"tax_amount": "1.005"}, [{"id": b["id"], "qty": "1.5"}, {"description": "Lump sum", "unit_price": "0.0049"}],
+                                 removed=[a["id"]], expected_modified=row["date_modified"], backend=be)
+    assert [(ln["item_no"], ln["qty"], ln["amount"]) for ln in lines] == [(2, 1.5, 71.91), (3, None, 0.0)]
+    assert (row["subtotal"], row["tax_amount"]) == (71.91, 1.005)      # Currency keeps four decimals; the totals use cents
+    conn = be._conn()
+    try:
+        assert conn.cursor().execute("SELECT [TotalDue] FROM [T_Invoices] WHERE [ID] = ?", (row["id"],)).fetchone()[0] == Decimal("100.6500")   # (71.91 + 24 + 1.01 + 0.30) / 0.966, up
+    finally:
+        conn.close()
+    ia.delete_invoice(row["id"], backend=be)
+    assert be.read_invoice(row["id"]) is None and be.list_lines(row["id"]) == []
+
+
+class _FailOnLineInsert:
+    """Wraps a pyodbc connection: every INSERT into T_InvoiceLines fails, as a locked table or a bad value would."""
+
+    def __init__(self, conn):
+        self._c = conn
+
+    @property
+    def autocommit(self):
+        return self._c.autocommit
+
+    @autocommit.setter
+    def autocommit(self, value):
+        self._c.autocommit = value
+
+    def cursor(self):
+        return _FailingCursor(self._c.cursor())
+
+    def commit(self):
+        self._c.commit()
+
+    def rollback(self):
+        self._c.rollback()
+
+    def close(self):
+        self._c.close()
+
+
+class _FailingCursor:
+    def __init__(self, cur):
+        self._cur = cur
+
+    def tables(self, **kw):
+        return self._cur.tables(**kw)
+
+    def execute(self, sql, *args):
+        if sql.startswith("INSERT INTO [T_InvoiceLines]"):
+            raise RuntimeError("simulated failure")
+        self._cur.execute(sql, *args)
+        return self
+
+    def fetchone(self):
+        return self._cur.fetchone()
+
+    def fetchall(self):
+        return self._cur.fetchall()
+
+
+def test_a_failed_save_rolls_back_the_header_and_every_line(be, look, ready):
+    head = {"inquiry_id": look["jobs"][0]["id"], "invoice_type": "Final", "invoice_no": "ZZPLAN-2", "invoice_date": "2026-11-16",
+            "bill_to_id": look["contacts"][0]["id"]}
+    row, lines = ia.create_invoice(head, [{"qty": 1, "description": "a", "unit_price": 5}], backend=be)
+    bad = ia.AccessBackend(conn_factory=lambda: _FailOnLineInsert(_factory(ready)()))
+    with pytest.raises(RuntimeError):
+        ia.save_invoice(row["id"], {"tax_amount": 9}, [{"id": lines[0]["id"], "qty": 9}, {"description": "b"}], expected_modified=row["date_modified"],
+                        backend=bad)
+    assert [(ln["id"], ln["qty"]) for ln in ia.list_lines(row["id"], backend=be)] == [(lines[0]["id"], 1.0)]
+    again = be.read_invoice(row["id"])
+    assert again["tax_amount"] is None and again["date_modified"] == row["date_modified"]
+    with pytest.raises(RuntimeError):                                                  # a failed create leaves no header behind
+        ia.create_invoice({**head, "invoice_no": "ZZPLAN-3"}, [{"description": "x"}], backend=bad)
+    assert not any(r["invoice_no"] == "ZZPLAN-3" for r in be.numbers())
+    ia.delete_invoice(row["id"], backend=be)
+
+
+def test_lines_added_in_access_meanwhile_survive(be, look):
+    head = {"inquiry_id": look["jobs"][0]["id"], "invoice_type": "Deposit", "invoice_no": "ZZPLAN-4", "invoice_date": "2026-11-16",
+            "bill_to_id": look["contacts"][0]["id"]}
+    row, (a, b) = ia.create_invoice(head, [{"description": "a", "qty": 1, "unit_price": 10}, {"description": "b", "qty": 1, "unit_price": 20}], backend=be)
+    other, lines = be.save_invoice(row["id"], {}, [], {}, [{"description": "added in Access", "qty": 1, "unit_price": 3, "item_no": 3, "amount": 3}], "Access user")
+    extra = lines[-1]
+    row, lines = ia.save_invoice(row["id"], {}, [{"id": b["id"], "qty": 2}], removed=[a["id"], 987654321], expected_modified=other["date_modified"], backend=be)
+    assert [ln["id"] for ln in lines] == [b["id"], extra["id"]] and (row["subtotal"], row["total_due"]) == (43.0, 21.5)
+    ia.delete_invoice(row["id"], backend=be)
+
+
+def test_numbers_duplicates_payments_and_settings_on_the_real_tables(be, look):
+    job = look["jobs"][0]["id"]
+    head = {"inquiry_id": job, "invoice_type": "Final", "invoice_no": "50714", "invoice_date": "2026-11-02", "bill_to_id": look["contacts"][0]["id"]}
+    row, _ = ia.create_invoice(head, [], backend=be)
+    assert ia.next_number(backend=be) == "50715"
+    with pytest.raises(ia.DuplicateNumber):
+        ia.create_invoice({**head, "invoice_no": "50714 "}, [], backend=be)
+    p = ia.add_payment({"inquiry_id": job, "invoice_id": row["id"], "pay_date": "2026-11-02", "amount": "31034.21", "reference": "check 1001"}, backend=be)
+    assert (p["amount"], p["reference"], p["pay_date"][:10], p["created_by"]) == (31034.21, "check 1001", "2026-11-02", ia.USER)
+    assert ia.received_for(job, backend=be) == Decimal("31034.21")
+    with pytest.raises(ia.ReferencedError):
+        ia.delete_invoice(row["id"], backend=be)
+    conn = be._conn()
+    try:
+        assert ia.read_payment_totals(conn.cursor())[job] == Decimal("31034.21")
+    finally:
+        conn.close()
+    ia.delete_payment(p["id"], backend=be)
+    ia.delete_invoice(row["id"], backend=be)
+    assert str(ia.load_settings(backend=be)["cc_percent"]) == "3.4"
+
+
+def test_a_rerun_of_the_tool_retries_a_missing_index(tmp_path, capsys):
+    path = tmp_path / "idx.accdb"
+    shutil.copy2(SCRATCH, path)
+    assert tool.main(["--be", str(path), "--no-backup"]) == 0
+    conn = _factory(path)()
+    try:
+        conn.cursor().execute("DROP INDEX [idx_T_Invoices_no] ON [T_Invoices]")
+    finally:
+        conn.close()
+    capsys.readouterr()
+    assert tool.main(["--be", str(path), "--no-backup"]) == 0
+    assert "INDEX   idx_T_Invoices_no" in capsys.readouterr().out
+    conn = _factory(path)()
+    try:
+        assert "idx_T_Invoices_no" in {r.index_name for r in conn.cursor().statistics("T_Invoices")}
+    finally:
+        conn.close()
+
+
+def test_the_delete_transaction_refuses_when_a_payment_exists(be, look):
+    job = look["jobs"][0]
+    row, _ = ia.create_invoice({"inquiry_id": job["id"], "invoice_type": "Final", "invoice_no": "ZZPLAN-DEL1", "invoice_date": "2026-11-16",
+                                "bill_to_id": look["contacts"][0]["id"]}, [{"qty": 1, "description": "x", "unit_price": 5}], backend=be)
+    p = ia.add_payment({"inquiry_id": job["id"], "invoice_id": row["id"], "pay_date": "2026-11-20", "amount": 1}, backend=be)
+    try:
+        with pytest.raises(ia.ReferencedError):
+            be.delete_invoice(row["id"])                       # straight to the backend: only its own re-check stands in the way
+        assert be.read_invoice(row["id"]) is not None and be.list_lines(row["id"])
+    finally:
+        ia.delete_payment(p["id"], backend=be)
+        ia.delete_invoice(row["id"], backend=be)
+
+
+def test_ship_via_and_ship_terms_lists_are_seeded_and_read_into_the_lookups(look):
+    assert [o["name"] for o in look["ship_vias"]][:2] == ["Common Carrier", "FedEx Freight"] and len(look["ship_vias"]) == 8
+    assert [o["name"] for o in look["ship_terms"]] == ["Prepaid and Add", "Collect", "N/A"]

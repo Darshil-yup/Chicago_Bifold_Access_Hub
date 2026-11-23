@@ -24,6 +24,12 @@ Shipped artefacts seen in `dist/` on 2026-11-20: full installers (delivery folde
 #### Added
 - **Purchasing page.** List of every purchase document (quote requests, purchase orders and the six vendor document types) with type chips, filters, sort and CSV / Excel / PDF export; goods-received records from the inventory app are hidden unless asked for and are read-only. Card with header, part lines (part picker fills unit and price), live total, attachments, Close / Reopen, guarded delete and a printable PDF filed as `<Vendor Documents>\<vendor>\<type folder>\<yyyymmdd> - <number> - <job>.pdf`. PO and QR numbers are generated (`PO<yy>NNNN`, never below Access's own counter) and checked for duplicates. Reads and writes `T_PurchasingDocs`, `T_PurchaseDocDetails` and `T_PurchaseDocAttachments`; the line set is saved in one Access transaction. No database change. New settings `PURCHASE_DOC_DIR_OVERRIDE` and `VENDOR_DOC_DIR_OVERRIDE` (tests and scratch only).
 
+### Invoice module (not yet released)
+
+#### Added
+- **Invoices page.** Deposit, final and credit card invoices for a job: list with type chips, search by field, status and date filters and CSV / Excel / PDF export; card with lines typed in the Hub, live totals (deposit = half the subtotal, freight = cost x (1 + mark-up), typed sales tax, card fee = fixed + percent rounded up, less previous payments), the job's payments and balance, "deposit from job" and "final / card from deposit", Draft / Issued / Paid / Void with issued invoices locked, and a printable PDF (with blank ACH and card authorization pages) filed as `<Invoice Documents>\<customer>\<yyyymmdd> - <invoice no> - <project>.pdf`. The invoice number suggestion (highest number + 1) can be switched off. No payment methods, and no card or bank details are ever stored.
+- **Database change: new tables.** `T_Invoices`, `T_InvoiceLines`, `T_InvoicePayments`, the pick-lists `T_Invoice_ShipVia` (8 values) and `T_Invoice_ShipTerms` (3 values) behind the card's Ship via and Freight terms boxes, a `T_Directory` row "Invoice Documents" and invoice settings in `T_Hub_Settings` (card fee 3.4 % + $0.30, freight mark-up 15 %), added once by `add_invoice_tables_to_access.py` (backup first, refuses an open database; see `INVOICE-TABLES-README.md`). New setting `INVOICE_DOC_DIR_OVERRIDE` (tests and scratch only).
+
 ### 1.6.25 (update module: `exe` + `resources`, requires 1.5.0 or later; database change: run the Database Changes tool once for Contact documents; includes everything in 1.6.24)
 
 #### Added

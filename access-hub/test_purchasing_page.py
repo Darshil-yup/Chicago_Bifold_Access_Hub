@@ -7,8 +7,9 @@ from main import app
 
 client = TestClient(app)
 HERE = Path(__file__).parent
-IDS = ["detail-purchasing", "pu-search", "pu-type", "pu-vendor", "pu-job", "pu-status", "pu-from", "pu-to", "pu-received", "pu-add",
-       "pu-export", "pu-notice", "pu-chips", "pu-rows", "pu-empty", "pu-count", "pu-prev", "pu-next", "pu-modal-bg", "pu-modal", "pu-dialog"]
+IDS = ["detail-purchasing", "pu-search", "pu-vendor", "pu-status", "pu-from", "pu-to", "pu-received", "pu-add",
+       "pu-export", "pu-notice", "pu-chips", "pu-rows", "pu-empty", "pu-count", "pu-prev", "pu-next", "pu-modal-bg", "pu-modal", "pu-dialog",
+       "pu-fields-toggle", "pu-fields", "pu-f-number", "pu-f-vendor", "pu-f-job", "pu-f-ref", "pu-f-notes", "pu-f-clear"]
 
 
 def _page():
@@ -27,6 +28,7 @@ def test_dashboard_has_the_purchasing_section_and_every_id_the_script_reads():
     html = _page()
     for i in IDS:
         assert f'id="{i}"' in html, i
+    assert 'id="pu-type"' not in html and "<th>Ref.</th>" in html
     assert 'data-anchor="purchasing"' in html and "/dashboard#purchasing" in html and "/static/purchasing.js" in html
 
 
@@ -91,3 +93,9 @@ def test_hash_router_page_meta_and_cache_buster_know_purchasing():
 def test_packaged_copy_of_the_script_matches_the_source():
     packed = HERE.parent / "deploy" / "installer" / "module-src" / "resources" / "static" / "purchasing.js"
     assert packed.read_bytes() == (HERE / "static" / "purchasing.js").read_bytes()
+
+
+def test_field_search_state_and_zero_totals_in_the_script():
+    js = _js()
+    assert "hubPurchasingFields" in js and '"pu-type"' not in js and "doc_type_id" in js
+    assert 'Number(d.total) === 0 ? "\u2014"' in js

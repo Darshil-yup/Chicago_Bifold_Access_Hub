@@ -104,6 +104,10 @@ _PART_SORTS = {"cbf": "cbf_part_no COLLATE NOCASE", "type": "part_type COLLATE N
 _PURCHASE_SORTS = {"date": "doc_date", "type": "doc_type COLLATE NOCASE", "number": "doc_no COLLATE NOCASE", "vendor": "vendor COLLATE NOCASE",
                    "job": "job COLLATE NOCASE", "status": "status", "lines": "line_count", "total": "total"}
 _PURCHASE_SEARCH = ("doc_no", "ref_po", "vendor", "job", "doc_type", "doc_code", "notes", "ref_doc1_no", "ref_doc2_no", "ref_doc3_no")
+_INVOICE_TYPES = ("Deposit", "Final", "Credit Card")
+_INVOICE_SORTS = {"date": "invoice_date", "type": "invoice_type", "number": "invoice_no COLLATE NOCASE", "customer": "customer COLLATE NOCASE",
+                  "job": "job COLLATE NOCASE", "status": "status", "total": "total_due", "balance": "balance"}
+_INVOICE_SEARCH = ("invoice_no", "customer", "ship_to", "job", "job_no", "invoice_type", "customer_po", "project_line1", "notes")
 
 NO_CONTACT_TYPE = "__none__"   # contact_type filter value meaning "contacts that have no type"
 
@@ -133,6 +137,7 @@ class MirrorStore:
         self._contact_tombstones: dict = {}   # id -> when the Hub deleted it (hides Access's read lag)
         self._part_tombstones: dict = {}
         self._purchase_tombstones: dict = {}
+        self._invoice_tombstones: dict = {}
         if self.db_path not in (":memory:",):
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
@@ -264,6 +269,12 @@ class MirrorStore:
                                "status TEXT DEFAULT '', doc_date TEXT DEFAULT '', line_count INTEGER DEFAULT 0, total REAL DEFAULT 0, "
                                "received INTEGER DEFAULT 0, date_created TEXT, date_modified TEXT, search_text TEXT DEFAULT '', data TEXT NOT NULL)")
             self._conn.execute("CREATE INDEX IF NOT EXISTS idx_purchase_docs_no ON purchase_docs(doc_no COLLATE NOCASE)")
+            # the Invoice list: the columns it filters and sorts on, the job's outstanding balance, the whole header as JSON
+            self._conn.execute("CREATE TABLE IF NOT EXISTS invoices (id INTEGER PRIMARY KEY, inquiry_id INTEGER, invoice_type TEXT DEFAULT '', "
+                               "invoice_no TEXT DEFAULT '', invoice_date TEXT DEFAULT '', bill_to_id INTEGER, customer TEXT DEFAULT '', "
+                               "job TEXT DEFAULT '', status TEXT DEFAULT '', total_due REAL DEFAULT 0, balance REAL DEFAULT 0, "
+                               "date_created TEXT, date_modified TEXT, search_text TEXT DEFAULT '', data TEXT NOT NULL)")
+            self._conn.execute("CREATE INDEX IF NOT EXISTS idx_invoices_job ON invoices(inquiry_id)")
 
     # ── meta ────────────────────────────────────────────────────────────────
     def set_meta(self, key: str, value: Any) -> None:
@@ -662,8 +673,17 @@ class MirrorStore:
                     for r in self._conn.execute("SELECT id, doc_type_id, doc_no FROM purchase_docs WHERE doc_no <> ''")]
 
     @staticmethod
-    def _purchase_where(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received) -> tuple:
+    def _purchase_where(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received, fields=None) -> tuple:
         where, args = [], []
+        # per-field boxes (Access's "contains"): the typed text as one piece, case-insensitive, ANDed with everything else.
+        # notes and the reference columns live only in the JSON header, so they are read with json_extract (no schema change)
+        ref = " || ' ' || ".join(f"COALESCE(json_extract(data, '$.{k}'), '')" for k in ("ref_po", "ref_doc1_no", "ref_doc2_no", "ref_doc3_no"))
+        cols = {"number": "doc_no", "vendor_q": "vendor", "job_q": "job", "ref": ref, "notes": "COALESCE(json_extract(data, '$.notes'), '')"}
+        for key, text in (fields or {}).items():
+            text = (text or "").strip().lower()
+            if text and key in cols:
+                where.append(f"lower({cols[key]}) LIKE ? ESCAPE '\\'")
+                args.append(MirrorStore._like(text))
         for word in (q or "").lower().split():
             where.append("search_text LIKE ? ESCAPE '\\'")
             args.append(MirrorStore._like(word))
@@ -686,8 +706,9 @@ class MirrorStore:
 
     def list_purchase_docs(self, q: str = "", doc_type_id=None, vendor_id=None, project_id=None, status: str = "", date_from: str = "",
                            date_to: str = "", received: bool = False, sort: str = "date", desc: bool = True, page: int = 1,
-                           page_size: int = 50) -> dict:
-        where, args = self._purchase_where(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received)
+                           page_size: int = 50, number: str = "", vendor_q: str = "", job_q: str = "", ref: str = "", notes: str = "") -> dict:
+        where, args = self._purchase_where(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received,
+                                           dict(number=number, vendor_q=vendor_q, job_q=job_q, ref=ref, notes=notes))
         order = _PURCHASE_SORTS.get(sort, _PURCHASE_SORTS["date"])
         page, page_size = max(1, int(page)), max(1, min(int(page_size), 5000))
         with self._lock:
@@ -697,15 +718,142 @@ class MirrorStore:
         return {"items": [self._purchase_out(r) for r in rows], "total": total}
 
     def purchase_type_counts(self, q: str = "", doc_type_id=None, vendor_id=None, project_id=None, status: str = "", date_from: str = "",
-                             date_to: str = "", received: bool = False) -> list:
+                             date_to: str = "", received: bool = False, number: str = "", vendor_q: str = "", job_q: str = "", ref: str = "",
+                             notes: str = "") -> list:
         """Documents per type for the filters (the type filter itself is ignored so the chips always show every type), in type order."""
-        where, args = self._purchase_where(q, None, vendor_id, project_id, status, date_from, date_to, received)
+        where, args = self._purchase_where(q, None, vendor_id, project_id, status, date_from, date_to, received,
+                                           dict(number=number, vendor_q=vendor_q, job_q=job_q, ref=ref, notes=notes))
         with self._lock:
             rows = self._conn.execute(f"SELECT doc_type_id AS i, doc_type AS t, COUNT(*) AS n FROM purchase_docs{where} "
                                       "GROUP BY doc_type_id, doc_type", args).fetchall()
         out = [{"doc_type_id": r["i"], "doc_type": r["t"] or "No type", "count": r["n"]} for r in rows]
         out.sort(key=lambda g: (g["doc_type_id"] is None, g["doc_type_id"] or 0))
         return out
+
+    # ── invoices (the Invoice module) ─────────────────────────────────────────────────────────────────
+    @staticmethod
+    def _invoice_values(r: dict) -> dict:
+        return {"id": int(r["id"]), "inquiry_id": r.get("inquiry_id"), "invoice_type": r.get("invoice_type") or "",
+                "invoice_no": r.get("invoice_no") or "", "invoice_date": str(r.get("invoice_date") or ""), "bill_to_id": r.get("bill_to_id"),
+                "customer": r.get("customer") or "", "job": r.get("job") or "", "status": r.get("status") or "",
+                "total_due": float(r.get("total_due") or 0), "balance": float(r.get("balance") or 0),
+                "date_created": r.get("date_created"), "date_modified": r.get("date_modified"),
+                "search_text": " ".join(str(r.get(k) or "") for k in _INVOICE_SEARCH).lower(), "data": json.dumps(r, default=str)}
+
+    def _put_invoice(self, r: dict) -> None:
+        v = self._invoice_values(r)
+        cols = list(v)
+        self._conn.execute(f"INSERT OR REPLACE INTO invoices ({', '.join(cols)}) VALUES ({', '.join(':' + c for c in cols)})", v)
+
+    def replace_invoices(self, rows: Iterable[dict], now: Optional[datetime] = None) -> int:
+        """Full swap from Access, except a row the Hub saved a moment ago is kept while Access still shows the older version, a row the
+        Hub created in the last 60 seconds is kept even if Access does not list it yet, and a deleted row stays hidden for 60 seconds."""
+        incoming = [r for r in rows if r.get("id") is not None]
+        cutoff = (now or datetime.now()) - timedelta(seconds=60)
+
+        def recent(stamp) -> bool:
+            try:
+                return bool(stamp) and datetime.fromisoformat(str(stamp)) >= cutoff
+            except (ValueError, TypeError):
+                return False
+        with self._lock, self._conn:
+            self._invoice_tombstones = {k: t for k, t in self._invoice_tombstones.items() if t >= cutoff}
+            incoming = [r for r in incoming if int(r["id"]) not in self._invoice_tombstones]
+            local = {r["id"]: (r["date_modified"] or "", r["date_created"]) for r in self._conn.execute("SELECT id, date_modified, date_created FROM invoices")}
+            keep = {int(r["id"]) for r in incoming if (local.get(int(r["id"])) or ("",))[0] > (r.get("date_modified") or "")
+                    and recent(local[int(r["id"])][0])}
+            ids = {int(r["id"]) for r in incoming}
+            for iid, (_mod, created) in local.items():
+                if int(iid) not in ids and not recent(created):
+                    self._conn.execute("DELETE FROM invoices WHERE id = ?", (int(iid),))
+            for r in incoming:
+                if int(r["id"]) not in keep:
+                    self._put_invoice(r)
+        return len(incoming)
+
+    def upsert_invoice(self, row: dict) -> None:
+        with self._lock, self._conn:
+            self._put_invoice(row)
+
+    def remove_invoice(self, invoice_id: int, now: Optional[datetime] = None) -> None:
+        with self._lock, self._conn:
+            self._invoice_tombstones[int(invoice_id)] = now or datetime.now()
+            self._conn.execute("DELETE FROM invoices WHERE id = ?", (int(invoice_id),))
+
+    @staticmethod
+    def _invoice_out(r) -> dict:
+        d = json.loads(r["data"])
+        d["balance"] = r["balance"]
+        return d
+
+    def get_invoice(self, invoice_id: int) -> Optional[dict]:
+        with self._lock:
+            r = self._conn.execute("SELECT * FROM invoices WHERE id = ?", (int(invoice_id),)).fetchone()
+        return self._invoice_out(r) if r else None
+
+    def invoice_numbers(self) -> list:
+        with self._lock:
+            return [{"id": r[0], "invoice_no": r[1]} for r in self._conn.execute("SELECT id, invoice_no FROM invoices WHERE invoice_no <> ''")]
+
+    def invoices_for_job(self, inquiry_id: int) -> list:
+        with self._lock:
+            rows = self._conn.execute("SELECT * FROM invoices WHERE inquiry_id = ? ORDER BY invoice_date, id", (int(inquiry_id),)).fetchall()
+        return [self._invoice_out(r) for r in rows]
+
+    def set_job_balance(self, inquiry_id: int, outstanding: float) -> None:
+        """Every invoice of the job shows the job's outstanding balance."""
+        with self._lock, self._conn:
+            self._conn.execute("UPDATE invoices SET balance = ? WHERE inquiry_id = ?", (float(outstanding), int(inquiry_id)))
+
+    @staticmethod
+    def _invoice_where(q, invoice_type, status, date_from, date_to, inquiry_id, fields=None) -> tuple:
+        where, args = [], []
+        cols = {"number": "invoice_no", "customer_q": "customer", "job_q": "job || ' ' || COALESCE(json_extract(data, '$.job_no'), '')",
+                "notes": "COALESCE(json_extract(data, '$.notes'), '')"}
+        for key, text in (fields or {}).items():
+            text = (text or "").strip().lower()
+            if text and key in cols:
+                where.append(f"lower({cols[key]}) LIKE ? ESCAPE '\\'")
+                args.append(MirrorStore._like(text))
+        for word in (q or "").lower().split():
+            where.append("search_text LIKE ? ESCAPE '\\'")
+            args.append(MirrorStore._like(word))
+        for col, val in (("invoice_type", invoice_type), ("status", status)):
+            if val:
+                where.append(f"{col} = ?")
+                args.append(val)
+        if inquiry_id not in (None, ""):
+            where.append("inquiry_id = ?")
+            args.append(int(inquiry_id))
+        if date_from:
+            where.append("substr(invoice_date, 1, 10) >= ?")
+            args.append(str(date_from)[:10])
+        if date_to:
+            where.append("substr(invoice_date, 1, 10) <= ?")
+            args.append(str(date_to)[:10])
+        return ((" WHERE " + " AND ".join(where)) if where else ""), args
+
+    def list_invoices(self, q: str = "", invoice_type: str = "", status: str = "", date_from: str = "", date_to: str = "", inquiry_id=None,
+                      sort: str = "date", desc: bool = True, page: int = 1, page_size: int = 50, number: str = "", customer_q: str = "",
+                      job_q: str = "", notes: str = "") -> dict:
+        where, args = self._invoice_where(q, invoice_type, status, date_from, date_to, inquiry_id,
+                                          dict(number=number, customer_q=customer_q, job_q=job_q, notes=notes))
+        order = _INVOICE_SORTS.get(sort, _INVOICE_SORTS["date"])
+        page, page_size = max(1, int(page)), max(1, min(int(page_size), 5000))
+        with self._lock:
+            total = self._conn.execute("SELECT COUNT(*) FROM invoices" + where, args).fetchone()[0]
+            rows = self._conn.execute(f"SELECT * FROM invoices{where} ORDER BY {order} {'DESC' if desc else 'ASC'}, id LIMIT ? OFFSET ?",
+                                      [*args, page_size, (page - 1) * page_size]).fetchall()
+        return {"items": [self._invoice_out(r) for r in rows], "total": total}
+
+    def invoice_type_counts(self, q: str = "", invoice_type: str = "", status: str = "", date_from: str = "", date_to: str = "", inquiry_id=None,
+                            number: str = "", customer_q: str = "", job_q: str = "", notes: str = "") -> list:
+        """Invoices per type for the filters, always the three types in order (the type filter itself is ignored so every chip shows)."""
+        where, args = self._invoice_where(q, "", status, date_from, date_to, inquiry_id,
+                                          dict(number=number, customer_q=customer_q, job_q=job_q, notes=notes))
+        with self._lock:
+            n = dict(self._conn.execute(f"SELECT invoice_type, COUNT(*) FROM invoices{where} GROUP BY invoice_type", args).fetchall())
+        return [{"invoice_type": t, "count": int(n.get(t, 0))} for t in _INVOICE_TYPES]
 
     # ── writes (full swap) ──────────────────────────────────────────────────
     def replace_parts(self, rows: Iterable[dict]) -> int:

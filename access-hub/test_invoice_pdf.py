@@ -1,0 +1,89 @@
+# access-hub/test_invoice_pdf.py
+import re
+
+import invoice_pdf
+import invoice_rules as rules
+
+CFG = rules.settings({})
+BILL = {"company": "Epic Glass", "first_name": "Karl", "last_name": "Phillips", "address_1": "3749 Killian Lane", "city": "Kieler",
+        "state": "WI", "zip": "53812", "business_phone": "(608) 568-7577", "email": "karl@egcmail.com"}
+CUBA = {"invoice_type": "Final", "invoice_no": "50720", "invoice_date": "2026-11-23T00:00:00", "customer": "Epic Glass", "job": "Cuba City School",
+        "job_no": "2026-0715-04", "project_line1": "Cuba City School", "customer_po": "EG-160", "ship_via": "Common Carrier",
+        "freight_terms": "Customer Prepaid and Add", "previous_payments": 31034.21, "tax_state": 6.25, "notes": "Thank you & <goodbye>"}
+LINES = [{"qty": 1, "description": "6-Panel BiFold Opening; Elev. 1"}, {"qty": None, "description": "Lump sum", "unit_price": 61692.42}]
+
+
+def _text(inv, lines=LINES, parties=None):
+    data = invoice_pdf.build_pdf(inv, lines, parties if parties is not None else {"bill_to": BILL}, CFG, compress=False)
+    assert data[:4] == b"%PDF"
+    return data
+
+
+def _has(data: bytes, s: bytes) -> bool:
+    """reportlab writes ( and ) inside page text with a backslash before them."""
+    return s.replace(b"(", b"\\(").replace(b")", b"\\)") in data
+
+
+def _pages(data: bytes) -> int:
+    return len(re.findall(rb"/Type /Page\b", data))
+
+
+def test_final_invoice_prints_the_workbook_totals_and_the_ach_page():
+    data = _text(CUBA)
+    for s in (b"FINAL INVOICE", b"50720", b"CBF-2026-0715-04", b"EG-160", b"Epic Glass", b"Kieler, WI 53812", b"Karl Phillips",
+              b"$61,692.42", b"-$31,034.21", b"$30,658.21", b"SALES TAX (state 6.25%)", b"ACH PAYMENT AUTHORIZATION FORM",
+              b"Routing number", b"goodbye", b"Chicago BiFold"):
+        assert _has(data, s), s
+    assert b"CREDIT CARD PAYMENT AUTHORIZATION FORM" not in data and _pages(data) == 2
+
+
+def test_deposit_invoice_asks_for_half_and_prints_freight_and_tax_as_tbd():
+    data = _text({**CUBA, "invoice_type": "Deposit", "invoice_no": "50714", "previous_payments": None})
+    assert b"DEPOSIT INVOICE" in data and b"$30,846.21" in data and b"TBD" in data and b"LESS PREVIOUS PAYMENTS" not in data
+
+
+def test_card_invoice_adds_the_charge_line_and_a_blank_card_form_with_the_rate_used():
+    data = _text({**CUBA, "invoice_type": "Credit Card", "cc_percent": 3.4, "cc_fixed": 0.3})
+    for s in (b"CREDIT CARD CHARGE (3.40% + $0.30)", b"$1,079.38", b"$31,737.59", b"CREDIT CARD PAYMENT AUTHORIZATION FORM",
+              b"$1,079.38 on this invoice", b"Card number", b"CVV2 number"):
+        assert _has(data, s), s
+    assert _pages(data) == 3 and b"3.50%" not in data
+
+
+def test_the_printed_rate_follows_the_invoice_not_a_fixed_text():
+    data = _text({**CUBA, "invoice_type": "Credit Card", "cc_percent": 3.5, "cc_fixed": 0})
+    assert _has(data, b"CREDIT CARD CHARGE (3.50% + $0.00)") and b"$31,770.17" in data      # 30,658.21 / 0.965 = 31,770.166..., rounded up
+
+
+def test_thomas_door_lines_print_qty_price_and_amount():
+    inv = {"invoice_type": "Final", "invoice_no": "50720", "freight_cost": 24, "freight_markup": 0, "customer": "Thomas Door"}
+    lines = [{"qty": 2, "description": "Bifold Lever Handle in C2 Finish", "unit_price": 29.58},
+             {"qty": 1.5, "description": "Bifold Twinbolt Lock Mechanism", "unit_price": 47.94}]
+    data = _text({**inv, "attention": "Brian Bolyard"}, lines, {})
+    for s in (b"$59.16", b"1.5", b"$71.91", b"$24.00", b"$155.07", b"Thomas Door", b"Attn: Brian Bolyard"):
+        assert s in data, s
+
+
+def test_an_empty_invoice_still_prints_and_the_header_comes_from_the_setting():
+    cfg = rules.settings({"invoice_company_header": "Acme Doors\\nSomewhere 1"})
+    data = invoice_pdf.build_pdf({"invoice_no": "X1"}, [], {}, cfg, compress=False)
+    assert data[:4] == b"%PDF" and b"Acme Doors" in data and b"Somewhere 1" in data
+
+
+def test_money_and_quantity_text():
+    assert invoice_pdf._money(-3.25) == "-$3.25" and invoice_pdf._money("1234.5") == "$1,234.50" and invoice_pdf._money(None) == "$0.00"
+    assert invoice_pdf._num(None) == "-" and invoice_pdf._num(2.0) == "2" and invoice_pdf._num("1.50") == "1.5"
+
+
+def test_card_rate_prints_with_up_to_four_decimals():
+    data = _text({**CUBA, "invoice_type": "Credit Card", "cc_percent": 3.425, "cc_fixed": 0.305})
+    assert _has(data, b"CREDIT CARD CHARGE (3.425% + $0.305)") and _has(data, b"a card charge of 3.425% + $0.305 (")
+    data = _text({**CUBA, "invoice_type": "Credit Card", "cc_percent": 3.4, "cc_fixed": 0.3})
+    assert _has(data, b"(3.40% + $0.30)") and _has(data, b"a card charge of 3.40% + $0.30 (")
+
+
+def test_an_issued_invoice_prints_its_stored_total_not_a_new_one():
+    inv = {**CUBA, "status": "Issued", "subtotal": 1000, "freight_billed": 0, "tax_amount": 0, "previous_payments": 100, "total_due": 1234.56}
+    data = _text(inv)
+    assert _has(data, b"$1,234.56") and not _has(data, b"$61,592.42")
+    assert _has(_text({**inv, "status": "Draft"}), b"$61,592.42")

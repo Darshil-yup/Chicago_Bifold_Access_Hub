@@ -43,7 +43,7 @@ def test_template_editor_has_pinned_footer_with_save():
 
 def test_every_modal_has_body_and_foot_wrapper():
     for m in re.finditer(r'<div class="modal-bg" id="([^"]+)">', HTML):
-        if m.group(1) in ("pt-modal-bg", "pu-modal-bg"):  # Parts and Purchasing cards: empty shells, their scripts build m-body/m-foot
+        if m.group(1) in ("pt-modal-bg", "pu-modal-bg", "iv-modal-bg"):  # Parts, Purchasing, Invoice cards: empty shells, their scripts build m-body/m-foot
             continue
         nxt = HTML.find('<div class="modal-bg"', m.end())
         block = HTML[m.end(): nxt if nxt > 0 else m.end() + 6000]

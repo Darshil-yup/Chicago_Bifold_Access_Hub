@@ -29,3 +29,12 @@ def test_part_picker_prefers_the_vendor_and_falls_back_to_every_vendor(env):  # 
     assert (p["price_uom_id"], p["price_uom"], p["purchase_price"], p["vendor_part_no"]) == (3, "EA", 4.5, "V-9")
     r = client.get(f"{BASE}/parts", params={"q": "glass", "vendor_id": 93}).json()
     assert r["vendor_match"] is False and [p["id"] for p in r["items"]] == [3]
+
+
+def test_export_honours_the_field_searches_and_has_the_ref_column(env):  # noqa: F811
+    _make(ref_doc1_type_id=1, ref_doc1_no="21523")
+    _make(doc_type_id=7, doc_no="1036717")
+    r = client.get(f"{BASE}/export", params={"format": "csv", "notes": "", "number": "1036"})
+    assert "1036717" in r.text and "PO260001" not in r.text
+    r = client.get(f"{BASE}/export", params={"format": "csv", "ref": "21523"})
+    assert "Ref." in r.text and "PO260001 QR 21523" in r.text and "1036717" not in r.text

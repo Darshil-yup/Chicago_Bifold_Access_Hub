@@ -64,6 +64,7 @@ from job_routes import router as job_router
 from contact_routes import router as contact_router
 from part_routes import router as part_router
 from purchasing_routes import router as purchasing_router
+from invoice_routes import router as invoice_router
 from pto_routes import router as pto_router
 from quote_response_routes import router as quote_response_router
 from notification_decision_routes import router as notification_decision_router
@@ -273,6 +274,7 @@ app.include_router(job_router)
 app.include_router(contact_router)
 app.include_router(part_router)
 app.include_router(purchasing_router)
+app.include_router(invoice_router)
 app.include_router(pto_router)
 app.include_router(quote_response_router)
 
@@ -332,7 +334,7 @@ templates.env.globals["hours_display"] = _hoursfmt.mode      # 'decimal' or 'hhm
 try:
     _static = _resource_path("static")
     templates.env.globals["hub_css_v"] = str(int(max(
-        (_static / n).stat().st_mtime for n in ("hub.css", "hub-polish.css", "hub-motion.js", "parts.js", "purchasing.js")
+        (_static / n).stat().st_mtime for n in ("hub.css", "hub-polish.css", "hub-motion.js", "parts.js", "invoice_math.js", "invoices.js", "purchasing.js")
     )))
 except OSError:
     templates.env.globals["hub_css_v"] = "0"

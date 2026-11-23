@@ -1,0 +1,202 @@
+# access-hub/test_invoice_routes.py
+from urllib.parse import unquote
+
+import pytest
+from fastapi.testclient import TestClient
+
+import invoice_access as ia
+import invoice_routes
+from main import app
+from mirror.store import MirrorStore
+
+client = TestClient(app)
+BASE = "/api/dashboard/invoices"
+LOOK = {"jobs": [{"id": 7, "name": "Cuba City School", "customer": "Epic Glass", "customer_id": 70, "inquiry_no": "2026-0715-04"},
+                 {"id": 8, "name": "Parts", "customer": "Thomas Door", "customer_id": 71, "inquiry_no": "2026-1126-02"}],
+        "contacts": [{"id": 70, "name": "Epic Glass", "contact": "Karl, Phillips", "place": "Kieler, WI"},
+                     {"id": 71, "name": "Thomas Door", "contact": "Brian, Bolyard", "place": "Columbus, OH"}],
+        "tax_statuses": [{"id": 1, "name": "Non Excempt"}, {"id": 2, "name": "Illinois Tax Excempt"}]}
+HEAD = {"inquiry_id": 8, "invoice_type": "Final", "invoice_no": "50720", "invoice_date": "2026-11-16", "bill_to_id": 71, "freight_cost": 24,
+        "freight_markup": 0, "project_line1": "Parts"}
+THOMAS = [{"qty": 2, "description": "Bifold Lever Handle in C2 Finish", "unit_price": 29.58},
+          {"qty": 2, "description": "Bifold Twinbolt Lock Mechanism", "unit_price": 47.94}]
+
+
+@pytest.fixture()
+def env(tmp_path, monkeypatch):
+    import mirror.store as ms
+    store = MirrorStore(f"sqlite:///{tmp_path / 'm.db'}")
+    mem = ia.MemoryBackend()
+    ia.set_backend(mem)
+    inv = tmp_path / "Invoice"
+    inv.mkdir()
+    monkeypatch.setenv("INVOICE_DOC_DIR_OVERRIDE", str(inv))
+    monkeypatch.setattr(invoice_routes, "mirror_store", lambda: store)
+    monkeypatch.setattr(ms, "mirror_store", lambda: store)
+    store.set_meta("invoice_lookups", LOOK)
+    store.set_meta("invoice_settings", {})
+    store.replace_contacts([{"id": 71, "company": "Thomas Door", "first_name": "Brian", "last_name": "Bolyard", "address_1": "4196 Indianola Avenue",
+                             "city": "Columbus", "state": "OH", "zip": "43214", "tax_status": "2"}])
+    yield store, mem, inv
+    ia.set_backend(None)
+
+
+def _make(lines=THOMAS, **kw):
+    return client.post(BASE, json={"values": {**HEAD, **kw}, "lines": lines})
+
+
+def test_create_returns_names_totals_and_the_tax_notice_and_the_invoice_is_listed(env):
+    r = _make()
+    assert r.status_code == 200, r.text
+    c = r.json()
+    assert (c["id"], c["customer"], c["job"], c["job_no"], c["total_due"], c["balance"], c["locked"]) == \
+        (1, "Thomas Door", "Parts", "2026-1126-02", 179.04, 179.04, False)
+    assert c["totals"]["before_tax"] == 179.04 and [ln["amount"] for ln in c["lines"]] == [59.16, 95.88]
+    assert c["tax_notice"] == "Tax exempt: Illinois Tax Excempt"
+    lst = client.get(BASE).json()
+    assert lst["total"] == 1 and lst["items"][0]["invoice_no"] == "50720" and lst["missing"] == []
+    assert lst["counts"] == [{"invoice_type": "Deposit", "count": 0}, {"invoice_type": "Final", "count": 1}, {"invoice_type": "Credit Card", "count": 0}]
+
+
+def test_validation_and_duplicate_number(env):
+    r = client.post(BASE, json={"values": {"invoice_no": "1"}, "lines": [{"qty": 1}]})
+    assert r.status_code == 422 and {"inquiry_id", "bill_to_id", "lines.0.description"} <= set(r.json()["detail"]["fields"])
+    _make()
+    r = _make()
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "duplicate_invoice_number" and r.json()["detail"]["matches"][0]["id"] == 1
+    assert client.post(BASE, json={"values": HEAD, "force": True}).status_code == 422      # no override: a duplicate is refused
+
+
+def test_save_header_and_lines_with_removed_ids_and_conflict(env):
+    c = _make().json()
+    a, b = c["lines"]
+    r = client.put(f"{BASE}/1", json={"values": {"tax_amount": 10}, "lines": [{"id": b["id"], "qty": 1}, {"description": "Extra", "unit_price": 5}],
+                                      "removed": [a["id"]], "expected_modified": c["date_modified"]})
+    assert r.status_code == 200, r.text
+    s = r.json()
+    assert [ln["id"] for ln in s["lines"]][0] == b["id"] and (s["subtotal"], s["total_due"]) == (52.94, 86.94)
+    assert client.get(BASE).json()["items"][0]["total_due"] == 86.94
+    r = client.put(f"{BASE}/1", json={"values": {"notes": "x"}, "expected_modified": c["date_modified"]})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "conflict"
+
+
+def test_conflict_with_a_stale_access_copy_does_not_roll_the_cache_back(env):
+    store, mem, _ = env
+    c = _make().json()
+    newer = store.get_invoice(1)["date_modified"]
+    mem.invoices[1]["date_modified"] = "2000-01-01T00:00:00"     # ACE serving a copy older than what we just saved
+    r = client.put(f"{BASE}/1", json={"values": {"notes": "x"}, "expected_modified": c["date_modified"]})
+    assert r.status_code == 409 and store.get_invoice(1)["date_modified"] == newer
+
+
+def test_issued_invoice_is_locked_and_the_card_says_so(env):
+    c = _make().json()
+    c = client.put(f"{BASE}/1", json={"values": {"status": "Issued"}, "expected_modified": c["date_modified"]}).json()
+    assert c["locked"] is True and client.get(f"{BASE}/1").json()["locked"] is True
+    r = client.put(f"{BASE}/1", json={"values": {"tax_amount": 3}, "expected_modified": c["date_modified"]})
+    assert r.status_code == 422 and "status" in r.json()["detail"]["fields"]
+    assert client.delete(f"{BASE}/1").status_code == 422
+
+
+def test_payments_balance_and_delete_rules(env):
+    store, mem, _ = env
+    _make()
+    r = client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 8, "invoice_id": 1, "pay_date": "2026-11-20", "amount": 100,
+                                                         "reference": "check 1001"}})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["payment"]["reference"] == "check 1001" and body["balance"] == {"invoiced": 179.04, "received": 100.0, "outstanding": 79.04}
+    assert store.get_invoice(1)["balance"] == 79.04 and client.get(BASE).json()["items"][0]["balance"] == 79.04
+    assert client.get(f"{BASE}/1/references").json()["refs"][0]["count"] == 1
+    r = client.delete(f"{BASE}/1")
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "referenced"
+    pid = body["payment"]["id"]
+    out = client.delete(f"{BASE}/payments/{pid}").json()
+    assert out["deleted"] == pid and out["balance"]["outstanding"] == 179.04
+    assert client.get(f"{BASE}/jobs/8/payments").json()["items"] == []
+    assert client.delete(f"{BASE}/1").json() == {"deleted": 1} and store.get_invoice(1) is None
+    assert client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 8}}).status_code == 422
+    assert client.delete(f"{BASE}/payments/999").status_code == 404
+
+
+def test_next_number_follows_the_setting(env):
+    store, _, _ = env
+    _make(invoice_no="50714")
+    assert client.get(f"{BASE}/next-number").json() == {"invoice_no": "50715"}
+    store.set_meta("invoice_settings", {"invoice_suggest_number": "off"})
+    assert client.get(f"{BASE}/next-number").json() == {"invoice_no": ""}
+    lk = client.get(f"{BASE}/lookups").json()
+    assert lk["settings"] == {"cc_percent": 3.4, "cc_fixed": 0.3, "freight_markup": 15.0, "suggest_number": False} and lk["jobs"][0]["id"] == 7
+
+
+def test_card_invoice_uses_the_settings_rate(env):
+    store, _, _ = env
+    store.set_meta("invoice_settings", {"invoice_cc_percent": "3.5", "invoice_cc_fixed": "0"})
+    c = _make(invoice_type="Credit Card").json()
+    assert (c["cc_percent"], c["cc_fixed"], c["cc_charge"], c["total_due"]) == (3.5, 0.0, 6.5, 185.54)    # 179.04 / 0.965, rounded up
+
+
+def test_pdf_is_returned_and_filed_in_the_customer_folder(env):
+    _, _, inv = env
+    _make()
+    r = client.post(f"{BASE}/1/pdf")
+    assert r.status_code == 200 and r.content[:4] == b"%PDF" and r.headers["content-type"] == "application/pdf"
+    target = inv / "Thomas Door" / "20261116 - 50720 - Parts.pdf"
+    assert target.read_bytes() == r.content and unquote(r.headers["x-saved-to"]) == str(target)
+
+
+def test_pdf_still_opens_when_the_folder_cannot_be_written_and_refuses_an_unreachable_root(env, monkeypatch, tmp_path):
+    _make()
+    blocker = tmp_path / "not-a-folder"
+    blocker.write_text("x")
+    monkeypatch.setenv("INVOICE_DOC_DIR_OVERRIDE", str(blocker))
+    r = client.post(f"{BASE}/1/pdf")
+    assert r.status_code == 200 and r.content[:4] == b"%PDF" and "x-save-error" in r.headers and "x-saved-to" not in r.headers
+    monkeypatch.setenv("INVOICE_DOC_DIR_OVERRIDE", str(tmp_path / "no" / "such" / "root"))
+    r = client.post(f"{BASE}/1/pdf")
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "folder_unreachable"
+
+
+def test_pdf_needs_a_customer(env):
+    store, mem, _ = env
+    _make()
+    mem.invoices[1]["bill_to_id"] = None
+    store.remove_invoice(1)
+    r = client.post(f"{BASE}/1/pdf")
+    assert r.status_code == 422 and "bill_to_id" in r.json()["detail"]["fields"]
+
+
+def test_missing_tables_access_down_and_missing_invoice(env):
+    store, mem, _ = env
+    mem.missing = ["T_Invoices"]
+    r = _make()
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "tables_missing" and "add_invoice_tables_to_access" in r.json()["detail"]["message"]
+    mem.missing = []
+    mem.down = True
+    assert _make().json()["detail"]["code"] == "access_down"
+    mem.down = False
+    _make()
+    mem.invoices.clear()
+    assert client.put(f"{BASE}/1", json={"values": {"notes": "x"}}).status_code == 404 and store.get_invoice(1) is not None   # save keeps the row
+    assert client.delete(f"{BASE}/1").status_code == 404 and store.get_invoice(1) is None                                 # a header read drops it
+
+
+def test_the_card_of_an_issued_invoice_shows_the_stored_amounts(env, monkeypatch):
+    import invoice_rules as rules
+    c = _make(tax_amount=5).json()
+    r = client.put(f"{BASE}/{c['id']}", json={"values": {"status": "Issued"}, "expected_modified": c["date_modified"]})
+    assert r.status_code == 200, r.text
+    stored = r.json()["total_due"]
+    monkeypatch.setattr(rules, "tax_amount", lambda values: rules.money(999))
+    got = client.get(f"{BASE}/{c['id']}").json()
+    assert got["totals"]["total_due"] == stored == got["total_due"]
+
+
+def test_a_stale_read_after_a_save_never_removes_the_mirror_row(env):
+    store, mem, _ = env
+    c = _make().json()
+    del mem.invoices[c["id"]]                                  # Access momentarily hides the row (ACE read cache)
+    for call in (lambda: client.post(f"{BASE}/{c['id']}/pdf"), lambda: client.get(f"{BASE}/{c['id']}/references"),
+                 lambda: client.get(f"{BASE}/drafts/final", params={"from_id": c["id"]})):
+        assert call().status_code == 404
+        assert store.get_invoice(c["id"]) is not None

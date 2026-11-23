@@ -1,0 +1,166 @@
+"""
+Add the invoice tables to the Access BACK END (DBMS_be.accdb, the file with the data, not the front end with the forms).
+
+The Hub's Invoice page keeps its invoices in Access. Nothing for invoices exists there yet, so this tool creates, once:
+
+  T_Invoices         one row per invoice (deposit, final or credit card): job, number, date, bill-to, ship-to, amounts, status
+  T_InvoiceLines     the lines of each invoice (qty, description, unit price, amount)
+  T_InvoicePayments  payments received for a job (date, amount, reference); never any card or bank details
+
+and adds, when missing, the 'Invoice Documents' folder row to T_Directory (where the invoice PDFs are filed) and the invoice
+settings to T_Hub_Settings (card fee 3.4 % + $0.30, freight mark-up 15 %, invoice number suggestion on, company header). Anything
+already there is left exactly as it is, so it is safe to run twice.
+
+  python add_invoice_tables_to_access.py --be "Z:\\Database\\DBMS_be.accdb"
+
+Close Access on that file first (every PC) and stop the Hub: the tool refuses to run while anyone has the file open. A copy
+DBMS_be.backup-<time>-invoices.accdb is made next to the file before anything changes. Needs Python 3 with the pyodbc package and the
+Microsoft Access ODBC driver (the same as the Database Changes tool). Exit code 0 when everything is in place, 1 when it could not run.
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import shutil
+import sys
+from pathlib import Path
+
+DRIVER = "Microsoft Access Driver (*.mdb, *.accdb)"
+AUDIT = "[DateCreated] DATETIME, [DateModified] DATETIME, [CreatedBy] TEXT(60), [ModifiedBy] TEXT(60)"
+# Access ODBC refuses DECIMAL(p,s) in DDL, so every amount, quantity and percentage is CURRENCY: four fixed decimals, exact.
+TABLES = [
+    ("T_Invoices",
+     "[ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Inquiry_ID] INTEGER, [InvoiceType] TEXT(20), [Invoice_No] TEXT(50), "
+     "[Invoice_Date] DATETIME, [BillTo_ID] INTEGER, [ShipTo_ID] INTEGER, [Attention] TEXT(255), [ProjectLine1] TEXT(255), "
+     "[ProjectLine2] TEXT(255), [ProjectLine3] TEXT(255), [Customer_PO] TEXT(255), [ShipVia] TEXT(100), [FreightTerms] TEXT(100), "
+     "[Subtotal] CURRENCY, [NonTaxable] CURRENCY, [TaxState] CURRENCY, [TaxCounty] CURRENCY, [TaxDistrict] CURRENCY, "
+     "[TaxAmount] CURRENCY, [FreightCost] CURRENCY, [FreightMarkup] CURRENCY, [FreightBilled] CURRENCY, [PreviousPayments] CURRENCY, "
+     "[CCPercent] CURRENCY, [CCFixed] CURRENCY, [CCCharge] CURRENCY, [TotalDue] CURRENCY, [Notes] MEMO, [Status] TEXT(20), " + AUDIT,
+     [("idx_T_Invoices_job", "[Inquiry_ID]"), ("idx_T_Invoices_no", "[Invoice_No]")]),
+    ("T_InvoiceLines",
+     "[ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Invoice_ID] INTEGER NOT NULL, [Item_No] INTEGER, [Qty] CURRENCY, "
+     "[Description] MEMO, [Unit_Price] CURRENCY, [Amount] CURRENCY, [Notes] MEMO",
+     [("idx_T_InvoiceLines_invoice", "[Invoice_ID]")]),
+    ("T_InvoicePayments",
+     "[ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Inquiry_ID] INTEGER NOT NULL, [Invoice_ID] INTEGER, [Pay_Date] DATETIME, "
+     "[Amount] CURRENCY, [Reference] TEXT(255), " + AUDIT,
+     [("idx_T_InvoicePayments_job", "[Inquiry_ID]")]),
+]
+# Pick-lists for the card's Ship via / Freight terms boxes (from the client's workbook, sheet Basics). Seeded once, then the client edits them in Access.
+LIST_TABLES = {
+    "T_Invoice_ShipVia": ["Common Carrier", "FedEx Freight", "Customer Pickup", "Delivery", "Will-Call", "UPS Ground", "UPS NDA", "UPS 2nd Day"],
+    "T_Invoice_ShipTerms": ["Prepaid and Add", "Collect", "N/A"],
+}
+DIRECTORY = ("Invoice Documents", r"Z:\Database\Invoice")
+SETTINGS = [("invoice_cc_percent", "3.4"), ("invoice_cc_fixed", "0.30"), ("invoice_freight_markup", "15"),
+            ("invoice_suggest_number", "on"),
+            ("invoice_company_header", r"Chicago BiFold\n2640 Condit St. - Highland, IN 46322\n(708) 532-4365 - www.chicagobifold.com"
+                                       r"\nFax (219) 315-0196 - info@chicagobifold.com")]
+USER = "Invoice tables tool"
+
+
+def connect(path: Path, exclusive: bool = False):
+    import pyodbc
+    return pyodbc.connect(f"DRIVER={{{DRIVER}}};DBQ={path};" + ("Exclusive=1;" if exclusive else ""), autocommit=True)
+
+
+def table_exists(conn, name: str) -> bool:
+    return any(True for _ in conn.cursor().tables(table=name, tableType="TABLE"))
+
+
+def in_use(path: Path) -> str:
+    """Why the file cannot be changed now ('' when it can): a lock file with users in it, or Access / the Hub holding it open."""
+    for sfx in (".laccdb", ".ldb"):
+        lock = path.with_suffix(sfx)
+        if lock.exists() and lock.stat().st_size > 0:
+            return f"{lock.name} shows the database is open. Close Access on every PC and stop the Hub, then run this again."
+    try:
+        connect(path, exclusive=True).close()
+    except Exception as e:  # noqa: BLE001 - someone holds the file, or it is not an Access file
+        return f"The database could not be opened on its own ({e}). Close Access on every PC and stop the Hub, then run this again."
+    return ""
+
+
+def apply(path: Path, log=print) -> int:
+    """Create what is missing; returns how many things were added."""
+    conn = connect(path)
+    added = 0
+    try:
+        cur = conn.cursor()
+        for name, columns, indexes in TABLES:
+            if table_exists(conn, name):
+                log(f"ok      {name} already exists")
+            else:
+                cur.execute(f"CREATE TABLE [{name}] ({columns})")
+                log(f"CREATE  {name}")
+                added += 1
+            have = {r.index_name for r in cur.statistics(name) if r.index_name}   # each index on its own, so a rerun retries a missing one
+            for idx, col in indexes:
+                if idx not in have:
+                    cur.execute(f"CREATE INDEX [{idx}] ON [{name}] ({col})")
+                    log(f"INDEX   {idx}")
+                    added += 1
+        for name, values in LIST_TABLES.items():
+            if not table_exists(conn, name):
+                cur.execute(f"CREATE TABLE [{name}] ([ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Name] TEXT(100))")
+                log(f"CREATE  {name}")
+                added += 1
+            if cur.execute(f"SELECT COUNT(*) FROM [{name}]").fetchone()[0] == 0:   # seed only an empty list: never re-add what the client deleted... or edited
+                for v in values:
+                    cur.execute(f"INSERT INTO [{name}] ([Name]) VALUES (?)", (v,))
+                log(f"ADD     {len(values)} values in {name}")
+                added += 1
+        now = dt.datetime.now().replace(microsecond=0)
+        if table_exists(conn, "T_Directory"):
+            if cur.execute("SELECT COUNT(*) FROM [T_Directory] WHERE [Purpose] = ?", (DIRECTORY[0],)).fetchone()[0]:
+                log(f"ok      T_Directory '{DIRECTORY[0]}' already set")
+            else:
+                cur.execute("INSERT INTO [T_Directory] ([Purpose], [Path]) VALUES (?, ?)", DIRECTORY)
+                log(f"ADD     T_Directory '{DIRECTORY[0]}' = {DIRECTORY[1]}")
+                added += 1
+        else:
+            log("skip    T_Directory is not in this database (the Hub then files PDFs under Z:\\Database\\Invoice)")
+        if table_exists(conn, "T_Hub_Settings"):
+            for key, value in SETTINGS:
+                if cur.execute("SELECT COUNT(*) FROM [T_Hub_Settings] WHERE [SettingName] = ?", (key,)).fetchone()[0]:
+                    log(f"ok      setting {key} already set")
+                    continue
+                cur.execute("INSERT INTO [T_Hub_Settings] ([SettingName], [SettingValue], [DateCreated], [CreatedBy]) VALUES (?, ?, ?, ?)",
+                            (key, value, now, USER))
+                log(f"ADD     setting {key} = {value}")
+                added += 1
+        else:
+            log("skip    T_Hub_Settings is not in this database (run the Database Changes tool first; the Hub uses the defaults)")
+    finally:
+        conn.close()
+    return added
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--be", required=True, help="the back-end .accdb (DBMS_be.accdb, the one with the data)")
+    ap.add_argument("--no-backup", action="store_true", help="do not copy the file first (tests only)")
+    a = ap.parse_args(argv)
+    src = Path(a.be)
+    if not src.is_file():
+        print(f"File not found: {src}")
+        return 1
+    why = in_use(src)
+    if why:
+        print(why)
+        return 1
+    if not a.no_backup:
+        backup = src.with_name(f"{src.stem}.backup-{dt.datetime.now():%Y%m%d-%H%M%S}-invoices{src.suffix}")
+        shutil.copy2(src, backup)
+        print(f"Backup: {backup}")
+    try:
+        n = apply(src)
+    except Exception as e:  # noqa: BLE001
+        print(f"Could not finish: {e}\nRestore the backup file if the database looks wrong.")
+        return 1
+    print(f"Done: {n} change{'s' if n != 1 else ''} made." if n else "Done: everything was already in place.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

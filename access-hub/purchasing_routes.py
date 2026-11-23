@@ -119,19 +119,33 @@ def _run(fn, doc_id: Optional[int] = None, *, drop_on_missing: bool = True):
         raise
 
 
-def _filters(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received) -> dict:
+def _filters(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received, number="", vendor_q="", job_q="", ref="",
+             notes="") -> dict:
     return dict(q=q, doc_type_id=doc_type_id, vendor_id=vendor_id, project_id=project_id, status=status, date_from=date_from,
-                date_to=date_to, received=received)
+                date_to=date_to, received=received, number=number, vendor_q=vendor_q, job_q=job_q, ref=ref, notes=notes)
+
+
+def _ref_text(row: dict, types: list) -> str:
+    """Access's Ref. columns in one cell: the reference PO, then each reference document as '<type code> <number>'."""
+    code = {t["id"]: t.get("code") or "" for t in types}
+    parts = [str(row.get("ref_po") or "").strip()]
+    for n in (1, 2, 3):
+        no = str(row.get(f"ref_doc{n}_no") or "").strip()
+        if no:
+            parts.append(f"{code.get(row.get(f'ref_doc{n}_type_id'), '')} {no}".strip())
+    return " ".join(p for p in parts if p)
 
 
 @router.get("")
 def list_docs(q: str = "", doc_type_id: Optional[int] = None, vendor_id: Optional[int] = None, project_id: Optional[int] = None,
               status: str = STATUS, date_from: str = DATE, date_to: str = DATE, received: bool = False, sort: str = "date",
-              desc: bool = True, page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=2000)):
+              desc: bool = True, page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=2000), number: str = "",
+              vendor_q: str = "", job_q: str = "", ref: str = "", notes: str = ""):
     st = mirror_store()
-    f = _filters(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received)
+    f = _filters(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received, number, vendor_q, job_q, ref, notes)
     res = st.list_purchase_docs(**f, sort=sort, desc=desc, page=page, page_size=page_size)
-    return {"items": res["items"], "total": res["total"], "page": page, "page_size": page_size, "counts": st.purchase_type_counts(**f),
+    types = _lookups().get("types", [])
+    return {"items": [{**r, "ref_text": _ref_text(r, types)} for r in res["items"]], "total": res["total"], "page": page, "page_size": page_size, "counts": st.purchase_type_counts(**f),
             "synced_at": st.get_meta("purchasing_synced_at")}
 
 
@@ -146,26 +160,29 @@ def next_number(type_id: int):
 
 
 EXPORT_COLUMNS = [("Date", "doc_date", "date"), ("Type", "doc_type", "text"), ("Number", "doc_no", "text"), ("Vendor", "vendor", "text"),
-                  ("Job", "job", "text"), ("Status", "status", "text"), ("Lines", "line_count", "number"), ("Total", "total", "money")]
+                  ("Job", "job", "text"), ("Status", "status", "text"), ("Ref.", "ref_text", "text"), ("Lines", "line_count", "number"), ("Total", "total", "money")]
 
 
 @router.get("/export")
 def export_docs(q: str = "", doc_type_id: Optional[int] = None, vendor_id: Optional[int] = None, project_id: Optional[int] = None,
-                status: str = STATUS, date_from: str = DATE, date_to: str = DATE, received: bool = False, format: str = Query("csv")):
+                status: str = STATUS, date_from: str = DATE, date_to: str = DATE, received: bool = False, format: str = Query("csv"), number: str = "", vendor_q: str = "", job_q: str = "",
+                ref: str = "", notes: str = ""):
     """The list with the same filters as CSV, Excel or PDF (export_formats); unknown format -> 400."""
     import export_formats as ef
     st, rows, page = mirror_store(), [], 1
-    f = _filters(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received)
+    f = _filters(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received, number, vendor_q, job_q, ref, notes)
+    types = _lookups().get("types", [])
     while True:
         res = st.list_purchase_docs(**f, page=page, page_size=1000)
-        rows += [{**r, "doc_date": str(r.get("doc_date") or "")[:10]} for r in res["items"]]
+        rows += [{**r, "doc_date": str(r.get("doc_date") or "")[:10], "ref_text": _ref_text(r, types)} for r in res["items"]]
         if not res["items"] or len(rows) >= res["total"]:
             break
         page += 1
     cols = [ef.Col(label, key, kind) for label, key, kind in EXPORT_COLUMNS]
     return ef.respond_export(format, "Purchase documents", cols, rows, "purchase-documents",
                              {"filters": {"Search": q, "Status": status, "From": date_from, "To": date_to,
-                                          "Received goods": "included" if received else ""}})
+                                          "Document no.": number, "Vendor contains": vendor_q, "Job contains": job_q,
+                                          "Ref.": ref, "Notes": notes, "Received goods": "included" if received else ""}})
 
 
 def _pick(p: dict) -> dict:

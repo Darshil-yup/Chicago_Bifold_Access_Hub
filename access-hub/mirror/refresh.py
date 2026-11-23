@@ -599,6 +599,45 @@ def refresh_purchase_docs(store: Optional[MirrorStore] = None, conn_factory: Opt
     return {"purchase_docs": count}
 
 
+def refresh_invoices(store: Optional[MirrorStore] = None, conn_factory: Optional[ConnFactory] = None) -> dict:
+    """Copy every invoice header (customer and job names, the job's outstanding balance) and the invoice lookup lists and settings into
+    the mirror for the Invoice screen. Lines and payments are not copied: the card reads them live. Before the tables tool has run on
+    the back end the lists and settings are still copied and 'invoice_tables_missing' names the missing tables (the page explains it)."""
+    import invoice_access
+    import invoice_rules
+    store = store or mirror_store()
+    conn = (conn_factory or _default_conn_factory)()
+    try:
+        missing = invoice_access.missing_tables(conn)
+        cur = conn.cursor()
+        look = invoice_access.read_lookups(cur, store.get_meta("invoice_lookups") or {})
+        cfg = invoice_access.read_settings_rows(cur) or store.get_meta("invoice_settings") or {}   # a failed read returns {}: keep the last
+        rows, paid = [], {}
+        if not missing:
+            rows = invoice_access.read_all_invoices(cur)
+            paid = invoice_access.read_payment_totals(cur)
+    finally:
+        conn.close()
+    store.set_meta("invoice_lookups", look)
+    store.set_meta("invoice_settings", cfg)
+    store.set_meta("invoice_tables_missing", missing)
+    store.set_meta("invoice_received", {str(k): str(v) for k, v in paid.items()})
+    if missing:
+        store.set_meta("invoices_synced_at", datetime.now(timezone.utc).isoformat())
+        return {"invoices": None, "missing": missing}
+    maps = invoice_rules.name_maps(look)
+    by_job: dict = {}
+    for r in rows:
+        by_job.setdefault(r.get("inquiry_id"), []).append(r)
+    out = []
+    for job, items in by_job.items():
+        bal = float(invoice_rules.job_balance(items, paid.get(job, 0))["outstanding"])
+        out += [{**invoice_rules.with_names(r, maps), "balance": bal} for r in items]
+    count = store.replace_invoices(out)
+    store.set_meta("invoices_synced_at", datetime.now(timezone.utc).isoformat())
+    return {"invoices": count}
+
+
 def refresh_contacts(
     store: Optional[MirrorStore] = None,
     conn_factory: Optional[ConnFactory] = None,
@@ -715,8 +754,9 @@ def refresh_access_levels(store: Optional[MirrorStore] = None) -> Optional[dict]
 def refresh_all(store: Optional[MirrorStore] = None) -> dict:
     """Refresh parts, projects, inquiries and the timesheet job list. Each stage is independent; one failing does not block the others."""
     store = store or mirror_store()
-    result: dict[str, Any] = {"parts": None, "projects": None, "inquiries": None, "jobs": None, "board": None, "service_items": None, "timeoff": None, "email": None, "followups": None, "outbox": None, "weeks": None, "access": None, "clock": None, "workers": None, "entries": None, "contacts": None, "part_cards": None, "finishes": None, "purchasing": None, "errors": []}
-    stages = (("parts", refresh_parts), ("finishes", refresh_finishes), ("part_cards", refresh_part_cards), ("purchasing", refresh_purchase_docs), ("projects", refresh_projects),
+    result: dict[str, Any] = {"parts": None, "projects": None, "inquiries": None, "jobs": None, "board": None, "service_items": None, "timeoff": None, "email": None, "followups": None, "outbox": None, "weeks": None, "access": None, "clock": None, "workers": None, "entries": None, "contacts": None, "part_cards": None, "finishes": None, "purchasing": None, "invoices": None, "errors": []}
+    stages = (("parts", refresh_parts), ("finishes", refresh_finishes), ("part_cards", refresh_part_cards), ("purchasing", refresh_purchase_docs),
+              ("invoices", refresh_invoices), ("projects", refresh_projects),
               ("inquiries", refresh_inquiries), ("jobs", refresh_jobs), ("board", refresh_board), ("service_items", refresh_service_items), ("timeoff", refresh_timeoff),
               ("email", refresh_email_settings), ("followups", refresh_followups), ("outbox", refresh_outbox), ("weeks", refresh_weeks), ("access", refresh_access_levels), ("workers", refresh_workers), ("clock", refresh_clock), ("entries", refresh_entries), ("contacts", refresh_contacts))
     for stage, fn in stages:

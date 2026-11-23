@@ -150,7 +150,7 @@ def _today_body(hours=8):
     today = date.today()
     col = tdb.DAY_COLUMNS[(today - weeks.week_start(today)).days]
     return {"employee": "Chris", "week_start": weeks.week_start(today).isoformat(),
-            "rows": [_row(mon=0, **{col: hours})]}, col
+            "rows": [_row(**{"mon": 0, col: hours})]}, col  # col is "mon" on a Monday, so merge instead of passing mon twice
 
 
 def test_through_the_save_route_a_worker_gets_a_422_with_the_row_messages_and_nothing_is_saved(seeded):

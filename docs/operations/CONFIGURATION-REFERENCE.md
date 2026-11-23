@@ -50,6 +50,7 @@ Changing a value in `hub.env` needs a service restart (`nssm restart ChicagoAcce
 | `CONTACT_DOC_BASE_DIR` | blank | — | Where contact documents are stored. Blank = use the folder Access `T_Directory` lists as "Contact Doc Attachements" (`...\Documnts\Contact\<ContactID>\`, keep the spelling). |
 | `PURCHASE_DOC_DIR_OVERRIDE` | blank | — | Where purchase document attachments are stored. Blank = the folder Access `T_Directory` lists as "Purchase Doc Attachements" (`...\Documnts\Purchase`, keep the spelling); files are `<document ID> - <file name>` in that one folder, as Access saves them. Set only for tests and the scratch Hub. |
 | `VENDOR_DOC_DIR_OVERRIDE` | blank | — | Where purchase PDFs are filed. Blank = the folder `T_Directory` lists as "Vendor Documents" (`Z:\Database\Vendor`), as `<vendor>\<type folder>\<yyyymmdd> - <number> - <job>.pdf`. Set only for tests and the scratch Hub. |
+| `INVOICE_DOC_DIR_OVERRIDE` | blank | — | Where invoice PDFs are filed. Blank = the folder `T_Directory` lists as "Invoice Documents" (added by `add_invoice_tables_to_access.py`, `Z:\Database\Invoice`), as `<customer>\<yyyymmdd> - <invoice no> - <project>.pdf`. Set only for tests and the scratch Hub. The invoice settings themselves (`invoice_cc_percent`, `invoice_cc_fixed`, `invoice_freight_markup`, `invoice_suggest_number`, `invoice_company_header`) live in Access `T_Hub_Settings`, not in the environment. |
 | `IMAGE_CACHE_DIR` | `access-hub/image_cache` | — | Image cache. |
 | `IMAGE_CACHE_TTL_SECONDS` | `86400` | — | Cache lifetime. |
 

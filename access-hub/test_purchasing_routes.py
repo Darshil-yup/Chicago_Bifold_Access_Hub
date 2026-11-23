@@ -248,3 +248,15 @@ def test_pdf_refuses_an_unreachable_vendor_folder(env, monkeypatch, tmp_path):
     _make()
     r = client.post(f"{BASE}/1/pdf")
     assert r.status_code == 503 and r.json()["detail"]["code"] == "folder_unreachable"
+
+
+def test_list_takes_the_field_searches_and_carries_the_ref_text(env):
+    _make(ref_doc1_type_id=1, ref_doc1_no="21523")
+    _make(doc_type_id=7, doc_no="1036717", vendor_id=93, notes="Hold")
+    r = client.get(BASE, params={"number": "1036"}).json()
+    assert [i["doc_no"] for i in r["items"]] == ["1036717"] and r["counts"] == [{"doc_type_id": 7, "doc_type": "Vendor Invoice", "count": 1}]
+    assert [i["doc_no"] for i in client.get(BASE, params={"notes": "hold", "vendor_q": "acme", "job_q": "stock"}).json()["items"]] == ["1036717"]
+    assert client.get(BASE, params={"vendor_q": "nobody"}).json()["total"] == 0
+    assert client.get(BASE, params={"ref": "QR 21523"}).json()["total"] == 0   # the search sees the stored numbers, not the type code
+    got = {i["doc_no"]: i["ref_text"] for i in client.get(BASE).json()["items"]}
+    assert got["PO260001"] == "PO260001 QR 21523"

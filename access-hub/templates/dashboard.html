@@ -2278,28 +2278,68 @@
   <section class="hub-detail" data-anchor="purchasing" id="detail-purchasing" hidden>
     <div class="toolbar sticky-tools">
       <input id="pu-search" type="search" placeholder="Search number, vendor, job, notes" autocomplete="off" class="ctl" style="min-width:240px;">
-      <select id="pu-type" class="ctl" aria-label="Document type"><option value="">All types</option></select>
       <select id="pu-vendor" class="ctl" aria-label="Vendor"><option value="">All vendors</option></select>
-      <select id="pu-job" class="ctl" aria-label="Job"><option value="">All jobs</option></select>
       <select id="pu-status" class="ctl" aria-label="Status"><option value="">Open and closed</option><option value="Open">Open</option><option value="Close">Closed</option></select>
       <label class="pu-date">From <input id="pu-from" type="date" class="ctl"></label>
       <label class="pu-date">To <input id="pu-to" type="date" class="ctl"></label>
       <label class="pu-check"><input id="pu-received" type="checkbox"> Include received goods</label>
+      <button id="pu-fields-toggle" type="button" class="btn ghost" aria-expanded="true" aria-controls="pu-fields">Search by field</button>
       <button id="pu-add" type="button" class="btn">New document</button>
       <button id="pu-export" type="button" class="btn" title="Download this list as CSV, Excel or PDF">Export &#9662;</button>
+      <div class="pu-fields" id="pu-fields" role="group" aria-label="Search by field">
+        <input id="pu-f-number" type="text" class="ctl" placeholder="Document no." aria-label="Search by document number" autocomplete="off">
+        <input id="pu-f-vendor" type="text" class="ctl" placeholder="Vendor" aria-label="Search by vendor name" autocomplete="off">
+        <input id="pu-f-job" type="text" class="ctl" placeholder="Job" aria-label="Search by job" autocomplete="off">
+        <input id="pu-f-ref" type="text" class="ctl" placeholder="Ref. PO / doc" aria-label="Search by reference PO or reference document number" autocomplete="off">
+        <input id="pu-f-notes" type="text" class="ctl" placeholder="Notes" aria-label="Search by notes" autocomplete="off">
+        <button id="pu-f-clear" type="button" class="btn ghost" title="Clear the field searches" disabled>Clear</button>
+      </div>
     </div>
     <div id="pu-notice" class="note" role="status" hidden></div>
     <div id="pu-chips" class="pu-chips" aria-label="Documents by type"></div>
     <div class="panel">
       <div class="dsheet-wrap"><table class="dsheet">
         <thead><tr><th class="rs">#</th><th data-sort="date">Date</th><th data-sort="type">Type</th><th data-sort="number">Number</th>
-          <th data-sort="vendor">Vendor</th><th data-sort="job">Job</th><th data-sort="status">Status</th>
+          <th data-sort="vendor">Vendor</th><th data-sort="job">Job</th><th data-sort="status">Status</th><th>Ref.</th>
           <th data-sort="lines" class="pu-num">Lines</th><th data-sort="total" class="pu-num">Total</th></tr></thead>
         <tbody id="pu-rows"></tbody></table></div>
       <div class="empty" id="pu-empty" hidden>No documents match these filters.</div>
       <div class="pu-pager"><span id="pu-count">Showing 0 of 0</span>
         <div><button class="btn sm ghost" id="pu-prev" type="button" disabled>Previous</button>
         <button class="btn sm ghost" id="pu-next" type="button" disabled>Next</button></div></div>
+    </div>
+  </section>
+
+  <section class="hub-detail" data-anchor="invoices" id="detail-invoices" hidden>
+    <div class="toolbar sticky-tools">
+      <input id="iv-search" type="search" placeholder="Search number, customer, job, notes" autocomplete="off" class="ctl" style="min-width:240px;">
+      <select id="iv-status" class="ctl" aria-label="Status"><option value="">All statuses</option><option value="Draft">Draft</option><option value="Issued">Issued</option><option value="Paid">Paid</option><option value="Void">Void</option></select>
+      <label class="iv-date">From <input id="iv-from" type="date" class="ctl"></label>
+      <label class="iv-date">To <input id="iv-to" type="date" class="ctl"></label>
+      <button id="iv-fields-toggle" type="button" class="btn ghost" aria-expanded="true" aria-controls="iv-fields">Search by field</button>
+      <button id="iv-deposit" type="button" class="btn ghost">Deposit from job</button>
+      <button id="iv-add" type="button" class="btn">New invoice</button>
+      <button id="iv-export" type="button" class="btn" title="Download this list as CSV, Excel or PDF">Export &#9662;</button>
+      <div class="iv-fields" id="iv-fields" role="group" aria-label="Search by field">
+        <input id="iv-f-number" type="text" class="ctl" placeholder="Invoice no." aria-label="Search by invoice number" autocomplete="off">
+        <input id="iv-f-customer" type="text" class="ctl" placeholder="Customer" aria-label="Search by customer" autocomplete="off">
+        <input id="iv-f-job" type="text" class="ctl" placeholder="Job / project" aria-label="Search by job or project number" autocomplete="off">
+        <input id="iv-f-notes" type="text" class="ctl" placeholder="Notes" aria-label="Search by notes" autocomplete="off">
+        <button id="iv-f-clear" type="button" class="btn ghost" title="Clear the field searches" disabled>Clear</button>
+      </div>
+    </div>
+    <div id="iv-notice" class="note" role="status" hidden></div>
+    <div id="iv-chips" class="iv-chips" aria-label="Invoices by type"></div>
+    <div class="panel">
+      <div class="dsheet-wrap"><table class="dsheet">
+        <thead><tr><th class="rs">#</th><th data-sort="date">Date</th><th data-sort="type">Type</th><th data-sort="number">Number</th>
+          <th data-sort="customer">Customer</th><th data-sort="job">Job</th><th data-sort="status">Status</th>
+          <th data-sort="total" class="iv-num">Total due</th><th data-sort="balance" class="iv-num">Job balance</th></tr></thead>
+        <tbody id="iv-rows"></tbody></table></div>
+      <div class="empty" id="iv-empty" hidden>No invoices match these filters.</div>
+      <div class="iv-pager"><span id="iv-count">Showing 0 of 0</span>
+        <div><button class="btn sm ghost" id="iv-prev" type="button" disabled>Previous</button>
+        <button class="btn sm ghost" id="iv-next" type="button" disabled>Next</button></div></div>
     </div>
   </section>
 
@@ -2832,6 +2872,9 @@
 <!-- purchase document card (built by purchasing.js; outside the page sections so it centres on the viewport) -->
 <div class="modal-bg" id="pu-modal-bg"><div class="modal" id="pu-modal" role="dialog" aria-modal="true" aria-labelledby="pu-title" tabindex="-1"></div></div>
     <dialog id="pu-dialog"></dialog>
+<!-- invoice card (built by invoices.js; outside the page sections so it centres on the viewport) -->
+<div class="modal-bg" id="iv-modal-bg"><div class="modal" id="iv-modal" role="dialog" aria-modal="true" aria-labelledby="iv-title" tabindex="-1"></div></div>
+    <dialog id="iv-dialog"></dialog>
 
 <!-- contact card (view / edit / create) -->
 <div class="modal-bg" id="ct-modal-bg">
@@ -6129,7 +6172,8 @@
   var HASH_TO_SECTION = {
     timesheets: "timesheets", projects: "projects", clock: "clock",
     inventory: "inventory", appusers: "users", notifications: "notifications",
-    email: "email", inquiries: "inquiries", contacts: "contacts", parts: "parts", purchasing: "purchasing"
+    email: "email", inquiries: "inquiries", contacts: "contacts", parts: "parts", purchasing: "purchasing",
+    invoices: "invoices"
   };
   var detailSections = Array.prototype.slice.call(document.querySelectorAll(".hub-detail"));
   var loadedSections = {};  // section key -> true once its on-demand data has been fetched
@@ -6164,6 +6208,7 @@
     contacts:      ["Contacts", "Customers, suppliers and other contacts"],
     parts:         ["Parts", "Part list, part cards and the price list"],
     purchasing:    ["Purchasing", "Purchase orders, quote requests and vendor documents"],
+    invoices:      ["Invoices", "Deposit, final and credit card invoices, payments and job balances"],
     users:         ["Users", "Worker accounts and access"],
     notifications: ["Notifications", "Pending review requests"],
     email:         ["Email", "Outbound alerts, SMTP settings, rules & delivery log"]
@@ -9833,6 +9878,8 @@
 </script>
   <script src="/static/parts.js?v={{ hub_css_v }}" defer></script>
   <script src="/static/purchasing.js?v={{ hub_css_v }}" defer></script>
+  <script src="/static/invoice_math.js?v={{ hub_css_v }}" defer></script>
+  <script src="/static/invoices.js?v={{ hub_css_v }}" defer></script>
   </div><!-- /.hub-content -->
 </div><!-- /.hub-body -->
 <script src="/static/vendor/motion.js" defer></script>

@@ -60,6 +60,23 @@ def test_type_counts_ignore_the_type_filter_and_follow_the_rest(st):
     assert len(st.purchase_type_counts(received=True)) == 3
 
 
+def test_per_field_searches_combine_and_the_chips_follow_them(st):
+    st.replace_purchase_docs([
+        _doc(1, "PO260001", notes="Rush order", ref_po="PO260001"),
+        _doc(2, "QR260002", doc_type_id=1, doc_type="Quote Request", vendor="Zed Glass", job="Lincoln Park", ref_po="PO260001",
+             ref_doc1_no="SO 21523"),
+        _doc(3, "1036717", doc_type_id=7, doc_type="Vendor Invoice", vendor="Zed Glass", job="Lincoln Park", ref_doc3_no="X-77", notes="100% done_")])
+    ids = lambda **kw: sorted(r["id"] for r in st.list_purchase_docs(**kw)["items"])  # noqa: E731
+    assert ids(number="po26") == [1] and ids(number="260002") == [2]
+    assert ids(vendor_q="GLASS") == [2, 3] and ids(job_q="park") == [2, 3]
+    assert ids(ref="po260001") == [1, 2] and ids(ref="21523") == [2] and ids(ref="x-77") == [3]
+    assert ids(notes="rush") == [1] and ids(notes="100%") == [3] and ids(notes="%") == [3] and ids(notes="e_") == [3]
+    assert ids(vendor_q="zed", job_q="lincoln", notes="done") == [3] and ids(vendor_q="zed", number="nope") == []
+    assert ids(vendor_q="zed", doc_type_id=1) == [2] and ids(number="  ") == [1, 2, 3]
+    assert st.purchase_type_counts(vendor_q="zed", doc_type_id=1) == [{"doc_type_id": 1, "doc_type": "Quote Request", "count": 1},
+                                                                       {"doc_type_id": 7, "doc_type": "Vendor Invoice", "count": 1}]
+
+
 def test_replace_keeps_a_fresh_local_save_and_a_fresh_local_create(st):
     now = datetime(2026, 11, 22, 10, 0, 0)
     st.replace_purchase_docs([_doc(1, "PO1")])
