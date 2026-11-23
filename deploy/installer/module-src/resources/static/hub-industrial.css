@@ -77,6 +77,8 @@ thead th, .stat-k, .tile .tile-l, .tile .tile-chip, .status .word, .btn, .chip, 
 .tile .n { font-family: var(--mono); font-size: 2.3rem; font-weight: 500; letter-spacing: -.02em; }
 .tile .hint { font-size: 12px; }
 .status { border-radius: 0; border-left-width: 1px; border-top: 4px solid var(--ok); }
+.status.warn { border-top-color: var(--warn); }
+.status.bad { border-top-color: var(--bad); }
 .sec-head h2::before {
   width: 22px; height: 10px; border-radius: 0; left: -2px;
   background: repeating-linear-gradient(-45deg, var(--brand-red) 0 4px, transparent 4px 8px);
@@ -124,8 +126,9 @@ thead th {
   border-bottom: 2px solid var(--brand); letter-spacing: .08em;
 }
 tbody td { padding: 10px 14px; border-bottom: 1px solid var(--border); line-height: 1.4; }
-tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--sunken) 55%, transparent); }
-tbody tr:hover td { background: color-mix(in srgb, var(--brand) 8%, transparent); }
+/* shade the row, not its cells: a cell background would paint over a row-level highlight such as #notif-rows tr.pending */
+tbody tr:nth-child(even) { background: color-mix(in srgb, var(--sunken) 55%, transparent); }
+tbody tr:hover { background: color-mix(in srgb, var(--brand) 8%, transparent); }
 td.num, td.right, td[align="right"], th.num { font-family: var(--mono); font-size: 13px; }
 td.mono { font-size: 12.5px; }
 .tablewrap { border-top: 1px solid var(--border-strong); }

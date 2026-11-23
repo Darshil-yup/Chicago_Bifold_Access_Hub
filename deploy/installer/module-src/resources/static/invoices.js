@@ -272,6 +272,14 @@
       var dl = el("datalist", { id: id + "-list" });
       ((st.look && st.look[kind]) || []).forEach(function (o) { dl.appendChild(el("option", { value: o.name })); });
       wrap.appendChild(dl);
+      /* A browser only suggests entries that match what is typed, so a box holding "Will-Call" would offer nothing else.
+         Clear it while it has focus and put the value back if nothing was typed. */
+      var keep = null;
+      var restore = function () { if (keep !== null && input.value === "") input.value = keep; keep = null; };
+      input.addEventListener("focus", function () { if (input.value !== "" && !input.disabled) { keep = input.value; input.value = ""; } });
+      input.addEventListener("input", function () { keep = null; });
+      input.addEventListener("blur", restore);
+      input.addEventListener("keydown", function (e) { if (e.key === "Escape") restore(); });
     }
     else if (kind === "type") { input = el("select", { id: id, "class": "ctl" }); choices(input, TYPES, val); }
     else if (kind === "status") {
