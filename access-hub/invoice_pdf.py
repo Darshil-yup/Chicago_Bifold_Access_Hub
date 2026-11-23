@@ -24,6 +24,9 @@ TERMS = ("Balance including any applicable freight charges due in full prior to 
          "on approved Submittal Drawing.")
 PAY_NOTE = ("Payments accepted via Check or ACH. To pay via ACH, complete Authorization Form on page 2 of invoice and email to "
             "accounting@chicagobifold.com or fax to (219) 315-0196.")
+# The workbook's wording says the form is "page 2 of invoice"; an invoice with many lines runs longer, so then the note points at the form that follows.
+PAY_NOTE_LONG = ("Payments accepted via Check or ACH. To pay via ACH, complete the Authorization Form that follows this invoice and email to "
+                 "accounting@chicagobifold.com or fax to (219) 315-0196.")
 VALIDITY = "Invoice validity 15 days"
 CONTACT_LEFT = ("Chicago BiFold", "2640 Condit St.", "Highland, IN  46322")
 CONTACT_RIGHT = ("Voice: (708) 532-4365", "Fax: (219) 315-0196", "Email: info@chicagobifold.com")
@@ -112,6 +115,14 @@ def totals_rows(inv: dict, t: dict) -> list:
 def build_pdf(inv: dict, lines: list, parties: dict, cfg: dict, *, compress: bool = True) -> bytes:
     """`inv` is the header with names (customer, job, job_no ...); `lines` carry qty, description and unit_price; `parties` maps
     bill_to / ship_to to contact dicts (ship_to empty = same as bill-to); `cfg` is invoice_rules.settings()."""
+    data, pages = _build(inv, lines, parties, cfg, compress, PAY_NOTE)
+    if pages > (3 if inv.get("invoice_type") == rules.CARD else 2):          # the invoice itself spilled onto a second page
+        data, _ = _build(inv, lines, parties, cfg, compress, PAY_NOTE_LONG)
+    return data
+
+
+def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay_note: str):
+    """The PDF bytes and the number of pages it has."""
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER, TA_RIGHT
     from reportlab.lib.pagesizes import letter
@@ -206,7 +217,7 @@ def build_pdf(inv: dict, lines: list, parties: dict, cfg: dict, *, compress: boo
                      p("" if amount is None else _money(amount), cell_r)])
         heights.append(None)
     for _ in range(max(0, MIN_ROWS - len(lines or []))):
-        body.append([p("")] * 4)
+        body.append([p("") for _ in range(4)])
         heights.append(24)
     lines_table = Table(body, colWidths=[width * c[1] for c in grid], rowHeights=heights, repeatRows=1)
     lines_table.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.75, black), ("LINEBELOW", (0, 0), (-1, -2), 0.5, black),
@@ -227,7 +238,7 @@ def build_pdf(inv: dict, lines: list, parties: dict, cfg: dict, *, compress: boo
                            style=box + [("LEFTPADDING", (0, 0), (-1, -1), 4), ("TOPPADDING", (0, 0), (-1, -1), 4)]))
     contacts = Table([[stack(CONTACT_LEFT, serif), stack(CONTACT_RIGHT, ParagraphStyle("cr2", parent=serif, alignment=TA_RIGHT))]],
                      colWidths=[width / 2 - 4] * 2, style=flat)
-    story.append(Table([[p(PAY_NOTE, pay)], [p(VALIDITY, pay_red)], [contacts]], colWidths=[width],
+    story.append(Table([[p(pay_note, pay)], [p(VALIDITY, pay_red)], [contacts]], colWidths=[width],
                        style=box + [("TOPPADDING", (0, 0), (-1, -1), 3), ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4),
                                     ("TOPPADDING", (0, 2), (-1, 2), 6)]))
 
@@ -282,7 +293,7 @@ def build_pdf(inv: dict, lines: list, parties: dict, cfg: dict, *, compress: boo
                   Spacer(1, 8), info, Spacer(1, 8), p(CARD_END, sans), Spacer(1, 4),
                   form([[("Authorized Signature:", ""), ("Printed Name:", ""), ("Date:", "")]]), *foot_lines()]
     out = io.BytesIO()
-    SimpleDocTemplate(out, pagesize=letter, leftMargin=margin, rightMargin=margin, topMargin=margin - 10, bottomMargin=margin - 10,
-                      title=f"{kind.title()} {inv.get('invoice_no') or ''}".strip(), author=first,
-                      pageCompression=1 if compress else 0).build(story)
-    return out.getvalue()
+    doc = SimpleDocTemplate(out, pagesize=letter, leftMargin=margin, rightMargin=margin, topMargin=margin - 10, bottomMargin=margin - 10,
+                            title=f"{kind.title()} {inv.get('invoice_no') or ''}".strip(), author=first, pageCompression=1 if compress else 0)
+    doc.build(story)
+    return out.getvalue(), doc.page

@@ -164,6 +164,9 @@ LOOKUPS = (
 )
 
 
+_SKIPPED: set = set()      # lookups already reported as unreadable, so a missing table is logged once, not every refresh
+
+
 def read_lookups(cur, prev: Optional[dict]) -> dict:
     """Every list the card offers. A list that cannot be read keeps its last good copy from `prev`."""
     out = {}
@@ -174,9 +177,11 @@ def read_lookups(cur, prev: Optional[dict]) -> dict:
             else:
                 cur.execute(sql)
             out[key] = [make(r) for r in cur.fetchall()]
+            _SKIPPED.discard(key)
         except Exception as e:  # noqa: BLE001 - keep the last good list
             out[key] = list((prev or {}).get(key) or [])
-            logger.info("invoice lookup %s skipped (%s)", key, e)
+            (logger.debug if key in _SKIPPED else logger.info)("invoice lookup %s skipped (%s)", key, e)
+            _SKIPPED.add(key)
     return out
 
 

@@ -215,3 +215,21 @@ def test_payments_and_deletes_take_the_write_lock(be):
     spy("delete_invoice")
     ia.delete_invoice(row["id"], backend=be)
     assert seen == [True, True, True]
+
+
+def test_an_unreadable_lookup_is_logged_once_not_on_every_refresh(caplog):
+    class Cur:
+        def execute(self, sql, *a):
+            if "T_Invoice_Ship" in sql:
+                raise RuntimeError("no such table")
+
+        def fetchall(self):
+            return []
+
+    ia._SKIPPED.clear()
+    with caplog.at_level("DEBUG", logger="hub.invoice_access"):
+        for _ in range(3):
+            ia.read_lookups(Cur(), {})
+    info = [r for r in caplog.records if r.levelname == "INFO" and "skipped" in r.getMessage()]
+    assert sorted(r.getMessage().split()[2] for r in info) == ["ship_terms", "ship_vias"]      # one line each, first refresh only
+    ia._SKIPPED.clear()

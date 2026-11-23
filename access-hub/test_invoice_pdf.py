@@ -96,3 +96,19 @@ def test_the_invoice_follows_the_workbook_layout_texts_and_date_style():
         assert _has(data, s), s
     assert invoice_pdf._date("2026-11-02T00:00:00") == "11-02-2026" and invoice_pdf._date("") == ""
     assert _pages(data) == 2
+
+
+def test_the_logo_is_in_the_pdf_and_a_missing_logo_file_still_prints(monkeypatch):
+    assert b"/Subtype /Image" in _text(CUBA)
+    monkeypatch.setattr(invoice_pdf, "_logo_file", lambda: None)
+    data = _text(CUBA)
+    assert b"/Subtype /Image" not in data and _has(data, b"Unfolding Opportunities") and _pages(data) == 2
+
+
+def test_a_long_invoice_points_at_the_form_that_follows_not_page_2():
+    short = _text(CUBA)
+    assert _has(short, b"Authorization Form on page 2 of invoice") and _pages(short) == 2
+    many = [{"qty": 1, "description": f"Line {i}; a door opening with its finish, framing and hardware listed in full", "unit_price": 10} for i in range(45)]
+    long = _text(CUBA, many)
+    assert _pages(long) > 2 and _has(long, b"Authorization Form that follows this invoice")
+    assert b"page 2 of invoice" not in long and _has(long, b"ACH PAYMENT AUTHORIZATION FORM") and _has(long, b"Line 44;")
