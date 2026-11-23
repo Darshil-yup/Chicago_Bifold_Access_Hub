@@ -334,7 +334,7 @@ templates.env.globals["hours_display"] = _hoursfmt.mode      # 'decimal' or 'hhm
 try:
     _static = _resource_path("static")
     templates.env.globals["hub_css_v"] = str(int(max(
-        (_static / n).stat().st_mtime for n in ("hub.css", "hub-polish.css", "hub-motion.js", "parts.js", "invoice_math.js", "invoices.js", "purchasing.js")
+        (_static / n).stat().st_mtime for n in ("hub.css", "hub-polish.css", "hub-industrial.css", "fonts.css", "hub-motion.js", "parts.js", "invoice_math.js", "invoices.js", "purchasing.js")
     )))
 except OSError:
     templates.env.globals["hub_css_v"] = "0"
