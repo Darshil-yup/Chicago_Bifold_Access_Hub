@@ -32,7 +32,7 @@ def test_final_invoice_prints_the_workbook_totals_and_the_ach_page():
     data = _text(CUBA)
     for s in (b"FINAL INVOICE", b"50720", b"CBF-2026-0715-04", b"EG-160", b"Epic Glass", b"Kieler, WI 53812", b"Karl Phillips",
               b"$61,692.42", b"-$31,034.21", b"$30,658.21", b"SALES TAX (state 6.25%)", b"ACH PAYMENT AUTHORIZATION FORM",
-              b"Routing number", b"goodbye", b"Chicago BiFold"):
+              b"Routing Number", b"goodbye", b"Chicago BiFold"):
         assert _has(data, s), s
     assert b"CREDIT CARD PAYMENT AUTHORIZATION FORM" not in data and _pages(data) == 2
 
@@ -45,7 +45,7 @@ def test_deposit_invoice_asks_for_half_and_prints_freight_and_tax_as_tbd():
 def test_card_invoice_adds_the_charge_line_and_a_blank_card_form_with_the_rate_used():
     data = _text({**CUBA, "invoice_type": "Credit Card", "cc_percent": 3.4, "cc_fixed": 0.3})
     for s in (b"CREDIT CARD CHARGE (3.40% + $0.30)", b"$1,079.38", b"$31,737.59", b"CREDIT CARD PAYMENT AUTHORIZATION FORM",
-              b"$1,079.38 on this invoice", b"Card number", b"CVV2 number"):
+              b"$1,079.38 on this invoice", b"Card Number", b"CVV2 Number"):
         assert _has(data, s), s
     assert _pages(data) == 3 and b"3.50%" not in data
 
@@ -87,3 +87,12 @@ def test_an_issued_invoice_prints_its_stored_total_not_a_new_one():
     data = _text(inv)
     assert _has(data, b"$1,234.56") and not _has(data, b"$61,592.42")
     assert _has(_text({**inv, "status": "Draft"}), b"$61,592.42")
+
+
+def test_the_invoice_follows_the_workbook_layout_texts_and_date_style():
+    data = _text({**CUBA, "invoice_type": "Deposit", "invoice_date": "2026-11-02T00:00:00"})
+    for s in (b"Unfolding Opportunities", b"INVOICE NUMBER:", b"11-02-2026", b"FREIGHT TERMS:", b"PRICE (EA)", b"SUBTOTAL", b"Invoice validity 15 days",
+              b"FOB Highland, IN", b"Voice: (708) 532-4365", b"Fax: (219) 315-0196", b"Email: info@chicagobifold.com", b"ATTACH COPY OF VOIDED CHECK HERE"):
+        assert _has(data, s), s
+    assert invoice_pdf._date("2026-11-02T00:00:00") == "11-02-2026" and invoice_pdf._date("") == ""
+    assert _pages(data) == 2
