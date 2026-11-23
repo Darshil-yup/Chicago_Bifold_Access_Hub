@@ -75,7 +75,7 @@ thead th, .stat-k, .tile .tile-l, .tile .tile-chip, .status .word, .btn, .chip, 
 .tile .tile-top { align-items: flex-start; }
 .tile .n { font-family: var(--mono); font-size: 2.3rem; font-weight: 500; letter-spacing: -.02em; }
 .tile .hint { font-size: 12px; }
-.status { border-left-width: 1px; border-top: 4px solid var(--ok); }
+.status { border-radius: 0; border-left-width: 1px; border-top: 4px solid var(--ok); }
 .sec-head h2::before {
   width: 22px; height: 10px; border-radius: 0; left: -2px;
   background: repeating-linear-gradient(-45deg, var(--brand-red) 0 4px, transparent 4px 8px);
@@ -142,7 +142,7 @@ td.mono { font-size: 12.5px; }
 
 /* ── dialogs and menus ─────────────────────────────────────────── */
 .modal, dialog, .modal-box, #pt-dialog, #pu-dialog, #iv-dialog, #ct-dialog { border-radius: var(--r); }
-.modal { border-top: 4px solid var(--brand); }
+.modal { border-radius: 0; border-top: 4px solid var(--brand); }
 #pt-modal .pt-box, #pu-modal .pu-box, #iv-modal .iv-box, #iv-modal .iv-note, #pt-modal .pt-pic, #pt-modal .pt-drop, #pu-modal .pu-drop,
 .ct-doc-drop, .ct-doc-note, .inv-pic img, .qr-img { border-radius: var(--r); }
 #pt-modal .pt-box h4, #pu-modal .pu-box h4, #iv-modal .iv-box h4 {
@@ -151,7 +151,7 @@ td.mono { font-size: 12.5px; }
 }
 #pt-modal .pt-box, #pu-modal .pu-box, #iv-modal .iv-box { border-color: var(--border-strong); background: var(--card); }
 .modal textarea, #iv-modal textarea, #pu-modal textarea { font-family: var(--font-body); }
-dialog { border-top: 4px solid var(--brand); box-shadow: var(--shadow-lg); }
+dialog { border-radius: 0; border-top: 4px solid var(--brand); box-shadow: var(--shadow-lg); }
 .modal-foot, .modal-actions { border-radius: 0; }
 .menu, .popover, [role="menu"] { border-radius: var(--r); }
 .toast { border-radius: var(--r); }
