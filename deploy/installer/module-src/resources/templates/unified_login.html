@@ -200,6 +200,18 @@
       background: #ECFDF3; border: 1px solid #ABEFC6; color: #067647;
     }
     h1 { transition: opacity .15s ease; }
+
+    /* Industrial layer (same palette): square plates, stencil labels, Barlow type. See static/hub-industrial.css. */
+    body { font-family: "Barlow", "Segoe UI", system-ui, sans-serif; }
+    .card { border-radius: 0; border-top: 4px solid var(--brand); }
+    label, .forgot-link { font-family: "Barlow Condensed", "Barlow", sans-serif; letter-spacing: .09em; }
+    input[type=text], input[type=password], .mode-toggle, .mode-toggle .mt-thumb, .mode-toggle button, .err, .ok, .ck-exists,
+    .field select, .check { border-radius: 2px; }
+    .submit { border-radius: 2px; font-family: "Barlow Condensed", "Barlow", sans-serif; text-transform: uppercase; letter-spacing: .09em;
+              font-size: 1.05rem; box-shadow: inset 0 -2px 0 rgba(0,0,0,.28); }
+    .submit:active { transform: translateY(1px); box-shadow: none; }
+    .mode-toggle button { font-family: "Barlow Condensed", "Barlow", sans-serif; text-transform: uppercase; letter-spacing: .08em; font-size: 1rem; }
+    input:focus-visible, .submit:focus-visible, .mode-toggle button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
   </style>
 </head>
 <body>
