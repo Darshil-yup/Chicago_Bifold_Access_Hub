@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "border-accent-on-rounded",
+        "value": "*",
+        "files": [
+          "access-hub/static/hub-industrial.css"
+        ],
+        "createdAt": "2026-11-23T18:17:18.926Z",
+        "reason": "assistant: false positive, .status and dialog set border-radius:0 later in the cascade (L79, L163); computed radius is 0, verified in the rendered Hub"
+      }
+    ]
+  }
+}

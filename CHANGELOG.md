@@ -9,7 +9,7 @@ Shipped artefacts seen in `dist/` on 2026-11-20: full installers (delivery folde
 ## [Unreleased]
 
 ### Interface
-- **Industrial look (same colours).** New `static/hub-industrial.css` layer on the dashboard, the Timesheet app and the sign-in page: square machined plates and hard hairlines instead of soft cards, flat plate buttons, condensed capital headings and labels (Barlow Condensed), Barlow body text, IBM Plex Mono for figures and ids, denser ruled tables, red stripe marks on section heads, tighter panel heads (no dead band under them), wrapping tile labels (no more cut-off "NEEDS REVI…"), themed scrollbars. Fonts are bundled under `static/fonts` (SIL Open Font License files beside them). Delete the `<link>` to the file to get the old look back.
+- **Industrial look (same colours).** New `static/hub-industrial.css` layer on the dashboard, the Timesheet app and the sign-in page: square machined plates and hard hairlines instead of soft cards, flat plate buttons, capital headings and labels, the existing Inter type (no new fonts), denser ruled tables, red stripe marks on section heads, tighter panel heads (no dead band under them), wrapping tile labels (no more cut-off "NEEDS REVI…"), themed scrollbars. Delete the `<link>` to the file to get the old look back.
 
 ### Security
 - Removed the hard-coded worker PIN list from `Timesheet/db.py` (it re-seeded PINs on every start).

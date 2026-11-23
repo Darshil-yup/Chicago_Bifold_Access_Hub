@@ -4,9 +4,9 @@
    their palette. Remove the <link> to this file to get the previous look back. */
 
 :root {
-  --font-body: "Barlow", "Segoe UI", system-ui, -apple-system, sans-serif;
-  --font-head: "Barlow Condensed", "Barlow", "Arial Narrow", "Segoe UI", sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --font-body: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-head: var(--font-body);
+  --mono: "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
   --r: 2px;
   --ctl-r: 2px;
   --ctl-h: 38px; --ctl-h-sm: 32px;
@@ -33,7 +33,7 @@
 
 /* ── ground, type ───────────────────────────────────────────────── */
 body {
-  font-family: var(--font-body); font-size: 14.5px; line-height: 1.5; letter-spacing: 0; font-feature-settings: normal;
+  font-family: var(--font-body); font-size: 14px; line-height: 1.5; letter-spacing: -.003em; font-feature-settings: "cv11", "ss03";
   background-color: var(--bg);
   background-image:
     linear-gradient(to right, var(--grid) 1px, transparent 1px),
@@ -48,7 +48,7 @@ td.mono, .mono, code, kbd, samp, .source-tag, .qr-url { font-family: var(--mono)
 .page-id h1, .sec-head h2, .panel > h2, .panel h3, .modal h2, .modal h3, dialog h2, dialog h3,
 thead th, .stat-k, .tile .tile-l, .tile .tile-chip, .status .word, .btn, .chip, .pill, .ph-tag,
 .hubnav a span, .hubnav .label, .role-pill, .source-tag .src-kind {
-  font-family: var(--font-head); text-transform: uppercase; letter-spacing: .07em;
+  font-family: var(--font-head); text-transform: uppercase; letter-spacing: .05em;
 }
 .page-id h1 { font-size: 1.15rem; font-weight: 700; letter-spacing: .08em; line-height: 1.1; }
 .page-sub { font-size: 12px; letter-spacing: .01em; }

@@ -6,14 +6,3 @@
 @font-face { font-family:"Inter"; font-weight:500; font-style:normal; font-display:swap; src:url("/static/fonts/Inter-Medium.ttf") format("truetype"); }
 @font-face { font-family:"Inter"; font-weight:600; font-style:normal; font-display:swap; src:url("/static/fonts/Inter-SemiBold.ttf") format("truetype"); }
 @font-face { font-family:"Inter"; font-weight:700 800; font-style:normal; font-display:swap; src:url("/static/fonts/Inter-Bold.ttf") format("truetype"); }
-
-/* Industrial theme faces (hub-industrial.css), self-hosted like Inter. Barlow = body, Barlow Condensed = labels and headings, IBM Plex Mono = figures and ids.
-   SIL Open Font License: see OFL-barlow.txt and OFL-ibmplexmono.txt beside the files. */
-@font-face { font-family:"Barlow"; font-weight:400; font-style:normal; font-display:swap; src:url("/static/fonts/Barlow-Regular.ttf") format("truetype"); }
-@font-face { font-family:"Barlow"; font-weight:500; font-style:normal; font-display:swap; src:url("/static/fonts/Barlow-Medium.ttf") format("truetype"); }
-@font-face { font-family:"Barlow"; font-weight:600; font-style:normal; font-display:swap; src:url("/static/fonts/Barlow-SemiBold.ttf") format("truetype"); }
-@font-face { font-family:"Barlow"; font-weight:700 800; font-style:normal; font-display:swap; src:url("/static/fonts/Barlow-Bold.ttf") format("truetype"); }
-@font-face { font-family:"Barlow Condensed"; font-weight:400 600; font-style:normal; font-display:swap; src:url("/static/fonts/BarlowCondensed-SemiBold.ttf") format("truetype"); }
-@font-face { font-family:"Barlow Condensed"; font-weight:700 800; font-style:normal; font-display:swap; src:url("/static/fonts/BarlowCondensed-Bold.ttf") format("truetype"); }
-@font-face { font-family:"IBM Plex Mono"; font-weight:400; font-style:normal; font-display:swap; src:url("/static/fonts/IBMPlexMono-Regular.ttf") format("truetype"); }
-@font-face { font-family:"IBM Plex Mono"; font-weight:500 700; font-style:normal; font-display:swap; src:url("/static/fonts/IBMPlexMono-Medium.ttf") format("truetype"); }
