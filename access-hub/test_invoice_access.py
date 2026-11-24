@@ -55,6 +55,18 @@ def test_duplicate_numbers_are_refused_on_create_and_edit(be):
         ia.save_invoice(row["id"], {"invoice_no": "50720"}, [], expected_modified=row["date_modified"], backend=be)
 
 
+def test_a_number_saved_a_moment_ago_is_refused_even_when_access_and_the_mirror_do_not_show_it_yet(be, monkeypatch):
+    monkeypatch.setattr(be, "numbers", lambda: [])        # ACE read lag: the fresh commit is not visible
+    row, _ = _make(be)
+    with pytest.raises(ia.DuplicateNumber):
+        _make(be)
+    assert ia.next_number(backend=be) == "50721"
+    ia.save_invoice(row["id"], {"invoice_no": "50999"}, [], expected_modified=row["date_modified"], backend=be)
+    _make(be, invoice_no="50720")                          # the old number is free again once the edit is saved
+    with pytest.raises(ia.DuplicateNumber):
+        _make(be, invoice_no="50999")
+
+
 def test_next_number_and_the_switch(be):
     assert ia.next_number(backend=be) == ""
     _make(be, invoice_no="50714")

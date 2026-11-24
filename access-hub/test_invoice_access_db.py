@@ -275,3 +275,18 @@ def test_the_delete_transaction_refuses_when_a_payment_exists(be, look):
 def test_ship_via_and_ship_terms_lists_are_seeded_and_read_into_the_lookups(look):
     assert [o["name"] for o in look["ship_vias"]][:2] == ["Common Carrier", "FedEx Freight"] and len(look["ship_vias"]) == 8
     assert [o["name"] for o in look["ship_terms"]] == ["Prepaid and Add", "Collect", "N/A"]
+
+
+def test_the_upgrade_tool_step_previews_without_changes_then_builds_the_same_tables(tmp_path):
+    sys.path.insert(0, str(Path(__file__).parent.parent / "deploy" / "database-changes"))
+    import upgrade_database as up
+    path = tmp_path / "up.accdb"
+    shutil.copy2(SCRATCH, path)
+    conn = _factory(path)()
+    try:
+        assert up.step_invoice_tables(conn, False, None) > 0 and _invoice_tables(conn) == set()     # a preview writes nothing
+        assert up.step_invoice_tables(conn, True, None) > 0 and _invoice_tables(conn) == {"T_Invoices", "T_InvoiceLines", "T_InvoicePayments"}
+        assert up.step_invoice_tables(conn, False, None) == 0                                         # nothing left: the verify pass is clean
+    finally:
+        conn.close()
+    assert tool.main(["--be", str(path), "--no-backup"]) == 0

@@ -196,3 +196,39 @@ for _suffix in ("", "-wal", "-shm"):
     except OSError:
         pass
 os.environ.setdefault("MIRROR_DB_URL", f"sqlite:///{_mirror_file}")
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _forget_recent_invoice_numbers():
+    """Invoice ids repeat from 1 in every test's scratch backend; the 30-second memory of saved numbers must not carry over."""
+    import invoice_access
+    invoice_access._RECENT.clear()
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _cheap_pin_hashing():
+    """Production hashes a PIN with 200,000 PBKDF2 rounds (about 0.35 s). Tests hash several per setup, so they use a few rounds;
+    a stored hash records its own round count, so checking still works."""
+    import hub_auth
+    old, hub_auth.PBKDF2_ITERATIONS = hub_auth.PBKDF2_ITERATIONS, 1_000
+    yield
+    hub_auth.PBKDF2_ITERATIONS = old
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _no_disk_flush_in_tests():
+    """Each test builds fresh SQLite files, and every schema statement waited for a disk flush (about 1.5 s of setup per test on
+    this drive). Tests throw their files away, so the flush is skipped for the test run only."""
+    import sqlite3
+    real = sqlite3.connect
+
+    def connect(*a, **k):
+        conn = real(*a, **k)
+        conn.execute("PRAGMA synchronous = OFF")
+        return conn
+    sqlite3.connect = connect
+    yield
+    sqlite3.connect = real

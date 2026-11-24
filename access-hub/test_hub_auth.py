@@ -19,11 +19,18 @@ from hub_auth import (
 
 
 # ── format ────────────────────────────────────────────────────────────────
+def test_the_shipped_round_count_keeps_the_brute_force_floor():
+    import re
+    from pathlib import Path
+    shipped = int(re.search(r"^PBKDF2_ITERATIONS = ([\d_]+)", Path(hub_auth.__file__).read_text(encoding="utf-8"), re.M).group(1).replace("_", ""))
+    assert shipped >= 100_000  # brute-force cost floor for a 4-digit PIN
+
+
 def test_hash_is_self_describing_and_salted():
     h = hash_pin("1234")
     algo, iters, salt, digest = h.split("$")
     assert algo == ALGO
-    assert int(iters) >= 100_000  # brute-force cost floor for a 4-digit PIN
+    assert int(iters) == hub_auth.PBKDF2_ITERATIONS   # the test run uses a cheap count (conftest); the real floor is checked below
     assert salt and digest
     assert is_modern_hash(h)
 

@@ -76,7 +76,7 @@ if (Test-Path $tmp) { Remove-Item $tmp -Recurse -Force }
 # under 'Stop', so relax it for this one native call and judge by exit code.
 $ErrorActionPreference = "Continue"
 & $py -m PyInstaller --noconfirm --onefile --console --uac-admin --name "Upgrade-Database" `
-    --paths (Join-Path $repo "deploy\database-changes") --hidden-import pyodbc --hidden-import upgrade_database --hidden-import timeoff_seed_data `
+    --paths (Join-Path $repo "deploy\database-changes") --paths (Join-Path $repo "access-hub	ools") --hidden-import pyodbc --hidden-import upgrade_database --hidden-import timeoff_seed_data --hidden-import add_invoice_tables_to_access `
     --exclude-module tkinter `
     --distpath (Join-Path $tmp "out") --workpath (Join-Path $tmp "build") --specpath $tmp `
     (Join-Path $here "db_upgrade_cli.py") *> $null

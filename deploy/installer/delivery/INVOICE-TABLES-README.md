@@ -19,16 +19,20 @@ Nothing that already exists is changed. Running the tool a second time changes n
 
 ## How to run it
 
-1. Close Access on **every** PC and stop the Hub (the tool refuses to run while anyone has the database open).
-2. On the PC where you ran the Database Changes tool (it has Python 3 with `pyodbc` and the Access driver), open a Command Prompt in
-   this folder and run, with your real back-end path:
+**Normally you do nothing extra.** The Database Changes tool (`Upgrade-Database.exe`, which Setup offers) now has a step "Invoice tables" that
+adds all of the above, with its usual backup, preview and automatic undo. No Python is needed on the PC.
+
+Only if you must run the small script by itself (it does the same work):
+
+1. Close Access on **every** PC and stop the Hub (the script refuses to run while anyone has the database open).
+2. On a PC with Python 3, `pyodbc` and the Access driver, open a Command Prompt in this folder and run, with your real back-end path:
 
    ```
    python add_invoice_tables_to_access.py --be "Z:\Database\DBMS_be.accdb"
    ```
 
    If `python` is not found, try `py -3` instead of `python`.
-3. The tool first copies the database to `DBMS_be.backup-<date-time>-invoices.accdb` next to it, then lists each table, folder row and
+3. The script first copies the database to `DBMS_be.backup-<date-time>-invoices.accdb` next to it, then lists each table, folder row and
    setting it adds. The last line says `Done: ...`.
 4. Start the Hub again. Within a minute the Invoices page works.
 

@@ -18,6 +18,7 @@ What it does (every step checks first, so re-running is harmless):
                            absences with an approval status and date, Joining Date + Probation Days on T_Contacts, and the
                            PTO Tracker history imported once (built in)
   7. Contact documents     T_ContactDocAttachments (files attached to a contact)
+     Invoice tables       T_Invoices, T_InvoiceLines, T_InvoicePayments, ship via / terms lists, invoice settings
   8. T_HubSchema           records the version applied
 
 Safety
@@ -1023,6 +1024,16 @@ def step_service_items(conn, apply: bool, ctx) -> int:
     return n
 
 
+def step_invoice_tables(conn, apply: bool, ctx) -> int:
+    say("\n[6l] Invoice tables (T_Invoices, T_InvoiceLines, T_InvoicePayments, ship via / terms lists, settings)")
+    try:
+        import add_invoice_tables_to_access as inv      # bundled with the tool; from source it sits in access-hub/tools
+    except ImportError:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "access-hub" / "tools"))
+        import add_invoice_tables_to_access as inv
+    return inv.apply_to(conn, lambda m: say("    " + m), write=apply)
+
+
 def step_schema_version(conn, apply: bool, ctx) -> int:
     say("\n[7] Version marker")
     cur = conn.cursor()
@@ -1047,7 +1058,7 @@ STEPS: List[Callable] = [
     step_app_users, step_timesheet_columns, step_timesheet_list,
     step_employee_contacts, step_worker_mapping, step_inquiry_columns,
     step_contact_employment_columns, step_timeoff_tables, step_timeoff_history, step_timeoff_status,
-    step_timeoff_balances, step_email_settings, step_followup_schedules, step_timesheet_weeks, step_timesheet_access, step_contact_documents, step_service_items, step_schema_version,
+    step_timeoff_balances, step_email_settings, step_followup_schedules, step_timesheet_weeks, step_timesheet_access, step_contact_documents, step_service_items, step_invoice_tables, step_schema_version,
 ]
 
 

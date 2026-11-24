@@ -54,3 +54,29 @@ def isolated_sync_queue(tmp_path, monkeypatch):
     # The real queue must be untouched by a test run; assert it rather than
     # trust it, since the failure mode is silent and only visible to the owner.
     assert os.environ.get("DB_PATH") == str(queue)
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _cheap_pin_hashing():
+    """Production hashes a PIN with 200,000 PBKDF2 rounds (about 0.35 s). Tests hash several per setup, so they use a few rounds;
+    a stored hash records its own round count, so checking still works."""
+    import hub_auth
+    old, hub_auth.PBKDF2_ITERATIONS = hub_auth.PBKDF2_ITERATIONS, 1_000
+    yield
+    hub_auth.PBKDF2_ITERATIONS = old
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _no_disk_flush_in_tests():
+    """Each test builds fresh SQLite files, and every schema statement waited for a disk flush (about 1.5 s of setup per test on
+    this drive). Tests throw their files away, so the flush is skipped for the test run only."""
+    import sqlite3
+    real = sqlite3.connect
+
+    def connect(*a, **k):
+        conn = real(*a, **k)
+        conn.execute("PRAGMA synchronous = OFF")
+        return conn
+    sqlite3.connect = connect
+    yield
+    sqlite3.connect = real

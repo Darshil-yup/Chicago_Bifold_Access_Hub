@@ -15,7 +15,7 @@ already there is left exactly as it is, so it is safe to run twice.
 
 Close Access on that file first (every PC) and stop the Hub: the tool refuses to run while anyone has the file open. A copy
 DBMS_be.backup-<time>-invoices.accdb is made next to the file before anything changes. Needs Python 3 with the pyodbc package and the
-Microsoft Access ODBC driver (the same as the Database Changes tool). Exit code 0 when everything is in place, 1 when it could not run.
+Microsoft Access ODBC driver. No Python on the PC? Upgrade-Database.exe (Database Changes) does the same work as one of its steps. Exit code 0 when everything is in place, 1 when it could not run.
 """
 from __future__ import annotations
 
@@ -84,55 +84,67 @@ def in_use(path: Path) -> str:
 def apply(path: Path, log=print) -> int:
     """Create what is missing; returns how many things were added."""
     conn = connect(path)
-    added = 0
     try:
-        cur = conn.cursor()
-        for name, columns, indexes in TABLES:
-            if table_exists(conn, name):
-                log(f"ok      {name} already exists")
-            else:
-                cur.execute(f"CREATE TABLE [{name}] ({columns})")
-                log(f"CREATE  {name}")
-                added += 1
-            have = {r.index_name for r in cur.statistics(name) if r.index_name}   # each index on its own, so a rerun retries a missing one
-            for idx, col in indexes:
-                if idx not in have:
-                    cur.execute(f"CREATE INDEX [{idx}] ON [{name}] ({col})")
-                    log(f"INDEX   {idx}")
-                    added += 1
-        for name, values in LIST_TABLES.items():
-            if not table_exists(conn, name):
-                cur.execute(f"CREATE TABLE [{name}] ([ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Name] TEXT(100))")
-                log(f"CREATE  {name}")
-                added += 1
-            if cur.execute(f"SELECT COUNT(*) FROM [{name}]").fetchone()[0] == 0:   # seed only an empty list: never re-add what the client deleted... or edited
-                for v in values:
-                    cur.execute(f"INSERT INTO [{name}] ([Name]) VALUES (?)", (v,))
-                log(f"ADD     {len(values)} values in {name}")
-                added += 1
-        now = dt.datetime.now().replace(microsecond=0)
-        if table_exists(conn, "T_Directory"):
-            if cur.execute("SELECT COUNT(*) FROM [T_Directory] WHERE [Purpose] = ?", (DIRECTORY[0],)).fetchone()[0]:
-                log(f"ok      T_Directory '{DIRECTORY[0]}' already set")
-            else:
-                cur.execute("INSERT INTO [T_Directory] ([Purpose], [Path]) VALUES (?, ?)", DIRECTORY)
-                log(f"ADD     T_Directory '{DIRECTORY[0]}' = {DIRECTORY[1]}")
-                added += 1
-        else:
-            log("skip    T_Directory is not in this database (the Hub then files PDFs under Z:\\Database\\Invoice)")
-        if table_exists(conn, "T_Hub_Settings"):
-            for key, value in SETTINGS:
-                if cur.execute("SELECT COUNT(*) FROM [T_Hub_Settings] WHERE [SettingName] = ?", (key,)).fetchone()[0]:
-                    log(f"ok      setting {key} already set")
-                    continue
-                cur.execute("INSERT INTO [T_Hub_Settings] ([SettingName], [SettingValue], [DateCreated], [CreatedBy]) VALUES (?, ?, ?, ?)",
-                            (key, value, now, USER))
-                log(f"ADD     setting {key} = {value}")
-                added += 1
-        else:
-            log("skip    T_Hub_Settings is not in this database (run the Database Changes tool first; the Hub uses the defaults)")
+        return apply_to(conn, log)
     finally:
         conn.close()
+
+
+def apply_to(conn, log=print, write: bool = True) -> int:
+    """The work on an open connection (the Upgrade-Database tool calls this too). write=False only reports what would be added."""
+    added, would = 0, ("" if write else "would ")
+    cur = conn.cursor()
+
+    def run(sql, *params):
+        if write:
+            cur.execute(sql, *params)
+
+    for name, columns, indexes in TABLES:
+        have_table = table_exists(conn, name)
+        if have_table:
+            log(f"ok      {name} already exists")
+        else:
+            run(f"CREATE TABLE [{name}] ({columns})")
+            log(f"{would}CREATE  {name}")
+            added += 1
+        have = {r.index_name for r in cur.statistics(name) if r.index_name} if have_table else set()   # each index on its own, so a rerun retries a missing one
+        for idx, col in indexes:
+            if idx not in have:
+                run(f"CREATE INDEX [{idx}] ON [{name}] ({col})")
+                log(f"{would}INDEX   {idx}")
+                added += 1
+    for name, values in LIST_TABLES.items():
+        have_table = table_exists(conn, name)
+        if not have_table:
+            run(f"CREATE TABLE [{name}] ([ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Name] TEXT(100))")
+            log(f"{would}CREATE  {name}")
+            added += 1
+        if not have_table or cur.execute(f"SELECT COUNT(*) FROM [{name}]").fetchone()[0] == 0:   # seed only an empty list: never re-add what the client deleted... or edited
+            for v in values:
+                run(f"INSERT INTO [{name}] ([Name]) VALUES (?)", (v,))
+            log(f"{would}ADD     {len(values)} values in {name}")
+            added += 1
+    now = dt.datetime.now().replace(microsecond=0)
+    if table_exists(conn, "T_Directory"):
+        if cur.execute("SELECT COUNT(*) FROM [T_Directory] WHERE [Purpose] = ?", (DIRECTORY[0],)).fetchone()[0]:
+            log(f"ok      T_Directory '{DIRECTORY[0]}' already set")
+        else:
+            run("INSERT INTO [T_Directory] ([Purpose], [Path]) VALUES (?, ?)", DIRECTORY)
+            log(f"{would}ADD     T_Directory '{DIRECTORY[0]}' = {DIRECTORY[1]}")
+            added += 1
+    else:
+        log("skip    T_Directory is not in this database (the Hub then files PDFs under Z:\\Database\\Invoice)")
+    if table_exists(conn, "T_Hub_Settings"):
+        for key, value in SETTINGS:
+            if cur.execute("SELECT COUNT(*) FROM [T_Hub_Settings] WHERE [SettingName] = ?", (key,)).fetchone()[0]:
+                log(f"ok      setting {key} already set")
+                continue
+            run("INSERT INTO [T_Hub_Settings] ([SettingName], [SettingValue], [DateCreated], [CreatedBy]) VALUES (?, ?, ?, ?)",
+                (key, value, now, USER))
+            log(f"{would}ADD     setting {key} = {value}")
+            added += 1
+    else:
+        log("skip    T_Hub_Settings is not in this database (run the Database Changes tool first; the Hub uses the defaults)")
     return added
 
 

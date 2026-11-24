@@ -147,10 +147,10 @@ updater_a = Analysis(
 # shortcut runs.
 dbupgrade_a = Analysis(
     [str(ROOT / "deploy" / "installer" / "db_upgrade_cli.py")],
-    pathex=[str(ROOT / "deploy" / "database-changes")],
+    pathex=[str(ROOT / "deploy" / "database-changes"), str(ROOT / "access-hub" / "tools")],
     binaries=[],
     datas=[],
-    hiddenimports=["pyodbc", "upgrade_database", "timeoff_seed_data"],
+    hiddenimports=["pyodbc", "upgrade_database", "timeoff_seed_data", "add_invoice_tables_to_access"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

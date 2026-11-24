@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, Callable, Optional
@@ -526,8 +527,20 @@ def list_lines(invoice_id: int, *, backend: Any = None) -> list:
     return _be(backend).list_lines(invoice_id)
 
 
+_RECENT: dict = {}        # invoice id -> (number, saved at): what this process wrote lately
+_RECENT_SECONDS = 30      # ACE hides a fresh commit for about 5 seconds; 30 is a wide margin and keeps a number changed on another PC from sticking
+
+
+def _remember(row: dict) -> None:
+    now = time.monotonic()
+    for k in [k for k, (_, t) in _RECENT.items() if now - t > _RECENT_SECONDS]:
+        del _RECENT[k]
+    _RECENT[int(row["id"])] = (row.get("invoice_no"), now)
+
+
 def _all_numbers(be: Any) -> list:
-    """Access's numbers plus the mirror's: ACE can hide a fresh commit for a few seconds, so back-to-back saves must still see it."""
+    """Access's numbers plus the mirror's, with what this process just saved on top: ACE can hide a fresh commit for a few seconds
+    (and the mirror is only filled after the save returns), so back-to-back or simultaneous saves must still see it."""
     rows = list(be.numbers())
     try:
         from mirror.store import mirror_store
@@ -535,7 +548,9 @@ def _all_numbers(be: Any) -> list:
         rows += [r for r in mirror_store().invoice_numbers() if int(r["id"]) not in seen]
     except Exception:  # noqa: BLE001 - no mirror yet: Access alone
         pass
-    return rows
+    now = time.monotonic()
+    fresh = {k: n for k, (n, t) in list(_RECENT.items()) if now - t <= _RECENT_SECONDS}
+    return [r for r in rows if int(r["id"]) not in fresh] + [{"id": k, "invoice_no": n} for k, n in fresh.items() if n]
 
 
 def next_number(*, enabled: bool = True, backend: Any = None) -> str:
@@ -631,7 +646,9 @@ def _create_invoice(payload, lines, cfg, backend) -> tuple:
     for n, vals in enumerate(new, 1):
         vals.update(item_no=n, amount=rules.line_amount(vals.get("qty"), vals.get("unit_price")))
     values.update(rules.computed(values["invoice_type"], values, new))
-    return be.insert_invoice({k: v for k, v in values.items() if v is not None}, new, USER)
+    row, saved = be.insert_invoice({k: v for k, v in values.items() if v is not None}, new, USER)
+    _remember(row)
+    return row, saved
 
 
 def save_invoice(invoice_id: int, payload: dict, lines: Optional[list], *, expected_modified: Optional[str], removed: Optional[list] = None,
@@ -713,7 +730,9 @@ def _save_invoice(invoice_id, payload, lines, expected_modified, removed, cfg, b
                 values[k] = v
     if not (values or deletes or updates or inserts):
         return current, list(have.values())
-    return be.save_invoice(invoice_id, values, deletes, updates, inserts, USER)
+    row, saved = be.save_invoice(invoice_id, values, deletes, updates, inserts, USER)
+    _remember(row)
+    return row, saved
 
 
 def list_references(invoice_id: int, *, backend: Any = None) -> list:
@@ -741,6 +760,7 @@ def delete_invoice(invoice_id: int, *, backend: Any = None) -> None:
         if refs:
             raise ReferencedError(refs)
         be.delete_invoice(invoice_id)
+        _RECENT.pop(int(invoice_id), None)
 
 
 def list_payments(inquiry_id: int, *, backend: Any = None) -> list:
