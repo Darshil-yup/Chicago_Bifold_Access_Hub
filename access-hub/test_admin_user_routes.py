@@ -41,7 +41,7 @@ def fake_dir(monkeypatch):
             raise ValueError(f"A user named '{name}' already exists.")
         new = {"user_id": len(state["users"]) + 1, "name": name.strip(), "role": role.strip()}
         state["users"].append({**new, "has_pin": True, "pin_set_at": None,
-                               "is_disabled": False, "must_change_pin": False, "password": pin or ""})
+                               "is_disabled": False, "must_change_pin": False, "has_password": bool(pin)})
         state["created"].append({**new, "pin_hash": pin_hash, "pin": pin})
         return new
 
@@ -50,7 +50,7 @@ def fake_dir(monkeypatch):
         for u in state["users"]:
             if u["user_id"] == uid:
                 if pin:
-                    u["password"] = pin
+                    u["has_password"] = True
                 if clear_must_change:
                     u["must_change_pin"] = False
         return True
@@ -449,3 +449,27 @@ def test_change_pin_clears_must_change_flag(fake_dir, monkeypatch):
     assert r.status_code == 200
     # set_pin_hash was invoked with clear_must_change=True -> the fake dir's user has it False.
     assert fake_dir["users"][1]["must_change_pin"] is False
+
+
+def test_the_real_list_never_carries_the_stored_password(monkeypatch):
+    """list_users_admin reads T_AppUsers.Password (the legacy plain-text column) but must only say whether one is set."""
+    class Cur:
+        def execute(self, *a, **kw):
+            return self
+
+        def fetchall(self):
+            return [(1, "Brian", "Sales", "hash", None, False, False, "9137"), (2, "Joyce", "Accountant", None, None, False, False, "")]
+
+    class Conn:
+        def cursor(self):
+            return Cur()
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(app_users, "get_connection", lambda: Conn())
+    monkeypatch.setattr(app_users, "columns_present", lambda c: True)
+    monkeypatch.setattr(app_users, "admin_columns_present", lambda c: True)
+    rows = app_users.list_users_admin()
+    assert [r["has_password"] for r in rows] == [True, False]
+    assert "9137" not in str(rows) and all("password" not in r for r in rows)

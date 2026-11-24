@@ -128,10 +128,10 @@ def list_roles():
 
 @router.get("/users.csv")
 def users_export(fmt: str = Query(default="csv", alias="format")):
-    """The roster as CSV (or `?format=xlsx|pdf`). Shows role, password/PIN, and status."""
+    """The roster as CSV (or `?format=xlsx|pdf`). Shows role, whether a password/PIN is set (never its value), and status."""
     rows = [[
         u["user_id"], u["name"], u["role"] or "",
-        u.get("password") or "",
+        "set" if u.get("has_password") else "not set",
         "yes" if u.get("has_pin") else ("unknown" if u.get("has_pin") is None else "no"),
         u.get("pin_set_at") or "",
         "yes" if u.get("is_disabled") else "no",

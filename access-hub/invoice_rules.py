@@ -268,8 +268,10 @@ def clean_payment(payload: dict) -> dict:
 def check_required(values: dict, *, partial: bool = False) -> dict:
     """What is missing. A new invoice needs every REQUIRED field; an edit (partial) only reports a required field it clears."""
     missing = {k: m for k, m in REQUIRED.items() if (k in values or not partial) and values.get(k) in (None, "")}
-    if values.get("cc_percent") is not None and values["cc_percent"] >= 100:
-        missing["cc_percent"] = "The card percentage must be below 100"
+    if values.get("cc_percent") is not None and not 0 <= values["cc_percent"] < 100:
+        missing["cc_percent"] = "The card percentage must be from 0 up to below 100"
+    if values.get("cc_fixed") is not None and values["cc_fixed"] < 0:
+        missing["cc_fixed"] = "The card fixed fee cannot be below 0"
     return missing
 
 

@@ -12,6 +12,7 @@ Shipped artefacts seen in `dist/` on 2026-11-20: full installers (delivery folde
 - **Industrial look (same colours).** New `static/hub-industrial.css` layer on the dashboard, the Timesheet app and the sign-in page: square machined plates and hard hairlines instead of soft cards, flat plate buttons, capital headings and labels, the existing Inter type (no new fonts), denser ruled tables, red stripe marks on section heads, tighter panel heads (no dead band under them), wrapping tile labels (no more cut-off "NEEDS REVI…"), themed scrollbars. Delete the `<link>` to the file to get the old look back.
 
 ### Security
+- The Users page, its list API and its CSV/Excel export no longer carry any worker's stored password: only whether one is set (shown as dots). A card invoice refuses a negative card fee percentage or fixed fee.
 - Removed the hard-coded worker PIN list from `Timesheet/db.py` (it re-seeded PINs on every start).
 - Owner dashboard with no `DASHBOARD_PASSWORD` now answers only to this PC; other machines are refused until a password is set.
 - CSV exports prefix text starting with `=`, `+`, `-` or `@` with `'` so Excel cannot run it as a formula.

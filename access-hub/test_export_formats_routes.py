@@ -114,7 +114,7 @@ def _env(monkeypatch, tmp_path):
                  {"part": "BF-200", "description": "Zoë seal", "quantity": 3, "length": None, "location": "B2"}]})
 
     monkeypatch.setattr(app_users, "list_users_admin", lambda: [
-        {"user_id": 1, "name": "Brian", "role": "Sales", "password": "0123", "has_pin": True, "pin_set_at": "2026-09-01T00:00:00",
+        {"user_id": 1, "name": "Brian", "role": "Sales", "has_password": True, "has_pin": True, "pin_set_at": "2026-09-01T00:00:00",
          "is_disabled": False, "must_change_pin": False},
         {"user_id": 2, "name": "Ryan, Jr", "role": None, "has_pin": None, "pin_set_at": None, "is_disabled": True, "must_change_pin": True}])
 
@@ -243,10 +243,11 @@ def test_workers_pdf_omits_the_pin_column_but_csv_and_xlsx_keep_it():
     assert "PIN" in [c.value for c in ws[1]]
 
 
-def test_users_pdf_omits_the_password_column_but_csv_and_xlsx_keep_it():
+def test_users_pdf_omits_the_password_column_and_no_export_carries_a_password_value():
     url = ENDPOINTS["users"][0]
     pdf = _pdf_text(_authed().get(_with_format(url, "pdf")).content)
-    assert "User ID" in pdf and "Brian" in pdf and "Password" not in pdf and "0123" not in pdf
-    assert "0123" in _authed().get(url).text
+    assert "User ID" in pdf and "Brian" in pdf and "Password" not in pdf
+    csv_text = _authed().get(url).text
+    assert "Password/PIN" in csv_text and ",set," in csv_text and "0123" not in csv_text       # only whether one is set
     ws = load_workbook(io.BytesIO(_authed().get(_with_format(url, "xlsx")).content)).worksheets[0]
     assert "Password/PIN" in [c.value for c in ws[1]]

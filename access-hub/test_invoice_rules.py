@@ -182,3 +182,10 @@ def test_a_bill_to_without_a_company_is_named_by_its_person():
     maps = rules.name_maps({"jobs": [], "contacts": [{"id": 5, "name": "", "contact": "Brian Bolyard"}]})
     row = rules.with_names({"id": 1, "bill_to_id": 5}, maps)
     assert (row["customer"], row["ship_to"]) == ("Brian Bolyard", "Brian Bolyard")
+
+
+def test_a_negative_card_fee_is_refused_like_a_fee_of_100_or_more():
+    assert rules.check_required({"cc_percent": -5}, partial=True) == {"cc_percent": "The card percentage must be from 0 up to below 100"}
+    assert rules.check_required({"cc_fixed": -50}, partial=True) == {"cc_fixed": "The card fixed fee cannot be below 0"}
+    assert rules.check_required({"cc_percent": 0, "cc_fixed": 0}, partial=True) == {}                    # 0 is a valid "no fee"
+    assert "cc_percent" in rules.check_required({"cc_percent": 100}, partial=True)

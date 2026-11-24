@@ -221,7 +221,7 @@ def list_users_admin() -> list[dict]:
     """
     Full picture for the ops console: who exists, what role, whether they have
     a mobile PIN set, whether they are disabled, and whether they are being
-    forced to pick a new PIN on next login. Never returns hash material.
+    forced to pick a new PIN on next login. Never returns hash material or the stored password (only whether one is set).
     """
     conn = get_connection()
     try:
@@ -242,7 +242,7 @@ def list_users_admin() -> list[dict]:
                 "pin_set_at": r[4].isoformat() if r[4] else None,
                 "is_disabled": bool(r[5]),
                 "must_change_pin": bool(r[6]),
-                "password": (r[7] or "").strip() if r[7] else "",
+                "has_password": bool((r[7] or "").strip()),
             } for r in cur.fetchall()]
         if has_cols:
             cur.execute("SELECT UserID, UserName, [Access], PinHash, PinSetAt, Password "
@@ -255,7 +255,7 @@ def list_users_admin() -> list[dict]:
                 "pin_set_at": r[4].isoformat() if r[4] else None,
                 "is_disabled": False,
                 "must_change_pin": False,
-                "password": (r[5] or "").strip() if r[5] else "",
+                "has_password": bool((r[5] or "").strip()),
             } for r in cur.fetchall()]
 
         cur.execute("SELECT UserID, UserName, [Access], Password FROM T_AppUsers ORDER BY UserName")
@@ -267,7 +267,7 @@ def list_users_admin() -> list[dict]:
             "pin_set_at": None,
             "is_disabled": False,
             "must_change_pin": False,
-            "password": (r[3] or "").strip() if r[3] else "",
+            "has_password": bool((r[3] or "").strip()),
         } for r in cur.fetchall()]
     finally:
         conn.close()

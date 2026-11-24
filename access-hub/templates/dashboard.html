@@ -4145,7 +4145,7 @@
     var tb = document.getElementById("apiusers-rows");
     document.getElementById("apiusers-empty").hidden = appUsers.length > 0;
     tb.innerHTML = appUsers.map(function (u) {
-      var pinVal = u.password ? esc(u.password) : (u.has_pin ? '••••' : '<span style="color:var(--muted)">not set</span>');
+      var pinVal = (u.has_password || u.has_pin) ? '••••' : '<span style="color:var(--muted)">not set</span>';   // the stored password is never sent to the browser
       var pin = '<span class="mono" style="font-size:12px;font-weight:700;letter-spacing:0.5px;padding:3px 7px;background:var(--card);border:1px solid var(--border);border-radius:4px;">' + pinVal + '</span>';
       var badges = [];
       if (u.is_disabled) badges.push('<span class="schip needs_review">disabled</span>');
