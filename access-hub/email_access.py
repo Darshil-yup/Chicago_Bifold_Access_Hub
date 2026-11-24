@@ -513,8 +513,12 @@ def _sync_secrets(backend, writer) -> int:
             for key, enc in theirs.items():
                 if enc and not _is_encrypted(enc):
                     # a password typed into Access: the Hub locks it (encrypts it for this PC) and replaces the typed text
-                    from mailer.security import encrypt_secret
-                    locked = encrypt_secret(enc)
+                    from mailer.security import SecretStoreUnavailable, encrypt_secret
+                    try:
+                        locked = encrypt_secret(enc)
+                    except SecretStoreUnavailable as e:        # no safe way to lock it on this PC: leave it as typed, say so in the log
+                        logger.warning("mailbox password %s left as typed in Access: %s", key, e)
+                        continue
                     conn.execute("INSERT INTO email_secrets (key, value_encrypted, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) "
                                  "ON CONFLICT(key) DO UPDATE SET value_encrypted = excluded.value_encrypted, updated_at = CURRENT_TIMESTAMP",
                                  (key, locked))

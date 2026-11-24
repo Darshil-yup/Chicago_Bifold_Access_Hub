@@ -59,9 +59,12 @@ def verify_action_token(token: str, purpose: str = "", secret: Optional[str] = N
         return None
 
     payload = f"{req_id}.{expiry}"
-    key = secret.encode("utf-8") if secret else _secret()
-    expected_mac = hmac.new(key, (purpose + payload).encode("utf-8"), hashlib.sha256).hexdigest()[:32]
-    if not hmac.compare_digest(mac, expected_mac):
-        return None
-
-    return req_id
+    keys = [secret.encode("utf-8")] if secret else [_secret()]
+    legacy = getattr(config, "DASHBOARD_SECRET_LEGACY", "")
+    if not secret and legacy:                       # links mailed before the key stopped being derived from the password
+        keys.append(legacy.encode("utf-8"))
+    for key in keys:
+        expected_mac = hmac.new(key, (purpose + payload).encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+        if hmac.compare_digest(mac, expected_mac):
+            return req_id
+    return None

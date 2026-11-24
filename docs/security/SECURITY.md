@@ -135,7 +135,7 @@ trusted from the token (except an `admin` token).
 | Secret | Stored | Set by | Rotation |
 |---|---|---|---|
 | Dashboard password | `hub.env` (`DASHBOARD_PASSWORD`) | First-run wizard | Re-run the wizard (Start menu). **Also invalidates every console cookie and, when no other secret is set, every worker token** — they are signed from it. |
-| Dashboard signing secret | `DASHBOARD_SECRET` env, else derived from the password, else random per start | optional | Change the env value; sessions end. |
+| Dashboard signing secret | `DASHBOARD_SECRET` env, else a random key file `hub_session.key` beside the queue database (when a password is set), else random per start | optional | Change the env value; sessions end. |
 | Worker-token secret | `HUB_SECRET`/`SECRET_KEY` if present in config, else the dashboard password, else a built-in string | — | Follows the dashboard password. |
 | Timesheet token key | `timesheet.db` `settings.session_secret` (minted on first use) | automatic | Delete the row; every timesheet session ends. |
 | Timesheet admin-unlock password | Hash in Access `T_Hub_Settings` (`ts_admin_password_hash`) and `timesheet.db` `settings.admin_password_hash` | Dashboard (new), else the importer (`--admin-password`), else the workbook's cell, else a built-in default | Set a new one on the dashboard; **the shipped seed still carries the default** — see S-0. |

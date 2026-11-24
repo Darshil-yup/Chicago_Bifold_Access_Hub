@@ -242,6 +242,12 @@ async def _email_settings_unavailable(request: Request, exc):
     return JSONResponse(status_code=503, content={"detail": f"The email setting was not saved because Access could not be updated: {exc}"})
 
 
+@app.exception_handler(__import__("mailer.security", fromlist=["SecretStoreUnavailable"]).SecretStoreUnavailable)
+async def _secret_store_unavailable(request: Request, exc):
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=503, content={"detail": f"The password was not saved. {exc}"})
+
+
 # CORS — defaults to "*" (LAN tool). Set CORS_ALLOW_ORIGINS to a comma list to
 # narrow it if the Hub is ever reachable beyond the LAN. Credentials stay off
 # (the app sends none), which keeps "*" a valid configuration.

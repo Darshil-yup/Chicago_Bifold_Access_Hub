@@ -67,6 +67,7 @@ def test_encrypt_decrypt_secret_roundtrip(monkeypatch):
 def test_fallback_encryption_without_dpapi(monkeypatch):
     monkeypatch.setattr(security, "_dpapi_encrypt", lambda text: None)
     monkeypatch.setattr(security, "_dpapi_decrypt", lambda blob: None)
+    monkeypatch.setenv("DASHBOARD_SECRET", "a-private-test-key")          # without a private key the fallback refuses (see test_mailer_security_keys.py)
 
     secret = "FallbackSecretPass"
     enc = security.encrypt_secret(secret)

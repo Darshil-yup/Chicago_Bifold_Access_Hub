@@ -144,13 +144,31 @@ DASHBOARD_PASSWORD: str | None = os.getenv("DASHBOARD_PASSWORD")
 DASHBOARD_IP_ALLOWLIST: list[str] = [
     ip.strip() for ip in os.getenv("DASHBOARD_IP_ALLOWLIST", "").split(",") if ip.strip()
 ]
-# Key for signing the dashboard session cookie. Explicit env var wins; otherwise
-# derived from the password (stable across restarts); otherwise random per run.
-DASHBOARD_SECRET: str = (
-    os.getenv("DASHBOARD_SECRET")
-    or (f"cbf-hub::{DASHBOARD_PASSWORD}" if DASHBOARD_PASSWORD else "")
-    or os.urandom(24).hex()
-)
+# Key for signing the dashboard session cookie. Explicit env var wins; otherwise a random key kept in
+# hub_session.key beside the queue database (when a password is set); otherwise random per run.
+def _persistent_secret(folder: Path) -> str:
+    """A random signing key kept in a small file beside the queue database: created once, so it survives restarts, and unrelated to
+    the password, so a captured cookie cannot be used to guess the password offline. "" when the folder cannot be written."""
+    f = Path(folder) / "hub_session.key"
+    try:
+        if f.is_file():
+            v = f.read_text(encoding="utf-8").strip()
+            if len(v) >= 32:
+                return v
+        v = os.urandom(32).hex()
+        f.write_text(v, encoding="utf-8")
+        return v
+    except OSError:
+        return ""
+
+
+_secret_env = os.getenv("DASHBOARD_SECRET") or ""
+_secret_file = "" if _secret_env or not DASHBOARD_PASSWORD else _persistent_secret(Path(QUEUE_DB_PATH).parent)
+DASHBOARD_SECRET: str = _secret_env or _secret_file or os.urandom(24).hex()
+# True when the key is the same after a restart (explicit, or the key file): the e-mail password fallback encryption needs that.
+DASHBOARD_SECRET_STABLE: bool = bool(_secret_env or _secret_file)
+# What the key used to be (derived from the password). Only so e-mail action links sent before the change keep working for their 7 days.
+DASHBOARD_SECRET_LEGACY: str = f"cbf-hub::{DASHBOARD_PASSWORD}" if DASHBOARD_PASSWORD and not _secret_env else ""
 DASHBOARD_SESSION_HOURS: int = _int("DASHBOARD_SESSION_HOURS", 12)
 
 # Customer follow-up page hosted on Netlify (followup/site). Answer links are signed with

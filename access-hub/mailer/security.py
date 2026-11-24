@@ -134,11 +134,35 @@ def _dpapi_decrypt(blob_str: str) -> Optional[str]:
     return None
 
 
-def _fallback_key() -> bytes:
-    """Derive a local key for dev/fallback environments."""
-    key = os.getenv("DASHBOARD_SECRET", "cbf-dev-fallback-secret-key")
+_BUILTIN_KEY = "cbf-dev-fallback-secret-key"      # printed in the source: only ever used to READ values saved by older versions
+
+
+class SecretStoreUnavailable(RuntimeError):
+    """A password cannot be stored safely on this PC: Windows DPAPI is not available and no private key is configured."""
+
+
+def _key(text: str) -> bytes:
     import hashlib
-    return hashlib.sha256(key.encode("utf-8")).digest()
+    return hashlib.sha256(text.encode("utf-8")).digest()
+
+
+def _fallback_key() -> bytes:
+    """The key new fallback values are written with: DASHBOARD_SECRET, or the Hub's key file. Never the built-in one."""
+    import config
+    text = os.getenv("DASHBOARD_SECRET") or (config.DASHBOARD_SECRET if getattr(config, "DASHBOARD_SECRET_STABLE", False) else "")
+    if not text:
+        raise SecretStoreUnavailable(
+            "This PC cannot lock a password safely (Windows encryption is not available and no DASHBOARD_SECRET is set). "
+            "Set DASHBOARD_SECRET, or a dashboard password, and try again.")
+    return _key(text)
+
+
+def _fallback_read_keys() -> list:
+    """Every key a stored fallback value may have been written with, newest first."""
+    import config
+    texts = [os.getenv("DASHBOARD_SECRET") or "", config.DASHBOARD_SECRET if getattr(config, "DASHBOARD_SECRET_STABLE", False) else "",
+             _BUILTIN_KEY]
+    return [_key(t) for i, t in enumerate(texts) if t and t not in texts[:i]]
 
 
 def _fallback_encrypt(plaintext: str) -> str:
@@ -166,20 +190,19 @@ def _fallback_decrypt(cipher_str: str) -> Optional[str]:
     _, sig, b64 = parts
     try:
         xored = base64.b64decode(b64.encode("ascii"))
-        key = _fallback_key()
-        expected = hmac.new(key, xored, hashlib.sha256).hexdigest()[:16]
-        if not hmac.compare_digest(sig, expected):
-            return None
-        dec = bytes(b ^ key[i % len(key)] for i, b in enumerate(xored))
-        return dec.decode("utf-8")
+        for key in _fallback_read_keys():
+            expected = hmac.new(key, xored, hashlib.sha256).hexdigest()[:16]
+            if hmac.compare_digest(sig, expected):
+                return bytes(b ^ key[i % len(key)] for i, b in enumerate(xored)).decode("utf-8")
+        return None
     except Exception:
         return None
 
 
 def encrypt_secret(plaintext: str) -> str:
     """
-    Encrypt a secret string. Prefers Windows DPAPI when running on Windows,
-    falling back to authenticated dev-key encryption.
+    Encrypt a secret string. Prefers Windows DPAPI when running on Windows; otherwise obfuscates it with the Hub's private key.
+    Raises SecretStoreUnavailable when neither exists (it never uses a key printed in the source).
     """
     if not plaintext:
         return ""

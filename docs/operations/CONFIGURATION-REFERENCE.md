@@ -74,7 +74,7 @@ Changing a value in `hub.env` needs a service restart (`nssm restart ChicagoAcce
 |---|---|---|
 | `DASHBOARD_PASSWORD` | unset | Console password. **Unset ⇒ console is open** and shows a red banner. The wizard requires one (minimum 6 characters). |
 | `DASHBOARD_IP_ALLOWLIST` | empty | Comma list of client IPs that skip the login. |
-| `DASHBOARD_SECRET` | derived from the password; else random per start | Signs console cookies (and, via fallback, other tokens). |
+| `DASHBOARD_SECRET` | a random key kept in `hub_session.key` beside the queue database (when a password is set); else random per start | Signs console cookies (and, via fallback, other tokens) and, when Windows encryption is unavailable, locks mailbox passwords. Not derived from the password. |
 | `DASHBOARD_SESSION_HOURS` | `12` | Console session length. |
 | `REQUIRE_WORKER_AUTH` | `0` | `1` makes worker-API writes require a valid token — see [ADR-0010](../architecture/adr/0010-staged-enforcement-of-worker-auth.md). |
 | `LOGIN_MAX_ATTEMPTS` | `5` | App-user failures before lockout. |
