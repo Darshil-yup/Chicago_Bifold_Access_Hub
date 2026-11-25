@@ -55,3 +55,14 @@ def test_two_saves_of_the_same_part_from_the_same_screen_do_not_both_win():
         assert sum(1 for o in out if isinstance(o, dict)) == 1, out
     finally:
         pa.set_backend(None)
+
+
+def test_queue_and_heartbeat_refuse_oversized_input():
+    from fastapi.testclient import TestClient
+    c = TestClient(main.app)
+    big = {"transaction_type": "mto", "employee_name": "ZZ Test", "payload": {"x": "a" * 1_100_000}}
+    assert c.post("/api/queue", json=big).status_code == 422
+    assert c.post("/api/queue", json={**big, "payload": {}, "employee_name": "n" * 101}).status_code == 422
+    assert c.post("/api/queue", json={**big, "payload": {}, "client_txn_id": "t" * 101}).status_code == 422
+    assert c.post("/api/heartbeat", json={"employee_name": "n" * 101}).status_code == 422
+    assert c.post("/api/heartbeat", json={"employee_name": "ZZ Test"}).status_code == 200

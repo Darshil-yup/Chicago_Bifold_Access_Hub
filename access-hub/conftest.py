@@ -178,6 +178,16 @@ if not _ALLOW_PROD:
             "           or set HUB_TEST_ACCESS_DB to your own copy.\n"
         )
 
+# Isolated on-disk mirror per test session (WAL needs a real file, not :memory:
+# across connections). Cleaned up by the OS temp dir.
+_mirror_file = os.path.join(tempfile.gettempdir(), "hub_test_mirror.db")
+for _suffix in ("", "-wal", "-shm"):
+    try:
+        os.remove(_mirror_file + _suffix)
+    except OSError:
+        pass
+os.environ["MIRROR_DB_URL"] = f"sqlite:///{_mirror_file}"
+
 import database  # noqa: E402  (must follow the env setup above)
 database.init_db()
 
@@ -187,15 +197,7 @@ database.init_db()
 # pytest — they accumulate marker rows in the Access dev DB across runs. Making
 # them pytest-native is a separate cleanup task.
 
-# Isolated on-disk mirror per test session (WAL needs a real file, not :memory:
-# across connections). Cleaned up by the OS temp dir.
-_mirror_file = os.path.join(tempfile.gettempdir(), "hub_test_mirror.db")
-for _suffix in ("", "-wal", "-shm"):
-    try:
-        os.remove(_mirror_file + _suffix)
-    except OSError:
-        pass
-os.environ.setdefault("MIRROR_DB_URL", f"sqlite:///{_mirror_file}")
+
 
 
 import pytest  # noqa: E402

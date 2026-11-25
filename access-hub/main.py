@@ -1096,7 +1096,7 @@ def fetch_dashboard_data_dict() -> dict:
         conn.close()
 
 @app.post("/api/heartbeat")
-def record_heartbeat(req: HeartbeatRequest):
+def record_heartbeat(req: HeartbeatRequest, _worker: dict = Depends(worker_auth.current_worker)):
     """
     Lightweight presence heartbeat endpoint for worker app.
     Upserts employee last_seen timestamp in SQLite.

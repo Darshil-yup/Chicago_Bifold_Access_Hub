@@ -12,6 +12,7 @@ Shipped artefacts seen in `dist/` on 2026-11-20: full installers (delivery folde
 - **Industrial look (same colours).** New `static/hub-industrial.css` layer on the dashboard, the Timesheet app and the sign-in page: square machined plates and hard hairlines instead of soft cards, flat plate buttons, capital headings and labels, the existing Inter type (no new fonts), denser ruled tables, red stripe marks on section heads, tighter panel heads (no dead band under them), wrapping tile labels (no more cut-off "NEEDS REVI…"), themed scrollbars. Delete the `<link>` to the file to get the old look back.
 
 ### Security
+- The queue and worker heartbeat refuse oversized input (names and ids over 100 characters, a payload over 1 MB), and the heartbeat now needs a worker sign-in once `REQUIRE_WORKER_AUTH` is on.
 - Timesheet sign-ins can no longer be renewed forever: `/auth/me` keeps the original sign-in time and a session ends 7 days after it began.
 - Finished queue rows (synced 90 days, discarded 30 days) are now cleaned up daily by the Hub itself; pending and needs-review rows are never touched.
 - Two people saving the same part at once: only the first save goes through, the other gets the usual conflict message.

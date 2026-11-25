@@ -12,11 +12,14 @@ TransactionType = Literal[
     "requisition", "receiving", "mto", "inventory", "timesheet", "clock",
 ]
 
+MAX_PAYLOAD_CHARS = 1_000_000   # a real requisition or count is a few KB; this only stops a flood
+
+
 class TransactionCreate(BaseModel):
     transaction_type: TransactionType
-    employee_name: str = Field(..., min_length=1)
+    employee_name: str = Field(..., min_length=1, max_length=100)
     payload: Union[Dict[str, Any], list, str]
-    client_txn_id: Optional[str] = None
+    client_txn_id: Optional[str] = Field(default=None, max_length=100)
     # Inventory counts only: keep it as a draft to review (and submit later) instead of sending it to Access now.
     hold: bool = False
 
@@ -24,6 +27,8 @@ class TransactionCreate(BaseModel):
     @classmethod
     def payload_to_string(cls, v: Any) -> Any:
         # If payload is passed as dict/list, it's valid. If passed as JSON string, test if valid JSON.
+        if len(v if isinstance(v, str) else json.dumps(v)) > MAX_PAYLOAD_CHARS:
+            raise ValueError("payload is too large")
         if isinstance(v, str):
             try:
                 json.loads(v)
@@ -52,7 +57,7 @@ class TransactionUpdate(BaseModel):
     payload: Optional[Union[Dict[str, Any], list, str]] = None
 
 class HeartbeatRequest(BaseModel):
-    employee_name: str = Field(..., min_length=1)
+    employee_name: str = Field(..., min_length=1, max_length=100)
 
 class AutoSyncSettings(BaseModel):
     enabled: bool
