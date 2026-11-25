@@ -296,9 +296,11 @@ def delete_invoice(invoice_id: int):
 
 
 @router.post("/{invoice_id}/pdf")
-def make_pdf(invoice_id: int):
+def make_pdf(invoice_id: int, kind: str = Query("invoice", pattern="^(invoice|quote|packing)$")):
     """Build the PDF, file it in the Invoice Documents folder (invoice_rules.pdf_path) and return it to open in the browser. A folder
-    that cannot be written still returns the PDF, with X-Save-Error saying why; X-Saved-To names the file when it was saved."""
+    that cannot be written still returns the PDF, with X-Save-Error saying why; X-Saved-To names the file when it was saved.
+    ?kind=quote or ?kind=packing prints the workbook's Quote or Packing Slip sheet from this invoice's lines; each is filed beside the
+    invoice with ' - Quote' or ' - Packing Slip' after the project name, so it never replaces the invoice PDF."""
     import export_formats as ef
     st = mirror_store()
     row = _enrich(_run(lambda: ia.require_invoice(invoice_id), invoice_id, drop_on_missing=False))
@@ -308,11 +310,12 @@ def make_pdf(invoice_id: int):
     if not idocs.reachable(root):
         raise _err(503, "folder_unreachable", f"The invoice documents folder cannot be reached ({root}), so no PDF was filed.")
     try:
+        suffix = {"quote": " - Quote", "packing": " - Packing Slip"}.get(kind, "")
         path = rules.pdf_path(root, row.get("customer") or "", row.get("invoice_date"), row.get("invoice_no") or "",
-                              row.get("project_line1") or row.get("job") or "")
+                              (row.get("project_line1") or row.get("job") or "") + suffix)
     except rules.InvoiceError as e:
         raise _err(422, "invalid", "Fill these in before making the PDF.", fields=e.fields)
-    data = invoice_pdf.build_pdf(row, lines, parties, _cfg())
+    data = invoice_pdf.build_pdf(row, lines, parties, _cfg(), kind=kind)
     headers = {"Content-Disposition": f'inline; filename="{ef._safe_stem(path.stem)}.pdf"'}
     try:
         if idocs.inside(root, path) is None:

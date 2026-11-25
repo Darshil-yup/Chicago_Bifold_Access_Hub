@@ -43,7 +43,10 @@ END_TEXT = ("This authority is to remain in full force and effect until Chicago 
 CARD_END = END_TEXT + (" I certify that I am an authorized user of this credit card and that I will not dispute the payment with my credit card "
                        "company; so long as the transaction corresponds to the terms indicated in this form.")
 MIN_ROWS = 6                              # the workbook's grid always shows ruled rows; short invoices are padded with empty ones
-TITLES = {rules.DEPOSIT: "DEPOSIT INVOICE", rules.FINAL: "FINAL INVOICE", rules.CARD: "INVOICE"}
+QUOTE = "Quote"                           # not a stored invoice type: the quote sheet is printed from an invoice's own lines
+TITLES = {rules.DEPOSIT: "DEPOSIT INVOICE", rules.FINAL: "FINAL INVOICE", rules.CARD: "INVOICE", QUOTE: "QUOTE"}
+QUOTE_VALIDITY = "Quote validity 15 days"
+SLIP_ROWS = 10                            # the packing slip always shows this many ruled rows (qty, description, a crate number to write in)
 
 
 def _money(v) -> str:
@@ -100,6 +103,8 @@ def _tax_label(inv: dict) -> str:
 
 def totals_rows(inv: dict, t: dict) -> list:
     """(label, amount text) for the totals block of this invoice type; `t` is invoice_rules.totals() for it."""
+    if inv.get("invoice_type") == QUOTE:           # the quote sheet: freight and tax are worked out at the final invoice
+        return [("PROJECT SUBTOTAL", _money(t["subtotal"])), ("FREIGHT", "TBD"), ("SALES TAX", "TBD"), ("TOTAL", _money(t["subtotal"]))]
     if inv.get("invoice_type") == rules.DEPOSIT:
         return [("PROJECT SUBTOTAL", _money(t["subtotal"])), ("FREIGHT", "TBD"), ("SALES TAX", "TBD"),
                 ("TOTAL DUE THIS INVOICE (50% DEPOSIT)", _money(t["total_due"]))]
@@ -112,17 +117,24 @@ def totals_rows(inv: dict, t: dict) -> list:
     return rows
 
 
-def build_pdf(inv: dict, lines: list, parties: dict, cfg: dict, *, compress: bool = True) -> bytes:
+def build_pdf(inv: dict, lines: list, parties: dict, cfg: dict, *, compress: bool = True, kind: str = "invoice", today=None) -> bytes:
     """`inv` is the header with names (customer, job, job_no ...); `lines` carry qty, description and unit_price; `parties` maps
-    bill_to / ship_to to contact dicts (ship_to empty = same as bill-to); `cfg` is invoice_rules.settings()."""
-    data, pages = _build(inv, lines, parties, cfg, compress, PAY_NOTE)
-    if pages > (3 if inv.get("invoice_type") == rules.CARD else 2):          # the invoice itself spilled onto a second page
-        data, _ = _build(inv, lines, parties, cfg, compress, PAY_NOTE_LONG)
+    bill_to / ship_to to contact dicts (ship_to empty = same as bill-to); `cfg` is invoice_rules.settings(). `kind` is "invoice" (the
+    default), "quote" (the workbook's Quote sheet: the same lines, freight and tax to be decided, then the ACH form) or "packing" (the
+    Packing Slip sheet: quantities and descriptions with a crate number to write in, no prices; `today` is its ship date)."""
+    if kind not in ("invoice", "quote", "packing"):
+        raise ValueError(f"unknown document kind {kind!r}")
+    if kind == "quote":
+        inv = {**inv, "invoice_type": QUOTE}
+    data, pages = _build(inv, lines, parties, cfg, compress, PAY_NOTE, kind, today)
+    if kind != "packing" and pages > (3 if inv.get("invoice_type") == rules.CARD else 2):     # the invoice itself spilled onto a second page
+        data, _ = _build(inv, lines, parties, cfg, compress, PAY_NOTE_LONG, kind, today)
     return data
 
 
-def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay_note: str):
+def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay_note: str, kind_of: str = "invoice", today=None):
     """The PDF bytes and the number of pages it has."""
+    import datetime as _dt
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER, TA_RIGHT
     from reportlab.lib.pagesizes import letter
@@ -165,7 +177,8 @@ def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay
     width = letter[0] - 2 * margin
     flat = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]
     box = [("BOX", (0, 0), (-1, -1), 0.75, black), ("VALIGN", (0, 0), (-1, -1), "TOP")]
-    kind = TITLES.get(inv.get("invoice_type"), "INVOICE")
+    quote = kind_of == "quote"
+    kind = "PACKING SLIP" if kind_of == "packing" else TITLES.get(inv.get("invoice_type"), "INVOICE")
     header = cfg.get("company_header") or rules.COMPANY_HEADER
     first = header.split("\n", 1)[0]
     foot = [ln for ln in header.split("\n")[1:3] if ln.strip()]
@@ -202,11 +215,29 @@ def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay
                      colWidths=cols, style=box + pads)
 
     story = heading(kind) + [Spacer(1, 10)]
-    story.append(facts_box(["INVOICE NUMBER:", "INVOICE DATE:", "SHIP VIA:", "FREIGHT TERMS:"],
-                           [inv.get("invoice_no") or "", _date(inv.get("invoice_date")), inv.get("ship_via") or "", inv.get("freight_terms") or ""],
+    project_box = facts_box(["PROJECT:"] + [""] * (n - 1) + ["PO NUMBER:"], project + [""] * (n - len(project)) + [inv.get("customer_po") or ""],
+                            "SHIP TO:", ship_rows)
+    if kind_of == "packing":
+        day = today or _dt.date.today()
+        story += [project_box, facts_box(["SHIP DATE:"], [f"{day.month:02d}-{day.day:02d}-{day.year}"], "SHIP VIA:", [inv.get("ship_via") or ""])]
+        slip = [("QTY", 0.08, head_c), ("DESCRIPTION", 0.74, head_c), ("CRATE NO", 0.18, head_c)]
+        rows = [[Paragraph(c[0], c[2]) for c in slip]] + [[p(_num(ln.get("qty")), cell_c), p(ln.get("description"), cell), p("")] for ln in lines or []]
+        rows += [[p(""), p(""), p("")] for _ in range(max(0, SLIP_ROWS - len(lines or [])))]
+        grid_t = Table(rows, colWidths=[width * c[1] for c in slip], repeatRows=1,
+                       rowHeights=[None] + [None if i < len(lines or []) else 24 for i in range(len(rows) - 1)])
+        grid_t.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.75, black), ("LINEBELOW", (0, 0), (-1, -2), 0.5, black),
+                                    ("LINEAFTER", (1, 0), (1, -1), 0.5, black), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 1), (-1, -1), 4)]))
+        story += [grid_t, Spacer(1, 18), *[p(x, sans_c) for x in foot]]
+        out = io.BytesIO()
+        doc = SimpleDocTemplate(out, pagesize=letter, leftMargin=margin, rightMargin=margin, topMargin=margin - 10, bottomMargin=margin - 10,
+                                title=f"Packing slip {inv.get('invoice_no') or ''}".strip(), author=first, pageCompression=1 if compress else 0)
+        doc.build(story)
+        return out.getvalue(), doc.page
+    number = (inv.get("job_no") or inv.get("invoice_no") or "") if quote else (inv.get("invoice_no") or "")
+    story.append(facts_box(["QUOTE NUMBER:" if quote else "INVOICE NUMBER:", "QUOTE DATE:" if quote else "INVOICE DATE:", "SHIP VIA:", "FREIGHT TERMS:"],
+                           [number, _date(inv.get("invoice_date")), inv.get("ship_via") or "", inv.get("freight_terms") or ""],
                            "BILL TO:", bill_rows))
-    story.append(facts_box(["PROJECT:"] + [""] * (n - 1) + ["PO NUMBER:"], project + [""] * (n - len(project)) + [inv.get("customer_po") or ""],
-                           "SHIP TO:", ship_rows))
+    story.append(project_box)
     grid = [("QTY", 0.07, head_c), ("DESCRIPTION", 0.65, head_c), ("PRICE (EA)", 0.14, head_r), ("SUBTOTAL", 0.14, head_r)]
     body = [[Paragraph(c[0], c[2]) for c in grid]]
     heights = [None]
@@ -238,11 +269,11 @@ def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay
                            style=box + [("LEFTPADDING", (0, 0), (-1, -1), 4), ("TOPPADDING", (0, 0), (-1, -1), 4)]))
     contacts = Table([[stack(CONTACT_LEFT, serif), stack(CONTACT_RIGHT, ParagraphStyle("cr2", parent=serif, alignment=TA_RIGHT))]],
                      colWidths=[width / 2 - 4] * 2, style=flat)
-    story.append(Table([[p(pay_note, pay)], [p(VALIDITY, pay_red)], [contacts]], colWidths=[width],
+    story.append(Table([[p(pay_note, pay)], [p(QUOTE_VALIDITY if quote else VALIDITY, pay_red)], [contacts]], colWidths=[width],
                        style=box + [("TOPPADDING", (0, 0), (-1, -1), 3), ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4),
                                     ("TOPPADDING", (0, 2), (-1, 2), 6)]))
 
-    due = _money(t["total_due"])
+    due = _money(t["subtotal"] if quote else t["total_due"])
     place = " ".join(s for s in (", ".join(s for s in (str(bill.get("city") or ""), str(bill.get("state") or "")) if s.strip()),
                                  str(bill.get("zip") or "")) if s.strip())
     project_name = ", ".join(s for s in (inv.get("job_no"), inv.get("project_line1") or inv.get("job")) if s)
@@ -265,7 +296,7 @@ def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay
         return [Spacer(1, 18)] + [p(x, sans_c) for x in foot]
 
     story += [PageBreak(), *heading("ACH PAYMENT AUTHORIZATION FORM", FORM_SUB), Spacer(1, 22), p(ACH_TEXT, sans), Spacer(1, 8),
-              form([who, [("Amount:", due), ("Invoice Number:", inv.get("invoice_no"))],
+              form([who, [("Amount:", due), ("Invoice Number:", number)],
                     [("Depository (Bank) Name:", ""), ("Routing Number:", ""), ("Checking Account Number:", "")]]),
               Spacer(1, 8), p(END_TEXT, sans), Spacer(1, 4),
               form([[("Authorized Signature:", ""), ("Printed Name:", ""), ("Date:", "")]]), Spacer(1, 14),
@@ -294,6 +325,6 @@ def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay
                   form([[("Authorized Signature:", ""), ("Printed Name:", ""), ("Date:", "")]]), *foot_lines()]
     out = io.BytesIO()
     doc = SimpleDocTemplate(out, pagesize=letter, leftMargin=margin, rightMargin=margin, topMargin=margin - 10, bottomMargin=margin - 10,
-                            title=f"{kind.title()} {inv.get('invoice_no') or ''}".strip(), author=first, pageCompression=1 if compress else 0)
+                            title=f"{kind.title()} {number}".strip(), author=first, pageCompression=1 if compress else 0)
     doc.build(story)
     return out.getvalue(), doc.page

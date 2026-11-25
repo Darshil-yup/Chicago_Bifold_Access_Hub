@@ -112,3 +112,32 @@ def test_a_long_invoice_points_at_the_form_that_follows_not_page_2():
     long = _text(CUBA, many)
     assert _pages(long) > 2 and _has(long, b"Authorization Form that follows this invoice")
     assert b"page 2 of invoice" not in long and _has(long, b"ACH PAYMENT AUTHORIZATION FORM") and _has(long, b"Line 44;")
+
+
+def test_quote_sheet_prints_the_job_number_the_subtotal_and_tbd_freight_and_tax_then_the_ach_page():
+    data = invoice_pdf.build_pdf(CUBA, LINES, {"bill_to": BILL}, CFG, compress=False, kind="quote")
+    for s in (b"QUOTE", b"QUOTE NUMBER", b"QUOTE DATE", b"2026-0715-04", b"Quote validity 15 days", b"$61,692.42", b"TBD", b"ACH PAYMENT AUTHORIZATION FORM"):
+        assert _has(data, s), s
+    for s in (b"INVOICE NUMBER", b"LESS PREVIOUS PAYMENTS", b"31,034.21", b"30,658.21", b"Invoice validity"):
+        assert not _has(data, s), s
+    assert _pages(data) == 2
+
+
+def test_packing_slip_has_no_prices_and_a_crate_column_with_ruled_rows():
+    import datetime
+    import io
+    import pypdf
+    data = invoice_pdf.build_pdf(CUBA, LINES, {"bill_to": BILL}, CFG, kind="packing", today=datetime.date(2026, 11, 25))
+    reader = pypdf.PdfReader(io.BytesIO(data))
+    text = reader.pages[0].extract_text()
+    for s in ("PACKING SLIP", "CRATE NO", "SHIP DATE", "11-25-2026", "Common Carrier", "EG-160", "Epic Glass", "6-Panel BiFold Opening", "Highland, IN 46322"):
+        assert s in text, s
+    for s in ("$", "PRICE", "SUBTOTAL", "ACH", "validity"):
+        assert s not in text, s
+    assert len(reader.pages) == 1
+
+
+def test_an_unknown_document_kind_is_refused():
+    import pytest
+    with pytest.raises(ValueError):
+        invoice_pdf.build_pdf(CUBA, LINES, {}, CFG, kind="receipt")

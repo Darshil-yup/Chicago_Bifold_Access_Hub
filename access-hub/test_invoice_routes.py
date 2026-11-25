@@ -200,3 +200,17 @@ def test_a_stale_read_after_a_save_never_removes_the_mirror_row(env):
                  lambda: client.get(f"{BASE}/drafts/final", params={"from_id": c["id"]})):
         assert call().status_code == 404
         assert store.get_invoice(c["id"]) is not None
+
+
+def test_quote_and_packing_slip_are_filed_beside_the_invoice_and_never_replace_it(env):
+    _, _, inv = env
+    _make()
+    first = client.post(f"{BASE}/1/pdf")
+    q = client.post(f"{BASE}/1/pdf?kind=quote")
+    k = client.post(f"{BASE}/1/pdf?kind=packing")
+    assert q.status_code == 200 and k.status_code == 200 and q.content[:4] == b"%PDF" and k.content[:4] == b"%PDF"
+    folder = inv / "Thomas Door"
+    assert (folder / "20261116 - 50720 - Parts - Quote.pdf").read_bytes() == q.content
+    assert (folder / "20261116 - 50720 - Parts - Packing Slip.pdf").read_bytes() == k.content
+    assert (folder / "20261116 - 50720 - Parts.pdf").read_bytes() == first.content
+    assert client.post(f"{BASE}/1/pdf?kind=receipt").status_code == 422

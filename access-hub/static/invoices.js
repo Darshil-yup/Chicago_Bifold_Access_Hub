@@ -245,7 +245,9 @@
     modal.appendChild(body);
     var foot = el("div", { "class": "m-foot" });
     if (c.id && !locked) foot.appendChild(btn("Delete", "btn ghost iv-danger", function () { askDelete(c); }));
-    if (c.id) foot.appendChild(btn("PDF", "btn ghost", function () { makePdf(c); }));
+    if (c.id) foot.appendChild(btn("PDF", "btn ghost", function () { makePdf(c, "invoice"); }));
+    if (c.id) foot.appendChild(btn("Quote", "btn ghost", function () { makePdf(c, "quote"); }));
+    if (c.id) foot.appendChild(btn("Packing slip", "btn ghost", function () { makePdf(c, "packing"); }));
     if (c.id && c.invoice_type === "Deposit") {
       foot.appendChild(btn("Make final invoice", "btn ghost", function () { fromDeposit(c, false); }));
       foot.appendChild(btn("Make card invoice", "btn ghost", function () { fromDeposit(c, true); }));
@@ -541,13 +543,13 @@
       }
     }).catch(function (e) { dialog("Could not check", errText(e), [["OK", null]]); });
   }
-  function makePdf(c) {
+  function makePdf(c, kind) {
     if (st.busy) return;
     if (dirty()) { dialog("Save first", "Save your changes before making the PDF.", [["OK", null]]); return; }
     var w = window.open("", "_blank");
     setBusy(true);  // opened now, while the click still counts, so a popup blocker lets it through
     st.msg.textContent = "Making the PDF...";
-    fetch(API + "/" + c.id + "/pdf", { method: "POST", credentials: "same-origin" }).then(function (r) {
+    fetch(API + "/" + c.id + "/pdf?kind=" + (kind || "invoice"), { method: "POST", credentials: "same-origin" }).then(function (r) {
       if (!r.ok) return r.json().then(function (j) { throw { status: r.status, body: j }; }, function () { throw { status: r.status, body: null }; });
       var savedTo = r.headers.get("X-Saved-To"), bad = r.headers.get("X-Save-Error");
       return r.blob().then(function (b) {

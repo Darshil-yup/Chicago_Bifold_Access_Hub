@@ -57,6 +57,7 @@ Shipped artefacts seen in `dist/` on 2026-11-20: full installers (delivery folde
 - **Purchasing page.** List of every purchase document (quote requests, purchase orders and the six vendor document types) with type chips, filters, sort and CSV / Excel / PDF export; goods-received records from the inventory app are hidden unless asked for and are read-only. Card with header, part lines (part picker fills unit and price), live total, attachments, Close / Reopen, guarded delete and a printable PDF filed as `<Vendor Documents>\<vendor>\<type folder>\<yyyymmdd> - <number> - <job>.pdf`. PO and QR numbers are generated (`PO<yy>NNNN`, never below Access's own counter) and checked for duplicates. Reads and writes `T_PurchasingDocs`, `T_PurchaseDocDetails` and `T_PurchaseDocAttachments`; the line set is saved in one Access transaction. No database change. New settings `PURCHASE_DOC_DIR_OVERRIDE` and `VENDOR_DOC_DIR_OVERRIDE` (tests and scratch only).
 
 ### Invoice module (not yet released)
+- Quote and Packing Slip sheets (the workbook's Quote and Packing Slip tabs): on an invoice, the Quote button prints the same lines with the job number as the quote number, freight and tax as TBD, the subtotal as the total, "Quote validity 15 days" and the ACH form; the Packing slip button prints quantities and descriptions with a CRATE NO column to write in and the ship date (the day it is printed), no prices. Each is filed beside the invoice PDF as `... - Quote.pdf` / `... - Packing Slip.pdf`.
 
 #### Added
 
