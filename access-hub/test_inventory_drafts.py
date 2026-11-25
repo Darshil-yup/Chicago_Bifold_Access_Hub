@@ -60,9 +60,9 @@ def _status(row_id):
 def test_a_held_count_is_a_draft_and_the_sync_does_not_touch_it():
     r = _save("Ann Counter")
     assert r.status_code == 201 and r.json()["status"] == "draft"
-    from sync_runner import sync_all_pending
+    import sync_runner
     import inspect
-    assert "status = 'pending'" in inspect.getsource(sync_all_pending)               # the sync only picks up pending rows, never drafts
+    assert "status = 'pending'" in inspect.getsource(sync_runner._sync_all_pending)               # the sync only picks up pending rows, never drafts
     c = get_db_connection()
     ready = c.execute("SELECT COUNT(*) FROM pending_transactions WHERE status = 'pending' AND client_txn_id = ?", (r.json()["client_txn_id"],)).fetchone()[0]
     c.close()
