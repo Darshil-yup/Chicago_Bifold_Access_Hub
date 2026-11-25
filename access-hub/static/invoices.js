@@ -248,6 +248,8 @@
     if (c.id) foot.appendChild(btn("PDF", "btn ghost", function () { makePdf(c, "invoice"); }));
     if (c.id) foot.appendChild(btn("Quote", "btn ghost", function () { makePdf(c, "quote"); }));
     if (c.id) foot.appendChild(btn("Packing slip", "btn ghost", function () { makePdf(c, "packing"); }));
+    if (c.id) foot.appendChild(btn("Install cover", "btn ghost", function () { makePdf(c, "cover"); }));
+    if (c.id) foot.appendChild(btn("Crate labels", "btn ghost", function () { askCrates(c); }));
     if (c.id && c.invoice_type === "Deposit") {
       foot.appendChild(btn("Make final invoice", "btn ghost", function () { fromDeposit(c, false); }));
       foot.appendChild(btn("Make card invoice", "btn ghost", function () { fromDeposit(c, true); }));
@@ -543,13 +545,28 @@
       }
     }).catch(function (e) { dialog("Could not check", errText(e), [["OK", null]]); });
   }
-  function makePdf(c, kind) {
+  function askCrates(c) {
+    var d = $("iv-dialog"); d.textContent = "";
+    d.appendChild(el("h3", {}, "Crate labels"));
+    d.appendChild(el("p", {}, "How many crates are there? One page of four labels is made for each crate."));
+    var inp = el("input", { type: "number", min: "1", max: "30", step: "1", value: "1", "aria-label": "Number of crates" });
+    d.appendChild(inp);
+    var row = el("div", { "class": "iv-dlg-row" });
+    row.appendChild(btn("Cancel", "btn ghost", function () { d.close(); }));
+    row.appendChild(btn("Make labels", "btn", function () {
+      var n = parseInt(inp.value, 10);
+      if (!(n >= 1 && n <= 30)) { inp.focus(); return; }
+      d.close(); makePdf(c, "labels", n);
+    }));
+    d.appendChild(row); d.showModal(); inp.focus(); inp.select();
+  }
+  function makePdf(c, kind, crates) {
     if (st.busy) return;
     if (dirty()) { dialog("Save first", "Save your changes before making the PDF.", [["OK", null]]); return; }
     var w = window.open("", "_blank");
     setBusy(true);  // opened now, while the click still counts, so a popup blocker lets it through
     st.msg.textContent = "Making the PDF...";
-    fetch(API + "/" + c.id + "/pdf?kind=" + (kind || "invoice"), { method: "POST", credentials: "same-origin" }).then(function (r) {
+    fetch(API + "/" + c.id + "/pdf?kind=" + (kind || "invoice") + (crates ? "&crates=" + crates : ""), { method: "POST", credentials: "same-origin" }).then(function (r) {
       if (!r.ok) return r.json().then(function (j) { throw { status: r.status, body: j }; }, function () { throw { status: r.status, body: null }; });
       var savedTo = r.headers.get("X-Saved-To"), bad = r.headers.get("X-Save-Error");
       return r.blob().then(function (b) {

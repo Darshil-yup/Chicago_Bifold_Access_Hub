@@ -141,3 +141,45 @@ def test_an_unknown_document_kind_is_refused():
     import pytest
     with pytest.raises(ValueError):
         invoice_pdf.build_pdf(CUBA, LINES, {}, CFG, kind="receipt")
+
+
+def _extract(data: bytes) -> list:
+    import io
+    import pypdf
+    return [" ".join(pg.extract_text().split()) for pg in pypdf.PdfReader(io.BytesIO(data)).pages]
+
+
+def test_install_cover_has_who_where_the_openings_and_the_write_in_lines():
+    inv = {**CUBA, "project_line2": "100 Main St", "project_line3": "Cuba City, WI 53807", "order_date": "2026-11-02"}
+    data = invoice_pdf.build_pdf(inv, LINES, {"bill_to": BILL}, CFG, kind="cover")
+    pages = _extract(data)
+    assert len(pages) == 1
+    for s in ("INSTALLATION INSTRUCTIONS", "CUSTOMER: Epic Glass", "ATTN: Karl Phillips", "karl@egcmail.com", "PROJECT NAME: Cuba City School", "100 Main St",
+              "PO NUMBER: EG-160", "ORDER DATE: 11-02-2026", "SHIP DATE", "SPECIFICATIONS", "6-Panel BiFold Opening", "CONFIGURATION", "PANEL TYPE", "INSTALLED BY",
+              "Highland, IN 46322"):
+        assert s in pages[0], s
+    for s in ("PRICE", "$", "ACH", "PANEL TIPE"):
+        assert s not in pages[0], s
+
+
+def test_crate_labels_make_one_page_of_four_identical_labels_per_crate():
+    data = invoice_pdf.build_pdf(CUBA, LINES, {"bill_to": BILL}, CFG, kind="labels", crates=3)
+    pages = _extract(data)
+    assert len(pages) == 3
+    for n, text in enumerate(pages, 1):
+        assert text.count(f"Crate No. {n} of 3 - Cuba City School") == 4 and text.count("Epic Glass") == 4 and text.count("3749 Killian Lane") == 4
+        assert text.count("2640 Condit St.") == 4
+
+
+def test_crate_labels_need_a_sensible_crate_count():
+    import pytest
+    for bad in (0, -1, invoice_pdf.MAX_CRATES + 1, None):
+        with pytest.raises(ValueError):
+            invoice_pdf.build_pdf(CUBA, LINES, {}, CFG, kind="labels", crates=bad)
+    assert len(_extract(invoice_pdf.build_pdf(CUBA, LINES, {}, CFG, kind="labels", crates=invoice_pdf.MAX_CRATES))) == invoice_pdf.MAX_CRATES
+
+
+def test_labels_use_the_ship_to_when_there_is_one():
+    ship = {"company": "Cuba City School District", "address_1": "1 School Rd", "city": "Cuba City", "state": "WI", "zip": "53807"}
+    text = _extract(invoice_pdf.build_pdf(CUBA, LINES, {"bill_to": BILL, "ship_to": ship}, CFG, kind="labels", crates=1))[0]
+    assert text.count("Cuba City School District") == 4 and "Epic Glass" not in text

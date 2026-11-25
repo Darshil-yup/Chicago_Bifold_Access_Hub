@@ -296,12 +296,17 @@ def delete_invoice(invoice_id: int):
 
 
 @router.post("/{invoice_id}/pdf")
-def make_pdf(invoice_id: int, kind: str = Query("invoice", pattern="^(invoice|quote|packing)$")):
+def make_pdf(invoice_id: int, kind: str = Query("invoice", pattern="^(invoice|quote|packing|cover|labels)$"),
+             crates: Optional[int] = Query(None, ge=1, le=invoice_pdf.MAX_CRATES)):
     """Build the PDF, file it in the Invoice Documents folder (invoice_rules.pdf_path) and return it to open in the browser. A folder
     that cannot be written still returns the PDF, with X-Save-Error saying why; X-Saved-To names the file when it was saved.
     ?kind=quote or ?kind=packing prints the workbook's Quote or Packing Slip sheet from this invoice's lines; each is filed beside the
-    invoice with ' - Quote' or ' - Packing Slip' after the project name, so it never replaces the invoice PDF."""
+    invoice with ' - Quote' or ' - Packing Slip' after the project name, so it never replaces the invoice PDF. ?kind=cover prints the
+    Install Cover (' - Install Cover'; its order date is the job's first payment) and ?kind=labels&crates=N the Crate Labels, one page per
+    crate (' - Crate Labels'); the labels need the number of crates, which the Hub does not record."""
     import export_formats as ef
+    if kind == "labels" and not crates:
+        raise _err(422, "invalid", "Say how many crates there are before making the labels.", fields={"crates": "Enter the number of crates (1 to %d)" % invoice_pdf.MAX_CRATES})
     st = mirror_store()
     row = _enrich(_run(lambda: ia.require_invoice(invoice_id), invoice_id, drop_on_missing=False))
     lines = _run(lambda: ia.list_lines(invoice_id), invoice_id, drop_on_missing=False)
@@ -310,12 +315,18 @@ def make_pdf(invoice_id: int, kind: str = Query("invoice", pattern="^(invoice|qu
     if not idocs.reachable(root):
         raise _err(503, "folder_unreachable", f"The invoice documents folder cannot be reached ({root}), so no PDF was filed.")
     try:
-        suffix = {"quote": " - Quote", "packing": " - Packing Slip"}.get(kind, "")
+        suffix = {"quote": " - Quote", "packing": " - Packing Slip", "cover": " - Install Cover", "labels": " - Crate Labels"}.get(kind, "")
         path = rules.pdf_path(root, row.get("customer") or "", row.get("invoice_date"), row.get("invoice_no") or "",
                               (row.get("project_line1") or row.get("job") or "") + suffix)
     except rules.InvoiceError as e:
         raise _err(422, "invalid", "Fill these in before making the PDF.", fields=e.fields)
-    data = invoice_pdf.build_pdf(row, lines, parties, _cfg(), kind=kind)
+    if kind == "cover" and row.get("inquiry_id"):
+        try:                                   # the order date is when the deposit came in: the job's earliest payment
+            dates = sorted(str(p["pay_date"])[:10] for p in ia.list_payments(row["inquiry_id"]) if p.get("pay_date"))
+            row = {**row, "order_date": dates[0] if dates else ""}
+        except Exception:  # noqa: BLE001 - a blank order date is better than no cover sheet
+            logger.warning("order date for the install cover of invoice %s not read", invoice_id, exc_info=True)
+    data = invoice_pdf.build_pdf(row, lines, parties, _cfg(), kind=kind, crates=crates or 0)
     headers = {"Content-Disposition": f'inline; filename="{ef._safe_stem(path.stem)}.pdf"'}
     try:
         if idocs.inside(root, path) is None:

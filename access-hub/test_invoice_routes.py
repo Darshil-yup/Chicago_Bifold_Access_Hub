@@ -214,3 +214,29 @@ def test_quote_and_packing_slip_are_filed_beside_the_invoice_and_never_replace_i
     assert (folder / "20261116 - 50720 - Parts - Packing Slip.pdf").read_bytes() == k.content
     assert (folder / "20261116 - 50720 - Parts.pdf").read_bytes() == first.content
     assert client.post(f"{BASE}/1/pdf?kind=receipt").status_code == 422
+
+
+def test_install_cover_and_crate_labels_are_filed_beside_the_invoice(env):
+    _, _, inv = env
+    _make()
+    c = client.post(f"{BASE}/1/pdf?kind=cover")
+    assert c.status_code == 200 and c.content[:4] == b"%PDF"
+    assert (inv / "Thomas Door" / "20261116 - 50720 - Parts - Install Cover.pdf").read_bytes() == c.content
+    no_count = client.post(f"{BASE}/1/pdf?kind=labels")
+    assert no_count.status_code == 422 and "crates" in str(no_count.json())
+    assert client.post(f"{BASE}/1/pdf?kind=labels&crates=0").status_code == 422
+    assert client.post(f"{BASE}/1/pdf?kind=labels&crates=31").status_code == 422
+    k = client.post(f"{BASE}/1/pdf?kind=labels&crates=2")
+    assert k.status_code == 200 and (inv / "Thomas Door" / "20261116 - 50720 - Parts - Crate Labels.pdf").read_bytes() == k.content
+
+
+def test_install_cover_order_date_is_the_jobs_first_payment(env):
+    import io
+    import pypdf
+    _make()
+    for day, amount in (("2026-11-20", 50), ("2026-11-09", 100)):
+        assert client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 8, "invoice_id": 1, "pay_date": day, "amount": amount,
+                                                                 "reference": "chk"}}).status_code == 200
+    data = client.post(f"{BASE}/1/pdf?kind=cover").content
+    text = " ".join(" ".join(pg.extract_text().split()) for pg in pypdf.PdfReader(io.BytesIO(data)).pages)
+    assert "ORDER DATE: 11-09-2026" in text

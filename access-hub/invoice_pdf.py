@@ -117,22 +117,30 @@ def totals_rows(inv: dict, t: dict) -> list:
     return rows
 
 
-def build_pdf(inv: dict, lines: list, parties: dict, cfg: dict, *, compress: bool = True, kind: str = "invoice", today=None) -> bytes:
+KINDS = ("invoice", "quote", "packing", "cover", "labels")
+MAX_CRATES = 30
+
+
+def build_pdf(inv: dict, lines: list, parties: dict, cfg: dict, *, compress: bool = True, kind: str = "invoice", today=None, crates: int = 0) -> bytes:
     """`inv` is the header with names (customer, job, job_no ...); `lines` carry qty, description and unit_price; `parties` maps
     bill_to / ship_to to contact dicts (ship_to empty = same as bill-to); `cfg` is invoice_rules.settings(). `kind` is "invoice" (the
-    default), "quote" (the workbook's Quote sheet: the same lines, freight and tax to be decided, then the ACH form) or "packing" (the
-    Packing Slip sheet: quantities and descriptions with a crate number to write in, no prices; `today` is its ship date)."""
-    if kind not in ("invoice", "quote", "packing"):
+    default), "quote" (the workbook's Quote sheet: the same lines, freight and tax to be decided, then the ACH form), "packing" (the
+    Packing Slip sheet: quantities and descriptions with a crate number to write in, no prices; `today` is its ship date), "cover" (the
+    Install Cover: who, where and which openings, with the specification lines and the installer to write in; inv["order_date"] is the
+    date the deposit came in) or "labels" (the Crate Labels: one page per crate, four identical shipping labels each; `crates` is how many)."""
+    if kind not in KINDS:
         raise ValueError(f"unknown document kind {kind!r}")
+    if kind == "labels" and not 1 <= int(crates or 0) <= MAX_CRATES:
+        raise ValueError(f"crates must be 1 to {MAX_CRATES}")
     if kind == "quote":
         inv = {**inv, "invoice_type": QUOTE}
-    data, pages = _build(inv, lines, parties, cfg, compress, PAY_NOTE, kind, today)
-    if kind != "packing" and pages > (3 if inv.get("invoice_type") == rules.CARD else 2):     # the invoice itself spilled onto a second page
-        data, _ = _build(inv, lines, parties, cfg, compress, PAY_NOTE_LONG, kind, today)
+    data, pages = _build(inv, lines, parties, cfg, compress, PAY_NOTE, kind, today, int(crates or 0))
+    if kind in ("invoice", "quote") and pages > (3 if inv.get("invoice_type") == rules.CARD else 2):     # the invoice itself spilled onto a second page
+        data, _ = _build(inv, lines, parties, cfg, compress, PAY_NOTE_LONG, kind, today, 0)
     return data
 
 
-def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay_note: str, kind_of: str = "invoice", today=None):
+def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay_note: str, kind_of: str = "invoice", today=None, crates: int = 0):
     """The PDF bytes and the number of pages it has."""
     import datetime as _dt
     from reportlab.lib import colors
@@ -178,7 +186,7 @@ def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay
     flat = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]
     box = [("BOX", (0, 0), (-1, -1), 0.75, black), ("VALIGN", (0, 0), (-1, -1), "TOP")]
     quote = kind_of == "quote"
-    kind = "PACKING SLIP" if kind_of == "packing" else TITLES.get(inv.get("invoice_type"), "INVOICE")
+    kind = {"packing": "PACKING SLIP", "cover": "INSTALLATION INSTRUCTIONS"}.get(kind_of) or TITLES.get(inv.get("invoice_type"), "INVOICE")
     header = cfg.get("company_header") or rules.COMPANY_HEADER
     first = header.split("\n", 1)[0]
     foot = [ln for ln in header.split("\n")[1:3] if ln.strip()]
@@ -231,6 +239,67 @@ def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay
         out = io.BytesIO()
         doc = SimpleDocTemplate(out, pagesize=letter, leftMargin=margin, rightMargin=margin, topMargin=margin - 10, bottomMargin=margin - 10,
                                 title=f"Packing slip {inv.get('invoice_no') or ''}".strip(), author=first, pageCompression=1 if compress else 0)
+        doc.build(story)
+        return out.getvalue(), doc.page
+    if kind_of == "cover":
+        place = " ".join(s for s in (", ".join(s for s in (str(bill.get("city") or ""), str(bill.get("state") or "")) if s.strip()),
+                                     str(bill.get("zip") or "")) if s.strip())
+        left = [("CUSTOMER:", inv.get("customer") or bill.get("company")), ("ADDRESS:", bill.get("address_1")), ("CITY/STATE/ZIP:", place),
+                ("ATTN:", attention), ("PHONE:", bill.get("business_phone")), ("EMAIL/FAX:", bill.get("email"))]
+        right = [("PROJECT NAME:", inv.get("project_line1") or inv.get("job")), ("ADDRESS:", inv.get("project_line2")),
+                 ("CITY/STATE/ZIP:", inv.get("project_line3")), ("PO NUMBER:", inv.get("customer_po")),
+                 ("ORDER DATE:", _date(inv.get("order_date"))), ("SHIP DATE:", "")]
+        info = [[p(lk, label), p(lv, serif), p(rk, label), p(rv, serif)] for (lk, lv), (rk, rv) in zip(left, right)]
+        story.append(Table(info, colWidths=[0.17 * width, 0.31 * width, 0.17 * width, 0.35 * width],
+                           style=box + [("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (0, -1), 6), ("RIGHTPADDING", (2, 0), (2, -1), 6),
+                                        ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+        story += [Spacer(1, 10), Table([[Paragraph("SPECIFICATIONS", head_c)]], colWidths=[width], style=box + [("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#D9D9D9"))])]
+        spec = [[Paragraph("QTY", head_c), Paragraph("OPENING", head_c)]] + [[p(_num(ln.get("qty")), cell_c), p(ln.get("description"), cell)] for ln in lines or []]
+        spec += [[p(""), p("")] for _ in range(max(0, 4 - len(lines or [])))]
+        spec_t = Table(spec, colWidths=[0.08 * width, 0.92 * width], repeatRows=1, rowHeights=[None] + [None if i < len(lines or []) else 22 for i in range(len(spec) - 1)])
+        spec_t.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.75, black), ("LINEBELOW", (0, 0), (-1, -2), 0.5, black), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                    ("TOPPADDING", (0, 1), (-1, -1), 4)]))
+        story += [spec_t, Spacer(1, 14)]
+        blanks = [("CONFIGURATION:", ""), ("FINISH:", ""), ("FRAME TYPE:", ""), ("PANEL TYPE:", ""), ("SILL TYPE:", ""), ("GLASS TYPE:", ""), ("INSTALLED BY:", "")]
+        write_in = Table([[p(k, label), p("")] for k, _ in blanks], colWidths=[0.22 * width, 0.5 * width], hAlign="LEFT",
+                         rowHeights=[24] * len(blanks), style=[("VALIGN", (0, 0), (-1, -1), "BOTTOM"), ("LINEBELOW", (1, 0), (1, -1), 0.75, black),
+                                                               ("RIGHTPADDING", (0, 0), (0, -1), 6)])
+        story += [write_in, Spacer(1, 26), *[p(x, sans_c) for x in foot]]
+        out = io.BytesIO()
+        doc = SimpleDocTemplate(out, pagesize=letter, leftMargin=margin, rightMargin=margin, topMargin=margin - 10, bottomMargin=margin - 10,
+                                title=f"Install cover {inv.get('invoice_no') or ''}".strip(), author=first, pageCompression=1 if compress else 0)
+        doc.build(story)
+        return out.getvalue(), doc.page
+    if kind_of == "labels":
+        from reportlab.platypus import KeepInFrame, PageBreak as _PageBreak
+        lm = 24
+        cell_w, cell_h = (letter[0] - 2 * lm - 12) / 2, (letter[1] - 2 * lm - 12) / 2 - 1     # the page frame keeps 6 pt inside each edge
+        name = inv.get("project_line1") or inv.get("job") or ""
+        big = ParagraphStyle("lb", parent=serif, fontSize=16, leading=21)
+        small_c = ParagraphStyle("ls", parent=serif, fontSize=10, alignment=TA_CENTER)
+        crate_s = ParagraphStyle("lc", parent=serif, fontName="Times-Bold", fontSize=14, leading=18, alignment=TA_CENTER)
+        logo_file = _logo_file()
+
+        def one_label(n):
+            parts = []
+            if logo_file:
+                iw, ih = ImageReader(str(logo_file)).getSize()
+                parts.append(Image(str(logo_file), width=cell_w - 40, height=(cell_w - 40) * ih / iw))
+            parts += [Spacer(1, 4), Paragraph(esc(foot[0].replace(" - ", " ").strip() if foot else ""), small_c), Spacer(1, 26),
+                      Paragraph("<br/>".join(esc(x) for x in ship_rows), big), Spacer(1, 30),
+                      Paragraph(esc(f"Crate No. {n} of {crates} - {name}"), crate_s)]
+            return KeepInFrame(cell_w - 16, cell_h - 16, parts, mode="shrink")
+        story = []
+        for n in range(1, crates + 1):
+            grid_l = Table([[one_label(n), one_label(n)], [one_label(n), one_label(n)]], colWidths=[cell_w] * 2, rowHeights=[cell_h] * 2,
+                           style=[("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#999999")), ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                                  ("TOPPADDING", (0, 0), (-1, -1), 8), ("VALIGN", (0, 0), (-1, -1), "TOP")])
+            story.append(grid_l)
+            if n < crates:
+                story.append(_PageBreak())
+        out = io.BytesIO()
+        doc = SimpleDocTemplate(out, pagesize=letter, leftMargin=lm, rightMargin=lm, topMargin=lm, bottomMargin=lm,
+                                title=f"Crate labels {inv.get('invoice_no') or ''}".strip(), author=first, pageCompression=1 if compress else 0)
         doc.build(story)
         return out.getvalue(), doc.page
     number = (inv.get("job_no") or inv.get("invoice_no") or "") if quote else (inv.get("invoice_no") or "")
