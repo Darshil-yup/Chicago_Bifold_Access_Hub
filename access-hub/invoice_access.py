@@ -387,8 +387,10 @@ class AccessBackend:
                 for vals in lines:
                     self._insert_line(cur, iid, vals)
                 conn.commit()
-            except Exception:
+            except Exception as e:
                 conn.rollback()
+                if type(e).__name__ == "IntegrityError":      # the unique index on Invoice_No: another save took the number first
+                    raise DuplicateNumber([]) from e
                 raise
             row = self._read(cur, iid)
             if row is None:
@@ -415,8 +417,10 @@ class AccessBackend:
                 sets = [f"[{rules.COLUMN_OF[k]}] = ?" for k in values] + ["[DateModified] = ?", "[ModifiedBy] = ?"]
                 cur.execute(f"UPDATE [{INV}] SET {', '.join(sets)} WHERE [ID] = ?", (*values.values(), now, user, iid))
                 conn.commit()
-            except Exception:
+            except Exception as e:
                 conn.rollback()
+                if type(e).__name__ == "IntegrityError":      # the unique index on Invoice_No: another save took the number first
+                    raise DuplicateNumber([]) from e
                 raise
             row = self._read(cur, iid)
             if row is None:

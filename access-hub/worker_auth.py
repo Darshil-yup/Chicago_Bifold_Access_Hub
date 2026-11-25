@@ -55,17 +55,11 @@ _SEP = "."
 
 def _secret() -> bytes:
     """
-    Reuses the Hub's configured secret. Falls back to the dashboard password so
-    a deployment that has not set a dedicated secret still gets signed tokens
-    rather than unsigned ones.
+    The Hub's random session key (config.DASHBOARD_SECRET), never the dashboard
+    password: a worker holds a token, so a password-derived key could be cracked
+    offline from it. Without a stable key the tokens last until the next restart.
     """
-    raw = (
-        getattr(config, "HUB_SECRET", None)
-        or getattr(config, "SECRET_KEY", None)
-        or getattr(config, "DASHBOARD_PASSWORD", None)
-        or "chicago-bifold-hub"
-    )
-    return str(raw).encode("utf-8")
+    return config.DASHBOARD_SECRET.encode("utf-8")
 
 
 def _mac(payload: str) -> str:

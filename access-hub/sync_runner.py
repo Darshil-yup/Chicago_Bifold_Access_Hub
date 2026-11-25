@@ -480,7 +480,21 @@ def _write_sync_log(processed: int, succeeded: int, failed: int, trigger: str) -
     return run_id
 
 
+_SYNC_ALL_LOCK = _threading_early.Lock()   # one batch at a time: two overlapping batches would both write the same MTO / receiving / inventory row
+
+
 def sync_all_pending(trigger: str = "manual") -> Dict[str, Any]:
+    """Run one batch, or return at once (busy=True, nothing processed) when another batch is already running."""
+    if not _SYNC_ALL_LOCK.acquire(blocking=False):
+        print(f"SYNC RUNNER: a batch is already running; this {trigger} run does nothing.")
+        return {"total_processed": 0, "succeeded": 0, "failed": 0, "results": [], "busy": True}
+    try:
+        return _sync_all_pending(trigger)
+    finally:
+        _SYNC_ALL_LOCK.release()
+
+
+def _sync_all_pending(trigger: str = "manual") -> Dict[str, Any]:
     """
     Fetches all pending transactions from SQLite and processes each in order.
     `trigger` ('manual' | 'auto' | 'cli') is recorded in sync_log.

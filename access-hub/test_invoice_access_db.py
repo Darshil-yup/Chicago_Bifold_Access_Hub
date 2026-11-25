@@ -245,15 +245,15 @@ def test_a_rerun_of_the_tool_retries_a_missing_index(tmp_path, capsys):
     assert tool.main(["--be", str(path), "--no-backup"]) == 0
     conn = _factory(path)()
     try:
-        conn.cursor().execute("DROP INDEX [idx_T_Invoices_no] ON [T_Invoices]")
+        conn.cursor().execute("DROP INDEX [uq_T_Invoices_no] ON [T_Invoices]")
     finally:
         conn.close()
     capsys.readouterr()
     assert tool.main(["--be", str(path), "--no-backup"]) == 0
-    assert "INDEX   idx_T_Invoices_no" in capsys.readouterr().out
+    assert "INDEX   uq_T_Invoices_no" in capsys.readouterr().out
     conn = _factory(path)()
     try:
-        assert "idx_T_Invoices_no" in {r.index_name for r in conn.cursor().statistics("T_Invoices")}
+        assert "uq_T_Invoices_no" in {r.index_name for r in conn.cursor().statistics("T_Invoices")}
     finally:
         conn.close()
 
@@ -290,3 +290,16 @@ def test_the_upgrade_tool_step_previews_without_changes_then_builds_the_same_tab
     finally:
         conn.close()
     assert tool.main(["--be", str(path), "--no-backup"]) == 0
+
+
+def test_access_itself_refuses_a_second_invoice_with_the_same_number(be):
+    """The unique index is the last line of defence when two saves race past the Hub's own check."""
+    head = {"inquiry_id": 7, "invoice_type": "Final", "invoice_no": "UQ-1", "invoice_date": "2026-11-16", "bill_to_id": 70}
+    line = [{"qty": 1, "description": "x", "unit_price": 1}]
+    row, _ = ia.create_invoice(head, line, backend=be)
+    try:
+        with pytest.raises(ia.DuplicateNumber):
+            be.insert_invoice({"inquiry_id": 7, "invoice_type": "Final", "invoice_no": "UQ-1", "invoice_date": "2026-11-16", "bill_to_id": 70,
+                               "status": "Draft"}, [], "test")      # straight to the backend: skips the Hub's own check
+    finally:
+        be.delete_invoice(row["id"])

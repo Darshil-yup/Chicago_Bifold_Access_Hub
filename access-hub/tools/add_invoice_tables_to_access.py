@@ -36,7 +36,7 @@ TABLES = [
      "[Subtotal] CURRENCY, [NonTaxable] CURRENCY, [TaxState] CURRENCY, [TaxCounty] CURRENCY, [TaxDistrict] CURRENCY, "
      "[TaxAmount] CURRENCY, [FreightCost] CURRENCY, [FreightMarkup] CURRENCY, [FreightBilled] CURRENCY, [PreviousPayments] CURRENCY, "
      "[CCPercent] CURRENCY, [CCFixed] CURRENCY, [CCCharge] CURRENCY, [TotalDue] CURRENCY, [Notes] MEMO, [Status] TEXT(20), " + AUDIT,
-     [("idx_T_Invoices_job", "[Inquiry_ID]"), ("idx_T_Invoices_no", "[Invoice_No]")]),
+     [("idx_T_Invoices_job", "[Inquiry_ID]"), ("uq_T_Invoices_no", "[Invoice_No]", True)]),   # unique: the last line of defence for the number check
     ("T_InvoiceLines",
      "[ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Invoice_ID] INTEGER NOT NULL, [Item_No] INTEGER, [Qty] CURRENCY, "
      "[Description] MEMO, [Unit_Price] CURRENCY, [Amount] CURRENCY, [Notes] MEMO",
@@ -62,6 +62,10 @@ USER = "Invoice tables tool"
 def connect(path: Path, exclusive: bool = False):
     import pyodbc
     return pyodbc.connect(f"DRIVER={{{DRIVER}}};DBQ={path};" + ("Exclusive=1;" if exclusive else ""), autocommit=True)
+
+
+def _has_duplicates(cur, table: str, col: str) -> bool:
+    return bool(cur.execute(f"SELECT COUNT(*) FROM (SELECT {col} FROM [{table}] WHERE {col} IS NOT NULL GROUP BY {col} HAVING COUNT(*) > 1)").fetchone()[0])
 
 
 def table_exists(conn, name: str) -> bool:
@@ -108,11 +112,15 @@ def apply_to(conn, log=print, write: bool = True) -> int:
             log(f"{would}CREATE  {name}")
             added += 1
         have = {r.index_name for r in cur.statistics(name) if r.index_name} if have_table else set()   # each index on its own, so a rerun retries a missing one
-        for idx, col in indexes:
-            if idx not in have:
-                run(f"CREATE INDEX [{idx}] ON [{name}] ({col})")
-                log(f"{would}INDEX   {idx}")
-                added += 1
+        for idx, col, *unique in indexes:
+            if idx in have:
+                continue
+            if unique and have_table and _has_duplicates(cur, name, col):
+                log(f"skip    {idx}: two invoices already share a number; fix them in Access, then run this again")
+                continue
+            run(f"CREATE {'UNIQUE ' if unique else ''}INDEX [{idx}] ON [{name}] ({col})")
+            log(f"{would}INDEX   {idx}")
+            added += 1
     for name, values in LIST_TABLES.items():
         have_table = table_exists(conn, name)
         if not have_table:

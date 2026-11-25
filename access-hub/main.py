@@ -24,6 +24,7 @@ import segno
 
 import config
 import dashboard_auth
+import login_throttle
 import worker_auth
 from logging_setup import configure_logging
 from database import init_db, get_db_connection, get_setting, set_setting
@@ -654,7 +655,7 @@ def get_queued_transactions(
         conn.close()
 
 @app.patch("/api/queue/{item_id}/mark-synced", response_model=TransactionResponse)
-def mark_transaction_synced(item_id: int):
+def mark_transaction_synced(item_id: int, _auth: dict = Depends(dashboard_auth.require_dashboard)):
     """
     Marks a transaction as synced (synced=true) and records synced_at timestamp.
     """
@@ -1158,11 +1159,20 @@ def unified_login_submit(
     name = username.strip()
 
     if name.lower() == OWNER_USERNAME:
+        # Per client address, so someone guessing from one PC cannot lock the owner out of another.
+        throttle_key = f"owner@{request.client.host if request.client else '?'}"
+        if login_throttle.lock_state(throttle_key)["locked"]:
+            return RedirectResponse(
+                url=f"/login?error=Too+many+tries.+Wait+a+few+minutes+and+try+again.&next={quote(target)}",
+                status_code=303,
+            )
         if not dashboard_auth.password_ok(password):
+            login_throttle.record_failure(throttle_key)
             return RedirectResponse(
                 url=f"/login?error=Incorrect+username+or+password.&next={quote(target)}",
                 status_code=303,
             )
+        login_throttle.record_success(throttle_key)
         value, max_age = dashboard_auth.make_cookie_value()
         resp = RedirectResponse(
             url=target if target.startswith("/dashboard") else "/dashboard", status_code=303
@@ -1512,7 +1522,8 @@ def trigger_sync_all(request: Request, _auth: dict = Depends(dashboard_auth.requ
     """Manually drain the pending queue. Redirects to the dashboard, or returns JSON."""
     global LAST_SYNC_RESULTS
     results = sync_all_pending(trigger="manual")
-    LAST_SYNC_RESULTS = results
+    if not results.get("busy"):      # a run that did nothing because another was going must not blank the last real result
+        LAST_SYNC_RESULTS = results
 
     accept_header = request.headers.get("accept", "")
     if "application/json" in accept_header and "text/html" not in accept_header:
