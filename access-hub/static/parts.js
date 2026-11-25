@@ -448,6 +448,13 @@
   $("pt-prev").addEventListener("click", function () { st.page -= 1; load(); });
   $("pt-next").addEventListener("click", function () { st.page += 1; load(); });
   $("pt-add").addEventListener("click", function () { openCard(null, $("pt-add")); });
+  $("pt-hardware").addEventListener("click", function () {
+    var w = window.open("", "_blank");   // opened now, while the click still counts, so a popup blocker lets it through
+    fetch(API + "/hardware-price-sheet?format=pdf", { credentials: "same-origin" }).then(function (r) {
+      if (!r.ok) return r.json().then(function (j) { throw { status: r.status, body: j }; }, function () { throw { status: r.status, body: null }; });
+      return r.blob().then(function (b) { var u = URL.createObjectURL(b); if (w) w.location = u; else window.open(u, "_blank"); });
+    }).catch(function (e) { if (w) w.close(); dialog("No price sheet", errText(e, "Could not make the price sheet."), [["OK", null]]); });
+  });
   $("pt-tab-list").addEventListener("click", function () { setView("list"); });
   $("pt-tab-price").addEventListener("click", function () { setView("price"); });
   Array.prototype.forEach.call(document.querySelectorAll("#detail-parts th[data-sort]"), function (th) {

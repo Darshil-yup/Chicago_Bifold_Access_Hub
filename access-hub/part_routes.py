@@ -177,6 +177,36 @@ def price_list_export(q: str = "", part_type_id: Optional[int] = None, vendor_id
                              {"filters": {"Search": q, "Show": {"no": "Active", "yes": "Discontinued", "all": ""}[discontinued]}})
 
 
+@router.get("/hardware-price-sheet")
+def hardware_price_sheet(format: str = Query("pdf")):
+    """The customer price sheet for BiFold hardware (the workbook's Hardware Price sheet): active Hardware parts that have a sales price.
+    pdf is the printable sheet; csv and xlsx are the same rows. 404 when no hardware part has a sales price yet."""
+    import export_formats as ef
+    import hardware_sheet as hs
+    fmt = (format or "pdf").strip().lower()
+    if fmt not in ef.FORMATS:
+        raise HTTPException(status_code=400, detail=f"Unknown export format '{format}'. Use csv, xlsx or pdf.")
+    st, cards, page = mirror_store(), [], 1
+    while True:
+        res = st.list_part_cards(**_filters("", None, None, None, "", "", "", "no"), page=page, page_size=1000)
+        cards += res["items"]
+        if not res["items"] or len(cards) >= res["total"]:
+            break
+        page += 1
+    rows = hs.sheet_rows(cards)
+    if not rows:
+        raise _err(404, "no_prices", "No active Hardware part has a sales price yet, so there is nothing to list. Enter the sales prices on the parts first.")
+    if fmt == "pdf":
+        import invoice_rules
+        from fastapi.responses import Response
+        data = hs.build_pdf(rows, invoice_rules.settings(st.get_meta("invoice_settings") or {}))
+        return Response(content=data, media_type="application/pdf", headers={"Content-Disposition": 'inline; filename="hardware-price-list.pdf"'})
+    cols = [ef.Col("#", "n", "number")] + [ef.Col(label, key, kind) for label, key, kind in
+                                        zip(hs.COLUMNS, ("sku", "mfr_part_no", "color", "name", "weight", "dimension", "price"),
+                                            ("text",) * 6 + ("money",))]
+    return ef.respond_export(fmt, "Hardware price list", cols, rows, "hardware-price-list")
+
+
 @router.get("/{pid}")
 def get_part(pid: int):
     row = mirror_store().get_part_card(pid)

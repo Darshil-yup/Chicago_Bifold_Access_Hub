@@ -75,3 +75,11 @@ def test_signing_out_kills_that_cookie_only():
     assert da.cookie_valid(a) and da.cookie_valid(b)
     da.revoke(a)
     assert not da.cookie_valid(a) and da.cookie_valid(b)
+
+
+def test_a_blank_login_is_a_wrong_login_not_a_server_error():
+    from fastapi.testclient import TestClient
+    r = TestClient(main.app).post("/login", data={"username": "", "password": ""}, follow_redirects=False)
+    assert r.status_code == 303 and "Incorrect" in r.headers["location"]
+    r = TestClient(main.app).post("/login", data={"username": "Someone", "password": ""}, follow_redirects=False)
+    assert r.status_code == 303 and "Incorrect" in r.headers["location"]

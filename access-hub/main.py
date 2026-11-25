@@ -1224,6 +1224,8 @@ def unified_login_submit(
     # Not the owner -- try it as a Timesheet employee's name + PIN. Calling the
     # route function directly (not over HTTP) reuses its lockout/hash checks
     # exactly rather than duplicating security-sensitive logic here.
+    if not name or not password:       # a blank box is a wrong login, not a server error (the login model refuses an empty name)
+        return RedirectResponse(url=f"/login?error=Incorrect+username+or+password.&next={quote(target)}", status_code=303)
     try:
         result = timesheet_login(TimesheetLoginRequest(name=name, pin=password))
     except HTTPException as exc:

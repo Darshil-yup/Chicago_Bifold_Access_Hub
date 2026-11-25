@@ -46,6 +46,7 @@ Shipped artefacts seen in `dist/` on 2026-11-20: full installers (delivery folde
 - A save conflict no longer overwrites the cached part/contact with an older Access copy.
 
 ### Parts module (not yet released)
+- Hardware price sheet (the workbook's Hardware Price tab): the Parts page has a Hardware price sheet button that opens a printable PDF of every active Hardware part that has a sales price (SKU, manufacturer part number, colour, name, weight, dimension, sale price), also as CSV or Excel at `/api/dashboard/parts/hardware-price-sheet?format=`. Parts without a price are left off, and the part Notes are never printed. `tools/load_hardware_prices.py` fills blank SalesPrice and Weight in T_Parts from the workbook sheet (dry run by default, never overwrites a value).
 
 #### Added
 - **Parts module (Parts page).** List, card, add/edit/discontinue/delete, documents, picture, and a price list with CSV / Excel / PDF export. CBF part numbers are generated per part type (Tubelite rule included). Finishes are read from `DnM DB.accdb` (read-only, path `DNM_DB_PATH`, last cached list used if it is unavailable). No database change.
@@ -66,6 +67,7 @@ Shipped artefacts seen in `dist/` on 2026-11-20: full installers (delivery folde
 - **Database change: new tables.** `T_Invoices`, `T_InvoiceLines`, `T_InvoicePayments`, the pick-lists `T_Invoice_ShipVia` (8 values) and `T_Invoice_ShipTerms` (3 values) behind the card's Ship via and Freight terms boxes, a `T_Directory` row "Invoice Documents" and invoice settings in `T_Hub_Settings` (card fee 3.4 % + $0.30, freight mark-up 15 %), added once by the Database Changes tool (`Upgrade-Database.exe`, no Python needed: its new step "Invoice tables" has the usual preview, backup and undo), or by `add_invoice_tables_to_access.py` (see `INVOICE-TABLES-README.md`). New setting `INVOICE_DOC_DIR_OVERRIDE` (tests and scratch only).
 
 #### Fixed
+- Signing in with a blank user name or password no longer gives a server error; it is a wrong login.
 - **A just-saved invoice number is refused at once.** The duplicate check also uses the numbers this Hub saved in the last 30 seconds, so two saves a moment apart (or at the same time) cannot both take one number while Access still hides the first commit.
 
 ### 1.6.25 (update module: `exe` + `resources`, requires 1.5.0 or later; database change: run the Database Changes tool once for Contact documents; includes everything in 1.6.24)
