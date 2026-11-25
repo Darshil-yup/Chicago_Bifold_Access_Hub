@@ -385,8 +385,9 @@ def change_pin(body: ChangePinRequest, user: dict = Depends(current_user)):
 
 
 @api.get("/auth/me")
-def me(user: dict = Depends(current_user)):
-    user["token"] = auth.make_token(user["name"], user.get("role", "employee"))
+def me(request: Request, user: dict = Depends(current_user)):
+    raw = request.headers.get("authorization", "")[7:].strip()
+    user["token"] = auth.make_token(user["name"], user.get("role", "employee"), born=auth.token_born(raw))
     user["caps"] = _caps(user["name"], user.get("role"))
     return user
 

@@ -1,0 +1,57 @@
+# access-hub/test_audit_batch_e.py
+"""Audit fixes, third round: a Timesheet sign-in cannot be renewed forever; the daily queue cleanup."""
+import time
+
+import main
+from Timesheet import auth
+
+
+def test_a_refreshed_token_keeps_its_original_sign_in_time():
+    old = auth.make_token("Chris", born=int(time.time()) - 3600)
+    assert auth.token_born(old) == int(time.time()) - 3600
+    fresh = auth.make_token("Chris", born=auth.token_born(old))
+    assert auth.token_born(fresh) == auth.token_born(old)
+
+
+def test_a_sign_in_older_than_the_cap_is_refused_even_if_the_token_is_unexpired():
+    ancient = auth.make_token("Chris", born=int(time.time()) - (auth.SESSION_MAX_HOURS + 1) * 3600)
+    assert auth.read_token(ancient) is None
+    assert auth.read_token(auth.make_token("Chris")) == {"name": "Chris", "role": "employee"}
+
+
+def test_a_token_without_the_born_field_still_works_once():
+    import base64
+    payload = f"Chris|employee|{int(time.time()) + 600}"
+    legacy = base64.urlsafe_b64encode(payload.encode()).decode().rstrip("=") + "." + auth._sign(payload)
+    assert auth.read_token(legacy) == {"name": "Chris", "role": "employee"} and auth.token_born(legacy) is None
+
+
+def test_the_daily_cleanup_never_raises(monkeypatch):
+    import queue_maintenance
+    monkeypatch.setattr(queue_maintenance, "purge", lambda **k: (_ for _ in ()).throw(RuntimeError("locked")))
+    main._purge_finished_queue_rows()                       # logged and skipped, the sync loop goes on
+    seen = {}
+    monkeypatch.setattr(queue_maintenance, "purge", lambda **k: seen.update(k) or {"total": 0})
+    main._purge_finished_queue_rows()
+    assert seen == {"apply": True, "vacuum": True}
+
+
+def test_two_saves_of_the_same_part_from_the_same_screen_do_not_both_win():
+    import threading
+    import parts_access as pa
+    pa.set_backend(pa.MemoryBackend())
+    try:
+        part = pa.create_part({"cbf_part_no": "ZZ-RACE-1", "part_type_id": 4, "vendor_id": 93})
+        out = []
+
+        def go(text):
+            try:
+                out.append(pa.update_part(part["id"], {"part_description": text}, expected_modified=part.get("date_modified")))
+            except Exception as e:  # noqa: BLE001 - ConflictError for the loser
+                out.append(type(e).__name__)
+        ts = [threading.Thread(target=go, args=(f"v{i}",)) for i in range(5)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        assert sum(1 for o in out if isinstance(o, dict)) == 1, out
+    finally:
+        pa.set_backend(None)

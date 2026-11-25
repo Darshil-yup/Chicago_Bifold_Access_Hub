@@ -197,6 +197,7 @@ def record_success(name: str, *, conn=None) -> None:
 # not encrypted — treat it as public. Nothing sensitive goes in it.
 
 SESSION_HOURS = 12
+SESSION_MAX_HOURS = 7 * 24      # a refresh (/auth/me) never carries a sign-in past this
 _SECRET_KEY = "session_secret"
 
 
@@ -234,22 +235,28 @@ def _sign(payload: str) -> str:
     return hmac.new(_secret(), payload.encode(), hashlib.sha256).hexdigest()
 
 
-def make_token(name: str, role: str = "employee", *, hours: int = SESSION_HOURS) -> str:
-    """A signed token for `name`. `role` is 'admin' only after the admin unlock."""
-    expiry = int((_now() + timedelta(hours=hours)).timestamp())
-    payload = f"{name}|{role}|{expiry}"
+def make_token(name: str, role: str = "employee", *, hours: int = SESSION_HOURS, born: int | None = None) -> str:
+    """A signed token for `name`. `role` is 'admin' only after the admin unlock.
+    `born` is when the sign-in first happened; a refresh passes the old value on so the session cannot be renewed forever."""
+    now = _now()
+    expiry = int((now + timedelta(hours=hours)).timestamp())
+    payload = f"{name}|{role}|{expiry}|{int(born if born is not None else now.timestamp())}"
     return f"{base64.urlsafe_b64encode(payload.encode()).decode().rstrip('=')}.{_sign(payload)}"
 
 
-def read_token(token: str | None) -> dict | None:
-    """{'name','role'} for a valid unexpired token, else None. Fails closed."""
+def _parse(token: str | None) -> tuple[str, str, int | None] | None:
+    """(name, role, born) for a signed, unexpired token that is not older than SESSION_MAX_HOURS; else None. Fails closed."""
     if not token or "." not in token:
         return None
     encoded, mac = token.rsplit(".", 1)
     try:
         padding = "=" * (-len(encoded) % 4)
         payload = base64.urlsafe_b64decode(encoded + padding).decode()
-        name, role, expiry = payload.split("|")
+        parts = payload.split("|")
+        name, role, expiry = parts[:3]
+        born = int(parts[3]) if len(parts) == 4 else None     # a token from before this field: one more refresh is allowed
+        if len(parts) not in (3, 4):
+            return None
     except (ValueError, UnicodeDecodeError, base64.binascii.Error):
         return None
     if not hmac.compare_digest(mac, _sign(payload)):
@@ -259,4 +266,18 @@ def read_token(token: str | None) -> dict | None:
             return None
     except ValueError:
         return None
-    return {"name": name, "role": role}
+    if born is not None and _now().timestamp() - born > SESSION_MAX_HOURS * 3600:
+        return None
+    return name, role, born
+
+
+def read_token(token: str | None) -> dict | None:
+    """{'name','role'} for a valid unexpired token, else None. Fails closed."""
+    got = _parse(token)
+    return None if got is None else {"name": got[0], "role": got[1]}
+
+
+def token_born(token: str | None) -> int | None:
+    """When the sign-in behind this token first happened (None for an older token without it)."""
+    got = _parse(token)
+    return None if got is None else got[2]

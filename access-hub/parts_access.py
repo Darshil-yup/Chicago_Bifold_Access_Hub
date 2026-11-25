@@ -463,6 +463,11 @@ def _changed_only(payload: dict, current: dict) -> dict:
 
 
 def update_part(pid: int, payload: dict, *, expected_modified: Optional[str], force: bool = False, backend: Any = None) -> dict:
+    with _WRITE_LOCK:      # the "someone else saved first" check and the write must not interleave with another save
+        return _update_part(pid, payload, expected_modified, force, backend)
+
+
+def _update_part(pid: int, payload: dict, expected_modified: Optional[str], force: bool, backend: Any) -> dict:
     be = _be(backend)
     current = be.read_row(pid)
     if current is None:

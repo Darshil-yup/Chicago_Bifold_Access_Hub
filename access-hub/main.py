@@ -120,6 +120,17 @@ def _mirror_refresh_loop():
         time.sleep(interval)
 
 
+def _purge_finished_queue_rows():
+    """Synced and discarded rows only (see queue_maintenance); pending and needs_review rows are never touched."""
+    try:
+        from queue_maintenance import purge
+        res = purge(apply=True, vacuum=True)
+        if res["total"]:
+            log.info("queue cleanup: removed %s finished row(s)", res["total"])
+    except Exception:  # noqa: BLE001 - a busy file just waits for tomorrow
+        log.warning("queue cleanup skipped", exc_info=True)
+
+
 def _auto_sync_loop():
     """
     Drain the pending queue into Access on a timer. Daemon; ticks every second
@@ -131,9 +142,13 @@ def _auto_sync_loop():
     'needs_review' / 'discarded' rows sit untouched until an owner acts.
     """
     elapsed = 0
+    ticks = 0
     while True:
         time.sleep(1)
         elapsed += 1
+        ticks += 1
+        if ticks % 86400 == 120:                  # two minutes after start, then once a day
+            _purge_finished_queue_rows()
         try:
             enabled, interval = get_auto_sync_settings()
         except BaseException as e:  # noqa: BLE001 - see _mirror_refresh_loop
