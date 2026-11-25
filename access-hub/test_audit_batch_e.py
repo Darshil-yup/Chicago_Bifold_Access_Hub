@@ -66,3 +66,12 @@ def test_queue_and_heartbeat_refuse_oversized_input():
     assert c.post("/api/queue", json={**big, "payload": {}, "client_txn_id": "t" * 101}).status_code == 422
     assert c.post("/api/heartbeat", json={"employee_name": "n" * 101}).status_code == 422
     assert c.post("/api/heartbeat", json={"employee_name": "ZZ Test"}).status_code == 200
+
+
+def test_signing_out_kills_that_cookie_only():
+    import dashboard_auth as da
+    a, _ = da.make_cookie_value()
+    b, _ = da.make_cookie_value()
+    assert da.cookie_valid(a) and da.cookie_valid(b)
+    da.revoke(a)
+    assert not da.cookie_valid(a) and da.cookie_valid(b)

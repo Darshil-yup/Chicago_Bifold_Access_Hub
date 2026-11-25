@@ -1255,7 +1255,8 @@ def dashboard_login_submit(next: str = Form("/dashboard")):
 
 
 @app.get("/dashboard/logout")
-def dashboard_logout():
+def dashboard_logout(request: Request):
+    dashboard_auth.revoke(request.cookies.get(dashboard_auth.COOKIE_NAME))
     resp = RedirectResponse(url="/login", status_code=303)
     resp.delete_cookie(dashboard_auth.COOKIE_NAME)
     _expire_legacy_cookie(resp)

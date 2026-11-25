@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import secrets
 import time
 
 from fastapi import HTTPException, Request
@@ -35,15 +36,31 @@ def make_cookie_value() -> tuple[str, int]:
     """Returns (cookie_value, max_age_seconds)."""
     max_age = max(1, config.DASHBOARD_SESSION_HOURS) * 3600
     expiry = int(time.time()) + max_age
-    return f"{expiry}.{_mac(str(expiry))}", max_age
+    stamp = f"{expiry}-{secrets.token_hex(4)}"      # the random part keeps two sign-ins in the same second apart (sign-out revokes one)
+    return f"{stamp}.{_mac(stamp)}", max_age
+
+
+_REVOKED: dict[str, int] = {}   # shortcut: kept in memory, so a Hub restart forgets it; a signed-out cookie lives at most DASHBOARD_SESSION_HOURS anyway
+
+
+def revoke(raw: str | None) -> None:
+    """Sign-out: this exact cookie stops working, even if someone copied it. Other sessions are not affected."""
+    if raw and "." in raw:
+        now = int(time.time())
+        for k in [k for k, exp in _REVOKED.items() if exp < now]:
+            del _REVOKED[k]
+        try:
+            _REVOKED[raw] = int(raw.split(".", 1)[0].split("-")[0])
+        except ValueError:
+            pass
 
 
 def cookie_valid(raw: str | None) -> bool:
-    if not raw or "." not in raw:
+    if not raw or "." not in raw or raw in _REVOKED:
         return False
     expiry_s, mac = raw.split(".", 1)
     try:
-        if int(expiry_s) < time.time():
+        if int(expiry_s.split("-")[0]) < time.time():
             return False
     except ValueError:
         return False
