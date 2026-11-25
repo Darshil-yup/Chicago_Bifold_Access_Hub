@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { verifyToken, TOKEN_PURPOSE, clip } from "../lib/shared.mjs";
+import { verifyToken, TOKEN_PURPOSE, clip, nextRate } from "../lib/shared.mjs";
 
 const SECRET = "unit-test-secret";
 const mint = (id, expiry, secret = SECRET) =>
@@ -30,4 +30,11 @@ test("junk is invalid", () => {
 test("clip collapses whitespace and limits length", () => {
   assert.equal(clip("  a \n b  ", 10), "a b");
   assert.equal(clip("x".repeat(50), 5), "xxxxx");
+});
+
+test("a link can store five answers an hour, then waits, then starts over", () => {
+  let rec = null;
+  for (let i = 0; i < 5; i++) { const r = nextRate(rec, 1000 + i); assert.equal(r.allowed, true); rec = r.rec; }
+  assert.equal(nextRate(rec, 2000).allowed, false);
+  assert.equal(nextRate(rec, 1000 + 3600_000 + 1).allowed, true);
 });

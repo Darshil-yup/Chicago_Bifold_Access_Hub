@@ -345,3 +345,17 @@ def test_the_upgrade_adds_a_missing_balance_index_and_link_to_an_older_table(tmp
         assert up.step_timeoff_balances(conn, False, {"manual": 0}) == 0                                      # and it is back
     finally:
         conn.close()
+
+
+def test_a_line_or_payment_cannot_point_at_an_invoice_that_does_not_exist(ready):
+    conn = _factory(ready)()
+    try:
+        cur = conn.cursor()
+        with pytest.raises(Exception) as e:
+            cur.execute("INSERT INTO [T_InvoiceLines] ([Invoice_ID], [Item_No]) VALUES (987654, 1)")
+        assert type(e.value).__name__ == "IntegrityError"
+        with pytest.raises(Exception) as e:
+            cur.execute("INSERT INTO [T_InvoicePayments] ([Inquiry_ID], [Invoice_ID], [Amount]) VALUES (1, 987654, 5)")
+        assert type(e.value).__name__ == "IntegrityError"
+    finally:
+        conn.close()

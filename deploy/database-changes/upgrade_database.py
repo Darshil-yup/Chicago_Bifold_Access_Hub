@@ -43,6 +43,7 @@ import argparse
 import shutil
 import sqlite3
 import sys
+import time
 from collections import defaultdict
 from datetime import date, datetime
 from pathlib import Path
@@ -558,8 +559,12 @@ def step_timeoff_tables(conn, apply: bool, ctx) -> int:
             if apply:
                 if table == TIMEOFF_STATUS_TABLE:
                     # fixed IDs, so 1 = Pending, 2 = Approved, 3 = Declined, 4 = Revoked whatever the insert order
-                    cur.execute(f"INSERT INTO [{table}] (ID, [{col}]) VALUES (?, ?)",
-                                (values.index(v) + 1, v))
+                    want_id = values.index(v) + 1
+                    if cur.execute(f"SELECT COUNT(*) FROM [{table}] WHERE ID = ?", want_id).fetchval():
+                        say(f"    !! {table}: ID {want_id} is already used by another status; add '{v}' by hand with ID {want_id}")
+                        ctx["manual"] += 1
+                        continue
+                    cur.execute(f"INSERT INTO [{table}] (ID, [{col}]) VALUES (?, ?)", (want_id, v))
                 else:
                     cur.execute(f"INSERT INTO [{table}] ([{col}]) VALUES (?)", (v,))
             n += 1
@@ -1061,7 +1066,7 @@ def step_schema_version(conn, apply: bool, ctx) -> int:
             cur.execute("CREATE TABLE T_HubSchema (SchemaVersion INTEGER, AppliedOn DATETIME, "
                         "AppliedBy TEXT(60), Remarks TEXT(255))")
     have = table_exists(conn, "T_HubSchema") and cur.execute(
-        "SELECT COUNT(*) FROM T_HubSchema WHERE SchemaVersion = ?", SCHEMA_VERSION).fetchval()
+        "SELECT COUNT(*) FROM T_HubSchema WHERE SchemaVersion >= ?", SCHEMA_VERSION).fetchval()   # an older tool never adds a stale row
     if have:
         say(f"    ok      version {SCHEMA_VERSION} recorded")
         return 0
@@ -1109,6 +1114,14 @@ def preflight(db: Path, apply: bool) -> List[str]:
         except Exception as e:  # noqa: BLE001
             problems.append(f"Cannot open the database: {e}")
     return problems
+
+
+def _open_by_others(db: Path) -> str:
+    for sfx in (".laccdb", ".ldb"):
+        lock = db.with_suffix(sfx)
+        if lock.exists() and lock.stat().st_size > 0:
+            return f"{lock.name} shows the database is open"
+    return ""
 
 
 def run_steps(conn, apply: bool, ctx) -> int:
@@ -1173,6 +1186,9 @@ def main(argv=None) -> int:
         if input("\nThis will modify the database (a backup is taken first). Type YES to continue: ").strip() != "YES":
             say("Cancelled - nothing changed.")
             return 2
+    if _open_by_others(db):      # the YES prompt can wait minutes: someone may have opened the file since the first check
+        say(f"STOP: {_open_by_others(db)} now. Close Access on every PC and stop the Hub, then run this again. Nothing changed.")
+        return 2
     backup_dir = Path(a.backup_dir) if a.backup_dir else db.parent
     backup_dir.mkdir(parents=True, exist_ok=True)
     backup = backup_dir / f"{db.stem}.backup-{stamp}{db.suffix}"
@@ -1199,6 +1215,14 @@ def main(argv=None) -> int:
                 conn = None
         except Exception:
             pass
+        for _ in range(8):           # our own connection's lock file takes a moment to go
+            if not _open_by_others(db):
+                break
+            time.sleep(0.5)
+        if _open_by_others(db):      # copying the backup over a file someone has open would corrupt it or lose their work
+            say(f"NOT restored: {_open_by_others(db)}. Close Access on every PC, then copy this backup over the database yourself: {backup}")
+            _write_report(a.report_dir, stamp)
+            return 1
         shutil.copy2(backup, db)
         say(f"Restored the database from the backup. Nothing was changed. (Backup kept: {backup})")
         _write_report(a.report_dir, stamp)

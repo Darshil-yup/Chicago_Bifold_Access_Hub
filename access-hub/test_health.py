@@ -24,7 +24,7 @@ def test_health_shape_and_no_auth():
     assert r.status_code == 200
     b = r.json()
     assert b["status"] in ("ok", "attention", "degraded")
-    assert set(b["queue"]) == {"pending", "needs_review", "synced", "discarded"}
+    assert set(b["queue"]) == {"pending", "oldest_pending_minutes", "needs_review", "synced", "discarded"}
     assert "reachable" in b["access"] and "locked" in b["access"]
     assert "auto_sync" in b and "uptime_seconds" in b
     # no PII

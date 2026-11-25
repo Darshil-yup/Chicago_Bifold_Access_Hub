@@ -51,6 +51,7 @@ LIST_TABLES = {
     "T_Invoice_ShipVia": ["Common Carrier", "FedEx Freight", "Customer Pickup", "Delivery", "Will-Call", "UPS Ground", "UPS NDA", "UPS 2nd Day"],
     "T_Invoice_ShipTerms": ["Prepaid and Add", "Collect", "N/A"],
 }
+LINKS = [("T_InvoiceLines", "fk_invoicelines_invoice", "Invoice_ID"), ("T_InvoicePayments", "fk_invoicepayments_invoice", "Invoice_ID")]
 DIRECTORY = ("Invoice Documents", r"Z:\Database\Invoice")
 SETTINGS = [("invoice_cc_percent", "3.4"), ("invoice_cc_fixed", "0.30"), ("invoice_freight_markup", "15"),
             ("invoice_suggest_number", "on"),
@@ -126,6 +127,16 @@ def apply_to(conn, log=print, write: bool = True) -> int:
             run(f"CREATE {'UNIQUE ' if unique else ''}INDEX [{idx}] ON [{name}] ({col})")
             log(f"{would}INDEX   {idx}")
             added += 1
+    for table, fk, col in LINKS:      # a line or payment must belong to a real invoice (no orphans after a delete)
+        have_table = table_exists(conn, table)
+        if have_table and fk in {r.index_name for r in cur.statistics(table) if r.index_name}:
+            continue
+        if have_table and cur.execute(f"SELECT COUNT(*) FROM [{table}] WHERE [{col}] IS NOT NULL AND [{col}] NOT IN (SELECT [ID] FROM [T_Invoices])").fetchone()[0]:
+            log(f"skip    {fk}: {table} has rows of no invoice; remove them in Access, then run this again")
+            continue
+        run(f"ALTER TABLE [{table}] ADD CONSTRAINT {fk} FOREIGN KEY ([{col}]) REFERENCES [T_Invoices] ([ID])")
+        log(f"{would}LINK    {table}.{col} -> T_Invoices.ID")
+        added += 1
     for name, values in LIST_TABLES.items():
         have_table = table_exists(conn, name)
         if not have_table:

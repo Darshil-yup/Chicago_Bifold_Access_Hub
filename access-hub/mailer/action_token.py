@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import time
+from datetime import datetime, timezone
 from typing import Optional
 import config
 
@@ -39,6 +40,10 @@ def generate_action_token(req_id: int, hours: float = 168.0, purpose: str = "",
     return f"{payload}.{mac}"
 
 
+# Every link made with the old password-derived key lived 7 days from before 2026-11-24, so none expires after this moment.
+_LEGACY_LAST_EXPIRY = int(datetime(2026, 12, 1, tzinfo=timezone.utc).timestamp())
+
+
 def verify_action_token(token: str, purpose: str = "", secret: Optional[str] = None) -> Optional[int]:
     """
     Verifies the action token. Returns req_id if valid and unexpired, else None.
@@ -61,8 +66,8 @@ def verify_action_token(token: str, purpose: str = "", secret: Optional[str] = N
     payload = f"{req_id}.{expiry}"
     keys = [secret.encode("utf-8")] if secret else [_secret()]
     legacy = getattr(config, "DASHBOARD_SECRET_LEGACY", "")
-    if not secret and legacy:                       # links mailed before the key stopped being derived from the password
-        keys.append(legacy.encode("utf-8"))
+    if not secret and legacy and expiry <= _LEGACY_LAST_EXPIRY:   # links mailed before the key stopped being derived from the password
+        keys.append(legacy.encode("utf-8"))      # (a link signed that way and expiring later cannot be one of those: refused)
     for key in keys:
         expected_mac = hmac.new(key, (purpose + payload).encode("utf-8"), hashlib.sha256).hexdigest()[:32]
         if hmac.compare_digest(mac, expected_mac):

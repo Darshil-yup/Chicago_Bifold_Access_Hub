@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { getStore } from "@netlify/blobs";
-import { OPTIONS, json, verifyToken, clip } from "../../lib/shared.mjs";
+import { OPTIONS, json, verifyToken, clip, nextRate } from "../../lib/shared.mjs";
 
 
 const DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
@@ -43,6 +43,9 @@ export default async (req) => {
   }
 
   const at = Date.now();
+  const rate = nextRate(await answers.get(`rate-${checked.id}`, { type: "json" }).catch(() => null), at);
+  if (!rate.allowed) return json({ error: "too_many" }, 429);
+  await answers.setJSON(`rate-${checked.id}`, rate.rec);
   await answers.setJSON(`dup-${fingerprint}`, { at });
   await answers.setJSON(`ans-${String(at).padStart(14, "0")}-${randomUUID()}`, {
     inquiry_id: checked.id, option: Number(key), reasons, note, at,

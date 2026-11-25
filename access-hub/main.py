@@ -457,8 +457,14 @@ def health():
             "SELECT ran_at, trigger, processed, succeeded, failed "
             "FROM sync_log WHERE processed > 0 ORDER BY id DESC LIMIT 1"
         ).fetchone()
+        oldest = conn.execute("SELECT MIN(created_at) FROM pending_transactions WHERE status = 'pending'").fetchone()[0]
     finally:
         conn.close()
+    try:    # minutes the oldest waiting row has waited: a thread that is alive but cannot reach Access shows up here
+        oldest_pending_min = int((datetime.now(timezone.utc) - datetime.fromisoformat(str(oldest).replace(" ", "T")).replace(
+            tzinfo=timezone.utc)).total_seconds() // 60) if oldest else 0
+    except ValueError:
+        oldest_pending_min = 0
 
     access_reachable = bool(config.ACCESS_DB_PATH) and Path(config.ACCESS_DB_PATH).exists()
     try:
@@ -496,7 +502,7 @@ def health():
     status_str = "ok"
     if not access_reachable or sync_worker_down or (access_reachable and not share.get("can_open", True)):
         status_str = "degraded"
-    elif needs_review:
+    elif needs_review or oldest_pending_min >= config.QUEUE_STALE_MINUTES:
         status_str = "attention"
 
     global _last_health_status
@@ -533,6 +539,7 @@ def health():
         "uptime_seconds": int((datetime.now(timezone.utc) - _STARTED_AT).total_seconds()),
         "queue": {
             "pending": counts.get("pending", 0),
+            "oldest_pending_minutes": max(0, oldest_pending_min),
             "needs_review": needs_review,
             "synced": counts.get("synced", 0),
             "discarded": counts.get("discarded", 0),

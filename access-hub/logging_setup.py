@@ -8,11 +8,25 @@ from __future__ import annotations
 
 import logging
 import logging.handlers
+import re
 from pathlib import Path
 
 import config
 
 _configured = False
+
+
+_SECRET_IN_URL = re.compile(r"((?:login_token|token|key)=)[^&\s\"']+", re.IGNORECASE)
+
+
+class _HideSecrets(logging.Filter):
+    """The access log prints the whole URL, and a few pages take a sign-in token in the query string: keep the value out of the file."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        text = record.getMessage()
+        if "=" in text:
+            record.msg, record.args = _SECRET_IN_URL.sub(r"\g<1>***", text), ()
+        return True
 
 
 def configure_logging() -> None:
@@ -34,6 +48,7 @@ def configure_logging() -> None:
 
     console = logging.StreamHandler()
     console.setFormatter(fmt)
+    console.addFilter(_HideSecrets())
     root.addHandler(console)
 
     if config.LOG_TO_FILE:
@@ -46,6 +61,7 @@ def configure_logging() -> None:
                 encoding="utf-8",
             )
             fileh.setFormatter(fmt)
+            fileh.addFilter(_HideSecrets())
             root.addHandler(fileh)
             logging.getLogger("hub").info("file logging -> %s", config.LOG_DIR)
         except OSError as e:  # e.g. read-only dir; keep console logging

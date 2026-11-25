@@ -194,6 +194,7 @@ PUBLIC_APP_URL: str = os.getenv("PUBLIC_APP_URL", "").strip()
 LEGACY_PIN_SECRET: str = os.getenv("LEGACY_PIN_SECRET", "chicago-bifold-default-secret")
 
 # Online-guessing limits for the 4-digit PIN keyspace.
+QUEUE_STALE_MINUTES: int = _int("QUEUE_STALE_MINUTES", 30)   # /health says "attention" when the oldest waiting row is older than this
 LOGIN_MAX_ATTEMPTS: int = _int("LOGIN_MAX_ATTEMPTS", 5)
 LOGIN_LOCKOUT_MINUTES: int = _int("LOGIN_LOCKOUT_MINUTES", 15)
 

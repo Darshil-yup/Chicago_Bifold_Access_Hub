@@ -11,6 +11,7 @@ for a few seconds).
 from __future__ import annotations
 
 import logging
+import threading
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Optional
 
@@ -418,7 +419,15 @@ def _all_numbers(be: Any) -> list:
     return rows
 
 
+_WRITE_LOCK = threading.Lock()   # shortcut: this process only; a second Hub on the same Access is not covered
+
+
 def create_part(payload: dict, *, force: bool = False, backend: Any = None) -> dict:
+    with _WRITE_LOCK:      # the duplicate check and the insert must not interleave with another create (double-click)
+        return _create_part(payload, force, backend)
+
+
+def _create_part(payload: dict, force: bool, backend: Any) -> dict:
     be = _be(backend)
     values = rules.clean(payload)
     missing = rules.check_required(values)

@@ -130,6 +130,9 @@ def _sqlite_path_from_url(url: str) -> str:
     return url
 
 
+_CACHE_TABLES = ("contacts", "part_cards", "finishes", "purchase_docs", "invoices")
+
+
 class MirrorStore:
     def __init__(self, db_url: Optional[str] = None):
         self.db_path = _sqlite_path_from_url(db_url or config.MIRROR_DB_URL)
@@ -238,14 +241,20 @@ class MirrorStore:
                 )
                 """
             )
-            self._conn.execute(
-                "CREATE TABLE IF NOT EXISTS contacts ("
-                "id INTEGER PRIMARY KEY, "
-                + ", ".join(f"{k} TEXT" for k in _contact_rules.KEYS if k not in ("payment_terms", "credit_limit"))
-                + ", payment_terms INTEGER, credit_limit REAL, active INTEGER DEFAULT 1, "
-                  "date_created TEXT, date_modified TEXT, created_by TEXT, modified_by TEXT, search_text TEXT DEFAULT ''"
-                + "".join(f", {c} TEXT DEFAULT ''" for c in _CONTACT_DERIVED) + ")")
-            self._conn.execute("CREATE INDEX IF NOT EXISTS idx_contacts_company ON contacts(company COLLATE NOCASE)")
+            # a cache table whose columns differ from what this version creates is dropped and refilled from Access
+            # (the mirror is disposable); CREATE IF NOT EXISTS alone never adds a column, so the first new key broke every write
+            scratch = sqlite3.connect(":memory:")
+            try:
+                self._create_cache_tables(scratch)
+                for t in _CACHE_TABLES:
+                    skip = set(_CONTACT_DERIVED) if t == "contacts" else set()     # these are added in place below, keeping the rows
+                    want = {r[1] for r in scratch.execute(f"PRAGMA table_info({t})")} - skip
+                    have = {r[1] for r in self._conn.execute(f"PRAGMA table_info({t})")} - skip
+                    if have and have != want:
+                        self._conn.execute(f"DROP TABLE {t}")
+            finally:
+                scratch.close()
+            self._create_cache_tables(self._conn)
             have_c = {r["name"] for r in self._conn.execute("PRAGMA table_info(contacts)")}
             missing = [c for c in _CONTACT_DERIVED if c not in have_c]
             for c in missing:   # mirror created before the per-field contact search
@@ -254,27 +263,38 @@ class MirrorStore:
                 for r in self._conn.execute("SELECT * FROM contacts").fetchall():
                     d = self._contact_derived(dict(r))
                     self._conn.execute(f"UPDATE contacts SET {', '.join(c + ' = :' + c for c in d)} WHERE id = :id", {**d, "id": r["id"]})
-            self._conn.execute(
-                "CREATE TABLE IF NOT EXISTS part_cards (id INTEGER PRIMARY KEY, "
-                + ", ".join(f"{c} TEXT DEFAULT ''" for c in _PART_TEXT)
-                + ", " + ", ".join(f"{c} INTEGER" for c in _PART_INT)
-                + ", " + ", ".join(f"{c} REAL" for c in _PART_REAL)
-                + ", search_text TEXT DEFAULT '')")
-            self._conn.execute("CREATE INDEX IF NOT EXISTS idx_part_cards_cbf ON part_cards(cbf_part_no COLLATE NOCASE)")
-            self._conn.execute("CREATE TABLE IF NOT EXISTS finishes (id INTEGER PRIMARY KEY, code TEXT, color TEXT, description TEXT, "
-                               "multiplier REAL, warranty TEXT, std_warranty TEXT, extended_warranty REAL, tubelite_setup_cost REAL)")
-            # the Purchasing list: the columns it filters and sorts on, plus the whole header as JSON (lines are read live from Access)
-            self._conn.execute("CREATE TABLE IF NOT EXISTS purchase_docs (id INTEGER PRIMARY KEY, doc_type_id INTEGER, doc_type TEXT DEFAULT '', "
-                               "doc_no TEXT DEFAULT '', vendor_id INTEGER, vendor TEXT DEFAULT '', project_id INTEGER, job TEXT DEFAULT '', "
-                               "status TEXT DEFAULT '', doc_date TEXT DEFAULT '', line_count INTEGER DEFAULT 0, total REAL DEFAULT 0, "
-                               "received INTEGER DEFAULT 0, date_created TEXT, date_modified TEXT, search_text TEXT DEFAULT '', data TEXT NOT NULL)")
-            self._conn.execute("CREATE INDEX IF NOT EXISTS idx_purchase_docs_no ON purchase_docs(doc_no COLLATE NOCASE)")
-            # the Invoice list: the columns it filters and sorts on, the job's outstanding balance, the whole header as JSON
-            self._conn.execute("CREATE TABLE IF NOT EXISTS invoices (id INTEGER PRIMARY KEY, inquiry_id INTEGER, invoice_type TEXT DEFAULT '', "
-                               "invoice_no TEXT DEFAULT '', invoice_date TEXT DEFAULT '', bill_to_id INTEGER, customer TEXT DEFAULT '', "
-                               "job TEXT DEFAULT '', status TEXT DEFAULT '', total_due REAL DEFAULT 0, balance REAL DEFAULT 0, "
-                               "date_created TEXT, date_modified TEXT, search_text TEXT DEFAULT '', data TEXT NOT NULL)")
-            self._conn.execute("CREATE INDEX IF NOT EXISTS idx_invoices_job ON invoices(inquiry_id)")
+
+    def _create_cache_tables(self, c) -> None:
+        """The tables that only cache what Access holds. One place, so a copy in memory can say what columns this version expects."""
+        c.execute(
+            "CREATE TABLE IF NOT EXISTS contacts ("
+            "id INTEGER PRIMARY KEY, "
+            + ", ".join(f"{k} TEXT" for k in _contact_rules.KEYS if k not in ("payment_terms", "credit_limit"))
+            + ", payment_terms INTEGER, credit_limit REAL, active INTEGER DEFAULT 1, "
+              "date_created TEXT, date_modified TEXT, created_by TEXT, modified_by TEXT, search_text TEXT DEFAULT ''"
+            + "".join(f", {c} TEXT DEFAULT ''" for c in _CONTACT_DERIVED) + ")")
+        c.execute("CREATE INDEX IF NOT EXISTS idx_contacts_company ON contacts(company COLLATE NOCASE)")
+        c.execute(
+            "CREATE TABLE IF NOT EXISTS part_cards (id INTEGER PRIMARY KEY, "
+            + ", ".join(f"{c} TEXT DEFAULT ''" for c in _PART_TEXT)
+            + ", " + ", ".join(f"{c} INTEGER" for c in _PART_INT)
+            + ", " + ", ".join(f"{c} REAL" for c in _PART_REAL)
+            + ", search_text TEXT DEFAULT '')")
+        c.execute("CREATE INDEX IF NOT EXISTS idx_part_cards_cbf ON part_cards(cbf_part_no COLLATE NOCASE)")
+        c.execute("CREATE TABLE IF NOT EXISTS finishes (id INTEGER PRIMARY KEY, code TEXT, color TEXT, description TEXT, "
+                           "multiplier REAL, warranty TEXT, std_warranty TEXT, extended_warranty REAL, tubelite_setup_cost REAL)")
+        # the Purchasing list: the columns it filters and sorts on, plus the whole header as JSON (lines are read live from Access)
+        c.execute("CREATE TABLE IF NOT EXISTS purchase_docs (id INTEGER PRIMARY KEY, doc_type_id INTEGER, doc_type TEXT DEFAULT '', "
+                           "doc_no TEXT DEFAULT '', vendor_id INTEGER, vendor TEXT DEFAULT '', project_id INTEGER, job TEXT DEFAULT '', "
+                           "status TEXT DEFAULT '', doc_date TEXT DEFAULT '', line_count INTEGER DEFAULT 0, total REAL DEFAULT 0, "
+                           "received INTEGER DEFAULT 0, date_created TEXT, date_modified TEXT, search_text TEXT DEFAULT '', data TEXT NOT NULL)")
+        c.execute("CREATE INDEX IF NOT EXISTS idx_purchase_docs_no ON purchase_docs(doc_no COLLATE NOCASE)")
+        # the Invoice list: the columns it filters and sorts on, the job's outstanding balance, the whole header as JSON
+        c.execute("CREATE TABLE IF NOT EXISTS invoices (id INTEGER PRIMARY KEY, inquiry_id INTEGER, invoice_type TEXT DEFAULT '', "
+                           "invoice_no TEXT DEFAULT '', invoice_date TEXT DEFAULT '', bill_to_id INTEGER, customer TEXT DEFAULT '', "
+                           "job TEXT DEFAULT '', status TEXT DEFAULT '', total_due REAL DEFAULT 0, balance REAL DEFAULT 0, "
+                           "date_created TEXT, date_modified TEXT, search_text TEXT DEFAULT '', data TEXT NOT NULL)")
+        c.execute("CREATE INDEX IF NOT EXISTS idx_invoices_job ON invoices(inquiry_id)")
 
     # ── meta ────────────────────────────────────────────────────────────────
     def set_meta(self, key: str, value: Any) -> None:

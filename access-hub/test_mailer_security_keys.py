@@ -28,7 +28,11 @@ def test_action_links_mailed_under_the_old_password_derived_key_still_verify(mon
     monkeypatch.setattr(config, "DASHBOARD_SECRET", "new" * 20)
     monkeypatch.setattr(config, "DASHBOARD_SECRET_LEGACY", "cbf-hub::demo-pass")
     old = action_token.generate_action_token(7, secret="cbf-hub::demo-pass")
+    monkeypatch.setattr(action_token, "_LEGACY_LAST_EXPIRY", 2 ** 40)          # the real cutoff is a fixed date; make "now" count as before it
     assert action_token.verify_action_token(old) == 7
+    monkeypatch.setattr(action_token, "_LEGACY_LAST_EXPIRY", 0)                # a link signed the old way but expiring after the cutoff
+    assert action_token.verify_action_token(old) is None                       # cannot be one that was mailed: refused
+    monkeypatch.setattr(action_token, "_LEGACY_LAST_EXPIRY", 2 ** 40)
     assert action_token.verify_action_token(old[:-1] + ("0" if old[-1] != "0" else "1")) is None
     monkeypatch.setattr(config, "DASHBOARD_SECRET_LEGACY", "")
     assert action_token.verify_action_token(old) is None

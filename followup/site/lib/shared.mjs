@@ -36,6 +36,13 @@ export function clip(text, n) {
   return String(text ?? "").split(/\s+/).filter(Boolean).join(" ").slice(0, n);
 }
 
+// At most `max` stored answers per link per window: a forwarded link cannot be used to flood the office with alert e-mails.
+export function nextRate(rec, now, windowMs = 60 * 60 * 1000, max = 5) {
+  const open = rec && now - rec.since < windowMs;
+  if (open && rec.count >= max) return { allowed: false, rec };
+  return { allowed: true, rec: open ? { since: rec.since, count: rec.count + 1 } : { since: now, count: 1 } };
+}
+
 export function bearerOk(req, key) {
   const h = req.headers.get("authorization") || "";
   return Boolean(key) && h.startsWith("Bearer ") && safeEqual(h.slice(7).trim(), key);
