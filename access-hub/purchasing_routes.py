@@ -78,7 +78,7 @@ def _line_out(ln: dict) -> dict:
     """A line with the part number, description and unit name the grid shows (from the Parts mirror and the lookups)."""
     part = mirror_store().get_part_card(ln["part_id"]) if ln.get("part_id") else None
     uom = next((u["name"] for u in _lookups().get("uoms", []) if u["id"] == ln.get("uom_id")), "")
-    return {**ln, "cbf_part_no": (part or {}).get("cbf_part_no") or "", "vendor_part_no": (part or {}).get("vendor_part_no") or "",
+    return {**ln, "cbf_part_no": (part or {}).get("cbf_part_no") or "", "vendor_part_no": (part or {}).get("vendor_part_no") or "", "finish_code": (part or {}).get("finish_code") or "",
             "part_description": (part or {}).get("part_description") or "", "uom": uom}
 
 
