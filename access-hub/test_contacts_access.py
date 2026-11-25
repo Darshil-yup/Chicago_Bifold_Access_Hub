@@ -266,3 +266,19 @@ def test_references_issues_one_count_query_per_pair(monkeypatch):
     assert len(sqls) == len(ca.REFERENCE_COLUMNS)
     for t, c in ca.REFERENCE_COLUMNS:
         assert f"SELECT COUNT(*) FROM {t} WHERE {c} = ?" in sqls
+
+
+def test_two_simultaneous_creates_of_the_same_contact_make_only_one(mem):
+    """A double-click sends two saves at once: the duplicate check and the insert must not interleave."""
+    import threading
+    out = []
+
+    def go():
+        try:
+            out.append(_new())
+        except ca.DuplicateError:
+            out.append("duplicate")
+    ts = [threading.Thread(target=go) for _ in range(6)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    assert len(mem.rows) == 1 and out.count("duplicate") == 5

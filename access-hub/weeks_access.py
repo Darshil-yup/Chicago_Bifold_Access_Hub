@@ -9,6 +9,7 @@ A change made in Access (setting a week back to open, unlocking it) reaches the 
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from datetime import datetime
 from typing import Any, Optional
@@ -139,7 +140,15 @@ def _just_written(key) -> bool:
     return at is not None and time.monotonic() - at < RECENT_SECONDS
 
 
+_FLUSH_LOCK = threading.Lock()   # request threads and the refresh both flush; two at once could each insert the same new row
+
+
 def flush() -> int:
+    with _FLUSH_LOCK:
+        return _flush()
+
+
+def _flush() -> int:
     """Write every changed row to Access. Never raises: what cannot be written now stays marked for the next refresh."""
     backend = get_backend()
     if backend is None:
@@ -197,8 +206,10 @@ def sync_cache() -> Optional[dict]:
                                  "decided_by = ?, note = ?, total_hours = ? WHERE id = ?",
                                  (r["status"], r["unlocked"], r["submitted_at"], r["submitted_by"], r["decided_at"], r["decided_by"],
                                   r["note"], r["total_hours"], mine["id"]))
+            if have and not theirs:
+                logger.warning("Access returned no weekly sign-off rows but the Hub holds %d: nothing is deleted (restored backup?)", len(have))
             for key, mine in have.items():
-                if key not in seen and not mine["access_dirty"] and not _just_written(key):
+                if theirs and key not in seen and not mine["access_dirty"] and not _just_written(key):
                     conn.execute("DELETE FROM week_status WHERE id = ?", (mine["id"],))     # removed in Access
         return {"rows": len(theirs)}
     finally:

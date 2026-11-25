@@ -555,6 +555,20 @@ def enqueue_email(
         conn.close()
 
 
+def requeue_interrupted(db_path: Optional[str] = None) -> int:
+    """At startup nothing of this process is sending, so any row still 'sending' was cut off by a restart: queue it again.
+    (If the mail server had already taken it, the recipient may get it twice; losing a quote or follow-up is worse.)"""
+    conn = get_connection(db_path)
+    try:
+        with conn:
+            n = conn.execute("UPDATE email_outbox SET status = 'queued' WHERE status = 'sending'").rowcount
+    finally:
+        conn.close()
+    if n:
+        logger.warning("%d e-mail(s) were left 'sending' by a restart and are queued again", n)
+    return n
+
+
 def claim_next_batch(limit: int = 10, db_path: Optional[str] = None) -> list[sqlite3.Row]:
     """
     Atomically claims queued items ready to be delivered by marking them as 'sending'.

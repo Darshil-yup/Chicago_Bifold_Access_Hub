@@ -30,7 +30,7 @@ _MIGRATION_COLUMNS = {
 
 def get_db_connection():
     """Returns a SQLite connection with Row factory enabled."""
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=15)   # wait for a busy writer instead of failing after 5 s
     conn.row_factory = sqlite3.Row
     return conn
 

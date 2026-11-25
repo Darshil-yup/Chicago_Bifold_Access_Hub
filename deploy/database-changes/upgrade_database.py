@@ -731,6 +731,24 @@ def step_timeoff_balances(conn, apply: bool, ctx) -> int:
         n += 1
     else:
         say(f"    ok      {TIMEOFF_BALANCES}")
+        # a table made by an earlier run or by hand may lack the index or the link: each is checked on every run
+        idx = f"idx_{TIMEOFF_BALANCES}_emp_year"
+        if idx not in {r.index_name for r in cur.statistics(TIMEOFF_BALANCES) if r.index_name}:
+            dup = cur.execute(f"SELECT COUNT(*) FROM (SELECT Employee_ID FROM [{TIMEOFF_BALANCES}] GROUP BY Employee_ID, BalanceYear "
+                              "HAVING COUNT(*) > 1)").fetchone()[0]
+            if dup:
+                say(f"    !! {TIMEOFF_BALANCES} has {dup} worker/year pair(s) twice: fix them in Access, then run this again (index not added)")
+            else:
+                say(f"    {'INDEX  ' if apply else 'would index'} {idx} (one row per worker and year)")
+                if apply:
+                    cur.execute(f"CREATE UNIQUE INDEX {idx} ON [{TIMEOFF_BALANCES}] (Employee_ID, BalanceYear)")
+                n += 1
+        if "fk_balance_employee" not in _fk_names(conn, TIMEOFF_BALANCES):
+            say(f"    {'LINK   ' if apply else 'would link'} {TIMEOFF_BALANCES}.Employee_ID -> T_Contacts.ID")
+            if apply:
+                cur.execute(f"ALTER TABLE [{TIMEOFF_BALANCES}] ADD CONSTRAINT fk_balance_employee "
+                            f"FOREIGN KEY (Employee_ID) REFERENCES T_Contacts (ID)")
+            n += 1
 
     if not table_exists(conn, TIMEOFF_POLICY):
         say(f"    {'CREATE ' if apply else 'would create'} {TIMEOFF_POLICY}  (PolicyName, PolicyValue, PolicyText, Description)")

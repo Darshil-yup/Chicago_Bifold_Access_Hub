@@ -303,3 +303,45 @@ def test_access_itself_refuses_a_second_invoice_with_the_same_number(be):
                                "status": "Draft"}, [], "test")      # straight to the backend: skips the Hub's own check
     finally:
         be.delete_invoice(row["id"])
+
+
+def test_a_half_seeded_list_is_finished_but_an_edited_one_is_left_alone(tmp_path, capsys):
+    path = tmp_path / "seed.accdb"
+    shutil.copy2(SCRATCH, path)
+    assert tool.main(["--be", str(path), "--no-backup"]) == 0
+    conn = _factory(path)()
+    try:
+        cur = conn.cursor()
+        cur.execute("DELETE FROM [T_Invoice_ShipTerms] WHERE [Name] = 'Collect'")                    # a run cut off part-way
+        cur.execute("DELETE FROM [T_Invoice_ShipVia]")
+        cur.execute("INSERT INTO [T_Invoice_ShipVia] ([Name]) VALUES ('Our own truck')")             # the client's own list
+    finally:
+        conn.close()
+    capsys.readouterr()
+    assert tool.main(["--be", str(path), "--no-backup"]) == 0
+    conn = _factory(path)()
+    try:
+        cur = conn.cursor()
+        assert {r[0] for r in cur.execute("SELECT [Name] FROM [T_Invoice_ShipTerms]").fetchall()} == {"Prepaid and Add", "Collect", "N/A"}
+        assert [r[0] for r in cur.execute("SELECT [Name] FROM [T_Invoice_ShipVia]").fetchall()] == ["Our own truck"]
+    finally:
+        conn.close()
+
+
+def test_the_upgrade_adds_a_missing_balance_index_and_link_to_an_older_table(tmp_path):
+    sys.path.insert(0, str(Path(__file__).parent.parent / "deploy" / "database-changes"))
+    import upgrade_database as up
+    path = tmp_path / "bal.accdb"
+    shutil.copy2(SCRATCH, path)
+    conn = _factory(path)()
+    try:
+        if not up.table_exists(conn, up.TIMEOFF_LOG):
+            pytest.skip("scratch database has no time-off table")
+        assert up.step_timeoff_balances(conn, True, {"manual": 0}) >= 0
+        cur = conn.cursor()
+        cur.execute(f"DROP INDEX idx_{up.TIMEOFF_BALANCES}_emp_year ON [{up.TIMEOFF_BALANCES}]")
+        assert up.step_timeoff_balances(conn, False, {"manual": 0}) == 1                                      # the preview sees the missing index
+        assert up.step_timeoff_balances(conn, True, {"manual": 0}) == 1
+        assert up.step_timeoff_balances(conn, False, {"manual": 0}) == 0                                      # and it is back
+    finally:
+        conn.close()

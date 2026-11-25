@@ -68,6 +68,11 @@ def _has_duplicates(cur, table: str, col: str) -> bool:
     return bool(cur.execute(f"SELECT COUNT(*) FROM (SELECT {col} FROM [{table}] WHERE {col} IS NOT NULL GROUP BY {col} HAVING COUNT(*) > 1)").fetchone()[0])
 
 
+def _seeded_by_client(cur, name: str, values) -> bool:
+    """True when the list holds values that are not ours: the client edited it, so it is left alone."""
+    return any(r[0] not in values for r in cur.execute(f"SELECT [Name] FROM [{name}]").fetchall())
+
+
 def table_exists(conn, name: str) -> bool:
     return any(True for _ in conn.cursor().tables(table=name, tableType="TABLE"))
 
@@ -127,10 +132,17 @@ def apply_to(conn, log=print, write: bool = True) -> int:
             run(f"CREATE TABLE [{name}] ([ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Name] TEXT(100))")
             log(f"{would}CREATE  {name}")
             added += 1
-        if not have_table or cur.execute(f"SELECT COUNT(*) FROM [{name}]").fetchone()[0] == 0:   # seed only an empty list: never re-add what the client deleted... or edited
+        count = cur.execute(f"SELECT COUNT(*) FROM [{name}]").fetchone()[0] if have_table else 0
+        if count == 0:   # seed only an empty list: never re-add what the client deleted... or edited
             for v in values:
                 run(f"INSERT INTO [{name}] ([Name]) VALUES (?)", (v,))
             log(f"{would}ADD     {len(values)} values in {name}")
+            added += 1
+        elif count < len(values) and write and not _seeded_by_client(cur, name, values):
+            have_names = {r[0] for r in cur.execute(f"SELECT [Name] FROM [{name}]").fetchall()}
+            for v in (v for v in values if v not in have_names):   # a run cut off part-way: finish the list
+                run(f"INSERT INTO [{name}] ([Name]) VALUES (?)", (v,))
+            log(f"ADD     the missing values in {name}")
             added += 1
     now = dt.datetime.now().replace(microsecond=0)
     if table_exists(conn, "T_Directory"):

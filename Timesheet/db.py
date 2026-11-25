@@ -55,7 +55,7 @@ MAX_ROWS_PER_WEEK = 25
 
 def get_connection(db_path: str | None = None) -> sqlite3.Connection:
     """A connection with Row factory and foreign keys on."""
-    conn = sqlite3.connect(db_path or DB_PATH, check_same_thread=False)
+    conn = sqlite3.connect(db_path or DB_PATH, check_same_thread=False, timeout=15)   # wait for a busy writer instead of failing after 5 s
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn

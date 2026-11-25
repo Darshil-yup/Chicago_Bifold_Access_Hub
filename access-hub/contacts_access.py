@@ -9,6 +9,7 @@ a few seconds).
 from __future__ import annotations
 
 import logging
+import threading
 from datetime import datetime
 from typing import Any, Optional
 
@@ -139,7 +140,9 @@ class AccessBackend:
             cur.execute(f"INSERT INTO T_Contacts ({', '.join(f'[{c}]' for c in cols)}) VALUES ({', '.join('?' for _ in cols)})", args)
             conn.commit()
             # The ODBC driver does not return the new AutoNumber reliably, so find the row we just made (same pattern as resolvers.py).
-            r = cur.execute("SELECT MAX(ID) FROM T_Contacts WHERE CreatedBy = ? AND DateCreated = ?", (user, now)).fetchone()
+            r = cur.execute("SELECT @@IDENTITY").fetchone()          # this connection's own new id
+            if r is None or not r[0]:
+                r = cur.execute("SELECT MAX(ID) FROM T_Contacts WHERE CreatedBy = ? AND DateCreated = ?", (user, now)).fetchone()
             if r is None or r[0] is None:
                 raise SavedNotReread(user)
             row = self._read(cur, int(r[0]))
@@ -416,7 +419,15 @@ def _be(backend: Any = None):
 
 # ── service ────────────────────────────────────────────────────────────────
 
+_WRITE_LOCK = threading.Lock()   # shortcut: this process only; a second Hub on the same Access is not covered
+
+
 def create_contact(payload: dict, *, force: bool = False, backend: Any = None) -> dict:
+    with _WRITE_LOCK:      # the duplicate check and the insert must not interleave with another create (double-click)
+        return _create_contact(payload, force, backend)
+
+
+def _create_contact(payload: dict, force: bool, backend: Any) -> dict:
     be = _be(backend)
     values = rules.clean(payload)
     missing = rules.check_required(values, creating=True)

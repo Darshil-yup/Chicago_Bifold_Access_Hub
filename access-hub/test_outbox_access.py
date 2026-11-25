@@ -152,3 +152,20 @@ def test_an_email_written_before_the_first_sync_does_not_stop_the_old_ones_being
     outbox_access._recent.clear()
     outbox_access.sync_cache()
     assert {r["id"] for r in b.rows} == {old, new} and {r["id"] for r in email_store.get_outbox()} == {old, new}
+
+
+def _local_status(i):
+    c = email_store.get_connection()
+    try:
+        return c.execute("SELECT status FROM email_outbox WHERE id = ?", (i,)).fetchone()[0]
+    finally:
+        c.close()
+
+
+def test_a_restart_queues_mail_left_sending_again(access):
+    i = _queue()
+    email_store.claim_next_batch(5)                       # cut off mid-send: the row stays 'sending'
+    assert _local_status(i) == "sending"
+    assert email_store.requeue_interrupted() == 1
+    assert _local_status(i) == "queued"
+    assert email_store.requeue_interrupted() == 0

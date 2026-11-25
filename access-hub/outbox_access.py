@@ -15,6 +15,7 @@ its existing outbox up once.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from datetime import datetime
 from typing import Any, Optional
@@ -194,7 +195,15 @@ def _just_written(email_id: int) -> bool:
     return at is not None and time.monotonic() - at < RECENT_SECONDS
 
 
+_FLUSH_LOCK = threading.Lock()   # request threads and the refresh both flush; two at once could each insert the same new row
+
+
 def flush() -> int:
+    with _FLUSH_LOCK:
+        return _flush()
+
+
+def _flush() -> int:
     """Write every changed outbox row to Access. Never raises: what cannot be written now stays marked for the next refresh."""
     backend = get_backend()
     if backend is None:

@@ -355,3 +355,19 @@ def test_a_supervisor_only_reads_other_peoples_data_and_signs_off_weeks():
     c = tdb.get_connection()
     assert c.execute("SELECT COUNT(*) FROM clock_events WHERE employee = 'James Dick'").fetchone()[0] == before
     c.execute("DELETE FROM clock_events WHERE employee = 'Joyce Mielcarek'"); c.commit(); c.close()
+
+
+def test_an_empty_answer_from_access_does_not_wipe_the_signed_off_weeks():
+    """A restored backup or a truncated table must not unlock every approved week on the next refresh."""
+    weeks_access.set_backend(weeks_access.MemoryBackend())
+    c = tdb.get_connection()
+    with c:
+        c.execute("INSERT INTO week_status (employee, week_start, status, unlocked, access_dirty, updated_at) "
+                  "VALUES ('James Dick', ?, 'Submitted', 0, 0, '2000-01-01 00:00:00.000000')", (WEEK.isoformat(),))
+    c.close()
+    weeks_access.sync_cache()
+    c = tdb.get_connection()
+    try:
+        assert c.execute("SELECT COUNT(*) FROM week_status WHERE employee = 'James Dick'").fetchone()[0] == 1
+    finally:
+        c.close()

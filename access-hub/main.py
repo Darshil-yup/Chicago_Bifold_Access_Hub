@@ -169,6 +169,11 @@ async def lifespan(app: FastAPI):
     except Exception:  # noqa: BLE001 - the PTO page is optional; never block startup
         log.exception("time-off data not read from Access at startup")
     init_email_db()
+    try:
+        from mailer.email_store import requeue_interrupted
+        requeue_interrupted()
+    except Exception:  # noqa: BLE001 - never block startup
+        log.exception("could not queue interrupted e-mails again")
     init_reminder_db()
     try:
         import email_access

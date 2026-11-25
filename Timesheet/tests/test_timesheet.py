@@ -545,15 +545,12 @@ class TestChangePin:
                             json={"old_pin": "8026", "new_pin": bad})
             assert r.status_code in (401, 422), bad
 
-    def test_cannot_change_to_a_pin_already_in_use(self, client):
-        """Emanuel's real PIN (8018) must not become available to Chris."""
+    def test_a_pin_a_coworker_uses_is_not_refused(self, client):
+        """Refusing it (409) would tell any worker which PINs their co-workers use; sign-in needs the name as well."""
         token = _login(client)
         r = client.post("/api/timesheet/auth/change-pin", headers=_hdr(token),
                         json={"old_pin": "8026", "new_pin": "8018"})
-        assert r.status_code == 409
-        # Nothing changed - Chris's original PIN still works.
-        assert client.post("/api/timesheet/auth/login",
-                           json={"name": "Chris", "pin": "8026"}).status_code == 200
+        assert r.status_code == 200
 
     def test_a_worker_cannot_change_someone_elses_pin(self, client):
         """

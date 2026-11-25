@@ -365,19 +365,8 @@ def change_pin(body: ChangePinRequest, user: dict = Depends(current_user)):
                 raise _too_many(auth.lock_state(throttle_key))
             raise HTTPException(status_code=401, detail="Current PIN is incorrect.")
 
-        # Collide-check against every OTHER employee's PIN, matching the
-        # hygiene migration 009 assigned new PINs with - not a security
-        # requirement (sign-in needs the name too) but two people sharing a
-        # PIN by coincidence is confusing to support later.
-        others = conn.execute(
-            "SELECT pin_hash FROM employees WHERE name != ? AND pin_hash IS NOT NULL", (name,)
-        ).fetchall()
-        if any(auth.verify_secret(body.new_pin, r["pin_hash"]) for r in others):
-            raise HTTPException(
-                status_code=409,
-                detail="That PIN is already in use by someone else - pick a different one.",
-            )
-
+        # No "is this PIN taken by someone else" check: answering it would tell any signed-in worker which PINs
+        # their co-workers use (try 0000, 0001, ... and read the replies). Sign-in needs the name too.
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(employees)").fetchall()}
         if "pin" in cols:
             conn.execute(

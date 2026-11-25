@@ -1,5 +1,6 @@
 import json
 import sys
+import time
 import argparse
 from datetime import datetime, timezone
 from typing import Dict, Any, Union, List, Optional
@@ -425,7 +426,7 @@ def _sync_one_pending(
     }
 
     if result["success"]:
-        result["sqlite_updated"] = mark_row_synced_in_sqlite(row_id, sync_run_id, access_doc_id)
+        result["sqlite_updated"] = _mark_synced_patiently(row_id, sync_run_id, access_doc_id)
     else:
         # Records status (needs_review vs pending), attempts, last_error.
         result["new_status"] = record_failure_in_sqlite(
@@ -433,6 +434,19 @@ def _sync_one_pending(
         )
 
     return result
+
+
+def _mark_synced_patiently(row_id, sync_run_id, access_doc_id) -> bool:
+    """The Access write is already committed, so a busy local database must not turn into "the connection broke, write it again":
+    try the mark a few times and, if it still fails, report it instead of raising into the batch's retry."""
+    for attempt in range(4):
+        try:
+            return mark_row_synced_in_sqlite(row_id, sync_run_id, access_doc_id)
+        except Exception as e:  # noqa: BLE001 - sqlite3.OperationalError (locked) and the like
+            print(f"   [MARK RETRY] Queue ID #{row_id} written to Access but not marked yet ({e}); try {attempt + 1}/4", file=sys.stderr)
+            time.sleep(0.5 * (attempt + 1))
+    print(f"   [MARK FAILED] Queue ID #{row_id} IS in Access (doc {access_doc_id}) but still shows pending here: check before syncing again", file=sys.stderr)
+    return False
 
 
 def _create_sync_log(trigger: str) -> Optional[int]:
@@ -550,15 +564,16 @@ def _sync_all_pending(trigger: str = "manual") -> Dict[str, Any]:
         # otherwise fill up with "0/0/0" rows every auto-sync tick.
         return {"total_processed": 0, "succeeded": 0, "failed": 0, "results": []}
 
+    # ── Open ONE shared Access connection for the entire batch ───────────────
+    # (before the run row: with Access down this raises, and no empty "0/0/0" run is left in the history)
+    access_conn = get_access_connection()  # autocommit=True
+
     # Open the run row now so every transaction below can point back to it.
     run_id = _create_sync_log(trigger)
 
     results   = []
     succeeded = 0
     failed    = 0
-
-    # ── Open ONE shared Access connection for the entire batch ───────────────
-    access_conn = get_access_connection()  # autocommit=True
 
     for row in rows:
         row_id = row["id"]
