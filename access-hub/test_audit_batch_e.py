@@ -83,3 +83,26 @@ def test_a_blank_login_is_a_wrong_login_not_a_server_error():
     assert r.status_code == 303 and "Incorrect" in r.headers["location"]
     r = TestClient(main.app).post("/login", data={"username": "Someone", "password": ""}, follow_redirects=False)
     assert r.status_code == 303 and "Incorrect" in r.headers["location"]
+
+
+def test_the_dashboard_still_opens_when_access_cannot_be_reached(monkeypatch):
+    from database import get_db_connection, init_db
+    init_db()
+    conn = get_db_connection()
+    with conn:
+        qid = conn.execute("INSERT INTO pending_transactions (transaction_type, payload, employee_name, created_at, synced) "
+                           "VALUES ('mto', '{\"items\": []}', 'ZZ Down', '2026-11-29T10:00:00+00:00', 0)").lastrowid
+    conn.close()
+
+    def down(*a, **k):
+        raise RuntimeError("ACCESS_DB_PATH is not set")
+    monkeypatch.setattr(main, "preview_transaction", down)
+    monkeypatch.setattr(main, "_cached_preview", lambda *a: None)
+    try:
+        data = main.fetch_dashboard_data_dict()
+        assert "Preview not available" in str(data)
+    finally:
+        conn = get_db_connection()
+        with conn:
+            conn.execute("DELETE FROM pending_transactions WHERE id = ?", (qid,))
+        conn.close()

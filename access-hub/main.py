@@ -977,8 +977,13 @@ def fetch_dashboard_data_dict() -> dict:
                         preview = preview_transaction(ttype, raw_payload, employee_name=emp_name, shared_conn=access_conn)
                     except Exception as prev_err:
                         print(f"[DASHBOARD] Preview error on row #{row['id']} with shared connection: {prev_err}. Retrying standalone...", file=sys.stderr)
-                        preview = preview_transaction(ttype, raw_payload, employee_name=emp_name)
-                    _store_preview(row["id"], digest, preview)
+                        try:
+                            preview = preview_transaction(ttype, raw_payload, employee_name=emp_name)
+                        except Exception as again:  # Access down: show the queue without a preview instead of a 500 page
+                            preview = {"transaction_type": ttype, "target_table": None, "resolved_fields": {}, "unresolved_fields": [],
+                                       "blockers": [f"Preview not available: {again}"], "would_succeed": False, "raw_payload": raw_payload}
+                    if preview.get("target_table") is not None or not preview.get("blockers"):
+                        _store_preview(row["id"], digest, preview)     # never cache the 'Access is down' placeholder
 
                 if row_status != "pending":
                     preview = dict(preview)
