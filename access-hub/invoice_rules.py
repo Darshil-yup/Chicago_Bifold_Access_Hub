@@ -1,0 +1,421 @@
+"""
+Invoice rules that need no database: the header, line and payment fields, how input is cleaned, what a save needs, the money (line
+amounts, subtotal, deposit, freight, the typed tax, the card fee, the total due), the number suggestion, status changes, the job
+balance, the names a row shows, the settings and where the PDF is filed. Used by invoice_access (writes), the mirror refresh and
+invoice_routes. Nothing here reads or writes Access or the disk.
+
+Money is Decimal everywhere (never float) and rounds half-up to cents; each line amount is rounded first and the totals are added up
+from the rounded lines, like the workbook. Two rules are kept in one function each so a later change touches one place:
+tax_amount() (v1: the amount typed by hand, nothing calculated) and suggest_invoice_no() (v1: highest plain number + 1).
+"""
+from __future__ import annotations
+
+from datetime import date, datetime
+from decimal import ROUND_HALF_UP, ROUND_UP, Decimal, InvalidOperation
+from pathlib import Path
+from typing import Iterable, Optional
+
+from contact_documents import BadName, sanitize_name
+from purchasing_rules import parse_date
+
+ZERO, CENT, UNIT = Decimal("0"), Decimal("0.01"), Decimal("0.0001")   # Access Currency keeps four decimals
+DEPOSIT, FINAL, CARD = "Deposit", "Final", "Credit Card"
+TYPES = (DEPOSIT, FINAL, CARD)
+STATUSES = ("Draft", "Issued", "Paid", "Void")
+NEXT_STATUS = {"Draft": ("Issued", "Void"), "Issued": ("Draft", "Paid", "Void"), "Paid": ("Issued",), "Void": ()}
+LOCKED_EDITABLE = ("status", "notes")            # all an Issued, Paid or Void invoice still lets you change
+DEFAULT_SHIP_VIA = "Will-Call"
+COMPANY_HEADER = ("Chicago BiFold\n2640 Condit St. - Highland, IN 46322\n(708) 532-4365 - www.chicagobifold.com\n"
+                  "Fax (219) 315-0196 - info@chicagobifold.com")
+# T_Hub_Settings name -> (key, default). A missing or unreadable value uses the default.
+SETTINGS = {"invoice_cc_percent": ("cc_percent", Decimal("3.4")), "invoice_cc_fixed": ("cc_fixed", Decimal("0.30")),
+            "invoice_freight_markup": ("freight_markup", Decimal("15")), "invoice_suggest_number": ("suggest_number", True),
+            "invoice_company_header": ("company_header", COMPANY_HEADER)}
+
+# (api key, Access column, kind, max length or None). kinds: lookup (positive id), type, text, date, money, number, percent, status
+FIELDS = [
+    ("inquiry_id", "Inquiry_ID", "lookup", None), ("invoice_type", "InvoiceType", "type", None), ("invoice_no", "Invoice_No", "text", 50),
+    ("invoice_date", "Invoice_Date", "date", None), ("bill_to_id", "BillTo_ID", "lookup", None), ("ship_to_id", "ShipTo_ID", "lookup", None),
+    ("attention", "Attention", "text", 255), ("project_line1", "ProjectLine1", "text", 255), ("project_line2", "ProjectLine2", "text", 255),
+    ("project_line3", "ProjectLine3", "text", 255), ("customer_po", "Customer_PO", "text", 255), ("ship_via", "ShipVia", "text", 100),
+    ("freight_terms", "FreightTerms", "text", 100), ("non_taxable", "NonTaxable", "money", None), ("tax_state", "TaxState", "percent", None),
+    ("tax_county", "TaxCounty", "percent", None), ("tax_district", "TaxDistrict", "percent", None), ("tax_amount", "TaxAmount", "money", None),
+    ("freight_cost", "FreightCost", "money", None), ("freight_markup", "FreightMarkup", "percent", None),
+    ("previous_payments", "PreviousPayments", "money", None), ("cc_percent", "CCPercent", "percent", None), ("cc_fixed", "CCFixed", "money", None),
+    ("notes", "Notes", "text", None), ("status", "Status", "status", None),
+]
+COMPUTED = [("subtotal", "Subtotal"), ("freight_billed", "FreightBilled"), ("cc_charge", "CCCharge"), ("total_due", "TotalDue")]
+LINE_FIELDS = [("qty", "Qty", "number", None), ("description", "Description", "text", None), ("unit_price", "Unit_Price", "money", None),
+               ("notes", "Notes", "text", None)]
+PAYMENT_FIELDS = [("inquiry_id", "Inquiry_ID", "lookup", None), ("invoice_id", "Invoice_ID", "lookup", None), ("pay_date", "Pay_Date", "date", None),
+                  ("amount", "Amount", "money", None), ("reference", "Reference", "text", 255)]
+KEYS = [f[0] for f in FIELDS]
+COLUMN_OF = {**{f[0]: f[1] for f in FIELDS}, **dict(COMPUTED)}
+KIND = {**{f[0]: f[2] for f in FIELDS}, **{k: "money" for k, _ in COMPUTED}}
+LINE_KEYS = [f[0] for f in LINE_FIELDS]
+LINE_COLUMN_OF = {**{f[0]: f[1] for f in LINE_FIELDS}, "item_no": "Item_No", "amount": "Amount"}
+LINE_KIND = {f[0]: f[2] for f in LINE_FIELDS}
+PAYMENT_KEYS = [f[0] for f in PAYMENT_FIELDS]
+PAYMENT_COLUMN_OF = {f[0]: f[1] for f in PAYMENT_FIELDS}
+PAYMENT_KIND = {f[0]: f[2] for f in PAYMENT_FIELDS}
+MONEY_KINDS = ("money", "number", "percent")
+_INT_MAX, _MONEY_MAX = 2147483647, Decimal("1000000000000")
+REQUIRED = {"inquiry_id": "Choose the job", "invoice_type": "Choose the invoice type", "invoice_no": "Enter the invoice number",
+            "invoice_date": "Enter the invoice date", "bill_to_id": "Choose who is billed"}
+PAYMENT_REQUIRED = {"inquiry_id": "Choose the job", "pay_date": "Enter the payment date", "amount": "Enter the amount"}
+
+
+class InvoiceError(Exception):
+    """Input that cannot be saved. `fields` maps an api key (or 'lines.<index>.<key>') to a message shown next to that field."""
+
+    def __init__(self, fields: dict):
+        super().__init__("; ".join(f"{k}: {v}" for k, v in fields.items()))
+        self.fields = fields
+
+
+# ── money ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def dec(v) -> Optional[Decimal]:
+    """A Decimal from a browser number, a string or an Access Currency value; None when blank. Raises ValueError on anything else."""
+    if v is None or (isinstance(v, str) and not v.strip()):
+        return None
+    if isinstance(v, bool):
+        raise ValueError("not a number")
+    try:
+        d = v if isinstance(v, Decimal) else Decimal(str(v).strip())
+    except InvalidOperation:
+        raise ValueError("not a number") from None
+    if not d.is_finite():
+        raise ValueError("not a number")
+    return d
+
+
+def money(v) -> Decimal:
+    """Cents, rounded half-up (blank counts as 0)."""
+    d = dec(v)
+    return ZERO.quantize(CENT) if d is None else d.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def line_amount(qty, unit_price) -> Optional[Decimal]:
+    """qty x unit price in cents. A line with a price and no quantity is a lump sum (the workbook's '-' quantity): its amount is the
+    price. No price: no amount."""
+    p = dec(unit_price)
+    if p is None:
+        return None
+    q = dec(qty)
+    return money(p if q is None else q * p)
+
+
+def subtotal(lines: Iterable[dict]) -> Decimal:
+    """The sum of the rounded line amounts."""
+    return sum((line_amount(ln.get("qty"), ln.get("unit_price")) or ZERO for ln in lines or []), ZERO.quantize(CENT))
+
+
+def deposit_due(sub) -> Decimal:
+    """The deposit invoice asks for half the subtotal (Deposit Inv!H28 = H25/2)."""
+    return money(dec(sub) / 2)
+
+
+def freight_billed(cost, markup_percent) -> Decimal:
+    """Freight cost x (1 + mark-up %) in cents; no cost, no freight (Basics!C16 = C14*(1+C15))."""
+    c = dec(cost)
+    if c is None:
+        return money(0)
+    return money(c * (1 + (dec(markup_percent) or ZERO) / 100))
+
+
+def tax_amount(values: dict) -> Decimal:
+    """v1: the tax amount typed on the invoice, nothing calculated (the state/county/district percentages are information only).
+    The next phase replaces only this function."""
+    return money(values.get("tax_amount"))
+
+
+def card_fee(amount, percent, fixed) -> tuple:
+    """(billed, charge): billed = ROUNDUP((amount + fixed) / (1 - percent/100), 2) and charge = billed - amount (Basics!R8, R9).
+    Nothing due, nothing charged."""
+    a = money(amount)
+    if a <= 0:
+        return a, money(0)
+    p, f = dec(percent) or ZERO, dec(fixed) or ZERO
+    billed = ((a + f) / (1 - p / 100)).quantize(CENT, rounding=ROUND_UP)
+    return billed, billed - a
+
+
+def card_rate(values: dict) -> tuple:
+    """(percent, fixed fee) of a card invoice: its own values, else the defaults."""
+    pct, fixed = values.get("cc_percent"), values.get("cc_fixed")
+    return (SETTINGS["invoice_cc_percent"][1] if pct is None else dec(pct)), (SETTINGS["invoice_cc_fixed"][1] if fixed is None else dec(fixed))
+
+
+def totals(invoice_type: str, values: dict, lines: Iterable[dict]) -> dict:
+    """Every amount the invoice shows. Deposit: half the subtotal (freight and tax print as TBD). Final: subtotal + freight billed =
+    before tax; + tax = after tax; - previous payments = total due. Credit card: the final total due plus the card charge."""
+    lines = list(lines or [])
+    sub = subtotal(lines)
+    fb = freight_billed(values.get("freight_cost"), values.get("freight_markup"))
+    tax = tax_amount(values)
+    prev = money(values.get("previous_payments"))
+    out = {"subtotal": sub, "freight_billed": fb, "tax_amount": tax, "before_tax": sub + fb, "after_tax": sub + fb + tax,
+           "previous_payments": prev, "cc_charge": money(0)}
+    if invoice_type == DEPOSIT:
+        out["total_due"] = deposit_due(sub)
+        return out
+    due = out["after_tax"] - prev
+    if invoice_type == CARD:
+        due, out["cc_charge"] = card_fee(due, *card_rate(values))
+    out["total_due"] = due
+    return out
+
+
+def shown_totals(invoice_type: str, values: dict, lines: Iterable[dict]) -> dict:
+    """What an invoice shows: worked out from the lines for a Draft, the amounts stored at issue for any other status (never re-priced)."""
+    t = totals(invoice_type, values, lines)
+    if (values.get("status") or "Draft") == "Draft":
+        return t
+    for k in ("subtotal", "freight_billed", "cc_charge", "tax_amount", "total_due"):
+        if values.get(k) is not None:
+            t[k] = money(values[k])
+    t["before_tax"], t["after_tax"] = t["subtotal"] + t["freight_billed"], t["subtotal"] + t["freight_billed"] + t["tax_amount"]
+    return t
+
+
+def computed(invoice_type: str, values: dict, lines: Iterable[dict]) -> dict:
+    """The four amounts stored on the header at save (Subtotal, FreightBilled, CCCharge, TotalDue)."""
+    t = totals(invoice_type, values, lines)
+    return {k: t[k] for k, _ in COMPUTED}
+
+
+def job_balance(invoices: Iterable[dict], received) -> dict:
+    """The job's billed total, payments received and what is still owed. A final invoice already nets the earlier payments, so the
+    job's billed total is the largest 'gross' (total due + previous payments) among its invoices that are not void; adding the
+    invoices up would count the deposit twice. Void the alternative (final or card) the customer did not use."""
+    gross = [money(i.get("total_due")) + money(i.get("previous_payments")) for i in invoices if i.get("status") != "Void"]
+    invoiced = max(gross) if gross else money(0)
+    rec = money(received)
+    return {"invoiced": invoiced, "received": rec, "outstanding": invoiced - rec}
+
+
+# ── cleaning and checks ───────────────────────────────────────────────────────────────────────────────────────────
+
+def _clean_one(kind: str, maxlen: Optional[int], v):
+    """(cleaned value, error message or None)."""
+    if isinstance(v, str):
+        v = v.strip() or None
+    if v is None:
+        return None, None
+    if kind == "lookup":
+        if isinstance(v, bool) or (isinstance(v, float) and not v.is_integer()):
+            return None, "Choose a value"
+        try:
+            n = int(v) if isinstance(v, (int, float)) else int(str(v))
+        except (TypeError, ValueError):
+            return None, "Choose a value"
+        return (n, None) if 0 < n <= _INT_MAX else (None, "Choose a value")
+    if kind in MONEY_KINDS:
+        try:
+            d = dec(v)
+        except ValueError:
+            return None, "Must be a number"
+        if abs(d) >= _MONEY_MAX:
+            return None, "Too large"
+        if kind == "percent" and not (0 <= d <= 1000):
+            return None, "Enter a percentage from 0 to 1000"
+        return d.quantize(UNIT, rounding=ROUND_HALF_UP), None
+    if kind == "date":
+        d = parse_date(v)
+        return (d, None) if d else (None, "Enter a date (YYYY-MM-DD)")
+    if kind == "type":
+        t = next((t for t in TYPES if t.lower() == str(v).strip().lower()), None)
+        return (t, None) if t else (None, "Choose Deposit, Final or Credit Card")
+    if kind == "status":
+        s = str(v).strip().capitalize()
+        return (s, None) if s in STATUSES else (None, "Choose Draft, Issued, Paid or Void")
+    v = str(v)
+    if maxlen and len(v) > maxlen:
+        return None, f"Too long (at most {maxlen} characters)"
+    return v, None
+
+
+def _clean(payload: dict, fields: list) -> dict:
+    out, errors = {}, {}
+    for key, _col, kind, maxlen in fields:
+        if key not in payload:
+            continue
+        val, err = _clean_one(kind, maxlen, payload[key])
+        if err:
+            errors[key] = err
+        else:
+            out[key] = val
+    if errors:
+        raise InvoiceError(errors)
+    return out
+
+
+def clean(payload: dict) -> dict:
+    """Known header fields only; strings stripped and blank -> None; ids, dates, money and choices typed. Raises InvoiceError
+    listing every bad field. The four calculated amounts are never taken from the browser."""
+    return _clean(payload, FIELDS)
+
+
+def clean_line(payload: dict) -> dict:
+    return _clean(payload, LINE_FIELDS)
+
+
+def clean_payment(payload: dict) -> dict:
+    return _clean(payload, PAYMENT_FIELDS)
+
+
+def check_required(values: dict, *, partial: bool = False) -> dict:
+    """What is missing. A new invoice needs every REQUIRED field; an edit (partial) only reports a required field it clears."""
+    missing = {k: m for k, m in REQUIRED.items() if (k in values or not partial) and values.get(k) in (None, "")}
+    if values.get("cc_percent") is not None and not 0 <= values["cc_percent"] < 100:
+        missing["cc_percent"] = "The card percentage must be from 0 up to below 100"
+    if values.get("cc_fixed") is not None and values["cc_fixed"] < 0:
+        missing["cc_fixed"] = "The card fixed fee cannot be below 0"
+    return missing
+
+
+def check_line(values: dict, *, new: bool) -> dict:
+    """A new line needs a description; an edited line may not clear it."""
+    if (new or "description" in values) and not values.get("description"):
+        return {"description": "Enter the description"}
+    return {}
+
+
+def check_payment(values: dict) -> dict:
+    missing = {k: m for k, m in PAYMENT_REQUIRED.items() if values.get(k) in (None, "")}
+    if not missing and values["amount"] == 0:
+        missing["amount"] = "Enter an amount other than 0"
+    return missing
+
+
+def check_status(old: Optional[str], new: str) -> None:
+    """Draft -> Issued / Void; Issued -> Draft / Paid / Void; Paid -> Issued; Void stays void."""
+    old = old or "Draft"
+    if new != old and new not in NEXT_STATUS.get(old, ()):
+        allowed = " or ".join(NEXT_STATUS.get(old, ())) or "nothing (a void invoice stays void)"
+        raise InvoiceError({"status": f"A {old.lower()} invoice can only become {allowed}"})
+
+
+def check_locked(current: dict, changed: dict, lines_changed: bool) -> None:
+    """Only a Draft can be edited; an Issued, Paid or Void invoice takes a status change and notes only."""
+    if (current.get("status") or "Draft") == "Draft":
+        return
+    if lines_changed or set(changed) - set(LOCKED_EDITABLE):
+        raise InvoiceError({"status": "This invoice is " + str(current["status"]).lower()
+                                      + ": only its status and notes can change. Set it back to Draft to edit it."})
+
+
+# ── numbers ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+def _norm(s) -> str:
+    return " ".join(str(s or "").lower().split())
+
+
+def suggest_invoice_no(existing: Iterable, enabled: bool = True) -> str:
+    """The number offered for a new invoice: the highest plain whole number already used + 1 (50714, 50720 -> 50721). '' when the
+    suggestion is switched off (setting invoice_suggest_number) or no plain number exists yet. The only place the rule lives."""
+    if not enabled:
+        return ""
+    nums = [int(s) for s in (str(n or "").strip() for n in existing) if s.isdecimal() and s.isascii()]
+    return str(max(nums) + 1) if nums else ""
+
+
+def find_duplicates(invoice_no: Optional[str], rows: Iterable[dict], exclude_id: Optional[int] = None) -> list:
+    """Rows ({id, invoice_no}) that already use this number, ignoring case and extra spaces; blank never matches."""
+    want = _norm(invoice_no)
+    if not want:
+        return []
+    return [r for r in rows if _norm(r.get("invoice_no")) == want and (exclude_id is None or int(r["id"]) != int(exclude_id))]
+
+
+# ── settings, names, notices, drafts, filing ──────────────────────────────────────────────────────────────────────
+
+def settings(raw: Optional[dict]) -> dict:
+    """The invoice settings from T_Hub_Settings rows ({SettingName: SettingValue}); each missing or bad value uses its default."""
+    out = {}
+    for name, (key, default) in SETTINGS.items():
+        v = (raw or {}).get(name)
+        if isinstance(default, bool):
+            out[key] = default if v in (None, "") else str(v).strip().lower() not in ("0", "no", "off", "false")
+        elif isinstance(default, Decimal):
+            try:
+                d = dec(v)
+                out[key] = default if d is None or d < 0 or (key == "cc_percent" and d >= 100) else d
+            except ValueError:
+                out[key] = default
+        else:
+            out[key] = default if v in (None, "") else str(v).replace("\\n", "\n")
+    return out
+
+
+def name_maps(look: dict) -> dict:
+    """Lookups as dictionaries, built once per refresh or request."""
+    return {"jobs": {j["id"]: j for j in look.get("jobs") or []}, "contacts": {c["id"]: c for c in look.get("contacts") or []}}
+
+
+def with_names(row: dict, maps: dict) -> dict:
+    """A header from Access (ids only) plus the names the screens show. An id in no list gets a blank name."""
+    job = maps["jobs"].get(row.get("inquiry_id")) or {}
+    bill = maps["contacts"].get(row.get("bill_to_id")) or {}
+    ship = maps["contacts"].get(row.get("ship_to_id")) or bill
+    out = dict(row)
+    out.update(job=job.get("name") or "", job_no=job.get("inquiry_no") or "", customer=bill.get("name") or bill.get("contact") or "",
+               ship_to=ship.get("name") or ship.get("contact") or "")
+    return out
+
+
+def tax_notice(tax_status, statuses: Iterable[dict]) -> str:
+    """'Tax exempt: <status>' when the contact's Tax Status names an exempt status of T_TaxExemptionStatus (the client spells it
+    'Excempt'); '' otherwise. Information only: nothing is calculated from it."""
+    ids = {s.strip() for s in str(tax_status if tax_status is not None else "").replace(",", ";").split(";") if s.strip()}
+    names = [s["name"] for s in statuses or [] if str(s.get("id")) in ids]
+    exempt = [n for n in names if ("exempt" in n.lower() or "excempt" in n.lower()) and not n.lower().startswith("non")]
+    return "Tax exempt: " + ", ".join(exempt) if exempt else ""
+
+
+def deposit_draft(job: dict, look_contacts: Iterable[dict], cfg: dict, number: str, today: date) -> dict:
+    """A new deposit invoice for a job, not saved: the job's customer billed and shipped to, the job name as the project, the
+    suggested number, today, Will-Call, the freight mark-up setting and no lines."""
+    known = {c["id"] for c in look_contacts or []}
+    cust = job.get("customer_id") if job.get("customer_id") in known else None
+    return {"invoice_type": DEPOSIT, "inquiry_id": job["id"], "bill_to_id": cust, "ship_to_id": None, "invoice_no": number,
+            "invoice_date": today.isoformat(), "project_line1": job.get("name") or "", "ship_via": DEFAULT_SHIP_VIA,
+            "freight_markup": float(cfg["freight_markup"]), "status": "Draft", "lines": []}
+
+
+def final_draft(deposit: dict, lines: Iterable[dict], received, cfg: dict, number: str, today: date, card: bool = False) -> dict:
+    """A new final (or credit card) invoice from a deposit invoice, not saved: the deposit's header and lines (new lines, no ids),
+    previous payments = the payments recorded for the job, and on a card invoice the card fee settings."""
+    keep = ("inquiry_id", "bill_to_id", "ship_to_id", "attention", "project_line1", "project_line2", "project_line3", "customer_po",
+            "ship_via", "freight_terms", "freight_cost", "freight_markup", "tax_state", "tax_county", "tax_district")
+    out = {k: deposit.get(k) for k in keep}
+    out.update(invoice_type=CARD if card else FINAL, invoice_no=number, invoice_date=today.isoformat(), status="Draft",
+               previous_payments=float(money(received)),
+               lines=[{k: ln.get(k) for k in LINE_KEYS} for ln in lines or []])
+    if out.get("freight_markup") is None:
+        out["freight_markup"] = float(cfg["freight_markup"])
+    if card:
+        out.update(cc_percent=float(cfg["cc_percent"]), cc_fixed=float(cfg["cc_fixed"]))
+    return out
+
+
+def _safe_part(s) -> str:
+    return sanitize_name(str(s or "").replace("/", "-").replace("\\", "-"))
+
+
+def pdf_path(root: Path, customer: str, invoice_date, invoice_no: str, project: str) -> Path:
+    """The filing rule: <Invoice Documents>\\<customer>\\<yyyymmdd> - <invoice no> - <project>.pdf (the invoice date, today when
+    blank). Each part is made safe as one file or folder name."""
+    errors = {}
+    try:
+        c = _safe_part(customer)
+    except BadName:
+        errors["bill_to_id"] = "Choose who is billed before making the PDF"
+    if not (invoice_no or "").strip():
+        errors["invoice_no"] = "Enter the invoice number before making the PDF"
+    if errors:
+        raise InvoiceError(errors)
+    d = parse_date(invoice_date) if invoice_date else None
+    stem = " - ".join(s for s in ((d or datetime.now()).strftime("%Y%m%d"), invoice_no.strip(), (project or "").strip()) if s)
+    return Path(root) / c / _safe_part(stem + ".pdf")
