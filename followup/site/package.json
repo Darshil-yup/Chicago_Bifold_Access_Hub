@@ -1,0 +1,9 @@
+{
+  "name": "chicago-bifold-followup",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Customer answer page for quote follow-up emails",
+  "scripts": { "test": "node --test test/token.test.mjs" },
+  "dependencies": { "@netlify/blobs": "^8.1.0" }
+}
