@@ -1,0 +1,13 @@
+!HDR	PROD	VER	REL	IIFVER	DATE	TIME	ACCNTNT	ACCNTNTSPLITTIME		
+HDR	QuickBooks Pro	Version 20.0D	Release R1	1	12/15/2022	1671083281	N	0		
+!TIMEACT	DATE	JOB	EMP	ITEM	PITEM	DURATION	PROJ	NOTE	XFERTOPAYROLL	BILLINGSTATUS
+TIMEACT	12/12/2022	"Dunning's Pool Depot, Inc.:Big City Store #002"	"Dee, Michael"	Labor	Sick  - Salary	7	Fabsuite		N	1
+TIMEACT	12/13/2022	"Dunning's Pool Depot, Inc.:Las Wages Store # 554"	"Dee, Michael"	Labor	Sick  - Salary	8	OEM		N	0
+TIMEACT	12/14/2022	"Dunning's Pool Depot, Inc.:Middleton Store #954"	"Dee, Michael"	Installation Labor	Sick  - Salary	9	Retail		N	1
+TIMEACT	12/15/2022	"Dunning's Pool Depot, Inc.:Las Wages Store # 554"	"Dee, Michael"	Labor	Sick  - Salary	10	OEM		N	0
+TIMEACT	12/16/2022	"Dunning's Pool Depot, Inc.:Big City Store #002"	"Dee, Michael"	Labor	Sick  - Salary	3	Fabsuite		N	1
+TIMEACT	12/19/2022	Peacock Home Builders:Elm Wood Drive	"Graham, Jonathan"	Labor	Office Manager	7	Fabsuite		N	1
+TIMEACT	12/20/2022	Peacock Home Builders:Elm Wood Drive	"Graham, Jonathan"	Labor	Office Manager	8	Fabsuite		N	1
+TIMEACT	12/21/2022	Pete Harbin Contractor:Seacliff Drive	"Graham, Jonathan"	Labor	Office Manager	5	OEM		N	0
+TIMEACT	12/22/2022	Pete Harbin Contractor:Seacliff Drive	"Graham, Jonathan"	Labor	Office Manager	9	OEM		N	0
+TIMEACT	12/23/2022	Peacock Home Builders:Elm Wood Drive	"Graham, Jonathan"	Labor	Office Manager	9	Fabsuite		N	1
