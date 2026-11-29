@@ -1,0 +1,34 @@
+{
+  "_README": [
+    "Workbook service item -> Access T_TimeSheetServiceItems.ServiceItem.",
+    "",
+    "Confirmed against the workbook itself (2026-09-15): the real picklists are",
+    "the Excel Tables FAB / OVHD / ADM / PTO on the Reference sheet of",
+    "Timesheet/CBF Timesheet_20260711_2.xlsm -- not a guess. Diffed against",
+    "Access, every workbook item matched an existing Access item by exact name",
+    "except seven, and the client authorized adding those to Access directly",
+    "(migrations/004_add_missing_service_items.py) rather than keep collapsing",
+    "them into a nearby bucket. Only four genuine synonyms remain here.",
+    "",
+    "Edit the right-hand value to any exact ServiceItem name in Access and the",
+    "Hub picks it up on the next sync -- no code change, no restart needed.",
+    "Delete an entry to make that name fail loudly again."
+  ],
+  "certain": {
+    "P.T.O.": "Paid Time",
+    "Sick": "Sick Leave",
+    "Unpaid": "Unpaid Leave",
+    "Auth. T.O.": "Authorized Abscense"
+  },
+  "_rationale": {
+    "P.T.O. / Sick / Unpaid / Auth. T.O.": "Same meaning, different wording. Access spells them Paid Time, Sick Leave, Unpaid Leave and Authorized Abscense (its own spelling, kept verbatim so the lookup matches). Not renamed in Access, unlike the seven below, because the Access-side timesheet form may itself depend on this exact wording and there is no reporting benefit to changing it."
+  },
+  "_resolved_by_migration_004": {
+    "note": "These seven used to live under 'review' as judgement-call aliases. They are now real T_TimeSheetServiceItems rows (IDs 34-40) added by migrations/004_add_missing_service_items.py, so resolve_service_item_id matches them directly and no alias is needed.",
+    "items": {
+      "CNC": "FAB", "Vinyl": "FAB",
+      "Shop Work": "OHD", "Training": "OHD", "Miscellaneous": "OHD",
+      "Admin": "ADM", "Cold Calling": "ADM"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+[tool.pytest.ini_options]
+# Default run = fast, hermetic: no live MS Access, no load/stress suites.
+#   pytest                     -> unit + API tests (mocked Access)
+#   pytest -m access           -> only the tests that need the real .accdb
+#   pytest -m slow             -> only the load/stress suites
+#   pytest -m ""               -> everything
+addopts = "-m 'not slow and not access' -p no:cacheprovider"
+# Only files literally named test_*.py — keep pytest off access_bridge_test.py,
+# whose helper function test_write() is not a test.
+python_files = ["test_*.py"]
+markers = [
+    "slow: long-running load / stress / concurrency suites",
+    "access: needs a live MS Access database (ACCESS_DB_PATH)",
+]

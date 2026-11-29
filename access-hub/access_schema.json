@@ -1,0 +1,4679 @@
+{
+  "database": "",
+  "generated_at": "2026-09-03T20:41:21",
+  "all_user_tables": [
+    "InquiryDrawingStatus",
+    "MetalFinishes",
+    "Paste Errors",
+    "ProjectsEmployees",
+    "T_AppLoginMap",
+    "T_AppUsers",
+    "T_ContactType",
+    "T_Contacts",
+    "T_CustomerRole",
+    "T_Directory",
+    "T_EmployeeClocking",
+    "T_Freight_Terms",
+    "T_Inquiry",
+    "T_InquirySource",
+    "T_InquiryStatus",
+    "T_InventoryLog",
+    "T_InventoryLog_ExportErrors",
+    "T_Inventory_Dates",
+    "T_MTODocAttachments",
+    "T_MTODocDetails",
+    "T_MTODocs",
+    "T_PartDocAttachments",
+    "T_PartType",
+    "T_Parts",
+    "T_PartsVendor",
+    "T_PaymentTerms",
+    "T_ProductType",
+    "T_ProjectManagement",
+    "T_ProjectStatus",
+    "T_ProjectType",
+    "T_PurchaseDocAttachments",
+    "T_PurchaseDocDetails",
+    "T_PurchaseDocDetails$_ImportErrors",
+    "T_PurchaseDocType",
+    "T_PurchasingDocs",
+    "T_StorageLocation",
+    "T_TaxExemptionStatus",
+    "T_TimeSheetClocking",
+    "T_TimeSheetDetails",
+    "T_TimeSheetList",
+    "T_TimeSheetServiceItems",
+    "T_UOM",
+    "T_USStates",
+    "T_YouTube",
+    "T_Zip",
+    "USysRibbons"
+  ],
+  "tables": {
+    "T_Parts": {
+      "known_app_table": true,
+      "row_count": 1547,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "PartType_ID",
+          "type_code": -8,
+          "type": "SQL_TYPE_-8",
+          "size": 4,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "CBFPartNumber",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "VendorPartNumber",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ManufacturerPartNumber",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Finish_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "PartDescription",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Application_ID",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Purpose",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Vendor_ID",
+          "type_code": -8,
+          "type": "SQL_TYPE_-8",
+          "size": 4,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Manufacturer_ID",
+          "type_code": -8,
+          "type": "SQL_TYPE_-8",
+          "size": 4,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ListPurchasePrice",
+          "type_code": 2,
+          "type": "NUMERIC",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "EffectivePurchasePrice",
+          "type_code": 2,
+          "type": "NUMERIC",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "SalesPrice",
+          "type_code": 2,
+          "type": "NUMERIC",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "PriceUOM_ID",
+          "type_code": -8,
+          "type": "SQL_TYPE_-8",
+          "size": 4,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "PriceSection",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "FinishMultiplier",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "FinishSetupCost",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "MakeUp",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Thermal Performance",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Thickness",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Width",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Breadth",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Length",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Weight",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "WeightUOM",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "StandardWarranty",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ExtendedWarranty",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ExtendedWarrantyCost",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "LeadTime(Days)",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ReorderLevel",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "TargetLevel",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "QuantityPerUnit",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "MinimumOrderQuantity",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Notes",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Website",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "PartPicture",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Documents",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Discontinued",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateCreated",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateModified",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "CreatedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ModifiedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "Application_ID_FCEB5E0394374678B360181AC11487FA",
+          "column": "Application_ID",
+          "unique": true
+        },
+        {
+          "index": "Documents_B17076545F624918931333220642E828",
+          "column": "Documents",
+          "unique": true
+        },
+        {
+          "index": "ID",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "PartPicture_D6C2F029B8394E278781B80C7FFCE86A",
+          "column": "PartPicture",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_AppUsers": {
+      "known_app_table": true,
+      "row_count": 10,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "UserID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "UserName",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Password",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 16,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Access",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "UserID",
+          "unique": true
+        },
+        {
+          "index": "UserID1",
+          "column": "UserID",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_ProjectManagement": {
+      "known_app_table": true,
+      "row_count": 287,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Priority",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Inquiry_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Project_Status",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Submittal Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Drawing Approval Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Quote Approval Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Approved Drawing Rev",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Deposit Payment Receipt Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Final Payment Receipt Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Released for Fabrication Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Estd Delivery Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Notes",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Finish",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Glazed",
+          "type_code": -7,
+          "type": "BIT",
+          "size": 1,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Crate Required",
+          "type_code": -7,
+          "type": "BIT",
+          "size": 1,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Shipping or Pickup",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Scope",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "IsMetalInStock",
+          "type_code": -7,
+          "type": "BIT",
+          "size": 1,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Metal PO Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Exp Metal Arrival Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Actual Metal Arrival Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Metal Notes",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "IsHingeInStock",
+          "type_code": -7,
+          "type": "BIT",
+          "size": 1,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Hinge PO Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Exp Hinge Arrival Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Actual Hinge Arrival Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Hinge Notes",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "IsHardwareInStocks",
+          "type_code": -7,
+          "type": "BIT",
+          "size": 1,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Hardware PO Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Exp Hardware Arrival Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Actual Hardware Arrival Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Hardware Notes",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "IsGlassInStocks",
+          "type_code": -7,
+          "type": "BIT",
+          "size": 1,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Glass PO Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Exp Glass Arrival Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Actual Glass Arrival Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Glass Notes",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "IsCrateInStocks",
+          "type_code": -7,
+          "type": "BIT",
+          "size": 1,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Crate PO Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Exp Crate Arrival Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Actual Crate Arrival Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Crate Notes",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "IsMiscMaterialInStocks",
+          "type_code": -7,
+          "type": "BIT",
+          "size": 1,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Msc Material PO Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Exp Msc Material Arrival Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Actual Msc Material Arrival Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Msc Material Notes",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Fabricator",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Exp Job Start Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Fabricator Drawing Review Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Actual Job Start Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Cutlist Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Exp Job Completion Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Actual Job Completion Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Job Status",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Job Notes",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Drawing Reviewer",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Drawing Review Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Material Allocattion Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Drawing Review Status",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Cutlist Preparer",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Cutlist Status",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Material Allocator",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Material Allocattion Status",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Fabrication by",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Fabrication Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Fabrication Status",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Cutter",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Metal Cut Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Cutting Status",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Tester",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Testing Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Testing Status",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Glazer",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Glazing Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Glazing Status",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Packager",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Packaging Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Packaging Status",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Crater",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Crating Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Crating Status",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Ready to Ship",
+          "type_code": -7,
+          "type": "BIT",
+          "size": 1,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Loader",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Shipped by",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Tracking Number",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Shipping Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Delivery Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "TimesheetAccess",
+          "type_code": -7,
+          "type": "BIT",
+          "size": 1,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "DataEntryAccess",
+          "type_code": -7,
+          "type": "BIT",
+          "size": 1,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "ProjectType",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "ID",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "Inquiry_ID",
+          "column": "Inquiry_ID",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_Inquiry": {
+      "known_app_table": true,
+      "row_count": 2319,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "Inquiry_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Inquiry_Number",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Customer_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Project_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Shipping_Address_Same",
+          "type_code": -7,
+          "type": "BIT",
+          "size": 1,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Shipping_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Source",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Inquiry_Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Inquiry_Time",
+          "type_code": -3,
+          "type": "VARBINARY",
+          "size": 42,
+          "nullable": true,
+          "is_binary_like": true
+        },
+        {
+          "name": "Contact_Persons_Role",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Project_Type",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Project_Info",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Project_Details",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Inquiry_Status",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Recorded_By",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Documents",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateCreated",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateModified",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "CreatedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ModifiedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ProductType",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "Documents_D5F684A1424B4D5E96DA6A91AECA52B4",
+          "column": "Documents",
+          "unique": true
+        },
+        {
+          "index": "PrimaryKey",
+          "column": "Inquiry_ID",
+          "unique": true
+        },
+        {
+          "index": "ProductType_2CA669440D504740A87BB615EAEE47A3",
+          "column": "ProductType",
+          "unique": true
+        },
+        {
+          "index": "Cutomer_ID",
+          "column": "Customer_ID",
+          "unique": false
+        },
+        {
+          "index": "Project_ID",
+          "column": "Project_ID",
+          "unique": false
+        },
+        {
+          "index": "Shipping_ID",
+          "column": "Shipping_ID",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [
+        "Inquiry_Time"
+      ],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_StorageLocation": {
+      "known_app_table": true,
+      "row_count": 483,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Rack",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Level",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Bin",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_MTODocs": {
+      "known_app_table": true,
+      "row_count": 1598,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Project_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "RequestedBy_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "PulledBy_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Request_Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Pulled_Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Notes",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Documents",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Doc_Status",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateCreated",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateModified",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "CreatedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ModifiedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "Documents_7EB0BA7BEE8C48C1A08A80D555B9C45F",
+          "column": "Documents",
+          "unique": true
+        },
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "ID",
+          "column": "ID",
+          "unique": false
+        },
+        {
+          "index": "Project_ID",
+          "column": "Project_ID",
+          "unique": false
+        },
+        {
+          "index": "PulledBy_ID",
+          "column": "PulledBy_ID",
+          "unique": false
+        },
+        {
+          "index": "RequestedBy_ID",
+          "column": "RequestedBy_ID",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_MTODocDetails": {
+      "known_app_table": true,
+      "row_count": 8018,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "MTODoc_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Item_No",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Part_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Size",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Requested_Qty",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Pulled_Qty",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "UOM_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Expected_Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "RequestedBy_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "PulledBy_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Request_Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Pulled_Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Notes",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateCreated",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateModified",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "CreatedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ModifiedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "ID",
+          "column": "ID",
+          "unique": false
+        },
+        {
+          "index": "Part_ID",
+          "column": "Part_ID",
+          "unique": false
+        },
+        {
+          "index": "PulledBy_ID",
+          "column": "PulledBy_ID",
+          "unique": false
+        },
+        {
+          "index": "PurchDoc_ID",
+          "column": "MTODoc_ID",
+          "unique": false
+        },
+        {
+          "index": "RequestedBy_ID",
+          "column": "RequestedBy_ID",
+          "unique": false
+        },
+        {
+          "index": "UOM_ID",
+          "column": "UOM_ID",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_PurchasingDocs": {
+      "known_app_table": true,
+      "row_count": 2983,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "DocType_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Doc_No",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "RefPO",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "RefDoc1Type_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "RefDoc1_No",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "RefDoc2Type_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "RefDoc2_No",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "Documents_ACDAACAFE3ED4DC8AE624817576D7A08",
+          "column": "Documents",
+          "unique": true
+        },
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "ApprovedBy_ID",
+          "column": "ApprovedBy_ID",
+          "unique": false
+        },
+        {
+          "index": "BillingAddrs_ID",
+          "column": "BillingAddrs_ID",
+          "unique": false
+        },
+        {
+          "index": "DocType_ID",
+          "column": "DocType_ID",
+          "unique": false
+        },
+        {
+          "index": "Employee_ID",
+          "column": "CreatedBy_ID",
+          "unique": false
+        },
+        {
+          "index": "ID",
+          "column": "ID",
+          "unique": false
+        },
+        {
+          "index": "Project_ID",
+          "column": "Project_ID",
+          "unique": false
+        },
+        {
+          "index": "ShippingAddrs_ID",
+          "column": "ShippingAddrs_ID",
+          "unique": false
+        },
+        {
+          "index": "SubmittedBy_ID",
+          "column": "SubmittedBy_ID",
+          "unique": false
+        },
+        {
+          "index": "Vendor_ID",
+          "column": "Vendor_ID",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_PurchaseDocDetails": {
+      "known_app_table": true,
+      "row_count": 10032,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "PurchDoc_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Item_No",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Part_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Size",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Qty",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "UOM_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Unit_Price",
+          "type_code": 2,
+          "type": "NUMERIC",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Ext_Price",
+          "type_code": 2,
+          "type": "NUMERIC",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Expected_Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Notes_Part",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "PartStatus",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateCreated",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateModified",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ModifiedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "CreatedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Notes_Admin",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "ID",
+          "column": "ID",
+          "unique": false
+        },
+        {
+          "index": "Part_ID",
+          "column": "Part_ID",
+          "unique": false
+        },
+        {
+          "index": "PurchDoc_ID",
+          "column": "PurchDoc_ID",
+          "unique": false
+        },
+        {
+          "index": "UOM_ID",
+          "column": "UOM_ID",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_InventoryLog": {
+      "known_app_table": true,
+      "row_count": 12697,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Inventory_Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Part_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Location_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Length",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Quantity",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Location_Status",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateCreated",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateModified",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "CreatedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ModifiedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Status",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "InquiryDrawingStatus": {
+      "known_app_table": false,
+      "row_count": 3,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "DrawingStatusID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "DrawingStatus",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "DrawingStatusID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "MetalFinishes": {
+      "known_app_table": false,
+      "row_count": 46,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "MetalFinishID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "ShortCode",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Color",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Description",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Multiplier",
+          "type_code": 8,
+          "type": "DOUBLE",
+          "size": 53,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Application",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Warranty",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "StandardWarranty",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ExtendedWarranty",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ExtendedWarrantyCost",
+          "type_code": 8,
+          "type": "DOUBLE",
+          "size": 53,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "TubeliteSetupCost",
+          "type_code": 8,
+          "type": "DOUBLE",
+          "size": 53,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "HingeSetupCost",
+          "type_code": 8,
+          "type": "DOUBLE",
+          "size": 53,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Msc-1",
+          "type_code": 8,
+          "type": "DOUBLE",
+          "size": 53,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Msc-2",
+          "type_code": 8,
+          "type": "DOUBLE",
+          "size": 53,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "MetalFinishID",
+          "column": "MetalFinishID",
+          "unique": true
+        },
+        {
+          "index": "Short Code",
+          "column": "ShortCode",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "Paste Errors": {
+      "known_app_table": false,
+      "row_count": 293,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "Field0",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "ProjectsEmployees": {
+      "known_app_table": false,
+      "row_count": 9,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Name",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_AppLoginMap": {
+      "known_app_table": false,
+      "row_count": 4,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "AppUsername",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 100,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "AccessUserID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Notes",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PK_T_AppLoginMap",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_ContactType": {
+      "known_app_table": false,
+      "row_count": 19,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Type",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "TypeA",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "TypeB",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_Contacts": {
+      "known_app_table": false,
+      "row_count": 3385,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Contact Type",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Company",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 50,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "First Name",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 50,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Middle Name",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 50,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Last Name",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 50,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Job Title",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 50,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Cert Contractor",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Business Phone",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 25,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Extension",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Direct Phone-1",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 25,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Direct Phone-2",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 25,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Mobile Phone-1",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 25,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Mobile Phone-2",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 25,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Fax Number",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 25,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "E-mail Address",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 50,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Web Page",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Address-1",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Address-2",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "City",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 50,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "State",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 50,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ZIP",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 15,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Country",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 50,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Tax Status",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Payment Terms",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Credit Limit",
+          "type_code": 2,
+          "type": "NUMERIC",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Notes",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ProfilePicture",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Documents",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateCreated",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateModified",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Active",
+          "type_code": -7,
+          "type": "BIT",
+          "size": 1,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "CreatedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ModifiedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Password",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "Documents_28C2854FFB764EBCAA57CADBAB82FC42",
+          "column": "Documents",
+          "unique": true
+        },
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "ProfilePicture_D9C1F654D8D04924A5629A2BE68EAE7A",
+          "column": "ProfilePicture",
+          "unique": true
+        },
+        {
+          "index": "Tax Status_E315AB247E6140A990C8A03463110369",
+          "column": "Tax Status",
+          "unique": true
+        },
+        {
+          "index": "City",
+          "column": "City",
+          "unique": false
+        },
+        {
+          "index": "Company",
+          "column": "Company",
+          "unique": false
+        },
+        {
+          "index": "First Name",
+          "column": "First Name",
+          "unique": false
+        },
+        {
+          "index": "Last Name",
+          "column": "Last Name",
+          "unique": false
+        },
+        {
+          "index": "Postal Code",
+          "column": "ZIP",
+          "unique": false
+        },
+        {
+          "index": "State/Province",
+          "column": "State",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_CustomerRole": {
+      "known_app_table": false,
+      "row_count": 4,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Role",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_Directory": {
+      "known_app_table": false,
+      "row_count": 6,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Purpose",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Path",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "ID",
+          "column": "ID",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_EmployeeClocking": {
+      "known_app_table": false,
+      "row_count": 19,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Employee_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Clock_Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Clock-In",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Clock-Out",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Reason",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Time_Worked",
+          "type_code": 8,
+          "type": "DOUBLE",
+          "size": 53,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "Employee_ID",
+          "column": "Employee_ID",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_Freight_Terms": {
+      "known_app_table": false,
+      "row_count": 4,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "IncoTerms",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Description",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "ID",
+          "column": "ID",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_InquirySource": {
+      "known_app_table": false,
+      "row_count": 10,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Source",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_InquiryStatus": {
+      "known_app_table": false,
+      "row_count": 10,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Inquiry_Status",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_InventoryLog_ExportErrors": {
+      "known_app_table": false,
+      "row_count": 1,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "Error",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Field",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Row",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_Inventory_Dates": {
+      "known_app_table": false,
+      "row_count": 0,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "Inventory_Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "Inventory_Date",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_MTODocAttachments": {
+      "known_app_table": false,
+      "row_count": 488,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Doc_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "FileName",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "FilePath",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "Doc_ID",
+          "column": "Doc_ID",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_PartDocAttachments": {
+      "known_app_table": false,
+      "row_count": 36,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "CBFPartNumber",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "FileName",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "FilePath",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "Doc_ID",
+          "column": "CBFPartNumber",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_PartType": {
+      "known_app_table": false,
+      "row_count": 10,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Part_Type",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_PartsVendor": {
+      "known_app_table": false,
+      "row_count": 7280,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "PartType_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "VendorPartNumber",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ManufacturerPartNumber",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Finish_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "PartDescription",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Vendor_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "Finish_ID",
+          "column": "Finish_ID",
+          "unique": false
+        },
+        {
+          "index": "PartType_ID",
+          "column": "PartType_ID",
+          "unique": false
+        },
+        {
+          "index": "Vendor_ID",
+          "column": "Vendor_ID",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_PaymentTerms": {
+      "known_app_table": false,
+      "row_count": 20,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Payment Term",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Description",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_ProductType": {
+      "known_app_table": false,
+      "row_count": 8,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Product_Type",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_ProjectStatus": {
+      "known_app_table": false,
+      "row_count": 20,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Status",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_ProjectType": {
+      "known_app_table": false,
+      "row_count": 4,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Project_Type",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_PurchaseDocAttachments": {
+      "known_app_table": false,
+      "row_count": 1232,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Doc_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "FileName",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "FilePath",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "Doc_ID",
+          "column": "Doc_ID",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_PurchaseDocDetails$_ImportErrors": {
+      "known_app_table": false,
+      "row_count": 447,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "Error",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Field",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Row",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_PurchaseDocType": {
+      "known_app_table": false,
+      "row_count": 8,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "DocType",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DocTypShortCode",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DocOwner",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "FolderName",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "ID",
+          "column": "ID",
+          "unique": false
+        },
+        {
+          "index": "SortCode",
+          "column": "DocTypShortCode",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_TaxExemptionStatus": {
+      "known_app_table": false,
+      "row_count": 5,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Excemption_Status",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_TimeSheetClocking": {
+      "known_app_table": false,
+      "row_count": 0,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Employee_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Dt_Year",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Dt_Week",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Dt_Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Clock_In",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Clock_Out",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Lunch",
+          "type_code": -7,
+          "type": "BIT",
+          "size": 1,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Duration",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateCreated",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateModified",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "CreatedBy",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ModifiedBy",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "Employee_ID",
+          "column": "Employee_ID",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_TimeSheetDetails": {
+      "known_app_table": false,
+      "row_count": 26,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "EmpID_YY_WK",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Employee_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Project_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ServiceItem_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Notes",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Time_Sunday",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Time_Monday",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Time_Tuesday",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Time_Wednesday",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Time_Thursday",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Time_Friday",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Time_Saturday",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Activity_Total",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Wk_St_Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Wk_End_Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Dt_Year",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Dt_Week",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Date_Sunday",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Date_Monday",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Date_Tuesday",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Date_Wednesday",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Date_Thursday",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Date_Friday",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Date_Saturday",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateCreated",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateModified",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "CreatedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ModifiedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "Employye_ID",
+          "column": "Employee_ID",
+          "unique": false
+        },
+        {
+          "index": "Project_ID",
+          "column": "Project_ID",
+          "unique": false
+        },
+        {
+          "index": "ServiceItem_ID",
+          "column": "ServiceItem_ID",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_TimeSheetList": {
+      "known_app_table": false,
+      "row_count": 87,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "EmpID_YY_WK",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Employee_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Wk_St_Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Wk_End_Date",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Dt_Year",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Dt_Week",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Notes",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ProfilePicture",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateCreated",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateModified",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "CreatedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "ModifiedBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "EmpPicture_E54BEDCAB35E4D7EB42D9463B817A11C",
+          "column": "ProfilePicture",
+          "unique": true
+        },
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "Employee_ID",
+          "column": "Employee_ID",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_TimeSheetServiceItems": {
+      "known_app_table": false,
+      "row_count": 33,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "ServiceItem",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Type",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_UOM": {
+      "known_app_table": false,
+      "row_count": 13,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "UOM",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Description",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "UnitType",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_USStates": {
+      "known_app_table": false,
+      "row_count": 50,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "State Name",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "USPS Abbreviation",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_YouTube": {
+      "known_app_table": false,
+      "row_count": 1113,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Project_ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Elevation",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "TestDate",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "VideoLink",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "CreateBy",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "DateCreated",
+          "type_code": 93,
+          "type": "TIMESTAMP",
+          "size": 19,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Finish",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Panel-Left",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Panel-Right",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Panel-Total",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Swing",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Type",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "T_Zip": {
+      "known_app_table": false,
+      "row_count": 42724,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "Zip",
+          "type_code": 8,
+          "type": "DOUBLE",
+          "size": 53,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "Primary_City",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "State",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "County",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "ID",
+          "column": "ID",
+          "unique": true
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    },
+    "USysRibbons": {
+      "known_app_table": false,
+      "row_count": 2,
+      "primary_keys": [],
+      "columns": [
+        {
+          "name": "ID",
+          "type_code": 4,
+          "type": "INTEGER",
+          "size": 10,
+          "nullable": false,
+          "is_binary_like": false
+        },
+        {
+          "name": "RibbonName",
+          "type_code": -9,
+          "type": "SQL_TYPE_-9",
+          "size": 255,
+          "nullable": true,
+          "is_binary_like": false
+        },
+        {
+          "name": "RibbonXml",
+          "type_code": -10,
+          "type": "SQL_TYPE_-10",
+          "size": 1073741823,
+          "nullable": true,
+          "is_binary_like": false
+        }
+      ],
+      "indexes": [
+        {
+          "index": "PrimaryKey",
+          "column": "ID",
+          "unique": true
+        },
+        {
+          "index": "ID",
+          "column": "ID",
+          "unique": false
+        }
+      ],
+      "binary_like_columns": [],
+      "samples": [],
+      "samples_note": "stripped from committed copy (contained live row data)"
+    }
+  }
+}
