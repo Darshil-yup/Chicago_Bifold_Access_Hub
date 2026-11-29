@@ -1,0 +1,111 @@
+# ─────────────────────────────────────────────────────────────
+# Secrets & environment
+# ─────────────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+**/service_account.json
+**/*service-account*.json
+*.pem
+*.key
+
+# ─────────────────────────────────────────────────────────────
+# Databases & data files (never commit live/queue data)
+# ─────────────────────────────────────────────────────────────
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.accdb
+*.mdb
+*.laccdb
+*.ldb
+access-hub/pending_transactions.db
+**/image_cache/
+**/mirror_cache/
+
+# ─────────────────────────────────────────────────────────────
+# Python
+# ─────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# ─────────────────────────────────────────────────────────────
+# Node / Expo / React Native
+# ─────────────────────────────────────────────────────────────
+node_modules/
+.expo/
+.expo-shared/
+dist/
+web-build/
+*.tsbuildinfo
+.metro-cache/
+.metro-health-check*
+
+# ─────────────────────────────────────────────────────────────
+# Editor / OS
+# ─────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# ─────────────────────────────────────────────────────────────
+# Large archives / data drops (e.g. client asset deliveries) — never commit
+# ─────────────────────────────────────────────────────────────
+*.rar
+*.zip
+*.7z
+*.tar
+*.tar.gz
+*.tgz
+
+# ─────────────────────────────────────────────────────────────
+# Build / logs
+# ─────────────────────────────────────────────────────────────
+*.log
+logs/
+*.local
+
+# Hub launcher machine-local secrets (see deploy/hub.local.bat.example)
+deploy/hub.local.bat
+
+# deploy vendor binaries (obtained out-of-band, see deploy/vendor/README.md)
+deploy/vendor/nssm.exe
+
+# ─────────────────────────────────────────────────────────────
+# Local build output, client data & vendor binaries (never commit)
+# ─────────────────────────────────────────────────────────────
+/build/
+/dist/
+/production/
+/.claude/
+desktop.ini
+*.mytest
+*.xlsm
+deploy/installer/vendor/
+deploy/database-changes/reports/
+access-hub/audit_rigorous_integration.py
+
+# Local Netlify folder
+.netlify
+
+# Customer follow-up page
+followup/*.local.txt
+followup/site/node_modules/
+followup/site/.netlify/
+
+# Crash dumps
+*.stackdump
