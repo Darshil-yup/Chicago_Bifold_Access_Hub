@@ -1,0 +1,15 @@
+{
+  "name": "Chicago BiFold Timesheet",
+  "short_name": "CBF Timesheet",
+  "id": "/timesheet",
+  "start_url": "/timesheet",
+  "scope": "/timesheet",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#004485",
+  "icons": [
+    { "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/static/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

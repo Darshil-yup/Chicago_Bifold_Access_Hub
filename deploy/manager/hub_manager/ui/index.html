@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chicago BiFold Access Hub Manager</title><link rel="stylesheet" href="app.css"></head>
+<body>
+<aside class="side">
+  <img src="logo.png" alt="Chicago BiFold" class="logo">
+  <nav>
+    <button data-go="update" class="nav on">Update</button>
+    <button data-go="merge" class="nav">Merge data</button>
+    <button data-go="keys" class="nav">Follow-up keys</button>
+  </nav>
+  <div class="ver" id="ver"></div>
+</aside>
+<main>
+  <section id="screen-update" class="screen on">
+    <h1>Update the Access Hub</h1>
+    <div class="card" id="upd-summary">Loading...</div>
+    <div class="card" id="upd-steps" hidden><ol id="upd-list"></ol><div class="bar"><div id="upd-bar"></div></div></div>
+    <div class="card result" id="upd-result" hidden></div>
+    <div class="row"><button class="primary" id="upd-go" disabled>Update now</button><button id="upd-dash" hidden>Open dashboard</button><button class="ghost" id="upd-copy" hidden>Copy details</button></div>
+  </section>
+
+  <section id="screen-merge" class="screen">
+    <h1>Merge data</h1>
+    <div class="card"><h2>1. Main database</h2><div class="row"><input id="m-main" placeholder="Path of the main database (.accdb)"><button id="m-info">Check it</button></div><div id="m-info-out" class="hint"></div></div>
+    <div class="card"><h2>2. Preview</h2><p class="hint">Reads the files in <b>incoming</b> and shows what would be copied. Nothing is changed.</p><div class="row"><button id="m-preview">Preview</button><button class="ghost" id="m-incoming">Open incoming folder</button></div><div id="m-table"></div><div id="m-unlinked"></div></div>
+    <div class="card"><h2>3. Apply</h2><p class="hint">A backup is made first. The Hub must be stopped and Access closed.</p><div class="row"><button class="primary" id="m-apply" disabled>Apply the merge</button><button id="m-check">Check main database</button><button id="m-clean">Tidy project rows</button><button class="ghost" id="m-reports">Open reports folder</button></div><div id="m-hub" class="hint"></div><pre id="m-out" hidden></pre></div>
+  </section>
+
+  <section id="screen-keys" class="screen">
+    <h1>Follow-up page keys</h1>
+    <div class="card"><div id="k-status">Loading...</div>
+      <div id="k-form" hidden><label>FOLLOWUP_SECRET<input id="k-secret" type="password" autocomplete="off"></label><label>FOLLOWUP_PULL_KEY<input id="k-pull" type="password" autocomplete="off"></label>
+      <div class="row"><button class="primary" id="k-save">Save and restart the Hub</button></div></div>
+      <div id="k-admin" hidden><p>Saving the keys needs administrator rights.</p><button class="primary" id="k-elevate">Continue as administrator</button></div>
+      <div id="k-out" class="hint"></div></div>
+  </section>
+  <div id="toast" hidden></div>
+</main>
+<script src="app.js"></script></body></html>

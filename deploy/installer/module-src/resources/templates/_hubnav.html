@@ -1,0 +1,237 @@
+{#
+  Shared module navigation, included by every full-page Hub screen.
+
+  Rendered from BOTH template environments: access-hub/templates is on the
+  Timesheet loader's search path too (see Timesheet/routes.py), so this one
+  file serves the dashboard and the timesheet without either importing the
+  other's package.
+
+  This bar belongs to the OWNER CONSOLE only.
+
+  A collapsible left rail rather than a top bar: 56px of icons at rest,
+  280px with a label beside each icon on hover (or keyboard focus). The
+  expand-on-hover part is purely CSS (:hover / :focus-within on .hubnav in
+  hub.css). A small icon-only pin button in the rail's top-right corner makes
+  it static: the rail stays open and the page shifts right (html.hubnav-pinned,
+  set before first paint by the tiny script below, remembered per browser in
+  localStorage under "hubNavPinned"). While pinned, a slim drag handle on the
+  rail's right edge resizes it (220-420px, default 280px; CSS custom property
+  --hubnav-w, remembered under "hubnav_w"). Both are hidden at narrow widths,
+  where the rail behaves as it always did.
+
+  Notifications is NOT one of the rows below -- it lives only as the bell
+  shortcut in the dashboard's app bar now. Both used to exist (this row and
+  the bell), which read as two copies of the same destination.
+
+  Context:
+    hub_module   which entry is current: overview | queue | timesheet | projects | clock
+                 | inventory | users. Anything else highlights nothing.
+    hub_user     optional display name for the footer.
+
+  Not on the worker pages, for two reasons. A first version put all six links
+  everywhere, so a worker on a shop-floor tablet saw Overview, Queue,
+  Inventory and Users — all four of which bounce them into an owner password
+  prompt they do not have. Trimming it to the two worker destinations then
+  duplicated the sign-in card's own Timesheet / Clock tabs directly above
+  them. The worker app navigates itself; it does not need this.
+#}
+{% set _m = hub_module | default('', true) %}
+
+{# Every target below is a section that exists on the console. An earlier
+   version linked to #queue, #inventory and #users, of which only #users
+   resolved -- and it landed on the Connected workers panel rather than the
+   app-user list. Timesheets and Clock pointed at the WORKER pages, which is
+   not what an owner wants from the console. #}
+{# "Queue" is not its own row -- the transaction queue is now permanent
+   content on the Overview page itself (see #detail-queue in dashboard.html),
+   not a second click away from the tiles that already summarise it. #}
+{% set _items = [
+     ('overview',      '/dashboard',                 'Overview'),
+     ('inquiries',     '/dashboard#inquiries',       'Quotes'),
+     ('timesheet',     '/dashboard#timesheets',      'Timesheets'),
+     ('projects',      '/dashboard#projects',        'Projects'),
+     ('clock',         '/dashboard#clock',           'Clock'),
+     ('inventory',     '/dashboard#inventory',       'Inventory'),
+     ('contacts',      '/dashboard#contacts',        'Contacts'),
+     ('parts',         '/dashboard#parts',           'Parts'),
+     ('purchasing',    '/dashboard#purchasing',      'Purchasing'),
+     ('invoices',      '/dashboard#invoices',        'Invoices'),
+     ('users',         '/dashboard#appusers',        'Users'),
+     ('email',         '/dashboard#email',           'Email')
+   ] %}
+
+{# Plain outline glyphs, one stroke weight, 24x24 -- deliberately simple
+   shapes (a box, two circles) that still read at 20px collapsed. #}
+{% set _icons = {
+  'overview':      '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>',
+  'inquiries':     '<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/></svg>',
+  'timesheet':     '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg>',
+  'projects':      '<svg viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M3.5 11h17"/></svg>',
+  'clock':         '<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4"/></svg>',
+  'inventory':     '<svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M4.5 7.5L12 12l7.5-4.5M12 12v9"/></svg>',
+  'contacts':      '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2.4"/><path d="M5.5 17c.4-2 1.9-3 3.5-3s3.1 1 3.5 3M14.5 9.5h4M14.5 13h4"/></svg>',
+  'parts':         '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg>',
+  'purchasing':    '<svg viewBox="0 0 24 24"><path d="M3 4h2l2.4 11h11.2L21 7H6.2"/><circle cx="9.5" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/></svg>',
+  'invoices':      '<svg viewBox="0 0 24 24"><path d="M6 2.5h12v19l-3-2-3 2-3-2-3 2z"/><path d="M9 7.5h6M9 11h6M9 14.5h3.5"/></svg>',
+  'users':         '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><circle cx="17.5" cy="9" r="2.6"/><path d="M15.8 14.2c2.6.3 4.7 2.5 4.7 5.8"/></svg>',
+  'email':         '<svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>'
+} %}
+
+
+<script>
+  /* Apply the remembered pin state and width before the rail is painted, so a
+     pinned sidebar never flashes collapsed or at the wrong width. Works without
+     storage. clampHubnavWidth is the one place the 220..420px range lives. */
+  function clampHubnavWidth(px) {
+    if (px === null || px === undefined || px === "") return 280;
+    var n = Math.round(Number(px));
+    if (!isFinite(n)) return 280;
+    return Math.min(420, Math.max(220, n));
+  }
+  (function () {
+    var root = document.documentElement;
+    try { if (localStorage.getItem("hubNavPinned") === "1") root.classList.add("hubnav-pinned"); } catch (e) {}
+    try {
+      var saved = localStorage.getItem("hubnav_w");
+      if (saved !== null) {
+        var w = clampHubnavWidth(saved);
+        root.style.setProperty("--hubnav-w", w + "px");
+        if (w > 280) root.classList.add("hubnav-wide");
+      }
+    } catch (e) {}
+  })();
+</script>
+<div class="hubnav-shell">
+<nav class="hubnav" id="hubSidebar" aria-label="Hub navigation">
+  <div class="hubnav-corner">
+    <button type="button" class="hubnav-pin" id="hubnavPin" aria-pressed="false" aria-label="Pin sidebar" title="Pin sidebar">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+    </button>
+  </div>
+  <div class="hubnav-items">
+    {% for key, href, label in _items %}
+      <a href="{{ href }}" class="hubnav-item"{% if key == _m %} aria-current="page"{% endif %} title="{{ label }}">
+        <span class="hubnav-icon">{{ _icons[key] | safe }}</span>
+        <span class="hubnav-label">{{ label }}</span>
+      </a>
+    {% endfor %}
+  </div>
+
+  <div class="hubnav-spacer"></div>
+
+  <div class="hubnav-footer">
+    {% if hub_user %}
+      <div class="hubnav-item hubnav-user" title="Signed in as {{ hub_user }}">
+        <span class="hubnav-icon avatar">{{ hub_user.split() | map('first') | join | upper | truncate(2, true, '') }}</span>
+        <span class="hubnav-label">{{ hub_user }}</span>
+      </div>
+    {% endif %}
+    <a href="/dashboard/logout" class="hubnav-item" title="Sign out">
+      <span class="hubnav-icon">
+        <svg viewBox="0 0 24 24"><path d="M10 19H6a2 2 0 01-2-2V7a2 2 0 012-2h4"/><path d="M15 16l4-4-4-4"/><path d="M19 12H9"/></svg>
+      </span>
+      <span class="hubnav-label">Sign out</span>
+    </a>
+  </div>
+</nav>
+<div class="hubnav-handle" id="hubnavHandle" role="separator" aria-orientation="vertical" aria-label="Resize sidebar"
+     aria-controls="hubSidebar" aria-valuemin="220" aria-valuemax="420" aria-valuenow="280" tabindex="0"
+     title="Drag to resize (double-click to reset)"></div>
+</div><!-- /.hubnav-shell -->
+<script>
+  (function () {
+    var root = document.documentElement;
+    var btn = document.getElementById("hubnavPin");
+    var handle = document.getElementById("hubnavHandle");
+    if (!btn) return;
+    var DEFAULT_W = 280, STEP = 16;
+
+    // Sticky headers measure the page; the content column just changed width.
+    function resort() { if (window.queueSticky) window.queueSticky(); }
+
+    function paint() {
+      var on = root.classList.contains("hubnav-pinned");
+      var text = on ? "Unpin sidebar" : "Pin sidebar";
+      btn.setAttribute("aria-pressed", String(on));
+      btn.setAttribute("aria-label", text);
+      btn.title = text;
+    }
+    btn.addEventListener("click", function () {
+      var on = !root.classList.contains("hubnav-pinned");
+      root.classList.toggle("hubnav-pinned", on);
+      try { localStorage.setItem("hubNavPinned", on ? "1" : "0"); } catch (e) {}
+      paint();
+      resort();
+    });
+
+    /* Width. The current value is read back from the custom property so the
+       handle always agrees with what the pre-paint script applied. */
+    function currentW() {
+      return clampHubnavWidth(parseFloat(root.style.getPropertyValue("--hubnav-w")) || DEFAULT_W);
+    }
+    function applyW(px) {
+      var w = clampHubnavWidth(px);
+      root.style.setProperty("--hubnav-w", w + "px");
+      root.classList.toggle("hubnav-wide", w > DEFAULT_W);   // lets the dashboard release sticky headers a little higher up
+      if (handle) handle.setAttribute("aria-valuenow", String(w));
+      return w;
+    }
+    function saveW(w) {
+      try {
+        if (w === DEFAULT_W) localStorage.removeItem("hubnav_w"); else localStorage.setItem("hubnav_w", String(w));
+      } catch (e) {}
+    }
+    function resetW() { saveW(applyW(DEFAULT_W)); resort(); }
+
+    if (handle) {
+      var startX = 0, startW = 0, pending = null, raf = 0, dragging = false;
+      var flush = function () { raf = 0; if (pending !== null) { applyW(pending); pending = null; } };
+      var end = function () {
+        if (!dragging) return;
+        dragging = false;
+        if (raf) { cancelAnimationFrame(raf); flush(); }
+        root.classList.remove("hubnav-resizing");
+        saveW(currentW());
+        resort();
+      };
+      handle.addEventListener("pointerdown", function (e) {
+        if (e.button !== undefined && e.button !== 0) return;
+        dragging = true; startX = e.clientX; startW = currentW();
+        try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+        root.classList.add("hubnav-resizing");
+        e.preventDefault();
+      });
+      handle.addEventListener("pointermove", function (e) {
+        if (!dragging) return;
+        pending = startW + (e.clientX - startX);
+        if (!raf) raf = requestAnimationFrame(flush);
+      });
+      handle.addEventListener("pointerup", end);
+      handle.addEventListener("pointercancel", end);
+      handle.addEventListener("lostpointercapture", end);
+      handle.addEventListener("dblclick", resetW);
+      handle.addEventListener("keydown", function (e) {
+        var w = currentW();
+        if (e.key === "ArrowLeft") w -= STEP;
+        else if (e.key === "ArrowRight") w += STEP;
+        else if (e.key === "Home") { e.preventDefault(); resetW(); return; }
+        else return;
+        e.preventDefault();
+        saveW(applyW(w));
+        resort();
+      });
+      handle.setAttribute("aria-valuenow", String(currentW()));
+    }
+
+    // Another tab pinned/unpinned or resized: follow it.
+    window.addEventListener("storage", function (e) {
+      if (e.key === "hubNavPinned") {
+        root.classList.toggle("hubnav-pinned", e.newValue === "1");
+        paint(); resort();
+      } else if (e.key === "hubnav_w") {
+        applyW(e.newValue); resort();
+      }
+    });
+    paint();
+  })();
+</script>

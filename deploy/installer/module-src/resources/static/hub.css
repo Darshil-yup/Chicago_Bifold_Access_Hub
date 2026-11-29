@@ -1,0 +1,467 @@
+/*
+ * Shared Hub shell — the module navigation that ties the Access Hub's pages
+ * together.
+ *
+ * Before this, the dashboard and the timesheet were two standalone pages that
+ * each rebuilt their own header, with no way to get from one to the other.
+ * Both already defined the SAME design tokens independently; they are repeated
+ * here (identical values) so a page that links this file alone still renders
+ * correctly, and so the tokens have one place to change in future.
+ *
+ * This file deliberately styles ONLY the shell. Page-level components (tiles,
+ * panels, tables, chips) stay in each template so restyling the nav can never
+ * disturb a working screen.
+ */
+:root {
+  --brand:#004485; --brand-dark:#00305E; --brand-hover:#003366; --brand-red:#BF161B;
+  --bg:#F5F7FA; --card:#FFFFFF; --sunken:#F7F9FC;
+  --border:#E4E9F0; --border-strong:#CFD8E3;
+  --text:#101828; --muted:#5A6B84; --faint:#62728A;
+  --ok:#046C4E; --ok-bg:#ECFDF3; --ok-bd:#A9E5C3;
+  --warn:#B54708; --warn-bg:#FFFAEB; --warn-bd:#FDDCAB;
+  --bad:#B42318; --bad-bg:#FEF3F2; --bad-bd:#FECDCA;
+  --shadow:0 1px 2px rgba(16,24,40,.04);
+  --nav-on:#FFFFFF; --nav-off:#C7D7E8;
+  --r:10px;
+  /* Spacing scale (4-based) and control heights shared by the Hub pages. */
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-7:32px;
+  --gutter:24px;                       /* card / panel inner inset */
+  --ctl-h:36px; --ctl-h-sm:30px; --ctl-h-xs:24px; --ctl-r:8px;
+  /* Pinned-rail width. Set before first paint by _hubnav.html from localStorage
+     ("hubnav_w") and clamped to the 220px..420px range below; 280px is the
+     default and is also the width of the unpinned hover flyout. */
+  --hubnav-w:280px; --hubnav-w-min:220px; --hubnav-w-max:420px;
+}
+
+/* ── module rail ──────────────────────────────────────────────────────────
+   A collapsible left sidebar rather than a top bar: 56px of icons at rest,
+   280px with a label beside each icon on hover or keyboard focus — no
+   click-to-pin needed (a Pin sidebar button, below, makes it static when the
+   client wants that). Unpinned, the rail overlays the page on expand rather than resizing its flex column, via the
+   fixed-width .hubnav-shell / absolutely-positioned .hubnav split below:
+   .hubnav-shell always reserves exactly 56px in the layout, so hovering the
+   rail never reflows the content beside it, only floats a wider panel over
+   it with a soft shadow. Gradient rather than flat navy for some depth —
+   the wordmark is dark red on dark blue with a transparent ground and has
+   no knockout version, so the brand bar above stays light and this rail
+   supplies the colour. */
+.hubnav-shell {
+  position:sticky; top:60px; align-self:flex-start;
+  width:56px; flex:none; height:calc(100vh - 60px);
+  z-index:19;
+}
+.hubnav {
+  position:absolute; inset:0;
+  background:linear-gradient(165deg, var(--brand) 0%, var(--brand-dark) 100%);
+  border-right:3px solid var(--brand-red);
+  width:56px;
+  display:flex; flex-direction:column;
+  overflow-x:hidden; overflow-y:auto;
+  /* cubic-bezier(.16,1,.3,1) is an "expo-out" curve -- fast off the start,
+     long smooth settle, no bounce-back jitter on a layout property like
+     width the way a spring overshoot would cause. */
+  transition:width .28s cubic-bezier(.16,1,.3,1), box-shadow .28s ease;
+}
+.hubnav:hover, .hubnav:focus-within {
+  width:280px;
+  box-shadow:10px 0 32px rgba(0,20,40,.22);
+}
+
+.hubnav-items, .hubnav-footer { display:flex; flex-direction:column; flex:none; }
+.hubnav-spacer { flex:1; }
+
+.hubnav-item {
+  display:flex; align-items:center; gap:14px; flex:none;
+  height:48px; padding:0 18px;
+  color:var(--nav-off); text-decoration:none; white-space:nowrap;
+  font-size:13px; font-weight:600; letter-spacing:-.005em;
+  /* Transparent by default rather than absent, so the active bar does not
+     shift the row by 3px when it appears. On the LEFT edge now, not the
+     underline a top bar would use. */
+  box-shadow:inset 3px 0 0 transparent;
+  transition:background .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.hubnav-item:hover { color:var(--nav-on); background:rgba(255,255,255,.08); }
+.hubnav-item:hover .hubnav-icon svg { transform:scale(1.08); }
+.hubnav-item[aria-current="page"] {
+  color:var(--nav-on); font-weight:650;
+  background:linear-gradient(90deg, rgba(255,255,255,.16) 0%, rgba(255,255,255,.07) 100%);
+  box-shadow:inset 3px 0 0 var(--nav-on);
+}
+/* Keyboard focus has to survive on a saturated ground. */
+.hubnav-item:focus-visible { outline:2px solid #fff; outline-offset:-3px; }
+
+.hubnav-icon {
+  flex:none; width:20px; height:20px;
+  display:flex; align-items:center; justify-content:center;
+}
+.hubnav-icon svg {
+  width:20px; height:20px; fill:none; stroke:currentColor;
+  stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round;
+  transition:transform .15s ease;
+}
+.hubnav-icon.avatar {
+  width:26px; height:26px; border-radius:50%;
+  background:rgba(255,255,255,.16); color:#fff;
+  font-size:10.5px; font-weight:700;
+}
+
+/* Pin / unpin toggle: a small icon-only ghost button in the rail's top-right
+   corner, not a menu row. It sits in a zero-height sticky wrapper so it stays put
+   if the rail scrolls, and it is hidden (and out of the tab order) while the rail
+   is collapsed to icons so it can never overlap them. Pressed = pinned. */
+.hubnav-corner { position:sticky; top:0; height:0; flex:none; z-index:3; }
+.hubnav-pin {
+  position:absolute; top:9px; right:10px;
+  width:30px; height:30px; padding:0; border:0; border-radius:var(--ctl-r);
+  display:flex; align-items:center; justify-content:center;
+  background:transparent; color:var(--nav-off); cursor:pointer;
+  visibility:hidden; opacity:0;
+  transition:opacity .12s ease, visibility 0s .12s, background .15s ease, color .15s ease;
+}
+.hubnav:hover .hubnav-pin, .hubnav:focus-within .hubnav-pin, html.hubnav-pinned .hubnav-pin {
+  visibility:visible; opacity:1;
+  transition:opacity .2s ease .08s, visibility 0s, background .15s ease, color .15s ease;
+}
+.hubnav-pin svg {
+  width:18px; height:18px; fill:none; stroke:currentColor;
+  stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round;
+  transform:rotate(45deg); transition:transform .15s ease;
+}
+.hubnav-pin:hover { color:var(--nav-on); background:rgba(255,255,255,.14); }
+.hubnav-pin[aria-pressed="true"] { color:var(--nav-on); background:rgba(255,255,255,.18); }
+.hubnav-pin[aria-pressed="true"] svg { transform:none; fill:currentColor; fill-opacity:.35; }
+/* The shared page focus ring (brand blue) is for light grounds; on the rail keep the white one. */
+.has-hubnav .hubnav .hubnav-pin:focus-visible { outline:2px solid #fff; outline-offset:1px; border-radius:var(--ctl-r); box-shadow:none; }
+/* Keep the first row's label clear of the corner button. */
+.hubnav-items .hubnav-item:first-child { padding-right:52px; }
+
+/* Collapsed: only the icon shows, the label fades in with the panel rather
+   than snapping in, so the flyout reads as one smooth motion. A title=""
+   attribute on the anchor carries the name for a hover tooltip either way. */
+.hubnav-label {
+  display:block; min-width:0;
+  overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  opacity:0; max-width:0;
+  transition:opacity .2s ease, max-width .28s cubic-bezier(.16,1,.3,1);
+}
+.hubnav:hover .hubnav-label, .hubnav:focus-within .hubnav-label {
+  opacity:1; max-width:180px; transition-delay:.05s;
+}
+
+/* ── pinned rail ───────────────────────────────────────────────────────────
+   html.hubnav-pinned (set before first paint by the partial, remembered in
+   localStorage) keeps the rail open with its labels showing, and the shell
+   reserves the same width so the page content moves right instead of sitting
+   under it. The width is --hubnav-w (default 280px, user-draggable between
+   --hubnav-w-min 220px and --hubnav-w-max 420px, remembered under "hubnav_w").
+   The hover flyout of an UNPINNED rail stays at a fixed 280px: it is a peek,
+   and a saved pinned width should not change what a casual hover does. Only on
+   widths that can spare the room (>1023px); below that the toggle and handle
+   are hidden and the class is ignored, so the rail behaves as it always did.
+   The shell's width snaps (animating it would reflow every table on the page
+   each frame). */
+@media (min-width:1024px) {
+  html.hubnav-pinned .hubnav-shell { width:clamp(var(--hubnav-w-min), var(--hubnav-w), var(--hubnav-w-max)); }
+  html.hubnav-pinned .hubnav { width:clamp(var(--hubnav-w-min), var(--hubnav-w), var(--hubnav-w-max)); box-shadow:none; }
+  html.hubnav-pinned .hubnav .hubnav-label { opacity:1; max-width:none; flex:1 1 auto; transition-delay:0s; }
+  html.hubnav-pinned .hubnav-handle { display:block; }
+}
+@media (max-width:1023px) {
+  .hubnav-pin, .hubnav-handle { display:none !important; }
+}
+
+/* Drag handle on the pinned rail's right edge: a 6px hit area straddling the
+   red rule, with a slim line that appears on hover, focus and drag. */
+.hubnav-handle {
+  display:none; position:absolute; top:0; bottom:0; right:-3px; width:6px;
+  cursor:col-resize; touch-action:none; z-index:4;
+}
+.hubnav-handle::after {
+  content:""; position:absolute; top:0; bottom:0; left:2px; width:2px; border-radius:1px;
+  background:var(--nav-on); opacity:0; transition:opacity .15s ease;
+}
+.hubnav-handle:hover::after, .hubnav-handle:focus-visible::after, html.hubnav-resizing .hubnav-handle::after { opacity:.7; }
+.hubnav-handle:focus-visible { outline:2px solid #fff; outline-offset:0; }
+/* While dragging: follow the pointer exactly (no width easing), no text selection. */
+html.hubnav-resizing, html.hubnav-resizing * { cursor:col-resize !important; user-select:none !important; -webkit-user-select:none !important; }
+html.hubnav-resizing .hubnav { transition:none; }
+
+.hubnav-user { cursor:default; }
+.hubnav-user:hover { background:transparent; color:var(--nav-off); }
+.hubnav-user:hover .hubnav-icon svg { transform:none; }
+.hubnav-footer { border-top:1px solid rgba(255,255,255,.14); padding:6px 0; }
+
+/* Pending-notifications count. Amber rather than red because a pending
+   request is a nudge, not an incident. Lives only on the app bar's bell
+   shortcut now (see setNotifBadge() in dashboard.html) — it used to also
+   sit on a sidebar Notifications row, which just duplicated it. */
+.nav-badge {
+  display:inline-flex; align-items:center; justify-content:center;
+  min-width:18px; height:18px; padding:0 5px;
+  border-radius:9px; font-size:11px; font-weight:700; line-height:1;
+  background:#f79009; color:#1a1204;
+  font-variant-numeric:tabular-nums;
+  animation:badgePop .25s cubic-bezier(.34,1.56,.64,1);
+}
+@keyframes badgePop { from { transform:scale(.4); opacity:0; } to { transform:scale(1); opacity:1; } }
+
+/* The appbar above owns the red rule on pages that do NOT show the module
+   rail (the login screen). Where the rail is present the rule belongs to it,
+   so the appbar drops it and the two do not stack into a 6px band. */
+.has-hubnav .appbar {
+  border-bottom:0;
+  /* Sticky here rather than per page. The timesheet's appbar set this itself
+     but the dashboard's never did, so the rail pinned at top:60px while the
+     brand bar scrolled out from under it — leaving it floating over a 60px
+     gap. Declaring it alongside the rail keeps the pair travelling together
+     wherever the rail is included. */
+  position:sticky; top:0; z-index:20;
+}
+
+/* The rail sits beside the page content rather than above it now — see the
+   .hub-body wrapper each page that includes this partial adds around both. */
+.hub-body { display:flex; align-items:flex-start; }
+.hub-content { flex:1; min-width:0; }
+
+@media (max-width:720px) {
+  .hubnav-item { padding:0 14px; font-size:12.5px; }
+}
+
+@media print {
+  .hubnav, .hubnav-shell { display:none; }
+}
+
+/* ── themed scrollbars ─────────────────────────────────────────────────────
+   The default Windows scrollbar is a chunky grey slab that reads as unfinished
+   next to the rest of the console — most visible on the timesheet grid's
+   horizontal bar and the long tables. Replace it with a thin, brand-tinted
+   track everywhere the shell is loaded. The .hubnav rule above hides its own
+   bar and is more specific, so the nav is untouched. */
+* {
+  scrollbar-width: thin;                              /* Firefox */
+  scrollbar-color: #B9C6D6 transparent;
+}
+*::-webkit-scrollbar { width: 11px; height: 11px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: #C2CEDC;
+  border-radius: 8px;
+  /* Transparent border + padding-box clip makes the thumb read as a slim pill
+     floating in the track rather than filling the full gutter. */
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover { background: #9FB2C7; }
+*::-webkit-scrollbar-corner { background: transparent; }
+
+/* ── shared focus ring ─────────────────────────────────────────────────────
+   One consistent keyboard-focus treatment for interactive controls, so tab
+   order is legible without each page inventing its own. Pointer clicks stay
+   quiet (:focus-visible only). Scoped away from the nav, which has its own
+   white ring for its saturated ground. */
+.has-hubnav a:not(.hubnav a):focus-visible,
+.has-hubnav button:focus-visible,
+.has-hubnav select:focus-visible,
+.has-hubnav input:focus-visible,
+.has-hubnav textarea:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+  border-radius: 6px;
+}
+
+/* Smooth in-page anchoring when a module section is opened from the nav. */
+html { scroll-behavior: smooth; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ── Parts page ─────────────────────────────────────────────────────────── */
+#detail-parts .pt-chips { display:flex; flex-wrap:wrap; gap:var(--sp-2); margin:0 0 var(--sp-3); }
+#detail-parts .pt-chip {
+  border:1px solid var(--border-strong); background:var(--card); color:var(--text); border-radius:999px;
+  padding:4px 12px; font-size:12.5px; cursor:pointer;
+}
+#detail-parts .pt-chip:hover { background:var(--sunken); }
+#detail-parts .pt-chip.active { background:var(--brand); border-color:var(--brand); color:#fff; }
+#detail-parts .pt-chip:disabled { opacity:.6; cursor:default; }
+#detail-parts tbody tr[data-id] { cursor:pointer; }
+#detail-parts tbody tr:focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
+#detail-parts .pt-muted td { color:var(--muted); }
+.pt-dup {
+  margin-left:8px; padding:1px 7px; border-radius:999px; font-size:11px; font-weight:700;
+  background:var(--warn-bg); color:var(--warn); border:1px solid var(--warn-bd);
+}
+.pt-pager { display:flex; justify-content:space-between; align-items:center; gap:var(--sp-3); padding:var(--sp-3) var(--sp-4); font-size:12.5px; color:var(--muted); }
+.pt-pager > div { display:flex; gap:var(--sp-2); }
+.pt-loading { padding:var(--sp-5); margin:0; }
+#pt-modal { max-width:860px; }
+#pt-modal .pt-box { border:1px solid var(--border); border-radius:10px; padding:var(--sp-3) var(--sp-4); margin-bottom:var(--sp-3); }
+#pt-modal .pt-box h4 { margin:0 0 var(--sp-2); font-size:12.5px; letter-spacing:.03em; text-transform:uppercase; color:var(--muted); }
+#pt-modal .pt-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:var(--sp-3); }
+#pt-modal .pt-field.wide { grid-column:1 / -1; }
+#pt-modal .pt-field label, #pt-modal .pt-lbl { display:block; font-size:12px; color:var(--muted); margin-bottom:2px; }
+#pt-modal .pt-val { font-size:13.5px; overflow-wrap:anywhere; white-space:pre-wrap; }
+#pt-modal .pt-field .ctl { width:100%; box-sizing:border-box; }
+#pt-modal .pt-inline { display:flex; gap:var(--sp-2); align-items:center; }
+#pt-modal .pt-err { color:var(--bad); font-size:12px; min-height:0; }
+#pt-modal .pt-audit { font-size:12px; color:var(--muted); margin:var(--sp-2) 0 0; }
+#pt-modal .pt-danger { margin-right:auto; color:var(--bad); }
+#pt-modal .pt-pic { max-width:100%; max-height:260px; border-radius:8px; }
+#pt-modal .pt-drop { border:1.5px dashed var(--border-strong); border-radius:8px; padding:var(--sp-3); text-align:center; font-size:12.5px; color:var(--muted); cursor:pointer; margin-bottom:var(--sp-2); }
+#pt-modal .pt-drop.over, #pt-modal .pt-drop:focus-visible { border-color:var(--brand); color:var(--text); outline:none; }
+#pt-modal .pt-docs { list-style:none; margin:var(--sp-2) 0 0; padding:0; }
+#pt-modal .pt-docs li { display:flex; justify-content:space-between; align-items:center; gap:var(--sp-2); padding:4px 0; border-top:1px solid var(--border); font-size:13px; }
+#pt-modal .pt-docname { overflow-wrap:anywhere; }
+#pt-modal .pt-docacts { display:flex; gap:var(--sp-1); flex:none; }
+#pt-dialog { background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:14px; box-shadow:var(--shadow-lg); padding:16px 24px; width:100%; max-width:min(480px, 92vw); }
+#pt-dialog::backdrop { background:rgba(15,23,42,.55); backdrop-filter:blur(2px); }
+#pt-dialog h3 { margin:0 0 8px; font-size:1.02rem; font-weight:650; }
+#pt-dialog p { margin:0 0 8px; font-size:13px; line-height:1.5; }
+.pt-dlg-row { display:flex; gap:8px; justify-content:flex-end; margin-top:12px; }
+@media (max-width:720px) {
+  #detail-parts .toolbar { flex-direction:column; align-items:stretch; }
+  #detail-parts .toolbar .ctl, #detail-parts .toolbar #pt-search { width:100%; min-width:0 !important; box-sizing:border-box; }
+  .pt-pager { flex-direction:column; align-items:flex-start; }
+}
+
+/* ── Purchasing page ────────────────────────────────────────────────────── */
+#detail-purchasing .pu-chips { display:flex; flex-wrap:wrap; gap:var(--sp-2); margin:0 0 var(--sp-3); }
+#detail-purchasing .pu-chip {
+  border:1px solid var(--border-strong); background:var(--card); color:var(--text); border-radius:999px;
+  padding:4px 12px; font-size:12.5px; cursor:pointer;
+}
+#detail-purchasing .pu-chip:hover { background:var(--sunken); }
+#detail-purchasing .pu-chip.active { background:var(--brand); border-color:var(--brand); color:#fff; }
+#detail-purchasing .pu-chip:disabled { opacity:.6; cursor:default; }
+#detail-purchasing tbody tr[data-id] { cursor:pointer; }
+#detail-purchasing tbody tr:focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
+#detail-purchasing .pu-muted td { color:var(--muted); }
+#detail-purchasing .pu-date, #detail-purchasing .pu-check { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); }
+/* search by field: one more line of the sticky toolbar, like the contacts page (2-column grid on a phone) */
+#detail-purchasing #pu-fields { flex:1 1 100%; display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:var(--sp-3); align-items:center; }
+#detail-purchasing #pu-fields[hidden] { display:none; }
+#detail-purchasing #pu-fields .ctl { width:100%; box-sizing:border-box; }
+#detail-purchasing #pu-fields input::placeholder { color:var(--muted); opacity:1; }
+#pu-fields-toggle[aria-expanded="true"] { color:var(--text); border-color:var(--faint); background:var(--sunken); }
+.pu-num { text-align:right; font-variant-numeric:tabular-nums; }
+.pu-badge {
+  margin-left:8px; padding:1px 7px; border-radius:999px; font-size:11px; font-weight:700;
+  background:var(--sunken); color:var(--muted); border:1px solid var(--border);
+}
+.pu-pager { display:flex; justify-content:space-between; align-items:center; gap:var(--sp-3); padding:var(--sp-3) var(--sp-4); font-size:12.5px; color:var(--muted); }
+.pu-pager > div { display:flex; gap:var(--sp-2); }
+.pu-loading { padding:var(--sp-5); margin:0; }
+.pu-lbl { font-size:12px; color:var(--muted); }
+#pu-modal { max-width:1180px; }
+#pu-modal .pu-box { border:1px solid var(--border); border-radius:10px; padding:var(--sp-3) var(--sp-4); margin-bottom:var(--sp-3); }
+#pu-modal .pu-box h4 { margin:0 0 var(--sp-2); font-size:12.5px; letter-spacing:.03em; text-transform:uppercase; color:var(--muted); }
+#pu-modal .pu-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:var(--sp-3); }
+#pu-modal .pu-field.wide { grid-column:1 / -1; }
+#pu-modal .pu-field label { display:block; font-size:12px; color:var(--muted); margin-bottom:2px; }
+#pu-modal .pu-field .ctl { width:100%; box-sizing:border-box; }
+#pu-modal .pu-inline { display:flex; gap:var(--sp-2); align-items:center; }
+#pu-modal .pu-err { color:var(--bad); font-size:12px; min-height:0; }
+#pu-modal .pu-msg { font-size:12.5px; color:var(--muted); margin:var(--sp-2) 0 0; overflow-wrap:anywhere; }
+#pu-modal .pu-audit { font-size:12px; color:var(--muted); margin:var(--sp-2) 0 0; }
+#pu-modal .pu-danger { margin-right:auto; color:var(--bad); }
+#pu-modal .pu-lines-wrap { overflow-x:auto; }
+#pu-modal .pu-lines { min-width:1040px; }
+#pu-modal .pu-lines td { vertical-align:top; padding:4px; }
+#pu-modal .pu-lines .ctl { width:100%; min-width:64px; box-sizing:border-box; }
+#pu-modal .pu-partbtn { max-width:260px; text-align:left; white-space:normal; }
+#pu-modal .pu-lineacts { white-space:nowrap; }
+#pu-modal .pu-total { text-align:right; font-weight:650; margin:var(--sp-2) 0; }
+#pu-modal .pu-drop { border:1.5px dashed var(--border-strong); border-radius:8px; padding:var(--sp-3); text-align:center; font-size:12.5px; color:var(--muted); cursor:pointer; margin-bottom:var(--sp-2); }
+#pu-modal .pu-drop.over, #pu-modal .pu-drop:focus-visible { border-color:var(--brand); color:var(--text); outline:none; }
+#pu-modal .pu-docs { list-style:none; margin:var(--sp-2) 0 0; padding:0; }
+#pu-modal .pu-docs li { display:flex; justify-content:space-between; align-items:center; gap:var(--sp-2); padding:4px 0; border-top:1px solid var(--border); font-size:13px; }
+#pu-modal .pu-docname { overflow-wrap:anywhere; }
+#pu-modal .pu-docacts { display:flex; gap:var(--sp-1); flex:none; }
+#pu-dialog { background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:14px; box-shadow:var(--shadow-lg); padding:16px 24px; width:100%; max-width:min(560px, 92vw); }
+#pu-dialog::backdrop { background:rgba(15,23,42,.55); backdrop-filter:blur(2px); }
+#pu-dialog h3 { margin:0 0 8px; font-size:1.02rem; font-weight:650; }
+#pu-dialog p { margin:0 0 8px; font-size:13px; line-height:1.5; }
+#pu-dialog .ctl { width:100%; box-sizing:border-box; }
+#pu-dialog .pu-pick { list-style:none; margin:8px 0 0; padding:0; max-height:50vh; overflow-y:auto; }
+#pu-dialog .pu-pick-btn { width:100%; text-align:left; white-space:normal; }
+.pu-dlg-row { display:flex; gap:8px; justify-content:flex-end; margin-top:12px; }
+@media (max-width:720px) {
+  #detail-purchasing .toolbar { flex-direction:column; align-items:stretch; }
+  #detail-purchasing .toolbar .ctl, #detail-purchasing .toolbar #pu-search { width:100%; min-width:0 !important; box-sizing:border-box; }
+  #detail-purchasing .pu-date, #detail-purchasing .pu-check { justify-content:space-between; }
+  #detail-purchasing #pu-fields { grid-template-columns:1fr 1fr; }
+  .pu-pager { flex-direction:column; align-items:flex-start; }
+}
+
+/* ── Invoice page ───────────────────────────────────────────────────────── */
+#detail-invoices .iv-chips { display:flex; flex-wrap:wrap; gap:var(--sp-2); margin:0 0 var(--sp-3); }
+#detail-invoices .iv-chip {
+  border:1px solid var(--border-strong); background:var(--card); color:var(--text); border-radius:999px;
+  padding:4px 12px; font-size:12.5px; cursor:pointer;
+}
+#detail-invoices .iv-chip:hover { background:var(--sunken); }
+#detail-invoices .iv-chip.active { background:var(--brand); border-color:var(--brand); color:#fff; }
+#detail-invoices tbody tr[data-id] { cursor:pointer; }
+#detail-invoices tbody tr:focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
+#detail-invoices .iv-muted td { color:var(--muted); text-decoration:line-through; }
+#detail-invoices .iv-date { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); }
+#detail-invoices #iv-fields { flex:1 1 100%; display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:var(--sp-3); align-items:center; }
+#detail-invoices #iv-fields[hidden] { display:none; }
+#detail-invoices #iv-fields .ctl { width:100%; box-sizing:border-box; }
+#detail-invoices #iv-fields input::placeholder { color:var(--muted); opacity:1; }
+#iv-fields-toggle[aria-expanded="true"] { color:var(--text); border-color:var(--faint); background:var(--sunken); }
+.iv-num { text-align:right; font-variant-numeric:tabular-nums; }
+.iv-pager { display:flex; justify-content:space-between; align-items:center; gap:var(--sp-3); padding:var(--sp-3) var(--sp-4); font-size:12.5px; color:var(--muted); }
+.iv-pager > div { display:flex; gap:var(--sp-2); }
+.iv-loading { padding:var(--sp-5); margin:0; }
+.iv-lbl { font-size:12px; color:var(--muted); }
+#iv-modal { max-width:1180px; }
+#iv-modal .iv-box { border:1px solid var(--border); border-radius:10px; padding:var(--sp-3) var(--sp-4); margin-bottom:var(--sp-3); }
+#iv-modal .iv-box h4 { margin:0 0 var(--sp-2); font-size:12.5px; letter-spacing:.03em; text-transform:uppercase; color:var(--muted); }
+#iv-modal .iv-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:var(--sp-3); }
+#iv-modal .iv-field.wide { grid-column:1 / -1; }
+#iv-modal .iv-field[hidden] { display:none; }
+#iv-modal .iv-field label { display:block; font-size:12px; color:var(--muted); margin-bottom:2px; }
+#iv-modal .iv-field .ctl { width:100%; box-sizing:border-box; }
+#iv-modal .iv-inline { display:flex; gap:var(--sp-2); align-items:center; }
+#iv-modal .iv-err { color:var(--bad); font-size:12px; min-height:0; }
+#iv-modal .iv-note { font-size:12.5px; color:var(--text); background:var(--sunken); border-radius:8px; padding:var(--sp-2) var(--sp-3); margin:0 0 var(--sp-3); }
+#iv-modal .iv-msg { font-size:12.5px; color:var(--muted); margin:var(--sp-2) 0 0; overflow-wrap:anywhere; }
+#iv-modal .iv-audit { font-size:12px; color:var(--muted); margin:var(--sp-2) 0 0; }
+#iv-modal .iv-danger { margin-right:auto; color:var(--bad); }
+#iv-modal .iv-lines-wrap { overflow-x:auto; }
+#iv-modal .iv-lines { min-width:820px; }
+#iv-modal .iv-lines td { vertical-align:top; padding:4px; }
+#iv-modal .iv-lines .ctl { width:100%; min-width:64px; box-sizing:border-box; }
+#iv-modal .iv-lines textarea.ctl { min-width:280px; resize:vertical; }
+#iv-modal .iv-lineacts { white-space:nowrap; }
+#iv-modal .iv-totals { margin:var(--sp-3) 0 0 auto; max-width:360px; font-variant-numeric:tabular-nums; }
+#iv-modal .iv-trow { display:flex; justify-content:space-between; gap:var(--sp-3); padding:2px 0; font-size:13px; }
+#iv-modal .iv-trow.iv-tdue { border-top:1px solid var(--border-strong); margin-top:4px; padding-top:6px; font-weight:650; }
+#iv-modal .iv-pays { list-style:none; margin:0; padding:0; }
+#iv-modal .iv-pays li { display:flex; justify-content:space-between; align-items:center; gap:var(--sp-2); padding:4px 0; border-top:1px solid var(--border); font-size:13px; }
+#iv-modal .iv-balance { font-size:13px; font-weight:600; margin:var(--sp-2) 0; }
+#iv-modal .iv-payrow { display:flex; flex-wrap:wrap; gap:var(--sp-2); align-items:center; }
+#iv-modal .iv-payrow .ctl { width:auto; min-width:120px; }
+#iv-modal .iv-check { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); }
+#iv-dialog { background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:14px; box-shadow:var(--shadow-lg); padding:16px 24px; width:100%; max-width:min(560px, 92vw); }
+#iv-dialog::backdrop { background:rgba(15,23,42,.55); backdrop-filter:blur(2px); }
+#iv-dialog h3 { margin:0 0 8px; font-size:1.02rem; font-weight:650; }
+#iv-dialog p { margin:0 0 8px; font-size:13px; line-height:1.5; }
+#iv-dialog .ctl { width:100%; box-sizing:border-box; }
+.iv-dlg-row { display:flex; gap:8px; justify-content:flex-end; margin-top:12px; }
+@media (max-width:720px) {
+  #detail-invoices .toolbar { flex-direction:column; align-items:stretch; }
+  #detail-invoices .toolbar .ctl, #detail-invoices .toolbar #iv-search { width:100%; min-width:0 !important; box-sizing:border-box; }
+  #detail-invoices .iv-date { justify-content:space-between; }
+  #detail-invoices #iv-fields { grid-template-columns:1fr 1fr; }
+  .iv-pager { flex-direction:column; align-items:flex-start; }
+  #iv-modal .iv-totals { max-width:none; }
+}
