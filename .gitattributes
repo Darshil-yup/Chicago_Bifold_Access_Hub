@@ -25,3 +25,5 @@
 *.ttf  binary
 *.pdf  binary
 *.accdb binary
+*.iif  binary
+access-hub/golden_exports/*.csv  -text
