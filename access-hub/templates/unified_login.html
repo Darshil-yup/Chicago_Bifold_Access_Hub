@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign in — Chicago BiFold</title>
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+  <link rel="manifest" href="/static/manifest-timesheet.json">
+  <meta name="theme-color" content="#004485">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="CBF Timesheet">
+  <link rel="stylesheet" href="/static/fonts.css">
+  <style>
+    :root {
+      --brand:#004485; --brand-dark:#00305E; --brand-hover:#003366; --brand-red:#BF161B;
+      --text:#101828; --muted:#5A6B84;
+      --bad:#B42318; --bad-bg:#FEF3F2; --bad-bd:#FECDCA;
+    }
+    * { box-sizing: border-box; }
+    button, input, select, textarea { font-family: inherit; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+      color: var(--text);
+      display: flex; align-items: center; justify-content: center;
+      padding: 24px;
+      position: relative;
+      isolation: isolate;
+      overflow-x: hidden;
+    }
+    /* The shop-patio photo, full-bleed behind everything. A fixed scene (not
+       theme-aware) on purpose -- this screen is the one constant a worker
+       sees before anything else loads, so it does not follow system dark
+       mode the way the console does. */
+    body::before {
+      content: "";
+      position: fixed; inset: 0; z-index: -2;
+      background: url("/static/app-background.jpg") center/cover no-repeat;
+    }
+    /* Navy scrim so the card reads clearly over the photo either side. */
+    body::after {
+      content: "";
+      position: fixed; inset: 0; z-index: -1;
+      background: linear-gradient(180deg, rgba(0,29,58,.35) 0%, rgba(0,20,40,.62) 100%);
+    }
+
+    /* Landscape, not a tall phone-shaped card: this console is opened on an
+       office desktop or a shop-floor tablet in landscape, never one-handed
+       on a phone, so the card is wide and short -- a branded rail on the
+       left, the form on the right -- rather than everything stacked in one
+       narrow column. */
+    .card {
+      display: flex;
+      background: #fff;
+      border-radius: 18px;
+      overflow: hidden;
+      width: 100%; max-width: 760px;
+      box-shadow: 0 24px 60px rgba(0,20,40,.35), 0 2px 8px rgba(0,20,40,.12);
+    }
+
+    .card-brand {
+      flex: 0 0 40%;
+      background: linear-gradient(160deg, var(--brand) 0%, var(--brand-dark) 100%);
+      display: flex; align-items: center; justify-content: center;
+      padding: 40px;
+    }
+    /* Knocks the full-colour mark out to solid white -- there is no separate
+       white-on-navy version of the logo file. */
+    .card-brand img { width: 100%; max-width: 200px; height: auto; filter: brightness(0) invert(1); }
+
+    .card-form {
+      flex: 1;
+      min-width: 0;
+      padding: 44px 48px;
+      display: flex; flex-direction: column; justify-content: center;
+    }
+    h1 { font-size: 1.35rem; margin: 0 0 22px; letter-spacing: -.01em; }
+
+    .field { margin-bottom: 16px; }
+    label {
+      display: block; font-size: .78rem; font-weight: 600; color: var(--muted);
+      text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px;
+    }
+    input[type=text], input[type=password] {
+      width: 100%; padding: 12px 13px; font-size: 1rem;
+      border: 1px solid #D9E0EA; border-radius: 10px; background: #fff;
+      font-family: inherit;
+    }
+    input[type=text]:focus, input[type=password]:focus {
+      outline: 2px solid var(--brand); outline-offset: 1px; border-color: var(--brand);
+    }
+
+    .pw-field { position: relative; }
+    .pw-field input { padding-right: 42px; }
+    .pw-toggle {
+      position: absolute; top: 0; right: 0; bottom: 0; width: 42px;
+      display: flex; align-items: center; justify-content: center;
+      background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer;
+    }
+    .pw-toggle:hover { color: var(--brand); }
+    .pw-toggle svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .pw-toggle .eye-off { display: none; }
+    .pw-toggle[aria-pressed="true"] .eye-on { display: none; }
+    .pw-toggle[aria-pressed="true"] .eye-off { display: block; }
+
+    .row-between { display: flex; justify-content: flex-end; margin: -8px 0 18px; }
+    .forgot-link {
+      background: none; border: 0; padding: 0; font-size: .82rem;
+      color: var(--brand); cursor: pointer; text-decoration: underline;
+      font-family: inherit;
+    }
+    .forgot-note {
+      display: none; margin: -10px 0 18px; padding: 10px 12px; border-radius: 9px;
+      font-size: .83rem; background: #F0F5FB; border: 1px solid #D9E6F5; color: var(--muted);
+    }
+    .forgot-note.shown { display: block; }
+
+    button.submit {
+      width: 100%; padding: 12px; font-size: 1rem; font-weight: 600;
+      color: #fff; background: var(--brand); border: 0; border-radius: 10px; cursor: pointer;
+      transition: background .15s ease;
+    }
+    button.submit:hover { background: var(--brand-hover); }
+    button.submit:active { background: var(--brand-dark); }
+
+    .err {
+      margin: 0 0 18px; padding: 10px 12px; border-radius: 9px; font-size: .86rem;
+      background: var(--bad-bg); border: 1px solid var(--bad-bd); color: var(--bad);
+    }
+
+    /* Landscape needs real width, so it is the one thing this page does not
+       try to preserve on a narrow phone -- stack instead of squeezing a
+       760px layout into 360px. */
+    @media (max-width: 680px) {
+      .card { flex-direction: column; max-width: 380px; }
+      .card-brand { padding: 26px; }
+      .card-brand img { max-width: 130px; }
+      .card-form { padding: 30px 26px; }
+    }
+
+    /* One card for everything a worker does at the door: sign in, clock in, clock out. The segmented toggle at the top
+       switches the form below it; the thumb slides and takes the colour of the choice (blue / green / red). A punch needs no
+       sign-in at all - it is the same name + PIN screen as /timesheet/clock and creates no session. */
+    .mode-toggle {
+      position: relative; display: grid; grid-template-columns: repeat(2, 1fr);
+      padding: 4px; margin: 0 0 22px; border-radius: 14px; background: #EEF2F8; border: 1px solid #DCE4F0;
+    }
+    .mode-toggle .mt-thumb {
+      position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 2); border-radius: 10px;
+      background: var(--brand); box-shadow: 0 4px 12px rgba(0,48,94,.28);
+      transition: transform .22s cubic-bezier(.4,0,.2,1), background .22s ease;
+    }
+    .mode-toggle[data-mode="clock"] .mt-thumb { transform: translateX(100%); background: var(--brand-dark); }
+    .mode-toggle button {
+      position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 10px 6px; border: 0; background: none; border-radius: 10px; cursor: pointer;
+      font-size: .9rem; font-weight: 700; color: var(--muted); transition: color .2s ease; white-space: nowrap;
+    }
+    @media (max-width: 860px) { .mode-toggle button svg { display: none; } }
+    .mode-toggle button svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+    .mode-toggle button[aria-selected="true"] { color: #fff; }
+    .mode-toggle button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { .mode-toggle .mt-thumb { transition: none; } }
+
+    .panel[hidden] { display: none; }
+    /* The name lists look exactly like the text and password boxes: same height, border, corners and font, with their own chevron. */
+    select#ckName, select#username {
+      width: 100%; padding: 12px 40px 12px 13px; font-family: inherit; font-size: 1rem; line-height: normal; color: var(--text);
+      border: 1px solid #D9E0EA; border-radius: 10px; cursor: pointer;
+      -webkit-appearance: none; appearance: none;
+      background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235B6B80' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 13px center / 18px 18px;
+    }
+    select#ckName:invalid, select#username:invalid { color: #7C8798; }
+    select#username:focus, select#ckName:focus, input#ckPin:focus { outline: 2px solid var(--brand); outline-offset: 1px; border-color: var(--brand); }
+    input#ckPin {
+      width: 100%; padding: 12px 13px; font-size: 1.15rem; letter-spacing: .3em; text-align: center;
+      border: 1px solid #D9E0EA; border-radius: 10px; background: #fff;
+    }
+    .check { display: flex; align-items: center; gap: 9px; margin: 2px 0 16px; font-size: .86rem; font-weight: 500;
+             text-transform: none; letter-spacing: 0; color: var(--text); cursor: pointer; }
+    .check input { width: 17px; height: 17px; accent-color: var(--brand); }
+    .punch-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    button.submit.punch { transition: background .2s ease, transform .1s ease; font-size: 1.05rem; padding: 14px 10px; }
+    button.submit.punch:active { transform: translateY(1px); }
+    button.submit.punch.in  { background: #0B7A4B; }
+    button.submit.punch.in:hover  { background: #096540; }
+    button.submit.punch.out { background: var(--brand-red); }
+    button.submit.punch.out:hover { background: #9B1115; }
+    button.submit:disabled { opacity: .65; cursor: progress; }
+    /* A repeat clock-in / out asks before it replaces the earlier punch; Keep is the first, default choice. */
+    .ck-exists { margin: 2px 0 0; }
+    .punch-row[hidden], .ck-exists[hidden] { display: none; }
+    .ck-exists p { margin: 0 0 12px; font-size: .95rem; line-height: 1.45; font-weight: 600; }
+    button.submit.keep { background: #fff; color: var(--brand); border: 1.5px solid var(--brand); }
+    button.submit.keep:hover { background: #F0F5FB; }
+    .ok {
+      margin: 0 0 16px; padding: 10px 12px; border-radius: 9px; font-size: .88rem; font-weight: 600;
+      background: #ECFDF3; border: 1px solid #ABEFC6; color: #067647;
+    }
+    h1 { transition: opacity .15s ease; }
+
+    /* Industrial layer (same palette): square plates, stencil labels, Inter type. See static/hub-industrial.css. */
+    body { font-family: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+    .card { border-radius: 0; border-top: 4px solid var(--brand); }
+    label, .forgot-link { font-family: "Inter", "Segoe UI", system-ui, sans-serif; letter-spacing: .09em; }
+    input[type=text], input[type=password], .mode-toggle, .mode-toggle .mt-thumb, .mode-toggle button, .err, .ok, .ck-exists,
+    .field select, .check { border-radius: 2px; }
+    .submit { border-radius: 2px; font-family: "Inter", "Segoe UI", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .09em;
+              font-size: 1.05rem; box-shadow: inset 0 -2px 0 rgba(0,0,0,.28); }
+    .submit:active { transform: translateY(1px); box-shadow: none; }
+    .mode-toggle button { font-family: "Inter", "Segoe UI", system-ui, sans-serif; text-transform: uppercase; letter-spacing: .08em; font-size: 1rem; }
+    input:focus-visible, .submit:focus-visible, .mode-toggle button:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="card-brand">
+      <img src="/static/logo.png" alt="Chicago BiFold">
+    </div>
+    <div class="card-form">
+      <div class="mode-toggle" id="modeToggle" data-mode="signin" role="tablist" aria-label="Sign in or clock in / out">
+        <span class="mt-thumb" aria-hidden="true"></span>
+        <button type="button" role="tab" data-mode="signin" aria-selected="true">
+          <svg viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg>Sign in</button>
+        <button type="button" role="tab" data-mode="clock" aria-selected="false">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M10 2h4"/></svg>Clock in / out</button>
+      </div>
+      <h1 id="modeTitle">Sign in</h1>
+
+      <form class="panel" id="signinPanel" method="POST" action="/login" autocomplete="off">
+        {% if error %}<p class="err">{{ error }}</p>{% endif %}
+
+        <input type="hidden" name="next" value="{{ next }}">
+
+        <div class="field">
+          <label for="username">Username</label>
+          <select id="username" name="username" required autofocus>
+            <option value="">Select your name…</option>
+            <option value="sam">Sam (owner)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <div class="pw-field">
+            <input id="password" name="password" type="password" placeholder="PIN or password" autocomplete="current-password" required>
+            <button type="button" class="pw-toggle" id="pwToggle" aria-pressed="false" aria-label="Show password">
+              <svg class="eye-on" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg class="eye-off" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7c2.1 0 3.9.6 5.4 1.5M22 12s-3.5 7-10 7c-2.1 0-3.9-.6-5.4-1.5"/><path d="M3 3l18 18"/><path d="M9.9 9.9a3 3 0 004.2 4.2"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="row-between">
+          <button type="button" class="forgot-link" id="forgotLink">Forgot password?</button>
+        </div>
+        <p class="forgot-note" id="forgotNote">Ask Sam to reset it.</p>
+
+        <button type="submit" class="submit">Sign in</button>
+      </form>
+
+      <div class="panel" id="clockPanel" hidden>
+        <div class="field">
+          <label for="ckName">Employee</label>
+          <select id="ckName"><option value="">Select your name…</option></select>
+        </div>
+        <div class="field">
+          <label for="ckPin">PIN</label>
+          <input id="ckPin" type="password" inputmode="numeric" maxlength="8" placeholder="••••" autocomplete="off">
+        </div>
+        <label class="check" for="ckNoLunch"><input type="checkbox" id="ckNoLunch"> No lunch taken (do not deduct 30 minutes)</label>
+        <p class="err" id="ckErr" hidden></p>
+        <p class="ok" id="ckOk" hidden></p>
+        <div class="punch-row" id="ckRow">
+          <button type="button" class="submit punch in" id="ckIn">Clock in</button>
+          <button type="button" class="submit punch out" id="ckOut">Clock out</button>
+        </div>
+        <div class="ck-exists" id="ckExists" hidden role="alertdialog" aria-labelledby="ckExistsMsg">
+          <p id="ckExistsMsg"></p>
+          <div class="punch-row">
+            <button type="button" class="submit punch keep" id="ckKeep">Keep</button>
+            <button type="button" class="submit punch out" id="ckReplace">Replace</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var toggle = document.getElementById("modeToggle");
+      var title = document.getElementById("modeTitle");
+      var signin = document.getElementById("signinPanel"), clock = document.getElementById("clockPanel");
+      var btnIn = document.getElementById("ckIn"), btnOut = document.getElementById("ckOut"), nameSel = document.getElementById("ckName"), pin = document.getElementById("ckPin");
+      var err = document.getElementById("ckErr"), ok = document.getElementById("ckOk");
+      var loaded = false;
+      var TITLES = { signin: "Sign in", clock: "Clock in / out" };
+
+      function loadNames() {
+        if (loaded) return;
+        loaded = true;
+        fetch("/api/timesheet/reference").then(function (r) { return r.json(); }).then(function (d) {
+          (d.employees || []).forEach(function (n) {
+            var o = document.createElement("option"); o.value = n; o.textContent = n; nameSel.appendChild(o);
+          });
+        }).catch(function () { loaded = false; err.textContent = "Could not load the list of names. Reload this page."; err.hidden = false; });
+      }
+
+      function setMode(mode) {
+        toggle.setAttribute("data-mode", mode);
+        toggle.querySelectorAll("button").forEach(function (b) { b.setAttribute("aria-selected", String(b.dataset.mode === mode)); });
+        title.textContent = TITLES[mode];
+        var isClock = mode === "clock";
+        signin.hidden = isClock; clock.hidden = !isClock;
+        err.hidden = ok.hidden = true;
+        hideAsk();
+        if (isClock) {
+          loadNames();
+          (nameSel.value ? pin : nameSel).focus();
+        } else {
+          var u = document.getElementById("username"); if (u) u.focus();
+        }
+        try { history.replaceState(null, "", mode === "signin" ? location.pathname + location.search : "#clock"); } catch (e) { /* ignore */ }
+      }
+      toggle.addEventListener("click", function (e) {
+        var b = e.target.closest("button[data-mode]"); if (b) setMode(b.dataset.mode);
+      });
+      toggle.addEventListener("keydown", function (e) {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        var order = ["signin", "clock"], i = order.indexOf(toggle.getAttribute("data-mode"));
+        i = (i + 1) % 2; setMode(order[i]);
+        toggle.querySelector('button[data-mode="' + order[i] + '"]').focus();
+      });
+
+      function clockTime(iso) {
+        if (!iso) return "";
+        var d = new Date(iso); return isNaN(d) ? "" : d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+      }
+      var asking = null, exists = document.getElementById("ckExists"), row = document.getElementById("ckRow");
+      function hideAsk() { asking = null; exists.hidden = true; row.hidden = false; }
+      function resetIdentity() { pin.value = ""; nameSel.value = ""; document.getElementById("ckNoLunch").checked = false; }   // never leave the next person holding this identity
+      function send(payload, replacedAt) {
+        btnIn.disabled = btnOut.disabled = true;
+        fetch("/api/timesheet/clock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+          .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, status: r.status, body: j }; }); })
+          .then(function (res) {
+            var d = res.body && res.body.detail;
+            if (res.status === 409 && d && d.code === "punch_exists") {      // the earlier punch is kept unless they say Replace
+              var had = d.attempted === "in" ? d.existing.clock_in : d.existing.clock_out;
+              asking = { payload: payload, had: had };
+              document.getElementById("ckExistsMsg").textContent = d.message;
+              document.getElementById("ckKeep").textContent = "Keep " + clockTime(had);
+              row.hidden = true; exists.hidden = false;
+              document.getElementById("ckKeep").focus();
+              return;
+            }
+            if (!res.ok) throw new Error(typeof d === "string" ? d : "That did not work. Try again.");
+            var j = res.body, worked = (j.duration === null || j.duration === undefined) ? "" : " — " + Number(j.duration).toFixed(2) + " hours today";
+            ok.textContent = payload.name + " clocked " + payload.kind + " at " + clockTime(payload.kind === "in" ? j.clock_in : j.clock_out) + worked +
+              (replacedAt ? " (replaced " + clockTime(replacedAt) + ")" : "");
+            ok.hidden = false;
+            resetIdentity();
+          })
+          .catch(function (e) { err.textContent = e.message; err.hidden = false; pin.value = ""; hideAsk(); })
+          .then(function () { btnIn.disabled = btnOut.disabled = false; });
+      }
+      function punch(kind) {
+        var name = nameSel.value;
+        err.hidden = ok.hidden = true;
+        if (!name) { err.textContent = "Select your name first."; err.hidden = false; return; }
+        if (!pin.value) { err.textContent = "Enter your PIN."; err.hidden = false; return; }
+        send({ name: name, pin: pin.value, kind: kind, no_lunch: document.getElementById("ckNoLunch").checked }, null);
+      }
+      document.getElementById("ckKeep").addEventListener("click", function () {
+        if (!asking) return;
+        ok.textContent = asking.payload.name + "’s earlier clock-" + asking.payload.kind + " at " + clockTime(asking.had) + " is kept.";
+        ok.hidden = false; hideAsk(); resetIdentity();
+      });
+      document.getElementById("ckReplace").addEventListener("click", function () {
+        if (!asking) return;
+        var a = asking; hideAsk();
+        send(Object.assign({}, a.payload, { confirm_overwrite: true }), a.had);
+      });
+      exists.addEventListener("keydown", function (e) { if (e.key === "Escape") document.getElementById("ckKeep").click(); });
+      btnIn.addEventListener("click", function () { punch("in"); });
+      btnOut.addEventListener("click", function () { punch("out"); });
+      pin.addEventListener("keydown", function (e) { if (e.key === "Enter") e.preventDefault(); });   // Enter must not guess in or out
+
+      var h = (location.hash || "").toLowerCase();
+      if (h.indexOf("#clock") === 0) setMode("clock");
+    })();
+
+    // The sign-in name is a dropdown of the active employees (plus the owner), so nobody has to type or spell a name.
+    // If the list cannot be loaded it turns back into a plain text box so sign-in still works.
+    (function () {
+      var sel = document.getElementById("username");
+      fetch("/api/timesheet/reference").then(function (r) { return r.json(); }).then(function (d) {
+        (d.employees || []).forEach(function (n) {
+          if (String(n).toLowerCase() === "sam") return;
+          var o = document.createElement("option"); o.value = n; o.textContent = n; sel.appendChild(o);
+        });
+      }).catch(function () {
+        var t = document.createElement("input");
+        t.id = "username"; t.name = "username"; t.type = "text"; t.placeholder = "Your name"; t.autocomplete = "username"; t.required = true;
+        sel.parentNode.replaceChild(t, sel);
+      });
+    })();
+
+    document.getElementById("forgotLink").addEventListener("click", function () {
+      document.getElementById("forgotNote").classList.toggle("shown");
+    });
+
+    document.getElementById("pwToggle").addEventListener("click", function () {
+      var input = document.getElementById("password");
+      var shown = input.type === "text";
+      input.type = shown ? "password" : "text";
+      this.setAttribute("aria-pressed", String(!shown));
+      this.setAttribute("aria-label", shown ? "Show password" : "Hide password");
+    });
+  </script>
+</body>
+</html>

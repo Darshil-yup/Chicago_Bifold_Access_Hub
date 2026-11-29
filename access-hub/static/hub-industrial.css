@@ -1,0 +1,187 @@
+/* Hub industrial layer. Loaded last, after hub.css and hub-polish.css, and only changes how things are drawn: square machined
+   corners, hard steel hairlines, flat plate buttons, condensed stencil-style labels, monospace data, denser tables.
+   Every colour is an existing token (--brand, --brand-red, --border ...): none is added or changed, so both themes keep
+   their palette. Remove the <link> to this file to get the previous look back. */
+
+:root {
+  --font-body: "Inter", "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-head: var(--font-body);
+  --mono: "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+  --r: 2px;
+  --ctl-r: 2px;
+  --ctl-h: 38px; --ctl-h-sm: 32px;
+  --gutter: 18px;
+  --shadow: 0 1px 0 rgba(16,24,40,.07);
+  --shadow-lg: 0 2px 0 rgba(16,24,40,.10), 0 12px 24px -8px rgba(16,24,40,.22);
+  --accent-grad: linear-gradient(var(--brand), var(--brand));
+  --glow: 0 2px 0 rgba(16,24,40,.12);
+  --ambient: none;
+  --ring: 0 0 0 2px var(--card), 0 0 0 4px var(--brand);
+  --grid: color-mix(in srgb, var(--brand) 5%, transparent);
+  --plate: inset 0 -2px 0 rgba(0,0,0,.28);
+}
+:root[data-theme="dark"] {
+  --shadow: 0 1px 0 rgba(0,0,0,.5);
+  --shadow-lg: 0 2px 0 rgba(0,0,0,.5), 0 12px 24px -8px rgba(0,0,0,.6);
+  --accent-grad: linear-gradient(var(--brand), var(--brand));
+  --glow: 0 2px 0 rgba(0,0,0,.5);
+  --ambient: none;
+  --ring: 0 0 0 2px var(--card), 0 0 0 4px var(--brand);
+  --grid: color-mix(in srgb, var(--brand) 7%, transparent);
+  --plate: inset 0 -2px 0 rgba(0,0,0,.45);
+}
+
+/* ── ground, type ───────────────────────────────────────────────── */
+body {
+  font-family: var(--font-body); font-size: 14px; line-height: 1.5; letter-spacing: -.003em; font-feature-settings: "cv11", "ss03";
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: 32px 32px; background-attachment: scroll;
+}
+button, input, select, textarea { font-family: inherit; }
+.num, .tile .n, td, th, .stat-v, input[type="number"] { font-variant-numeric: tabular-nums; }
+td.mono, .mono, code, kbd, samp, .source-tag, .qr-url { font-family: var(--mono); }
+
+/* Stencil voice for headings and labels. */
+.page-id h1, .sec-head h2, .panel > h2, .panel h3, .modal h2, .modal h3, dialog h2, dialog h3,
+thead th, .stat-k, .tile .tile-l, .tile .tile-chip, .status .word, .btn, .chip, .pill, .ph-tag,
+.hubnav a span, .hubnav .label, .role-pill, .source-tag .src-kind {
+  font-family: var(--font-head); text-transform: uppercase; letter-spacing: .05em;
+}
+.page-id h1 { font-size: 1.15rem; font-weight: 700; letter-spacing: .08em; line-height: 1.1; }
+.page-sub { font-size: 12px; letter-spacing: .01em; }
+.sec-head h2 { font-size: 1.05rem; font-weight: 700; }
+
+/* ── app bar and rail ──────────────────────────────────────────── */
+.appbar { background: var(--card); box-shadow: 0 1px 0 var(--border-strong); border-bottom-width: 4px; }
+.iconbtn { border-radius: 2px; transition: background .12s ease, color .12s ease; }
+.iconbtn:hover { transform: none; }
+.iconbtn:active { transform: translateY(1px); }
+.hubnav svg { stroke-linecap: square; stroke-linejoin: miter; }
+.hubnav a[aria-current="page"] { box-shadow: inset 3px 0 0 var(--brand-red); border-radius: 0; }
+.hubnav a { border-radius: 0; }
+
+/* ── surfaces: flat plates with a hairline, no soft glow ───────── */
+.panel, .card, .tile, .status, .ct-card, .addr-block, .pto-tile, .acc-card, .ph-rec {
+  border-radius: var(--r); background-image: none; box-shadow: var(--shadow);
+  border-color: var(--border-strong);
+}
+.tile { transition: border-color .15s ease; animation-duration: .2s; }
+.tile:hover { transform: none; box-shadow: var(--shadow-lg); }
+.tile::before { left: 0; right: 0; top: 0; bottom: auto; width: auto; height: 4px; }
+.tile.review.hot { background: var(--warn-bg); }
+.tile .tile-l { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; font-size: 12px; font-weight: 600; }
+.tile .tile-top { align-items: flex-start; }
+.tile .n { font-family: var(--mono); font-size: 2.3rem; font-weight: 500; letter-spacing: -.02em; }
+.tile .hint { font-size: 12px; }
+.status { border-radius: 0; border-left-width: 1px; border-top: 4px solid var(--ok); }
+.status.warn { border-top-color: var(--warn); }
+.status.bad { border-top-color: var(--bad); }
+.sec-head h2::before {
+  width: 22px; height: 10px; border-radius: 0; left: -2px;
+  background: repeating-linear-gradient(-45deg, var(--brand-red) 0 4px, transparent 4px 8px);
+}
+.sec-head h2 { padding-left: 30px; }
+
+/* ── stamped tags instead of pills ─────────────────────────────── */
+.pill, .tile .tile-chip, .ph-tag, button.phchip, .ct-doc-chip, #inq-scope .chip-n, .role-pill, .u-badge, .badge {
+  border-radius: 2px;
+}
+.chip { border-radius: 2px; font-weight: 600; font-size: 13px; padding-top: 4px; padding-bottom: 4px; }
+.chip:hover { transform: none; }
+.source-tag { border-radius: 2px; }
+.source-tag .src-kind { border-radius: 1px; }
+
+/* ── controls: plate buttons, square fields ────────────────────── */
+.btn { border-radius: var(--ctl-r); font-size: 13.5px; font-weight: 700; padding: 0 18px; transition: background .12s ease, color .12s ease, border-color .12s ease; }
+body:not(.ts-app) .btn:not(.ghost):not(.warn):not(.bad):not(.danger):not(.enable):not(:disabled),
+.btn.primary:not(:disabled) {
+  background: var(--brand); border-color: var(--brand-dark); box-shadow: var(--plate);
+}
+body:not(.ts-app) .btn:not(.ghost):not(.warn):not(.bad):not(.danger):not(.enable):not(:disabled):hover,
+.btn.primary:not(:disabled):hover {
+  background: var(--brand-hover); filter: none; box-shadow: var(--plate); transform: none;
+}
+.btn:hover { transform: none; }
+.btn:active, body:not(.ts-app) .btn:not(:disabled):active { transform: translateY(1px); box-shadow: none; }
+.btn.ghost, .btn.warn, .btn.bad { box-shadow: inset 0 -2px 0 var(--border); }
+.btn.sm { font-size: 12.5px; }
+.u-in, input:not([type="checkbox"]):not([type="radio"]), select, textarea { border-radius: var(--ctl-r); }
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea {
+  border-color: var(--border-strong); background-color: var(--card);
+  box-shadow: inset 0 1px 0 rgba(16,24,40,.05);
+}
+input:focus, select:focus, textarea:focus, :where(button, a, summary):focus-visible { box-shadow: var(--ring); outline: none; }
+input::placeholder, textarea::placeholder { color: var(--faint); }
+input[type="date"] { font-family: var(--mono); font-size: 13px; }
+.swt .trk, .swt .trk::after { border-radius: 2px; }
+.seg2, .vseg { border-radius: 2px; }
+
+/* ── tables: dense, ruled, numbers in mono ─────────────────────── */
+table { font-size: 13.5px; }
+thead th {
+  padding: 10px 14px; background: var(--sunken); color: var(--muted); font-size: 12.5px; font-weight: 700;
+  border-bottom: 2px solid var(--brand); letter-spacing: .08em;
+}
+tbody td { padding: 10px 14px; border-bottom: 1px solid var(--border); line-height: 1.4; }
+/* shade the row, not its cells: a cell background would paint over a row-level highlight such as #notif-rows tr.pending */
+tbody tr:nth-child(even) { background: color-mix(in srgb, var(--sunken) 55%, transparent); }
+tbody tr:hover { background: color-mix(in srgb, var(--brand) 8%, transparent); }
+td.num, td.right, td[align="right"], th.num { font-family: var(--mono); font-size: 13px; }
+td.mono { font-size: 12.5px; }
+.tablewrap { border-top: 1px solid var(--border-strong); }
+
+/* panel heads: a ruled steel header strip, and no dead band between it and the table */
+.panel h2 {
+  font-family: var(--font-head); font-size: 14px; letter-spacing: .09em; color: var(--text);
+  padding: 10px var(--gutter); border-bottom: 2px solid var(--border-strong);
+}
+.panel .body { padding: 0; }
+.panel > .body > .toolbar { padding: var(--sp-3) var(--gutter) var(--sp-2); }
+
+/* module list chips, amount cells */
+#detail-purchasing .pu-chip, #detail-invoices .iv-chip, #detail-parts [class*="-chip"]:not(.schip) {
+  border-radius: 2px; font-family: var(--font-head); text-transform: uppercase; letter-spacing: .07em; font-size: 13px; font-weight: 600;
+  padding: 3px 12px; border-color: var(--border-strong);
+}
+#detail-purchasing .pu-chip.active, #detail-invoices .iv-chip.active { box-shadow: var(--plate); }
+.pu-num, .iv-num, .pc-num { font-family: var(--mono); font-size: 13px; }
+.schip { border-radius: 2px; font-family: var(--font-head); text-transform: uppercase; letter-spacing: .07em; }
+.btn:disabled, button:disabled { opacity: .55; }
+.btn.ghost:disabled { box-shadow: none; }
+
+/* ── dialogs and menus ─────────────────────────────────────────── */
+.modal, dialog, .modal-box, #pt-dialog, #pu-dialog, #iv-dialog, #ct-dialog { border-radius: var(--r); }
+.modal { border-radius: 0; border-top: 4px solid var(--brand); }
+#pt-modal .pt-box, #pu-modal .pu-box, #iv-modal .iv-box, #iv-modal .iv-note, #pt-modal .pt-pic, #pt-modal .pt-drop, #pu-modal .pu-drop,
+.ct-doc-drop, .ct-doc-note, .inv-pic img, .qr-img { border-radius: var(--r); }
+#pt-modal .pt-box h4, #pu-modal .pu-box h4, #iv-modal .iv-box h4 {
+  font-family: var(--font-head); font-size: 14px; font-weight: 700; letter-spacing: .09em; color: var(--text);
+  padding-bottom: 6px; margin-bottom: var(--sp-3); border-bottom: 1px solid var(--border-strong);
+}
+#pt-modal .pt-box, #pu-modal .pu-box, #iv-modal .iv-box { border-color: var(--border-strong); background: var(--card); }
+.modal textarea, #iv-modal textarea, #pu-modal textarea { font-family: var(--font-body); }
+dialog { border-radius: 0; border-top: 4px solid var(--brand); box-shadow: var(--shadow-lg); }
+.modal-foot, .modal-actions { border-radius: 0; }
+.menu, .popover, [role="menu"] { border-radius: var(--r); }
+.toast { border-radius: var(--r); }
+
+/* ── scrollbars, selection ─────────────────────────────────────── */
+* { scrollbar-color: var(--border-strong) var(--sunken); }
+::-webkit-scrollbar { width: 12px; height: 12px; }
+::-webkit-scrollbar-track { background: var(--sunken); }
+::-webkit-scrollbar-thumb { background: var(--border-strong); border: 2px solid var(--sunken); border-radius: 0; }
+::-webkit-scrollbar-thumb:hover { background: var(--faint); }
+::selection { background: var(--brand); color: #fff; }
+
+/* ── narrow screens: toolbars wrap into tidy rows, tables scroll with a visible edge ── */
+@media (max-width: 900px) {
+  .toolbar { flex-wrap: wrap; gap: var(--sp-2); }
+  .toolbar > input[type="search"], .toolbar > input[type="text"] { flex: 1 1 100%; min-width: 0; }
+  .tablewrap { box-shadow: inset -12px 0 10px -12px rgba(16,24,40,.35); }
+  thead th, tbody td { padding: 9px 10px; }
+  .tiles { grid-template-columns: repeat(2, 1fr); gap: var(--sp-3); }
+}
+@media (prefers-reduced-motion: reduce) { .tile { animation: none; } }
