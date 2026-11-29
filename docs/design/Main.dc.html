@@ -1,0 +1,204 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin:0; font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+           font-size:14px; line-height:1.5; color:#101828; background:#F5F7FA;
+           -webkit-font-smoothing:antialiased; }
+    a { color:#004485; text-decoration:none; }
+    a:hover { color:#00305E; }
+    .num { font-variant-numeric:tabular-nums; }
+  </style>
+</helmet>
+
+<div style="display:flex; flex-direction:column; min-height:900px; background:#F5F7FA;">
+
+  <!-- brand bar: light, because the wordmark is dark red on dark blue with a
+       transparent ground and has no knockout version. The red rule carries it. -->
+  <div style="background:#FFFFFF; box-shadow:0 1px 3px rgba(16,24,40,.05);">
+    <div style="max-width:1240px; margin:0 auto; padding:0 24px; height:60px; display:flex; align-items:center; gap:14px;">
+      <span style="font-size:1.05rem; font-weight:800; color:#BF161B; letter-spacing:-.01em;">Chicago<b style="color:#004485; font-weight:800;">BIFOLD</b></span>
+      <span style="width:1px; height:26px; background:#CFD8E3;"></span>
+      <div>
+        <h1 style="font-size:.9rem; margin:0; font-weight:650; letter-spacing:-.005em;">Operations</h1>
+        <div style="font-size:11.5px; color:#5A6B84; margin-top:1px;">Chicago BiFold Access Hub</div>
+      </div>
+      <span style="flex:1;"></span>
+      <span style="font-size:11.5px; color:#8B9AAF;">Updated 09:42</span>
+      <span style="display:inline-flex; align-items:center; gap:7px; font-size:12.5px; background:#FFFFFF; border:1px solid #E4E9F0; border-radius:999px; padding:6px 12px;">
+        <span style="width:8px; height:8px; border-radius:50%; background:#046C4E;"></span>
+        <b style="font-weight:600;">Hub online</b>
+      </span>
+      <span style="width:1px; height:26px; background:#CFD8E3;"></span>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span style="width:28px; height:28px; border-radius:50%; background:#004485; color:#fff; font-size:11.5px; font-weight:700; display:flex; align-items:center; justify-content:center;">BK</span>
+        <span style="font-size:12.5px; font-weight:600; color:#5A6B84;">Brian</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- module nav: the piece that turns three separate pages into one system -->
+  <div style="background:#004485; border-bottom:3px solid #BF161B;">
+    <div style="max-width:1240px; margin:0 auto; padding:0 24px; display:flex; align-items:stretch; gap:2px;">
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:650; color:#FFFFFF; background:rgba(255,255,255,.14); box-shadow:inset 0 -3px 0 #FFFFFF;">Overview</span>
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:600; color:#C7D7E8;">Queue</span>
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:600; color:#C7D7E8;">Timesheets</span>
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:600; color:#C7D7E8;">Clock</span>
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:600; color:#C7D7E8;">Inventory</span>
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:600; color:#C7D7E8;">Users</span>
+    </div>
+  </div>
+
+  <div style="max-width:1240px; margin:0 auto; padding:22px 24px 72px; width:100%;">
+
+    <!-- the "is anything wrong" answer, kept as the first thing on the page -->
+    <div style="display:flex; align-items:center; gap:18px; background:#FFFFFF; border:1px solid #E4E9F0; border-left:4px solid #046C4E; border-radius:10px; padding:14px 18px; margin:0 0 16px; box-shadow:0 1px 2px rgba(16,24,40,.04);">
+      <div style="display:flex; align-items:flex-start; gap:11px; min-width:190px;">
+        <span style="width:10px; height:10px; border-radius:50%; background:#046C4E; box-shadow:0 0 0 4px #ECFDF3; margin-top:6px;"></span>
+        <div>
+          <div style="font-size:1.02rem; font-weight:700; letter-spacing:-.01em;">All clear</div>
+          <div style="font-size:12.5px; color:#5A6B84; margin-top:1px;">Queue draining normally</div>
+        </div>
+      </div>
+      <div style="display:flex; gap:26px; flex-wrap:wrap; margin-left:auto;">
+        <div>
+          <div style="font-size:11px; text-transform:uppercase; letter-spacing:.055em; color:#8B9AAF; font-weight:650;">Access database</div>
+          <div class="num" style="font-size:13px; font-weight:600; margin-top:2px;">Reachable</div>
+        </div>
+        <div>
+          <div style="font-size:11px; text-transform:uppercase; letter-spacing:.055em; color:#8B9AAF; font-weight:650;">Last sync</div>
+          <div class="num" style="font-size:13px; font-weight:600; margin-top:2px;">09:41 · 12 rows</div>
+        </div>
+        <div>
+          <div style="font-size:11px; text-transform:uppercase; letter-spacing:.055em; color:#8B9AAF; font-weight:650;">Mirror refreshed</div>
+          <div class="num" style="font-size:13px; font-weight:600; margin-top:2px; color:#5A6B84; font-weight:500;">2 min ago</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:14px; margin:0 0 16px;">
+      <div style="background:#FFFFFF; border:1px solid #E4E9F0; border-radius:10px; padding:15px 17px; box-shadow:0 1px 2px rgba(16,24,40,.04);">
+        <div class="num" style="font-size:1.85rem; font-weight:700; letter-spacing:-.02em; line-height:1.15; color:#004485;">7</div>
+        <div style="color:#5A6B84; font-size:12px; font-weight:600; margin-top:2px;">Pending</div>
+        <div style="color:#8B9AAF; font-size:11px; margin-top:3px;">waiting for Access</div>
+      </div>
+      <div style="background:linear-gradient(#FFFAEB,#FFFFFF 70%); border:1px solid #FDDCAB; border-radius:10px; padding:15px 17px; box-shadow:0 1px 2px rgba(16,24,40,.04);">
+        <div class="num" style="font-size:1.85rem; font-weight:700; letter-spacing:-.02em; line-height:1.15; color:#B54708;">2</div>
+        <div style="color:#5A6B84; font-size:12px; font-weight:600; margin-top:2px;">Needs review</div>
+        <div style="color:#8B9AAF; font-size:11px; margin-top:3px;">an owner must decide</div>
+      </div>
+      <div style="background:#FFFFFF; border:1px solid #E4E9F0; border-radius:10px; padding:15px 17px; box-shadow:0 1px 2px rgba(16,24,40,.04);">
+        <div class="num" style="font-size:1.85rem; font-weight:700; letter-spacing:-.02em; line-height:1.15;">148</div>
+        <div style="color:#5A6B84; font-size:12px; font-weight:600; margin-top:2px;">Synced today</div>
+        <div style="color:#8B9AAF; font-size:11px; margin-top:3px;">across all modules</div>
+      </div>
+      <div style="background:#FFFFFF; border:1px solid #E4E9F0; border-radius:10px; padding:15px 17px; box-shadow:0 1px 2px rgba(16,24,40,.04);">
+        <div class="num" style="font-size:1.85rem; font-weight:700; letter-spacing:-.02em; line-height:1.15;">9</div>
+        <div style="color:#5A6B84; font-size:12px; font-weight:600; margin-top:2px;">On the clock</div>
+        <div style="color:#8B9AAF; font-size:11px; margin-top:3px;">of 14 active workers</div>
+      </div>
+    </div>
+
+    <!-- module entry points: what makes this read as a system rather than one screen -->
+    <div style="display:flex; align-items:baseline; gap:10px; margin:22px 0 10px;">
+      <h2 style="font-size:.95rem; font-weight:650; margin:0; letter-spacing:-.01em;">Modules</h2>
+      <span style="font-size:12.5px; color:#5A6B84;">Everything the Hub runs, in one place</span>
+    </div>
+    <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:14px;">
+
+      <div style="background:#FFFFFF; border:1px solid #E4E9F0; border-radius:10px; padding:17px 18px; box-shadow:0 1px 2px rgba(16,24,40,.04); display:flex; flex-direction:column; gap:9px;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#004485" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 14h8"/></svg>
+          <div style="font-size:.95rem; font-weight:650; letter-spacing:-.01em;">Transaction queue</div>
+        </div>
+        <div style="font-size:12.5px; color:#5A6B84;">Requisition, receiving, MTO and inventory moves waiting to reach Access.</div>
+        <div style="display:flex; gap:8px; margin-top:auto; padding-top:6px;">
+          <span style="display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:5px; text-transform:uppercase; letter-spacing:.03em; background:#004485; color:#fff; opacity:.9;">7 pending</span>
+          <span style="display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:5px; text-transform:uppercase; letter-spacing:.03em; background:#FFFAEB; color:#B54708; border:1px solid #FDDCAB;">2 review</span>
+        </div>
+      </div>
+
+      <div style="background:#FFFFFF; border:1px solid #E4E9F0; border-radius:10px; padding:17px 18px; box-shadow:0 1px 2px rgba(16,24,40,.04); display:flex; flex-direction:column; gap:9px;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#004485" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>
+          <div style="font-size:.95rem; font-weight:650; letter-spacing:-.01em;">Timesheets</div>
+        </div>
+        <div style="font-size:12.5px; color:#5A6B84;">Weekly hours by job and service item, replacing the CBF timesheet workbook.</div>
+        <div style="display:flex; gap:8px; margin-top:auto; padding-top:6px;">
+          <span style="display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:5px; text-transform:uppercase; letter-spacing:.03em; background:#ECFDF3; color:#046C4E; border:1px solid #A9E5C3;">Week 37 open</span>
+        </div>
+      </div>
+
+      <div style="background:#FFFFFF; border:1px solid #E4E9F0; border-radius:10px; padding:17px 18px; box-shadow:0 1px 2px rgba(16,24,40,.04); display:flex; flex-direction:column; gap:9px;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#004485" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+          <div style="font-size:.95rem; font-weight:650; letter-spacing:-.01em;">Clock</div>
+        </div>
+        <div style="font-size:12.5px; color:#5A6B84;">Shop-floor clock in and out, against the project each worker is on.</div>
+        <div style="display:flex; gap:8px; margin-top:auto; padding-top:6px;">
+          <span style="display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:5px; text-transform:uppercase; letter-spacing:.03em; background:#ECFDF3; color:#046C4E; border:1px solid #A9E5C3;">9 on the clock</span>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; margin-top:22px;">
+      <div style="background:#FFFFFF; border:1px solid #E4E9F0; border-radius:10px; box-shadow:0 1px 2px rgba(16,24,40,.04); overflow:hidden;">
+        <div style="padding:12px 16px; border-bottom:1px solid #E4E9F0;">
+          <h2 style="font-size:.95rem; font-weight:650; margin:0; letter-spacing:-.01em;">Recent sync runs</h2>
+        </div>
+        <div style="padding:4px 0;">
+          <div style="display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid #E4E9F0;">
+            <span style="width:8px; height:8px; border-radius:50%; background:#046C4E; flex:none;"></span>
+            <span class="num" style="font-size:12px; font-family:'SFMono-Regular',ui-monospace,Menlo,Consolas,monospace; color:#8B9AAF;">09:41</span>
+            <span style="font-size:13px;">12 succeeded</span>
+            <span style="margin-left:auto; font-size:12.5px; color:#5A6B84;">auto</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid #E4E9F0;">
+            <span style="width:8px; height:8px; border-radius:50%; background:#B54708; flex:none;"></span>
+            <span class="num" style="font-size:12px; font-family:'SFMono-Regular',ui-monospace,Menlo,Consolas,monospace; color:#8B9AAF;">09:26</span>
+            <span style="font-size:13px;">9 succeeded, 2 parked</span>
+            <span style="margin-left:auto; font-size:12.5px; color:#5A6B84;">auto</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:12px; padding:10px 16px;">
+            <span style="width:8px; height:8px; border-radius:50%; background:#046C4E; flex:none;"></span>
+            <span class="num" style="font-size:12px; font-family:'SFMono-Regular',ui-monospace,Menlo,Consolas,monospace; color:#8B9AAF;">09:11</span>
+            <span style="font-size:13px;">15 succeeded</span>
+            <span style="margin-left:auto; font-size:12.5px; color:#5A6B84;">manual</span>
+          </div>
+        </div>
+      </div>
+
+      <div style="background:#FFFFFF; border:1px solid #E4E9F0; border-radius:10px; box-shadow:0 1px 2px rgba(16,24,40,.04); overflow:hidden;">
+        <div style="padding:12px 16px; border-bottom:1px solid #E4E9F0;">
+          <h2 style="font-size:.95rem; font-weight:650; margin:0; letter-spacing:-.01em;">Connected workers</h2>
+        </div>
+        <div style="padding:4px 0;">
+          <div style="display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid #E4E9F0;">
+            <span style="width:26px; height:26px; border-radius:50%; background:#F7F9FC; border:1px solid #E4E9F0; color:#5A6B84; font-size:10.5px; font-weight:700; display:flex; align-items:center; justify-content:center;">HH</span>
+            <span style="font-size:13px; font-weight:600;">Hugo I Herrera</span>
+            <span style="margin-left:auto; font-size:12.5px; color:#5A6B84;">tablet · 2 min</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid #E4E9F0;">
+            <span style="width:26px; height:26px; border-radius:50%; background:#F7F9FC; border:1px solid #E4E9F0; color:#5A6B84; font-size:10.5px; font-weight:700; display:flex; align-items:center; justify-content:center;">LG</span>
+            <span style="font-size:13px; font-weight:600;">Lena T Grant</span>
+            <span style="margin-left:auto; font-size:12.5px; color:#5A6B84;">phone · 6 min</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:12px; padding:10px 16px;">
+            <span style="width:26px; height:26px; border-radius:50%; background:#F7F9FC; border:1px solid #E4E9F0; color:#5A6B84; font-size:10.5px; font-weight:700; display:flex; align-items:center; justify-content:center;">FT</span>
+            <span style="font-size:13px; font-weight:600;">Felix C Turner</span>
+            <span style="margin-left:auto; font-size:12.5px; color:#5A6B84;">tablet · 14 min</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

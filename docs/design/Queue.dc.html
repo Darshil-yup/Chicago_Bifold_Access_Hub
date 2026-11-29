@@ -1,0 +1,140 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin:0; font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+           font-size:14px; line-height:1.5; color:#101828; background:#F5F7FA;
+           -webkit-font-smoothing:antialiased; }
+    a { color:#004485; text-decoration:none; }
+    a:hover { color:#00305E; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    thead th { text-align:left; padding:9px 14px; background:#F7F9FC; color:#8B9AAF;
+               font-size:10.5px; text-transform:uppercase; letter-spacing:.06em; font-weight:700;
+               border-bottom:1px solid #E4E9F0; white-space:nowrap; }
+    tbody td { padding:11px 14px; border-bottom:1px solid #E4E9F0; vertical-align:top;
+               font-variant-numeric:tabular-nums; }
+    tbody tr:last-child td { border-bottom:0; }
+    .schip { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px;
+             border-radius:5px; text-transform:uppercase; letter-spacing:.03em; }
+    .mono { font-family:"SFMono-Regular",ui-monospace,Menlo,Consolas,monospace; font-size:12px; color:#8B9AAF; }
+    .btn { border:1px solid #004485; border-radius:7px; padding:5px 10px; font-size:12px;
+           font-weight:600; color:#fff; background:#004485; }
+    .btn.ghost { background:#FFFFFF; color:#5A6B84; border-color:#CFD8E3; }
+    .btn.warn { background:#FFFFFF; color:#B54708; border-color:#FDDCAB; }
+  </style>
+</helmet>
+
+<div style="display:flex; flex-direction:column; min-height:900px; background:#F5F7FA;">
+
+  <div style="background:#FFFFFF; box-shadow:0 1px 3px rgba(16,24,40,.05);">
+    <div style="max-width:1240px; margin:0 auto; padding:0 24px; height:60px; display:flex; align-items:center; gap:14px;">
+      <span style="font-size:1.05rem; font-weight:800; color:#BF161B; letter-spacing:-.01em;">Chicago<b style="color:#004485; font-weight:800;">BIFOLD</b></span>
+      <span style="width:1px; height:26px; background:#CFD8E3;"></span>
+      <div>
+        <h1 style="font-size:.9rem; margin:0; font-weight:650; letter-spacing:-.005em;">Transaction queue</h1>
+        <div style="font-size:11.5px; color:#5A6B84; margin-top:1px;">Chicago BiFold Access Hub</div>
+      </div>
+      <span style="flex:1;"></span>
+      <span style="font-size:11.5px; color:#8B9AAF;">Updated 09:42</span>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span style="width:28px; height:28px; border-radius:50%; background:#004485; color:#fff; font-size:11.5px; font-weight:700; display:flex; align-items:center; justify-content:center;">BK</span>
+        <span style="font-size:12.5px; font-weight:600; color:#5A6B84;">Brian</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="background:#004485; border-bottom:3px solid #BF161B;">
+    <div style="max-width:1240px; margin:0 auto; padding:0 24px; display:flex; align-items:stretch; gap:2px;">
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:600; color:#C7D7E8;">Overview</span>
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:650; color:#FFFFFF; background:rgba(255,255,255,.14); box-shadow:inset 0 -3px 0 #FFFFFF;">Queue</span>
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:600; color:#C7D7E8;">Timesheets</span>
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:600; color:#C7D7E8;">Clock</span>
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:600; color:#C7D7E8;">Inventory</span>
+      <span style="display:flex; align-items:center; padding:0 16px; height:44px; font-size:13px; font-weight:600; color:#C7D7E8;">Users</span>
+    </div>
+  </div>
+
+  <div style="max-width:1240px; margin:0 auto; padding:22px 24px 72px; width:100%;">
+
+    <div style="display:flex; gap:9px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">
+      <span style="border:1px solid #004485; background:#004485; color:#fff; border-radius:7px; padding:7px 13px; font-size:12.5px; font-weight:600;">All <span style="opacity:.65; margin-left:5px; font-variant-numeric:tabular-nums;">9</span></span>
+      <span style="border:1px solid #CFD8E3; background:#FFFFFF; color:#5A6B84; border-radius:7px; padding:7px 13px; font-size:12.5px; font-weight:600;">Pending <span style="opacity:.65; margin-left:5px; font-variant-numeric:tabular-nums;">7</span></span>
+      <span style="border:1px solid #CFD8E3; background:#FFFFFF; color:#5A6B84; border-radius:7px; padding:7px 13px; font-size:12.5px; font-weight:600;">Needs review <span style="opacity:.65; margin-left:5px; font-variant-numeric:tabular-nums;">2</span></span>
+      <span style="border:1px solid #CFD8E3; background:#FFFFFF; color:#5A6B84; border-radius:7px; padding:7px 13px; font-size:12.5px; font-weight:600;">Synced <span style="opacity:.65; margin-left:5px; font-variant-numeric:tabular-nums;">148</span></span>
+      <span style="flex:1; min-width:200px; padding:8px 12px; border:1px solid #CFD8E3; border-radius:7px; font-size:13px; background:#FFFFFF; color:#8B9AAF;">Search type, employee, part, error…</span>
+      <span class="btn" style="padding:8px 15px; font-size:13px;">Sync now</span>
+    </div>
+
+    <div style="background:#FFFFFF; border:1px solid #E4E9F0; border-radius:10px; box-shadow:0 1px 2px rgba(16,24,40,.04); overflow:hidden;">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th><th>Type</th><th>Employee</th><th>Detail</th>
+            <th>Queued</th><th>Status</th><th style="text-align:right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="mono">1284</td>
+            <td style="text-transform:capitalize;">Timesheet</td>
+            <td style="font-weight:600;">Hugo I Herrera</td>
+            <td>Week 37 · 2 lines · 14.0 h</td>
+            <td class="mono">09:38</td>
+            <td><span class="schip" style="background:#004485; color:#fff; opacity:.9;">Pending</span></td>
+            <td style="text-align:right; white-space:nowrap;"><span class="btn ghost">Edit</span></td>
+          </tr>
+          <tr>
+            <td class="mono">1283</td>
+            <td style="text-transform:capitalize;">Requisition</td>
+            <td style="font-weight:600;">Lena T Grant</td>
+            <td>CBF-101GL-DB × 5 · High Point Clubhouse</td>
+            <td class="mono">09:36</td>
+            <td><span class="schip" style="background:#004485; color:#fff; opacity:.9;">Pending</span></td>
+            <td style="text-align:right; white-space:nowrap;"><span class="btn ghost">Edit</span></td>
+          </tr>
+          <tr style="background:#F7F9FC;">
+            <td class="mono">1279</td>
+            <td style="text-transform:capitalize;">Receiving</td>
+            <td style="font-weight:600;">Felix C Turner</td>
+            <td>
+              PO 4471 · 3 lines
+              <div style="color:#B42318; font-size:12px; margin-top:3px; max-width:340px;">Part 'CBF-88XR' not found in T_Parts</div>
+            </td>
+            <td class="mono">09:26</td>
+            <td><span class="schip" style="background:#FFFAEB; color:#B54708; border:1px solid #FDDCAB;">Needs review</span></td>
+            <td style="text-align:right; white-space:nowrap; display:flex; gap:6px; justify-content:flex-end;">
+              <span class="btn ghost">Edit</span><span class="btn warn">Discard</span>
+            </td>
+          </tr>
+          <tr>
+            <td class="mono">1276</td>
+            <td style="text-transform:capitalize;">Inventory</td>
+            <td style="font-weight:600;">James M Doyle</td>
+            <td>Count adjustment · Rack B-14</td>
+            <td class="mono">09:19</td>
+            <td><span class="schip" style="background:#ECFDF3; color:#046C4E; border:1px solid #A9E5C3;">Synced</span></td>
+            <td style="text-align:right; white-space:nowrap;"><span style="color:#8B9AAF; font-size:12px;">—</span></td>
+          </tr>
+          <tr>
+            <td class="mono">1275</td>
+            <td style="text-transform:capitalize;">MTO</td>
+            <td style="font-weight:600;">Jonathan P Baker</td>
+            <td>CBF-101GR-BL × 12 · Jim N Nicks</td>
+            <td class="mono">09:14</td>
+            <td><span class="schip" style="background:#ECFDF3; color:#046C4E; border:1px solid #A9E5C3;">Synced</span></td>
+            <td style="text-align:right; white-space:nowrap;"><span style="color:#8B9AAF; font-size:12px;">—</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>

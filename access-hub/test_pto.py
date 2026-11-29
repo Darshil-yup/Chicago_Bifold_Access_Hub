@@ -118,7 +118,7 @@ def test_unknown_or_ambiguous_login_gets_nothing():
     with c:
         c.execute("INSERT INTO pto_staff (name_key, contact_id, name, hire_date) VALUES ('joan other', 2000, 'Joan Other', '2020-01-01')")
     c.close()
-    assert pto.balances("Joan", TODAY) is None         # two Joyces: do not guess
+    assert pto.balances("Joan", TODAY) is None         # two Joans: do not guess
 
 
 def test_nothing_is_loaded_when_access_has_no_time_off_tables():

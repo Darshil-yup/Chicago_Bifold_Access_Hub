@@ -1,0 +1,126 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <style>
+    body { margin:0; font-family:-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+           font-size:15px; line-height:1.5; color:#101828; background:#F5F7FA;
+           -webkit-font-smoothing:antialiased; }
+    a { color:#004485; text-decoration:none; }
+    a:hover { color:#00305E; }
+    .num { font-variant-numeric:tabular-nums; }
+  </style>
+</helmet>
+
+<!-- Shop-floor tablet. Every control is >=56px tall: this is used standing up,
+     with gloves on, and read from arm's length. -->
+<div style="display:flex; flex-direction:column; min-height:1024px; background:#F5F7FA;">
+
+  <div style="background:#FFFFFF; border-bottom:3px solid #BF161B; box-shadow:0 1px 3px rgba(16,24,40,.05);">
+    <div style="padding:0 22px; height:64px; display:flex; align-items:center; gap:12px;">
+      <span style="font-size:1.05rem; font-weight:800; color:#BF161B; letter-spacing:-.01em;">Chicago<b style="color:#004485; font-weight:800;">BIFOLD</b></span>
+      <span style="width:1px; height:26px; background:#CFD8E3;"></span>
+      <h1 style="font-size:.95rem; margin:0; font-weight:650;">Clock</h1>
+      <span style="flex:1;"></span>
+      <span class="num" style="font-size:1.25rem; font-weight:700; letter-spacing:-.02em;">09:42</span>
+    </div>
+  </div>
+
+  <div style="padding:22px; display:flex; flex-direction:column; gap:16px;">
+
+    <div style="background:#FFFFFF; border:1px solid #E4E9F0; border-radius:10px; padding:20px 22px; box-shadow:0 1px 2px rgba(16,24,40,.04);">
+      <div style="font-size:11px; text-transform:uppercase; letter-spacing:.055em; color:#8B9AAF; font-weight:650;">Signed in as</div>
+      <div style="display:flex; align-items:center; gap:12px; margin-top:8px;">
+        <span style="width:44px; height:44px; border-radius:50%; background:#004485; color:#fff; font-size:15px; font-weight:700; display:flex; align-items:center; justify-content:center;">HH</span>
+        <div>
+          <div style="font-size:1.15rem; font-weight:700; letter-spacing:-.01em;">Hugo I Herrera</div>
+          <div style="font-size:13px; color:#5A6B84;">Fabrication</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="background:#FFFFFF; border:1px solid #E4E9F0; border-left:4px solid #046C4E; border-radius:10px; padding:20px 22px; box-shadow:0 1px 2px rgba(16,24,40,.04);">
+      <div style="display:flex; align-items:center; gap:12px;">
+        <span style="width:12px; height:12px; border-radius:50%; background:#046C4E; box-shadow:0 0 0 5px #ECFDF3; flex:none;"></span>
+        <div>
+          <div style="font-size:1.15rem; font-weight:700; letter-spacing:-.01em;">On the clock</div>
+          <div style="font-size:13px; color:#5A6B84; margin-top:1px;">Clocked in at 06:58 · 2 h 44 m elapsed</div>
+        </div>
+        <span style="flex:1;"></span>
+        <div style="text-align:right;">
+          <div style="font-size:11px; text-transform:uppercase; letter-spacing:.055em; color:#8B9AAF; font-weight:650;">Today</div>
+          <div class="num" style="font-size:1.5rem; font-weight:700; letter-spacing:-.02em;">2.7</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div style="font-size:11px; text-transform:uppercase; letter-spacing:.055em; color:#8B9AAF; font-weight:650; margin-bottom:8px;">Working on</div>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <div style="display:flex; align-items:center; gap:12px; background:#FFFFFF; border:2px solid #004485; border-radius:10px; padding:16px 18px; min-height:56px; box-sizing:border-box;">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#004485" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+          <div>
+            <div style="font-size:15px; font-weight:650;">High Point Clubhouse</div>
+            <div style="font-size:13px; color:#5A6B84;">Assembly</div>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:12px; background:#FFFFFF; border:1px solid #E4E9F0; border-radius:10px; padding:16px 18px; min-height:56px; box-sizing:border-box;">
+          <span style="width:22px; height:22px; border-radius:50%; border:1px solid #CFD8E3; flex:none;"></span>
+          <div>
+            <div style="font-size:15px; font-weight:650;">Jim N Nicks — Holly Springs NC</div>
+            <div style="font-size:13px; color:#5A6B84;">Drawing Review</div>
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:12px; background:#FFFFFF; border:1px solid #E4E9F0; border-radius:10px; padding:16px 18px; min-height:56px; box-sizing:border-box;">
+          <span style="width:22px; height:22px; border-radius:50%; border:1px solid #CFD8E3; flex:none;"></span>
+          <div>
+            <div style="font-size:15px; font-weight:650;">Admin — Shop</div>
+            <div style="font-size:13px; color:#5A6B84;">Overhead</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <label style="display:flex; align-items:center; gap:12px; background:#FFFFFF; border:1px solid #E4E9F0; border-radius:10px; padding:16px 18px; min-height:56px; box-sizing:border-box;">
+      <span style="width:22px; height:22px; border-radius:5px; border:1px solid #CFD8E3; flex:none;"></span>
+      <span style="font-size:15px; font-weight:600;">Skipped lunch</span>
+      <span style="flex:1;"></span>
+      <span style="font-size:13px; color:#5A6B84;">adds 30 min</span>
+    </label>
+
+    <div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; margin-top:4px;">
+      <div style="display:flex; align-items:center; justify-content:center; background:#FFFFFF; border:1px solid #CFD8E3; border-radius:10px; min-height:64px; font-size:16px; font-weight:650; color:#5A6B84;">Switch job</div>
+      <div style="display:flex; align-items:center; justify-content:center; background:#BF161B; border:1px solid #BF161B; border-radius:10px; min-height:64px; font-size:16px; font-weight:700; color:#FFFFFF;">Clock out</div>
+    </div>
+
+    <div style="background:#FFFFFF; border:1px solid #E4E9F0; border-radius:10px; box-shadow:0 1px 2px rgba(16,24,40,.04); overflow:hidden; margin-top:4px;">
+      <div style="padding:12px 18px; border-bottom:1px solid #E4E9F0; font-size:.95rem; font-weight:650;">This week</div>
+      <div style="display:flex; align-items:center; gap:14px; padding:13px 18px; border-bottom:1px solid #E4E9F0;">
+        <span style="font-size:14px; font-weight:600; min-width:90px;">Wed 09-09</span>
+        <span style="font-size:13px; color:#5A6B84;">06:58 – 15:28</span>
+        <span style="flex:1;"></span>
+        <span class="num" style="font-size:14px; font-weight:600;">6.5</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:14px; padding:13px 18px; border-bottom:1px solid #E4E9F0;">
+        <span style="font-size:14px; font-weight:600; min-width:90px;">Tue 09-08</span>
+        <span style="font-size:13px; color:#5A6B84;">07:02 – 12:02</span>
+        <span style="flex:1;"></span>
+        <span class="num" style="font-size:14px; font-weight:600;">5.0</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:14px; padding:13px 18px;">
+        <span style="font-size:14px; font-weight:600; min-width:90px;">Mon 09-07</span>
+        <span style="font-size:13px; color:#5A6B84;">08:00 – 11:00</span>
+        <span style="flex:1;"></span>
+        <span class="num" style="font-size:14px; font-weight:600;">3.0</span>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+</body>
+</html>
