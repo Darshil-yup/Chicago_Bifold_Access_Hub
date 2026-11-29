@@ -1,0 +1,262 @@
+# access-hub/test_purchasing_routes.py
+from urllib.parse import unquote
+
+import pytest
+from fastapi.testclient import TestClient
+
+import purchasing_access as pa
+import purchasing_routes
+import purchasing_rules as rules
+from main import app
+from mirror.store import MirrorStore
+
+client = TestClient(app)
+BASE = "/api/dashboard/purchasing"
+LOOK = {"types": [{"id": 1, "name": "Quote Request", "code": "QR", "owner": "CBF", "folder": "A - Quote Request"},
+                  {"id": 3, "name": "Purchase Order", "code": "PO", "owner": "CBF", "folder": "C - Purchase Order"},
+                  {"id": 7, "name": "Vendor Invoice", "code": "IN", "owner": "Vendor", "folder": "G - Vendor Invoice"}],
+        "vendors": [{"id": 93, "name": "Acme Supply", "contact": "", "email": ""}],
+        "jobs": [{"id": 1164, "name": "Stock", "customer": "", "inquiry_no": ""}],
+        "billing": [{"id": 1816, "name": "D&M Fabrications, Inc.", "contact": "Sam, Shaw"}],
+        "shipping": [{"id": 1817, "name": "D&M Fabrications, Inc.", "contact": "Brian"}],
+        "employees": [{"id": 36, "name": "Sam, Shaw"}], "uoms": [{"id": 3, "name": "EA", "description": "Each"}],
+        "freight": [{"id": 1, "name": "EXW", "description": "Ex Works"}], "payment_terms": [{"id": 4, "name": "Net 30", "description": ""}]}
+HEAD = {"doc_type_id": 3, "doc_no": "PO260001", "doc_date": "2026-11-22", "project_id": 1164, "billing_id": 1816, "shipping_id": 1817,
+        "vendor_id": 93, "status": "Open", "payment_terms_id": 4}
+
+
+@pytest.fixture()
+def env(tmp_path, monkeypatch):
+    import mirror.store as ms
+    store = MirrorStore(f"sqlite:///{tmp_path / 'm.db'}")
+    mem = pa.MemoryBackend()
+    pa.set_backend(mem)
+    att, ven = tmp_path / "Purchase", tmp_path / "Vendor"
+    att.mkdir()
+    ven.mkdir()
+    monkeypatch.setenv("PURCHASE_DOC_DIR_OVERRIDE", str(att))
+    monkeypatch.setenv("VENDOR_DOC_DIR_OVERRIDE", str(ven))
+    monkeypatch.setattr(purchasing_routes, "mirror_store", lambda: store)
+    monkeypatch.setattr(ms, "mirror_store", lambda: store)
+    store.set_meta("purchasing_lookups", LOOK)
+    store.set_meta("purchasing_contact_names", {"93": "Acme Supply", "1816": "D&M Fabrications, Inc.", "1817": "D&M Fabrications, Inc."})
+    yield store, mem, att, ven
+    pa.set_backend(None)
+
+
+def _make(**kw):
+    return client.post(BASE, json={"values": {**HEAD, **kw}})
+
+
+def _rcv(mem, doc_id):
+    row = {k: None for k in rules.KEYS}
+    row.update(id=doc_id, doc_type_id=6, doc_no="RCV-20261010222657", date_created=None, date_modified=None, created_by="Sam",
+               modified_by=None)
+    mem.docs[doc_id] = row
+    return row
+
+
+def test_create_returns_the_names_and_the_document_is_listed(env):
+    r = _make()
+    assert r.status_code == 200, r.text
+    row = r.json()
+    assert (row["id"], row["doc_type"], row["vendor"], row["job"], row["ref_po"], row["lines"], row["read_only"]) == \
+        (1, "Purchase Order", "Acme Supply", "Stock", "PO260001", [], False)
+    lst = client.get(BASE).json()
+    assert lst["total"] == 1 and lst["items"][0]["doc_no"] == "PO260001"
+    assert lst["counts"] == [{"doc_type_id": 3, "doc_type": "Purchase Order", "count": 1}]
+
+
+def test_create_validation_duplicate_number_and_force(env):
+    r = client.post(BASE, json={"values": {"doc_no": "PO260009"}})
+    assert r.status_code == 422 and {"vendor_id", "project_id", "billing_id"} <= set(r.json()["detail"]["fields"])
+    _make()
+    r = _make()
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "duplicate_doc_number" and r.json()["detail"]["matches"][0]["id"] == 1
+    assert client.post(BASE, json={"values": HEAD, "force": True}).status_code == 200
+
+
+def test_edit_and_conflict(env):
+    row = _make().json()
+    r = client.put(f"{BASE}/1", json={"values": {"notes": "Rush"}, "expected_modified": row["date_modified"]})
+    assert r.status_code == 200 and r.json()["notes"] == "Rush" and r.json()["vendor"] == "Acme Supply"
+    r = client.put(f"{BASE}/1", json={"values": {"notes": "Again"}, "expected_modified": row["date_modified"]})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "conflict"
+
+
+def test_conflict_with_a_stale_access_copy_does_not_roll_the_cache_back(env):
+    store, mem, _, _ = env
+    row = _make().json()
+    newer = store.get_purchase_doc(1)["date_modified"]
+    mem.docs[1]["date_modified"] = "2000-01-01T00:00:00"     # ACE serving a copy older than what we just saved
+    r = client.put(f"{BASE}/1", json={"values": {"notes": "x"}, "expected_modified": row["date_modified"]})
+    assert r.status_code == 409 and store.get_purchase_doc(1)["date_modified"] == newer
+
+
+def test_lines_save_updates_the_list_total_and_the_card_shows_part_names(env):
+    store, mem, _, _ = env
+    store.replace_part_cards([{"id": 2, "cbf_part_no": "CBF-1101", "vendor_part_no": "V-9", "part_description": "Lever handle",
+                               "part_type_id": 4, "vendor_id": 93}])
+    row = _make().json()
+    r = client.put(f"{BASE}/1/lines", json={"lines": [{"part_id": 2, "qty": 6, "unit_price": 4.5, "uom_id": 3}],
+                                            "expected_modified": row["date_modified"]})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["doc"]["total"] == 27.0 and body["doc"]["line_count"] == 1
+    ln = body["lines"][0]
+    assert (ln["cbf_part_no"], ln["part_description"], ln["uom"], ln["ext_price"]) == ("CBF-1101", "Lever handle", "EA", 27.0)
+    assert client.get(BASE).json()["items"][0]["total"] == 27.0
+    card = client.get(f"{BASE}/1").json()
+    assert card["lines"][0]["id"] == ln["id"] and card["date_modified"] == body["doc"]["date_modified"]
+
+
+def test_line_errors_come_back_per_line(env):
+    row = _make().json()
+    r = client.put(f"{BASE}/1/lines", json={"lines": [{"size": "x"}], "expected_modified": row["date_modified"]})
+    assert r.status_code == 422 and set(r.json()["detail"]["fields"]) == {"lines.0.part_id", "lines.0.qty"}
+
+
+def test_receiving_records_open_read_only_and_refuse_changes(env):
+    store, mem, _, _ = env
+    store.replace_purchase_docs([purchasing_routes._enrich(_rcv(mem, 5))])
+    assert client.get(BASE).json()["total"] == 0 and client.get(BASE, params={"received": "true"}).json()["total"] == 1
+    assert client.get(f"{BASE}/5").json()["read_only"] is True
+    r = client.put(f"{BASE}/5", json={"values": {"notes": "x"}, "expected_modified": None})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "read_only"
+    assert client.post(f"{BASE}/5/attachments", files={"file": ("a.pdf", b"x", "application/pdf")}).status_code == 409
+    assert client.delete(f"{BASE}/5").status_code == 409
+
+
+def test_delete_guard_delete_and_missing_document(env):
+    store, mem, _, _ = env
+    row = _make().json()
+    doc = client.put(f"{BASE}/1/lines", json={"lines": [{"part_id": 2, "qty": 1}], "expected_modified": row["date_modified"]}).json()["doc"]
+    assert client.get(f"{BASE}/1/references").json()["refs"][0]["count"] == 1
+    r = client.delete(f"{BASE}/1")
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "referenced"
+    client.put(f"{BASE}/1/lines", json={"lines": [], "removed": [ln["id"] for ln in mem.lines.values()], "expected_modified": doc["date_modified"]})
+    assert client.delete(f"{BASE}/1").json() == {"deleted": 1} and store.get_purchase_doc(1) is None
+    _make(doc_no="PO260002")
+    mem.docs.clear()
+    assert client.put(f"{BASE}/2", json={"values": {"notes": "x"}}).status_code == 404 and store.get_purchase_doc(2) is None
+
+
+def test_next_number_and_lookups(env):
+    from datetime import date
+    yy = date.today().strftime("%y")
+    _make(doc_no=f"PO{yy}0041")
+    assert client.get(f"{BASE}/next-number", params={"type_id": 3}).json() == {"doc_no": f"PO{yy}0042"}
+    assert client.get(f"{BASE}/next-number", params={"type_id": 7}).status_code == 422
+    lk = client.get(f"{BASE}/lookups").json()
+    assert [t["code"] for t in lk["types"]] == ["QR", "PO", "IN"] and lk["jobs"][0]["name"] == "Stock"
+
+
+def test_attachments_upload_list_download_delete(env):
+    store, mem, att, _ = env
+    _make()
+    r = client.post(f"{BASE}/1/attachments", files={"file": ("quote.pdf", b"hello", "application/pdf")})
+    assert r.status_code == 200, r.text
+    item = r.json()
+    assert item["name"] == "quote.pdf" and item["size"] == 5 and (att / "1 - quote.pdf").read_bytes() == b"hello"
+    again = client.post(f"{BASE}/1/attachments", files={"file": ("quote.pdf", b"second", "application/pdf")}).json()
+    assert again["name"] == "quote (2).pdf" and (att / "1 - quote (2).pdf").exists()
+    assert [i["id"] for i in client.get(f"{BASE}/1/attachments").json()["items"]] == [item["id"], again["id"]]
+    dl = client.get(f"{BASE}/1/attachments/{item['id']}/download")
+    assert dl.status_code == 200 and dl.content == b"hello"
+    assert client.get(f"{BASE}/1").json()["attachments_count"] == 2
+    assert client.delete(f"{BASE}/1/attachments/{item['id']}").status_code == 200 and not (att / "1 - quote.pdf").exists()
+
+
+def test_attachment_rules(env):
+    _make()
+    assert client.post(f"{BASE}/1/attachments", files={"file": ("bad.exe", b"MZ", "application/octet-stream")}).status_code == 415
+    assert client.post(f"{BASE}/1/attachments", files={"file": ("empty.pdf", b"", "application/pdf")}).status_code == 422
+    assert client.get(f"{BASE}/1/attachments/99/download").status_code == 404
+
+
+def test_pdf_is_returned_and_filed_in_the_vendor_folder(env):
+    store, mem, _, ven = env
+    _make()
+    r = client.post(f"{BASE}/1/pdf")
+    assert r.status_code == 200 and r.content[:4] == b"%PDF" and r.headers["content-type"] == "application/pdf"
+    target = ven / "Acme Supply" / "C - Purchase Order" / "20261122 - PO260001 - Stock.pdf"
+    assert target.read_bytes() == r.content and unquote(r.headers["x-saved-to"]) == str(target)
+
+
+def test_pdf_still_opens_when_the_vendor_folder_cannot_be_written(env, monkeypatch, tmp_path):
+    blocker = tmp_path / "not-a-folder"
+    blocker.write_text("x")
+    monkeypatch.setenv("VENDOR_DOC_DIR_OVERRIDE", str(blocker))
+    _make()
+    r = client.post(f"{BASE}/1/pdf")
+    assert r.status_code == 200 and r.content[:4] == b"%PDF" and "x-save-error" in r.headers and "x-saved-to" not in r.headers
+
+
+def test_pdf_needs_a_vendor(env):
+    store, mem, _, _ = env
+    _make()
+    mem.docs[1]["vendor_id"] = None
+    r = client.post(f"{BASE}/1/pdf")
+    assert r.status_code == 422 and "vendor_id" in r.json()["detail"]["fields"]
+
+
+def test_access_down_is_503(env):
+    store, mem, _, _ = env
+    mem.down = True
+    r = _make()
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "access_down"
+
+
+def test_a_not_found_from_the_lines_save_keeps_the_mirror_row(env, monkeypatch):
+    store, mem, _, _ = env
+    row = _make().json()
+    assert store.get_purchase_doc(1) is not None
+
+    def gone(*a, **k):
+        raise pa.NotFound(1)
+    monkeypatch.setattr(pa, "save_lines", gone)
+    r = client.put(f"{BASE}/1/lines", json={"lines": [], "expected_modified": row["date_modified"]})
+    assert r.status_code == 404 and store.get_purchase_doc(1) is not None
+    mem.docs.clear()
+    assert client.put(f"{BASE}/1", json={"values": {"notes": "x"}}).status_code == 404 and store.get_purchase_doc(1) is None   # header paths still drop it
+
+
+def test_lines_endpoint_takes_removed_ids(env):
+    row = _make().json()
+    doc = client.put(f"{BASE}/1/lines", json={"lines": [{"part_id": 2, "qty": 1}, {"part_id": 3, "qty": 1}],
+                                              "expected_modified": row["date_modified"]}).json()
+    a, b = doc["lines"]
+    out = client.put(f"{BASE}/1/lines", json={"lines": [{"id": b["id"]}], "removed": [a["id"]],
+                                              "expected_modified": doc["doc"]["date_modified"]}).json()
+    assert [ln["id"] for ln in out["lines"]] == [b["id"]]
+
+
+def test_deleting_an_attachment_survives_a_locked_file(env, monkeypatch):
+    from pathlib import Path
+    _make()
+    item = client.post(f"{BASE}/1/attachments", files={"file": ("quote.pdf", b"hello", "application/pdf")}).json()
+
+    def locked(self, *a, **k):
+        raise PermissionError("in use")
+    monkeypatch.setattr(Path, "unlink", locked)
+    r = client.delete(f"{BASE}/1/attachments/{item['id']}")
+    assert r.status_code == 200 and client.get(f"{BASE}/1/attachments").json()["items"] == []
+
+
+def test_pdf_refuses_an_unreachable_vendor_folder(env, monkeypatch, tmp_path):
+    monkeypatch.setenv("VENDOR_DOC_DIR_OVERRIDE", str(tmp_path / "no" / "such" / "root"))
+    _make()
+    r = client.post(f"{BASE}/1/pdf")
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "folder_unreachable"
+
+
+def test_list_takes_the_field_searches_and_carries_the_ref_text(env):
+    _make(ref_doc1_type_id=1, ref_doc1_no="21523")
+    _make(doc_type_id=7, doc_no="1036717", vendor_id=93, notes="Hold")
+    r = client.get(BASE, params={"number": "1036"}).json()
+    assert [i["doc_no"] for i in r["items"]] == ["1036717"] and r["counts"] == [{"doc_type_id": 7, "doc_type": "Vendor Invoice", "count": 1}]
+    assert [i["doc_no"] for i in client.get(BASE, params={"notes": "hold", "vendor_q": "acme", "job_q": "stock"}).json()["items"]] == ["1036717"]
+    assert client.get(BASE, params={"vendor_q": "nobody"}).json()["total"] == 0
+    assert client.get(BASE, params={"ref": "QR 21523"}).json()["total"] == 0   # the search sees the stored numbers, not the type code
+    got = {i["doc_no"]: i["ref_text"] for i in client.get(BASE).json()["items"]}
+    assert got["PO260001"] == "PO260001 QR 21523"
