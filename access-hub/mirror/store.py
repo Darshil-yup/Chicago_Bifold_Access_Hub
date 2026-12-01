@@ -552,6 +552,17 @@ class MirrorStore:
         with self._lock:
             return [{"id": r[0], "cbf_part_no": r[1]} for r in self._conn.execute("SELECT id, cbf_part_no FROM part_cards WHERE cbf_part_no <> ''")]
 
+    def picture_refs(self) -> list:
+        """(id, cbf_part_no, vendor_part_no, part_picture) of every part card: who else might use a picture file."""
+        with self._lock:
+            return [dict(id=r[0], cbf_part_no=r[1] or "", vendor_part_no=r[2] or "", part_picture=r[3] or "")
+                    for r in self._conn.execute("SELECT id, cbf_part_no, vendor_part_no, part_picture FROM part_cards")]
+
+    def set_part_has_image(self, cbf: str, has_image: bool) -> None:
+        """Show a changed picture in the app's parts list now, instead of at the next refresh."""
+        with self._lock, self._conn:
+            self._conn.execute("UPDATE parts SET has_image = ? WHERE cbf_part_no = ? COLLATE NOCASE", (1 if has_image else 0, cbf))
+
     def get_part_card(self, pid: int) -> Optional[dict]:
         with self._lock:
             r = self._conn.execute(self._PART_SELECT + " WHERE p.id = ?", (int(pid),)).fetchone()

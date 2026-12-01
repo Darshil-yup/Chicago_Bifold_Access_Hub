@@ -318,14 +318,39 @@
     (first || focusables()[0] || modal).focus();
   }
   function pictureBox(c) {
-    var b = box("Picture");
-    if (c.has_image && c.cbf_part_no) {
+    var b = box("Picture"), usable = has(c.cbf_part_no), msg = el("p", { "class": "pt-err", role: "status" }), holder = el("div", {});
+    var input = el("input", { type: "file", accept: "image/jpeg,image/png,image/gif,image/webp,image/bmp", hidden: "hidden" });
+    if (c.has_image && usable) {
       var img = el("img", { src: "/api/parts/" + encodeURIComponent(c.cbf_part_no) + "/image", alt: "Picture of " + c.cbf_part_no, "class": "pt-pic" });
       // the picture file can be missing on this PC even when Access lists one: say so instead of a broken icon
       img.addEventListener("error", function () { img.replaceWith(el("p", { "class": "pt-lbl" }, "No picture available")); });
-      b.appendChild(img);
+      holder.appendChild(img);
     }
-    else b.appendChild(el("p", { "class": "pt-lbl" }, "No picture"));
+    else holder.appendChild(el("p", { "class": "pt-lbl" }, "No picture"));
+    b.appendChild(holder);
+    function done(r) { renderCard(r, false, null); refresh().catch(function () {}); }
+    var pick = btn(c.has_image ? "Replace picture" : "Add picture", "btn sm", function () { input.value = ""; input.click(); });
+    pick.disabled = !usable;
+    input.addEventListener("change", function () {
+      var f = input.files && input.files[0];
+      if (!f) return;
+      var fd = new FormData(); fd.append("file", f, f.name);
+      msg.textContent = "Uploading...";
+      fetch(API + "/" + c.id + "/picture", { method: "POST", body: fd, credentials: "same-origin" }).then(function (r) {
+        return r.json().then(function (j) { return { ok: r.ok, j: j }; }, function () { return { ok: r.ok, j: {} }; });
+      }).then(function (x) { if (x.ok) done(x.j); else msg.textContent = errText({ body: x.j }, "The picture was not saved."); },
+              function () { msg.textContent = "The connection was lost, so the picture was not saved."; });
+    });
+    b.appendChild(pick);
+    if (c.has_image && usable) {
+      b.appendChild(btn("Remove picture", "btn sm ghost", function () {
+        dialog("Remove the picture?", "The picture file is moved to the _removed folder inside the pictures folder, so it can be put back.", [["Cancel", null], ["Remove", function () {
+          api("DELETE", API + "/" + c.id + "/picture").then(done).catch(function (e) { dialog("Not removed", errText(e, "The picture was not removed."), [["OK", null]]); });
+        }]]);
+      }));
+    }
+    if (!usable) b.appendChild(el("p", { "class": "pt-lbl" }, "Give the part a CBF part number to add a picture."));
+    b.appendChild(input); b.appendChild(msg);
     return b;
   }
 

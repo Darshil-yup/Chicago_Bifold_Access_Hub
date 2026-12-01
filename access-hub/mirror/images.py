@@ -235,3 +235,14 @@ def image_resolver() -> ImageResolver:
     if _resolver is None:
         _resolver = ImageResolver()
     return _resolver
+
+
+def has_picture(cbf: str, vendor_part_no: str, picture: str, stems: Optional[set]) -> bool:
+    """Does the part have a picture? A file in the pictures folder (`stems`: its file stems, lower case and with spaces/dashes/underscores
+    taken out) named after the CBF number, the vendor part number or a file named in T_Parts.PartPicture. A PartPicture name whose file is
+    not there does not count (the Hub cannot clear PartPicture: Access refuses to update that field). `stems` None = the folder cannot be
+    listed: then a PartPicture name is all there is to go on. The parts list and the part card both use this, so they always agree."""
+    if stems is None:
+        return bool((picture or "").strip())
+    names = [cbf, vendor_part_no] + [Path(n).stem for n in picture_names(picture)]
+    return any(n and (n.lower() in stems or norm_name(n) in stems) for n in names)

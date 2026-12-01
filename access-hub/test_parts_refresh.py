@@ -60,7 +60,8 @@ def _answers():
     }
 
 
-def test_refresh_part_cards_decodes_names_prices_and_lookups(st):
+def test_refresh_part_cards_decodes_names_prices_and_lookups(st, monkeypatch):
+    monkeypatch.setattr(refresh, "_scan_image_folder", lambda: None)    # the pictures folder cannot be listed: PartPicture alone decides
     st.replace_finishes([{"id": 2, "code": "C2", "color": "CLASS II CLEAR", "description": "C2 - CLASS II CLEAR"}])
     out = refresh.refresh_part_cards(store=st, conn_factory=lambda: FakeConn(_answers()))
     assert out == {"part_cards": 2}

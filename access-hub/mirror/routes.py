@@ -115,7 +115,7 @@ def get_part_image(cbf_part_no: str, request: Request):
         media_type=content_type,
         headers={
             "ETag": etag,
-            "Cache-Control": "public, max-age=86400",
+            "Cache-Control": "no-cache",         # ETag revalidation: a replaced picture shows at once, an unchanged one is a cheap 304
         },
     )
 

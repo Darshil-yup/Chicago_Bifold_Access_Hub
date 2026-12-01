@@ -35,6 +35,7 @@ from typing import Any, Callable, Optional
 
 import config
 import job_sync
+from mirror.images import has_picture
 from mirror.store import MirrorStore, mirror_store
 
 log = logging.getLogger("hub.mirror.refresh")
@@ -224,17 +225,7 @@ def refresh_parts(
             # has_image: a file in the flat folder named after the CBF number or,
             # failing that, the vendor part number (covers ~1.5% more real matches
             # measured against the client's folder) — else a PartPicture value.
-            from mirror.images import norm_name, picture_names
-            if image_stems is None:
-                has_image = bool(pic)
-            else:
-                has_image = (
-                    cbf.lower() in image_stems
-                    or norm_name(cbf) in image_stems
-                    or (bool(vendor_part_no) and (vendor_part_no.lower() in image_stems or norm_name(vendor_part_no) in image_stems))
-                    or any(norm_name(os.path.splitext(n)[0]) in image_stems for n in picture_names(pic))
-                    or bool(pic)
-                )
+            has_image = has_picture(cbf, vendor_part_no, pic, image_stems)
             rows.append({
                 "cbf_part_no": cbf,
                 "part_type": lk["part_type"].get(_coerce_fk(r.get("PartType_ID")), ""),
@@ -559,7 +550,7 @@ def refresh_part_cards(store: Optional[MirrorStore] = None, conn_factory: Option
         r["finish"] = (f or {}).get("color") or (f or {}).get("description") or ""
         r["finish_code"] = (f or {}).get("code") or ""
         r["purchase_price"] = parts_rules.list_price(prices.get(r["id"]), r.get("effective_purchase_price"))
-        r["has_image"] = bool(r.get("part_picture")) or (stems is not None and (r.get("cbf_part_no") or "").lower() in stems)
+        r["has_image"] = has_picture((r.get("cbf_part_no") or "").strip(), (r.get("vendor_part_no") or "").strip(), r.get("part_picture") or "", stems)
     n = store.replace_part_cards(rows)
     store.set_meta("part_lookups", look)
     store.set_meta("part_contact_names", {str(k): v for k, v in names.items()})

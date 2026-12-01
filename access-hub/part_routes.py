@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import dashboard_auth
 import part_documents as pdoc
+import part_pictures as pp
 import parts_access as pa
 import parts_rules as rules
 from email_access import EmailConfigUnavailable
@@ -342,3 +343,71 @@ def delete_document(pid: int, doc_id: int):
     if real is not None:
         real.unlink(missing_ok=True)
     return {"deleted": doc_id}
+
+
+# -- picture --------------------------------------------------------------------------------------------------------------
+
+def _picture_part(pid: int) -> tuple:
+    row = _run(lambda: pa.require_part(pid), pid)
+    if not (row.get("cbf_part_no") or "").strip():
+        raise _err(422, "no_part_number", "Give the part a CBF part number before changing its picture.")
+    base = pp.base_dir()
+    if not pdoc.reachable(base):
+        raise _err(503, "folder_unreachable", f"The pictures folder cannot be reached ({base}), so nothing was changed.")
+    return row, base
+
+
+def _store_picture(row: dict, has_image: bool) -> dict:
+    """Put the saved part in the mirror (card and the app's parts list) and make the picture server forget the old picture."""
+    st = mirror_store()
+    card = _enrich(row)
+    card["has_image"] = has_image
+    st.upsert_part_card(card)
+    st.set_part_has_image(row["cbf_part_no"], has_image)
+    pp.forget(row["cbf_part_no"])
+    return card
+
+
+@router.post("/{pid}/picture")
+def replace_picture(pid: int, file: UploadFile = File(...)):
+    """Save the uploaded picture as <CBF part no>.<ext> in the pictures folder, where the Hub looks first. A picture of that name the part
+    already had is kept in the _removed folder, not deleted. Access is not written: T_Parts.PartPicture is a multi-valued field, which
+    Access refuses to update."""
+    row, base = _picture_part(pid)
+    data = file.file.read(pp.MAX_BYTES + 1)
+    if len(data) > pp.MAX_BYTES:
+        raise _err(413, "too_big", "That picture is larger than 10 MB.")
+    ext = pp.sniff(data) if data else None
+    if ext is None:
+        raise _err(415 if data else 422, "bad_type" if data else "invalid",
+                   "That file is not a picture. Use a JPG, PNG, GIF, WebP or BMP." if data else "The file is empty.")
+    mine, _shared = pp.classify(base, row, mirror_store().picture_refs())
+    target = base / f"{pp.file_stem(row['cbf_part_no'])}{ext}"
+    try:
+        if target.exists():
+            pp.archive(base, target, keep=True)
+        # the same part number under another file type would outrank the new picture: put it aside first
+        for f in mine:
+            if f.name.lower() != target.name.lower() and f.stem.lower() == target.stem.lower():
+                pp.archive(base, f)
+        pp.save(base, row["cbf_part_no"], data, ext)
+    except OSError as e:
+        raise _err(503, "folder_unreachable", f"Could not save the picture. {e}")
+    return _store_picture(row, True)
+
+
+@router.delete("/{pid}/picture")
+def remove_picture(pid: int):
+    """Move the part's picture file(s) into the _removed folder. Refused while another part shares a file that would keep the picture
+    showing. Access is not written (PartPicture is multi-valued; see replace_picture)."""
+    row, base = _picture_part(pid)
+    mine, shared = pp.classify(base, row, mirror_store().picture_refs())
+    if shared:
+        raise _err(409, "shared_picture", "This picture file is also used by another part, so it cannot be removed from this part alone. "
+                   "Upload a new picture to replace it.", files=[f.name for f in shared])
+    try:
+        for f in mine:
+            pp.archive(base, f)
+    except OSError as e:
+        raise _err(503, "folder_unreachable", f"The picture file could not be moved. {e}")
+    return _store_picture(row, False)
