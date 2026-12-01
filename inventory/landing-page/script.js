@@ -150,41 +150,6 @@ style.textContent = `
 `;
 document.head.appendChild(style);
 
-// Counter animation for stats
-const animateCounter = (element, target, duration = 2000) => {
-    const start = 0;
-    const increment = target / (duration / 16);
-    let current = start;
-    
-    const timer = setInterval(() => {
-        current += increment;
-        if (current >= target) {
-            element.textContent = target;
-            clearInterval(timer);
-        } else {
-            element.textContent = Math.floor(current);
-        }
-    }, 16);
-};
-
-// Observe stats and animate when visible
-const statsObserver = new IntersectionObserver((entries) => {
-    entries.forEach(entry => {
-        if (entry.isIntersecting && !entry.target.dataset.animated) {
-            const valueElement = entry.target.querySelector('.mini-value');
-            if (valueElement) {
-                const target = parseInt(valueElement.textContent);
-                animateCounter(valueElement, target);
-                entry.target.dataset.animated = 'true';
-            }
-        }
-    });
-}, { threshold: 0.5 });
-
-document.querySelectorAll('.floating-card').forEach(card => {
-    statsObserver.observe(card);
-});
-
 // Add parallax effect to hero orbs
 window.addEventListener('scroll', () => {
     const scrolled = window.pageYOffset;
@@ -196,4 +161,3 @@ window.addEventListener('scroll', () => {
     });
 });
 
-console.log('Landing page loaded successfully! 🚀');
