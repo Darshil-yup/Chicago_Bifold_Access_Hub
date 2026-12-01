@@ -58,6 +58,7 @@ LINE_KIND = {f[0]: f[2] for f in LINE_FIELDS}
 PAYMENT_KEYS = [f[0] for f in PAYMENT_FIELDS]
 PAYMENT_COLUMN_OF = {f[0]: f[1] for f in PAYMENT_FIELDS}
 PAYMENT_KIND = {f[0]: f[2] for f in PAYMENT_FIELDS}
+NON_NEGATIVE = ("non_taxable", "tax_amount", "freight_cost", "previous_payments", "cc_fixed")
 MONEY_KINDS = ("money", "number", "percent")
 _INT_MAX, _MONEY_MAX = 2147483647, Decimal("1000000000000")
 REQUIRED = {"inquiry_id": "Choose the job", "invoice_type": "Choose the invoice type", "invoice_no": "Enter the invoice number",
@@ -137,6 +138,8 @@ def card_fee(amount, percent, fixed) -> tuple:
     if a <= 0:
         return a, money(0)
     p, f = dec(percent) or ZERO, dec(fixed) or ZERO
+    if not 0 <= p < 100:                      # 100 divides by zero; above it the fee turns negative
+        raise InvoiceError({"cc_percent": "The card percentage must be from 0 up to below 100"})
     billed = ((a + f) / (1 - p / 100)).quantize(CENT, rounding=ROUND_UP)
     return billed, billed - a
 
@@ -270,8 +273,9 @@ def check_required(values: dict, *, partial: bool = False) -> dict:
     missing = {k: m for k, m in REQUIRED.items() if (k in values or not partial) and values.get(k) in (None, "")}
     if values.get("cc_percent") is not None and not 0 <= values["cc_percent"] < 100:
         missing["cc_percent"] = "The card percentage must be from 0 up to below 100"
-    if values.get("cc_fixed") is not None and values["cc_fixed"] < 0:
-        missing["cc_fixed"] = "The card fixed fee cannot be below 0"
+    for k in NON_NEGATIVE:                    # a stray minus sign here would print a plausible but wrong bill (lines may be negative: credits)
+        if values.get(k) is not None and values[k] < 0:
+            missing[k] = "Cannot be below 0"
     return missing
 
 
