@@ -355,8 +355,37 @@
   }
 
   /* ---------- price history ---------- */
+  function priceChart(rows) {
+    var pts = rows.filter(function (r) { return r.doc_type_id === 7 && r.unit_price > 0 && r.doc_date; })
+      .sort(function (a, b) { return a.doc_date < b.doc_date ? -1 : a.doc_date > b.doc_date ? 1 : 0; });
+    if (pts.length < 2) return null;
+    var NS = "http://www.w3.org/2000/svg", W = 400, H = 150, L = 44, R = 12, T = 14, B = 24;
+    function s(tag, a) { var n = document.createElementNS(NS, tag); Object.keys(a || {}).forEach(function (k) { n.setAttribute(k, a[k]); }); return n; }
+    var t0 = Date.parse(pts[0].doc_date), t1 = Date.parse(pts[pts.length - 1].doc_date) || t0 + 1;
+    var lo = Math.min.apply(null, pts.map(function (p) { return p.unit_price; })), hi = Math.max.apply(null, pts.map(function (p) { return p.unit_price; }));
+    if (hi === lo) { hi += 1; lo = Math.max(0, lo - 1); }
+    var pad = (hi - lo) * 0.1; hi += pad; lo = Math.max(0, lo - pad);
+    function X(d) { return L + (t1 === t0 ? 0 : (Date.parse(d) - t0) / (t1 - t0)) * (W - L - R); }
+    function Y(v) { return T + (hi - v) / (hi - lo) * (H - T - B); }
+    var svg = s("svg", { viewBox: "0 0 " + W + " " + H, "class": "pt-chart", role: "img",
+      "aria-label": "Vendor invoice unit price over time, from " + money(pts[0].unit_price) + " on " + pts[0].doc_date + " to " + money(pts[pts.length - 1].unit_price) + " on " + pts[pts.length - 1].doc_date });
+    [lo, (lo + hi) / 2, hi].forEach(function (v) {
+      svg.appendChild(s("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), "class": "pt-cgrid" }));
+      var t = s("text", { x: L - 6, y: Y(v) + 4, "text-anchor": "end", "class": "pt-ctext" }); t.textContent = "$" + v.toFixed(2); svg.appendChild(t);
+    });
+    svg.appendChild(s("polyline", { points: pts.map(function (p) { return X(p.doc_date).toFixed(1) + "," + Y(p.unit_price).toFixed(1); }).join(" "), "class": "pt-cline" }));
+    pts.forEach(function (p) {
+      var c = s("circle", { cx: X(p.doc_date), cy: Y(p.unit_price), r: 3, "class": "pt-cdot" });
+      var tt = s("title"); tt.textContent = p.doc_date + "  " + money(p.unit_price) + "  " + (p.doc_no || ""); c.appendChild(tt); svg.appendChild(c);
+    });
+    [[pts[0], "start"], [pts[pts.length - 1], "end"]].forEach(function (e) {
+      var t = s("text", { x: X(e[0].doc_date), y: H - 6, "text-anchor": e[1], "class": "pt-ctext" }); t.textContent = e[0].doc_date.slice(0, 7); svg.appendChild(t);
+    });
+    return svg;
+  }
+
   function priceBox(c) {
-    var b = box("Price history"), msg = el("p", { "class": "pt-lbl", role: "status" }, "Loading..."), sum = el("p", { "class": "pt-hsum" });
+    var b = box("Price history"), msg = el("p", { "class": "pt-lbl", role: "status" }, "Loading..."), sum = el("p", { "class": "pt-hsum" }), chart = el("div", { "class": "pt-hchart" });
     var all = el("input", { type: "checkbox", id: "pt-hall" }), lab = el("label", { "class": "pt-hall", "for": "pt-hall" }, "Show unpriced documents (quote requests, POs, packing lists)");
     var tbl = el("table", { "class": "pt-htable" }), body = el("tbody"), data = null;
     var hr = el("tr"); ["Date", "Type", "Unit price", "Qty", "Number", "Vendor"].forEach(function (h) { hr.appendChild(el("th", { scope: "col" }, h)); });
@@ -380,9 +409,10 @@
         sum.textContent = "Latest invoice " + money(s.latest.unit_price) + " on " + s.latest.doc_date + (s.first && s.invoice_count > 1 ? ". First " + money(s.first.unit_price) + " on " + s.first.doc_date + " (" + (s.change_pct > 0 ? "+" : "") + s.change_pct + "%)." : ".");
         if (s.steps.length > 1) sum.textContent += " Price steps: " + s.steps.map(function (x) { return money(x.unit_price); }).join(" > ") + ".";
       }
+      var g = priceChart(r.rows); if (g) chart.appendChild(g);
       draw();
     }).catch(function (e) { msg.textContent = errText(e, "Could not load the price history."); });
-    b.appendChild(sum); b.appendChild(msg); b.appendChild(el("div", { "class": "pt-hwrap" }, null)).appendChild(tbl);
+    b.appendChild(sum); b.appendChild(chart); b.appendChild(msg); b.appendChild(el("div", { "class": "pt-hwrap" }, null)).appendChild(tbl);
     var row = el("div", {}); row.appendChild(all); row.appendChild(lab); b.appendChild(row);
     return b;
   }

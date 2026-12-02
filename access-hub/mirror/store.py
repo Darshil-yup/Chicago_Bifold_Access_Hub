@@ -703,6 +703,13 @@ class MirrorStore:
             return [{"id": r[0], "doc_type_id": r[1], "doc_no": r[2]}
                     for r in self._conn.execute("SELECT id, doc_type_id, doc_no FROM purchase_docs WHERE doc_no <> ''")]
 
+    def purchase_chain_rows(self) -> list:
+        """The light columns of every purchase document plus RefPO, for matching a document to its order (a few thousand rows)."""
+        with self._lock:
+            rows = self._conn.execute("SELECT id, doc_type_id, doc_type, doc_no, vendor, status, doc_date, total, line_count, received, "
+                                      "json_extract(data, '$.ref_po') AS ref_po FROM purchase_docs").fetchall()
+        return [{**dict(r), "received": bool(r["received"])} for r in rows]
+
     @staticmethod
     def _purchase_where(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received, fields=None) -> tuple:
         where, args = [], []

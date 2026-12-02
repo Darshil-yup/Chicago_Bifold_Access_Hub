@@ -243,6 +243,7 @@
     });
     body.appendChild(linesBox(errors, ro));
     if (c.id) body.appendChild(filesBox(c, ro));
+    if (c.id) body.appendChild(chainBox(c));
     st.msg = el("p", { "class": "pu-msg", role: "status" }); body.appendChild(st.msg);
     var parts = [], by1 = has(c.created_by) ? " by " + c.created_by : "";
     if (c.date_created || by1) parts.push("Created" + (c.date_created ? " " + stamp(c.date_created) : "") + by1 + ".");
@@ -424,6 +425,35 @@
   }
 
   /* ---------- attachments ---------- */
+  /* ---------- order chain: every document of this purchase order, quote to invoice ---------- */
+  function chainBox(c) {
+    var b = box("Order chain"), msg = el("p", { "class": "pu-lbl", role: "status" }, "Loading...");
+    b.appendChild(msg);
+    function go(id) {
+      if (id === c.id) return;
+      if (dirty()) dialog("Discard your changes?", "You have unsaved changes to this document.", [["Keep editing", null], ["Discard", function () { openCard(id); }]]);
+      else openCard(id);
+    }
+    api("GET", API + "/" + c.id + "/chain").then(function (r) {
+      msg.remove();
+      var shown = r.stages.filter(function (s) { return s.docs.length; });
+      if (!shown.length) { b.appendChild(el("p", { "class": "pu-lbl" }, "No linked documents.")); return; }
+      r.notes.forEach(function (n) { b.appendChild(el("p", { "class": "pu-cnote" }, n)); });
+      var list = el("ol", { "class": "pu-chain" });
+      shown.forEach(function (s) {
+        var li = el("li", {}); li.appendChild(el("div", { "class": "pu-cstage" }, s.doc_type + (s.docs.length > 1 ? " (" + s.docs.length + ")" : "") + (s.total ? "  " + money(s.total) : "")));
+        s.docs.forEach(function (d) {
+          var line = [d.doc_no || "(no number)", day(d.doc_date), d.vendor, d.status === "Close" ? "Closed" : d.status, d.total ? money(d.total) : ""].filter(has).join("  ·  ");
+          var row = d.id === c.id ? el("div", { "class": "pu-cdoc here", "aria-current": "true" }, line + "  (this document)") : btn(line, "pu-cdoc", function () { go(d.id); });
+          li.appendChild(row);
+        });
+        list.appendChild(li);
+      });
+      b.appendChild(list);
+    }).catch(function (e) { msg.textContent = errText(e, "Could not load the order chain."); });
+    return b;
+  }
+
   function filesBox(c, ro) {
     var b = box("Attachments"), msg = el("p", { "class": "pu-err", role: "status" }), list = el("ul", { "class": "pu-docs" });
     var input = el("input", { type: "file", multiple: "multiple", hidden: "hidden" });

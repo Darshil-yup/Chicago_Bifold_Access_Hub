@@ -252,3 +252,55 @@ def pdf_path(vendor_root: Path, vendor: str, folder: str, doc_date, doc_no: str,
     d = parse_date(doc_date) if doc_date else None
     stem = " - ".join(s for s in ((d or datetime.now()).strftime("%Y%m%d"), doc_no.strip(), (job or "").strip()) if s)
     return Path(vendor_root) / v / f / _safe_part(stem + ".pdf")
+
+
+# -- order chain: the documents that belong to one purchase order ---------------------------------------------------------------------
+# T_PurchaseDocType in stage order. Fixed because the Access table is fixed (the Hub already hard-codes PO_TYPE_ID above).
+STAGES = [(1, "QR", "Quote Request"), (2, "QT", "Vendor Quote"), (3, "PO", "Purchase Order"), (4, "AK", "Vendor Acknowledgement"),
+          (5, "SO", "Vendor Sales Order"), (6, "PL", "Vendor Packing List"), (7, "IN", "Vendor Invoice"), (8, "CM", "Vendor Credit Memo")]
+_PL, _IN = 6, 7
+
+
+def chain_key(text) -> str:
+    """What ties a document to its purchase order. Vendor documents keep only the digits in RefPO ('250142') while the PO is numbered
+    'PO250142' or 'PO 250142', so compare with spaces, punctuation and a leading PO dropped."""
+    k = re.sub(r"[^A-Z0-9]", "", str(text or "").upper())
+    return k[2:] if k.startswith("PO") and len(k) > 2 else k
+
+
+def doc_chain_key(doc: dict) -> str:
+    return chain_key(doc.get("doc_no") if doc.get("doc_type_id") == PO_TYPE_ID else doc.get("ref_po"))
+
+
+def build_chain(rows: Iterable[dict], key: str, anchor: Optional[dict] = None) -> dict:
+    """The documents sharing `key`, grouped by stage in order, with plain-English notes about what is missing. `anchor` (the document the
+    user opened) is always included, even when it carries no PO reference."""
+    docs = [r for r in rows if key and doc_chain_key(r) == key]
+    if anchor is not None and all(d["id"] != anchor["id"] for d in docs):
+        docs.append(anchor)
+    docs.sort(key=lambda d: (str(d.get("doc_date") or ""), d["id"]))
+    stages, by_type = [], {}
+    for type_id, code, name in STAGES:
+        mine = [d for d in docs if d.get("doc_type_id") == type_id]
+        by_type[type_id] = mine
+        stages.append({"doc_type_id": type_id, "code": code, "doc_type": name, "docs": mine, "total": round(sum(float(d.get("total") or 0) for d in mine), 2)})
+    other = [d for d in docs if d.get("doc_type_id") not in by_type]
+    if other:
+        stages.append({"doc_type_id": None, "code": "", "doc_type": "No type", "docs": other, "total": 0})
+    notes = []
+    if not key and anchor is not None:
+        notes.append("This document has no PO reference, so it is not linked to an order.")
+    elif docs and not by_type[PO_TYPE_ID]:
+        notes.append("No purchase order was found with this number.")
+    if len(by_type[PO_TYPE_ID]) > 1:
+        notes.append(f"{len(by_type[PO_TYPE_ID])} purchase orders share this number. Check they belong together.")
+    if by_type[_PL] and not by_type[_IN]:
+        notes.append("Goods were received but there is no vendor invoice yet.")
+    elif by_type[_IN] and not by_type[_PL]:
+        notes.append("There is an invoice but no packing list.")
+    elif by_type[PO_TYPE_ID] and not by_type[_PL] and not by_type[_IN]:
+        notes.append("Nothing has been received or invoiced yet.")
+    open_n = sum(1 for d in docs if d.get("status") == "Open")
+    if open_n:
+        notes.append(f"{open_n} document{'s are' if open_n != 1 else ' is'} still Open.")
+    return {"key": key, "stages": stages, "count": len(docs), "notes": notes}

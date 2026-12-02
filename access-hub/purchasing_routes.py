@@ -159,6 +159,27 @@ def next_number(type_id: int):
     return {"doc_no": _run(lambda: pa.next_number(type_id))}
 
 
+def _chain(key: str, anchor: Optional[dict] = None) -> dict:
+    rows = mirror_store().purchase_chain_rows()
+    return rules.build_chain(rows, key, anchor)
+
+
+@router.get("/chain")
+def chain_by_number(po: str = Query(..., min_length=1, max_length=255)):
+    """Every document of one purchase order, from a PO number as typed ('250142', 'PO 250142')."""
+    return _chain(rules.chain_key(po))
+
+
+@router.get("/{doc_id}/chain")
+def doc_chain(doc_id: int):
+    """The order chain the document belongs to: quote to invoice, with what is missing."""
+    row = mirror_store().get_purchase_doc(doc_id)
+    if row is None:
+        raise _err(404, "not_found", "No such document.")
+    anchor = {k: row.get(k) for k in ("id", "doc_type_id", "doc_type", "doc_no", "vendor", "status", "doc_date", "total", "line_count", "received", "ref_po")}
+    return {**_chain(rules.doc_chain_key(row), anchor), "current_id": doc_id}
+
+
 EXPORT_COLUMNS = [("Date", "doc_date", "date"), ("Type", "doc_type", "text"), ("Number", "doc_no", "text"), ("Vendor", "vendor", "text"),
                   ("Job", "job", "text"), ("Status", "status", "text"), ("Ref.", "ref_text", "text"), ("Lines", "line_count", "number"), ("Total", "total", "money")]
 

@@ -106,3 +106,37 @@ def test_pdf_path_follows_the_filing_rule(tmp_path):
     with pytest.raises(rules.PurchaseError) as e:
         rules.pdf_path(tmp_path, "", "", "2026-11-22", "", "Stock")
     assert set(e.value.fields) == {"vendor_id", "doc_type_id", "doc_no"}
+
+
+def _d(i, t, no, ref="", status="Close", total=0.0, date="2026-01-01"):
+    return {"id": i, "doc_type_id": t, "doc_no": no, "ref_po": ref, "status": status, "total": total, "doc_date": date, "vendor": "V"}
+
+
+def test_chain_key_matches_the_number_shapes_found_in_access():
+    assert rules.chain_key("PO250142") == rules.chain_key("PO 250142") == rules.chain_key("250142") == rules.chain_key(" po-250142 ") == "250142"
+    assert rules.chain_key("") == rules.chain_key(None) == "" and rules.chain_key("PO") == "PO"      # a bare "PO" is not stripped to nothing
+
+
+def test_build_chain_groups_stages_in_order_and_ignores_other_orders():
+    rows = [_d(1, 3, "PO250142", "PO250142", date="2025-10-28"), _d(2, 4, "CD1", "250142", total=1772.0), _d(3, 7, "CD1", "250142", total=1772.0),
+            _d(4, 6, "181457", "250142"), _d(5, 3, "PO260070", "PO260070"), _d(6, 7, "X", "260070")]
+    c = rules.build_chain(rows, "250142")
+    assert c["count"] == 4 and [s["code"] for s in c["stages"] if s["docs"]] == ["PO", "AK", "PL", "IN"]
+    assert next(s for s in c["stages"] if s["code"] == "IN")["total"] == 1772.0 and c["notes"] == []
+
+
+def test_build_chain_notes_say_what_is_missing():
+    note = lambda rows, key="1", anchor=None: rules.build_chain(rows, key, anchor)["notes"]
+    assert note([_d(1, 3, "PO1")]) == ["Nothing has been received or invoiced yet."]
+    assert note([_d(1, 3, "PO1"), _d(2, 6, "a", "1")]) == ["Goods were received but there is no vendor invoice yet."]
+    assert note([_d(1, 3, "PO1"), _d(2, 7, "a", "1")]) == ["There is an invoice but no packing list."]
+    assert note([_d(2, 7, "a", "1"), _d(3, 6, "b", "1")]) == ["No purchase order was found with this number."]
+    assert note([_d(1, 3, "PO1"), _d(9, 3, "PO 1"), _d(2, 6, "a", "1"), _d(3, 7, "b", "1")]) == ["2 purchase orders share this number. Check they belong together."]
+    assert note([_d(1, 3, "PO1", status="Open"), _d(2, 6, "a", "1"), _d(3, 7, "b", "1", status="Open")]) == ["2 documents are still Open."]
+
+
+def test_build_chain_for_an_unlinked_document_shows_just_that_document():
+    q = _d(7, 1, "QR 220323")                      # a quote request has no RefPO
+    c = rules.build_chain([q, _d(1, 3, "PO1")], "", q)
+    assert c["count"] == 1 and c["stages"][0]["docs"][0]["id"] == 7 and "no PO reference" in c["notes"][0]
+    assert rules.build_chain([], "", None) == {"key": "", "stages": rules.build_chain([], "", None)["stages"], "count": 0, "notes": []}

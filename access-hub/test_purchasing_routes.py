@@ -260,3 +260,18 @@ def test_list_takes_the_field_searches_and_carries_the_ref_text(env):
     assert client.get(BASE, params={"ref": "QR 21523"}).json()["total"] == 0   # the search sees the stored numbers, not the type code
     got = {i["doc_no"]: i["ref_text"] for i in client.get(BASE).json()["items"]}
     assert got["PO260001"] == "PO260001 QR 21523"
+
+
+def test_order_chain_from_a_document_and_from_a_typed_number(env):
+    store, mem, *_ = env
+    po = _make(doc_no="PO250142", ref_po="PO250142").json()
+    inv = _make(doc_type_id=7, doc_no="CD1", ref_po="250142").json()
+    _make(doc_type_id=7, doc_no="Z9", ref_po="260070")                      # another order
+    j = client.get(f"{BASE}/{inv['id']}/chain").json()
+    assert j["key"] == "250142" and j["current_id"] == inv["id"] and j["count"] == 2
+    assert [s["code"] for s in j["stages"] if s["docs"]] == ["PO", "IN"]
+    assert "no packing list" in " ".join(j["notes"])
+    k = client.get(f"{BASE}/chain", params={"po": "po 250142"}).json()
+    assert k["count"] == 2 and k["key"] == "250142"
+    assert client.get(f"{BASE}/chain", params={"po": ""}).status_code == 422
+    assert client.get(f"{BASE}/9999/chain").status_code == 404
