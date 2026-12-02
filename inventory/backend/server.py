@@ -12,6 +12,7 @@ from google.oauth2.service_account import Credentials
 import hashlib
 import hmac as _hmac
 import asyncio
+import time
 import concurrent.futures
 
 # Configure logging at module level so logger is available everywhere
@@ -333,9 +334,29 @@ async def debug_sheets():
         raise HTTPException(status_code=500, detail=str(e))
 
 # ===== AUTHENTICATION ENDPOINTS =====
+# shortcut: counters live in this process only, so a restart clears them; fine for the single Render instance.
+_FAILS: dict = {}
+_MAX_FAILS, _LOCK_SECONDS = 5, 15 * 60
+
+def _locked(name: str) -> bool:
+    count, since = _FAILS.get(name.strip().lower(), (0, 0.0))
+    if count >= _MAX_FAILS and time.time() - since < _LOCK_SECONDS:
+        return True
+    if count >= _MAX_FAILS:
+        _FAILS.pop(name.strip().lower(), None)
+    return False
+
+def _fail(name: str):
+    key = name.strip().lower()
+    _FAILS[key] = (_FAILS.get(key, (0, 0.0))[0] + 1, time.time())
+    # Same answer for an unknown name and a wrong PIN, so names cannot be probed.
+    raise HTTPException(status_code=401, detail="Invalid name or PIN")
+
 @api_router.post("/auth/login")
 async def login(credentials: UserLogin):
     """Verify employee name and PIN"""
+    if _locked(credentials.name):
+        raise HTTPException(status_code=429, detail="Too many wrong attempts. Try again in 15 minutes.")
     try:
         # Use cached employee rows for speed
         cached = get_from_cache("employees_rows", ttl=300)
@@ -349,13 +370,11 @@ async def login(credentials: UserLogin):
         # Column indices: Name=0, Credential=1
         for row in rows[1:]:  # Skip header
             if len(row) >= 2 and row[0] == credentials.name:
-                stored_pin = row[1]
-                if verify_pin(credentials.pin, stored_pin):
+                if verify_pin(credentials.pin, row[1]):
+                    _FAILS.pop(credentials.name.strip().lower(), None)
                     return {"success": True, "name": credentials.name}
-                else:
-                    raise HTTPException(status_code=401, detail="Invalid PIN")
-
-        raise HTTPException(status_code=404, detail="Employee not found")
+                break
+        _fail(credentials.name)
     except HTTPException:
         raise
     except Exception as e:

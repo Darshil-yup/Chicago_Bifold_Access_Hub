@@ -115,6 +115,7 @@ def _d(i, t, no, ref="", status="Close", total=0.0, date="2026-01-01"):
 def test_chain_key_matches_the_number_shapes_found_in_access():
     assert rules.chain_key("PO250142") == rules.chain_key("PO 250142") == rules.chain_key("250142") == rules.chain_key(" po-250142 ") == "250142"
     assert rules.chain_key("") == rules.chain_key(None) == "" and rules.chain_key("PO") == "PO"      # a bare "PO" is not stripped to nothing
+    assert rules.chain_key("POWDER COAT") == "POWDERCOAT" and rules.chain_key("PO-A12") == "POA12"   # only PO + digits is a PO number
 
 
 def test_build_chain_groups_stages_in_order_and_ignores_other_orders():

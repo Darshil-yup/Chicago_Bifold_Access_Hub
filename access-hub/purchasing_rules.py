@@ -265,7 +265,7 @@ def chain_key(text) -> str:
     """What ties a document to its purchase order. Vendor documents keep only the digits in RefPO ('250142') while the PO is numbered
     'PO250142' or 'PO 250142', so compare with spaces, punctuation and a leading PO dropped."""
     k = re.sub(r"[^A-Z0-9]", "", str(text or "").upper())
-    return k[2:] if k.startswith("PO") and len(k) > 2 else k
+    return k[2:] if re.fullmatch(r"PO\d+", k) else k
 
 
 def doc_chain_key(doc: dict) -> str:
