@@ -324,13 +324,44 @@ html { scroll-behavior: smooth; }
 #pu-modal button.pu-cdoc { cursor:pointer; }
 #pu-modal button.pu-cdoc:hover { border-color:var(--brand); }
 #pu-modal .pu-cdoc.here { border-color:var(--brand); background:rgba(0,68,133,.08); }
-#pt-modal .pt-hsum { margin:0 0 var(--sp-2); font-size:13px; }
-#pt-modal .pt-hchart { margin:0 0 var(--sp-2); }
-#pt-modal .pt-chart { width:100%; height:auto; display:block; }
-#pt-modal .pt-cgrid { stroke:var(--border); stroke-width:1; }
-#pt-modal .pt-ctext { font-size:10px; fill:var(--muted); }
-#pt-modal .pt-cline { fill:none; stroke:var(--brand); stroke-width:2; stroke-linejoin:round; }
-#pt-modal .pt-cdot { fill:var(--brand); }
+#pt-modal .pt-kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:var(--sp-2); margin:0 0 var(--sp-2); }
+#pt-modal .pt-kpi { border:1px solid var(--border); border-radius:10px; padding:var(--sp-2) var(--sp-3); background:linear-gradient(180deg, rgba(0,68,133,.05), transparent); }
+#pt-modal .pt-kpi-l { font-size:11px; font-weight:600; letter-spacing:.05em; text-transform:uppercase; color:var(--muted); }
+#pt-modal .pt-kpi-v { font-size:24px; font-weight:700; line-height:1.25; color:var(--brand); display:flex; align-items:center; gap:var(--sp-2); flex-wrap:wrap; }
+#pt-modal .pt-kpi-m { font-size:12px; color:var(--muted); }
+#pt-modal .pt-chg { font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; background:rgba(0,0,0,.06); color:var(--muted); }
+#pt-modal .pt-chg.up, #pt-modal .pt-tip-chg.up { color:var(--brand-red); }
+#pt-modal .pt-chg.up { background:rgba(191,22,27,.1); }
+#pt-modal .pt-chg.down, #pt-modal .pt-tip-chg.down { color:#1a7f4b; }
+#pt-modal .pt-chg.down { background:rgba(26,127,75,.12); }
+#pt-modal .pt-hsteps { margin:0 0 var(--sp-2); font-size:13px; color:var(--muted); }
+#pt-modal .pt-hchart { position:relative; margin:0 0 var(--sp-2); }
+#pt-modal .pt-chart { display:block; max-width:100%; touch-action:pan-y; outline:none; border-radius:8px; }
+#pt-modal .pt-chart:focus-visible { box-shadow:0 0 0 2px var(--brand); }
+#pt-modal .pt-cgrid { stroke:var(--border); stroke-width:1; stroke-dasharray:3 4; }
+#pt-modal .pt-ctext { font-size:11px; fill:var(--muted); }
+#pt-modal .pt-cval { font-size:12px; font-weight:700; fill:var(--brand); }
+#pt-modal .pt-carea { stroke:none; }
+#pt-modal .pt-cline { fill:none; stroke:var(--brand); stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; }
+#pt-modal .pt-cdot { fill:#fff; stroke:var(--brand); stroke-width:2; }
+#pt-modal .pt-cdot.end { fill:var(--brand); stroke:#fff; stroke-width:2; }
+#pt-modal .pt-cguide { stroke:var(--brand); stroke-width:1; stroke-dasharray:4 3; opacity:0; transition:opacity .12s; }
+#pt-modal .pt-cring { fill:rgba(0,68,133,.14); stroke:var(--brand); stroke-width:2; opacity:0; pointer-events:none; transition:opacity .12s; }
+#pt-modal .pt-chit { cursor:crosshair; }
+#pt-modal .pt-tip { position:absolute; z-index:2; min-width:150px; max-width:260px; padding:8px 10px; border-radius:8px; background:var(--brand-dark); color:#fff; font-size:12px; line-height:1.4; box-shadow:0 6px 18px rgba(0,0,0,.28); pointer-events:none; }
+#pt-modal .pt-tip[hidden] { display:none; }
+#pt-modal .pt-tip-price { font-size:18px; font-weight:700; }
+#pt-modal .pt-tip-line { opacity:.85; }
+#pt-modal .pt-tip-chg { margin-top:2px; font-weight:600; color:#cfe0f3; }
+#pt-modal .pt-tip-chg.up { color:#ffb3b5; }
+#pt-modal .pt-tip-chg.down { color:#8be0b3; }
+@keyframes pt-draw { from { stroke-dashoffset:1; } to { stroke-dashoffset:0; } }
+@keyframes pt-fade { from { opacity:0; } to { opacity:1; } }
+#pt-modal .pt-cline.draw { stroke-dasharray:1; stroke-dashoffset:1; animation:pt-draw .8s ease-out forwards; }
+#pt-modal .pt-carea.draw { animation:pt-fade .9s ease-out both; }
+@media (prefers-reduced-motion: reduce) { #pt-modal .pt-cline.draw { animation:none; stroke-dasharray:none; stroke-dashoffset:0; } #pt-modal .pt-carea.draw { animation:none; } #pt-modal .pt-cguide, #pt-modal .pt-cring { transition:none; } }
+#pt-modal .pt-hview { display:flex; gap:var(--sp-1); margin:0 0 var(--sp-2); }
+#pt-modal .pt-hview .btn.on { background:var(--brand); color:#fff; border-color:var(--brand); }
 #pt-modal .pt-hwrap { max-height:260px; overflow:auto; }
 #pt-modal .pt-htable { width:100%; border-collapse:collapse; font-size:13px; }
 #pt-modal .pt-htable th, #pt-modal .pt-htable td { padding:4px 8px; text-align:left; border-top:1px solid var(--border); }

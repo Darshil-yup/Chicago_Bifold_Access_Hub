@@ -359,37 +359,122 @@
     var pts = rows.filter(function (r) { return r.doc_type_id === 7 && r.unit_price > 0 && r.doc_date; })
       .sort(function (a, b) { return a.doc_date < b.doc_date ? -1 : a.doc_date > b.doc_date ? 1 : 0; });
     if (pts.length < 2) return null;
-    var NS = "http://www.w3.org/2000/svg", W = 400, H = 150, L = 44, R = 12, T = 14, B = 24;
+    var NS = "http://www.w3.org/2000/svg", uid = "pt-g" + Math.random().toString(36).slice(2, 8);
+    var wrap = el("div", { "class": "pt-hchart" }), tip = el("div", { "class": "pt-tip", role: "status", "aria-live": "polite" });
+    tip.hidden = true;
+    var svg = null, geo = null, act = pts.length - 1, drawn = false, lastW = 0;
     function s(tag, a) { var n = document.createElementNS(NS, tag); Object.keys(a || {}).forEach(function (k) { n.setAttribute(k, a[k]); }); return n; }
+    function mon(d) { return new Date(d).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" }); }
     var t0 = Date.parse(pts[0].doc_date), t1 = Date.parse(pts[pts.length - 1].doc_date) || t0 + 1;
     var lo = Math.min.apply(null, pts.map(function (p) { return p.unit_price; })), hi = Math.max.apply(null, pts.map(function (p) { return p.unit_price; }));
     if (hi === lo) { hi += 1; lo = Math.max(0, lo - 1); }
-    var pad = (hi - lo) * 0.1; hi += pad; lo = Math.max(0, lo - pad);
-    function X(d) { return L + (t1 === t0 ? 0 : (Date.parse(d) - t0) / (t1 - t0)) * (W - L - R); }
-    function Y(v) { return T + (hi - v) / (hi - lo) * (H - T - B); }
-    var svg = s("svg", { viewBox: "0 0 " + W + " " + H, "class": "pt-chart", role: "img",
-      "aria-label": "Vendor invoice unit price over time, from " + money(pts[0].unit_price) + " on " + pts[0].doc_date + " to " + money(pts[pts.length - 1].unit_price) + " on " + pts[pts.length - 1].doc_date });
-    [lo, (lo + hi) / 2, hi].forEach(function (v) {
-      svg.appendChild(s("line", { x1: L, x2: W - R, y1: Y(v), y2: Y(v), "class": "pt-cgrid" }));
-      var t = s("text", { x: L - 6, y: Y(v) + 4, "text-anchor": "end", "class": "pt-ctext" }); t.textContent = "$" + v.toFixed(2); svg.appendChild(t);
-    });
-    svg.appendChild(s("polyline", { points: pts.map(function (p) { return X(p.doc_date).toFixed(1) + "," + Y(p.unit_price).toFixed(1); }).join(" "), "class": "pt-cline" }));
-    pts.forEach(function (p) {
-      var c = s("circle", { cx: X(p.doc_date), cy: Y(p.unit_price), r: 3, "class": "pt-cdot" });
-      var tt = s("title"); tt.textContent = p.doc_date + "  " + money(p.unit_price) + "  " + (p.doc_no || ""); c.appendChild(tt); svg.appendChild(c);
-    });
-    [[pts[0], "start"], [pts[pts.length - 1], "end"]].forEach(function (e) {
-      var t = s("text", { x: X(e[0].doc_date), y: H - 6, "text-anchor": e[1], "class": "pt-ctext" }); t.textContent = e[0].doc_date.slice(0, 7); svg.appendChild(t);
-    });
-    return svg;
+    var pad = (hi - lo) * 0.18; hi += pad; lo = Math.max(0, lo - pad);
+
+    function showTip(i) {
+      act = i; var p = pts[i], g = geo; if (!g) return;
+      var pt = g.pt[i];
+      g.guide.setAttribute("x1", pt.x); g.guide.setAttribute("x2", pt.x); g.guide.style.opacity = "1";
+      g.ring.setAttribute("cx", pt.x); g.ring.setAttribute("cy", pt.y); g.ring.style.opacity = "1";
+      tip.textContent = "";
+      tip.appendChild(el("div", { "class": "pt-tip-price" }, money(p.unit_price)));
+      tip.appendChild(el("div", { "class": "pt-tip-line" }, [p.doc_date, p.doc_no ? "Invoice " + p.doc_no : ""].filter(has).join("  ·  ")));
+      if (has(p.vendor)) tip.appendChild(el("div", { "class": "pt-tip-line" }, p.vendor));
+      var prev = i ? pts[i - 1].unit_price : null, d = prev == null ? null : p.unit_price - prev, bits = ["Qty " + p.qty];
+      tip.appendChild(el("div", { "class": "pt-tip-line" }, bits.join("")));
+      if (d == null) tip.appendChild(el("div", { "class": "pt-tip-chg" }, "First invoice"));
+      else if (Math.abs(d) < 0.005) tip.appendChild(el("div", { "class": "pt-tip-chg" }, "No change from the previous invoice"));
+      else tip.appendChild(el("div", { "class": "pt-tip-chg " + (d > 0 ? "up" : "down") }, (d > 0 ? "\u25B2 +" : "\u25BC -") + money(Math.abs(d)) + " (" + (d > 0 ? "+" : "") + (d / prev * 100).toFixed(1) + "%) vs previous"));
+      tip.hidden = false;
+      var w = tip.offsetWidth, h = tip.offsetHeight;
+      tip.style.left = Math.max(4, Math.min(g.W - w - 4, pt.x - w / 2)) + "px";
+      tip.style.top = (pt.y - h - 14 < 0 ? pt.y + 16 : pt.y - h - 14) + "px";
+    }
+    function hideTip() { tip.hidden = true; if (geo) { geo.guide.style.opacity = "0"; geo.ring.style.opacity = "0"; } }
+
+    function render() {
+      var W = wrap.clientWidth; if (!W) return;
+      lastW = W;
+      var H = W < 420 ? 190 : 230, L = 56, R = 22, T = 26, B = 30, base = H - B;
+      function X(d) { return L + (Date.parse(d) - t0) / (t1 - t0) * (W - L - R); }
+      function Y(v) { return T + (hi - v) / (hi - lo) * (base - T); }
+      if (svg) svg.remove();
+      svg = s("svg", { width: W, height: H, viewBox: "0 0 " + W + " " + H, "class": "pt-chart", tabindex: "0", role: "img",
+        "aria-label": "Vendor invoice unit price over time, " + pts.length + " invoices, from " + money(pts[0].unit_price) + " on " + pts[0].doc_date + " to " + money(pts[pts.length - 1].unit_price) + " on " + pts[pts.length - 1].doc_date + ". Use the left and right arrow keys to step through the invoices." });
+      var defs = s("defs"), gr = s("linearGradient", { id: uid, x1: 0, y1: 0, x2: 0, y2: 1 });
+      gr.appendChild(s("stop", { offset: "0%", "stop-color": "var(--brand)", "stop-opacity": "0.28" }));
+      gr.appendChild(s("stop", { offset: "100%", "stop-color": "var(--brand)", "stop-opacity": "0" }));
+      defs.appendChild(gr); svg.appendChild(defs);
+      for (var k = 0; k <= 3; k++) {
+        var v = lo + (hi - lo) * k / 3, yy = Y(v);
+        svg.appendChild(s("line", { x1: L, x2: W - R, y1: yy, y2: yy, "class": "pt-cgrid" }));
+        var yt = s("text", { x: L - 8, y: yy + 4, "text-anchor": "end", "class": "pt-ctext" }); yt.textContent = "$" + v.toFixed(2); svg.appendChild(yt);
+      }
+      for (var j = 0; j < 4; j++) {
+        var td = t0 + (t1 - t0) * j / 3, xt = s("text", { x: L + (W - L - R) * j / 3, y: H - 8, "text-anchor": j === 0 ? "start" : j === 3 ? "end" : "middle", "class": "pt-ctext" });
+        xt.textContent = mon(td); svg.appendChild(xt);
+      }
+      var pt = pts.map(function (p) { return { x: X(p.doc_date), y: Y(p.unit_price) }; });
+      var line = pt.map(function (q, i) { return (i ? "L" : "M") + q.x.toFixed(1) + " " + q.y.toFixed(1); }).join(" ");
+      svg.appendChild(s("path", { d: line + " L" + pt[pt.length - 1].x.toFixed(1) + " " + base + " L" + pt[0].x.toFixed(1) + " " + base + " Z", fill: "url(#" + uid + ")", "class": "pt-carea" + (drawn ? "" : " draw") }));
+      var guide = s("line", { x1: 0, x2: 0, y1: T, y2: base, "class": "pt-cguide" }); svg.appendChild(guide);
+      svg.appendChild(s("path", { d: line, pathLength: "1", "class": "pt-cline" + (drawn ? "" : " draw") }));
+      pt.forEach(function (q, i) {
+        var end = i === 0 || i === pt.length - 1;
+        svg.appendChild(s("circle", { cx: q.x, cy: q.y, r: end ? 5.5 : 4, "class": "pt-cdot" + (end ? " end" : "") }));
+      });
+      [[0, "start"], [pt.length - 1, "end"]].forEach(function (e) {
+        var q = pt[e[0]], nb = pt[e[0] === 0 ? 1 : e[0] - 1], below = e[0] === 0 ? nb.y < q.y : nb.y > q.y;   // keep the label on the side the line is not
+        var lb = s("text", { x: q.x, y: below ? q.y + 21 : q.y - 11, "text-anchor": e[1], "class": "pt-cval" }); lb.textContent = money(pts[e[0]].unit_price); svg.appendChild(lb);
+      });
+      var ring = s("circle", { cx: 0, cy: 0, r: 8, "class": "pt-cring" }); svg.appendChild(ring);
+      var hit = s("rect", { x: L, y: 0, width: W - L - R, height: H, fill: "transparent", "class": "pt-chit" }); svg.appendChild(hit);
+      geo = { W: W, pt: pt, guide: guide, ring: ring };
+      function nearest(e) {
+        var r = svg.getBoundingClientRect(), x = e.clientX - r.left, bi = 0, bd = 1e9;
+        pt.forEach(function (q, i) { var d = Math.abs(q.x - x); if (d < bd) { bd = d; bi = i; } });
+        return bi;
+      }
+      hit.addEventListener("pointermove", function (e) { showTip(nearest(e)); });
+      hit.addEventListener("pointerdown", function (e) { showTip(nearest(e)); });
+      svg.addEventListener("pointerleave", function (e) { if (e.pointerType !== "touch") hideTip(); });
+      svg.addEventListener("focus", function () { showTip(act); });
+      svg.addEventListener("blur", hideTip);
+      svg.addEventListener("keydown", function (e) {
+        var n = e.key === "ArrowLeft" ? act - 1 : e.key === "ArrowRight" ? act + 1 : e.key === "Home" ? 0 : e.key === "End" ? pts.length - 1 : null;
+        if (n == null) return; e.preventDefault(); showTip(Math.max(0, Math.min(pts.length - 1, n)));
+      });
+      wrap.insertBefore(svg, tip); drawn = true; tip.hidden = true;
+    }
+    wrap.appendChild(tip);
+    if (window.ResizeObserver) new ResizeObserver(function () { if (wrap.clientWidth && wrap.clientWidth !== lastW) render(); }).observe(wrap);
+    return { el: wrap, render: render };
   }
 
   function priceBox(c) {
-    var b = box("Price history"), msg = el("p", { "class": "pt-lbl", role: "status" }, "Loading..."), sum = el("p", { "class": "pt-hsum" }), chart = el("div", { "class": "pt-hchart" });
+    var b = box("Price history"), msg = el("p", { "class": "pt-lbl", role: "status" }, "Loading..."), kpis = el("div", { "class": "pt-kpis" }), steps = el("p", { "class": "pt-hsteps" });
     var all = el("input", { type: "checkbox", id: "pt-hall" }), lab = el("label", { "class": "pt-hall", "for": "pt-hall" }, "Show unpriced documents (quote requests, POs, packing lists)");
-    var tbl = el("table", { "class": "pt-htable" }), body = el("tbody"), data = null;
-    var hr = el("tr"); ["Date", "Type", "Unit price", "Qty", "Number", "Vendor"].forEach(function (h) { hr.appendChild(el("th", { scope: "col" }, h)); });
-    tbl.appendChild(el("thead")).appendChild(hr); tbl.appendChild(body); tbl.hidden = true;
+    var tbl = el("table", { "class": "pt-htable" }), body = el("tbody"), data = null, view = "graph", chart = null;
+    var holder = el("div", {}), wrap = el("div", { "class": "pt-hwrap" }), row = el("div", {}), tabs = el("div", { "class": "pt-hview", role: "group", "aria-label": "Show the price history as" }), tabBtn = {};
+    [["graph", "Graph"], ["table", "Table"]].forEach(function (m) {
+      tabBtn[m[0]] = btn(m[1], "btn sm ghost", function () { view = m[0]; showView(); });
+      tabs.appendChild(tabBtn[m[0]]);
+    });
+    function showView() {
+      if (!chart) view = "table";
+      tabs.hidden = !chart; holder.hidden = view !== "graph"; wrap.hidden = row.hidden = view !== "table";
+      steps.hidden = view !== "graph" || !steps.textContent;
+      msg.hidden = view === "graph" && !!chart;
+      Object.keys(tabBtn).forEach(function (k) { tabBtn[k].setAttribute("aria-pressed", String(k === view)); tabBtn[k].classList.toggle("on", k === view); });
+      if (chart && view === "graph") chart.render();
+    }
+    function kpi(label, r, extra) {
+      var k = el("div", { "class": "pt-kpi" });
+      k.appendChild(el("div", { "class": "pt-kpi-l" }, label));
+      var v = el("div", { "class": "pt-kpi-v" }, money(r.unit_price)); if (extra) v.appendChild(extra); k.appendChild(v);
+      k.appendChild(el("div", { "class": "pt-kpi-m" }, [r.doc_date, r.doc_no ? "Invoice " + r.doc_no : ""].filter(has).join("  ·  ")));
+      var more = [r.vendor, r.qty != null ? "Qty " + r.qty : ""].filter(has).join("  ·  "); if (more) k.appendChild(el("div", { "class": "pt-kpi-m" }, more));
+      return k;
+    }
     function draw() {
       body.textContent = ""; var n = 0;
       (data ? data.rows : []).forEach(function (r) {
@@ -403,17 +488,23 @@
       tbl.hidden = !n; msg.textContent = n ? "" : (data && data.rows.length ? "No priced documents. Tick the box to see the unpriced ones." : "No purchase documents use this part yet.");
     }
     all.addEventListener("change", draw);
+    var hr = el("tr"); ["Date", "Type", "Unit price", "Qty", "Number", "Vendor"].forEach(function (h) { hr.appendChild(el("th", { scope: "col" }, h)); });
+    tbl.appendChild(el("thead")).appendChild(hr); tbl.appendChild(body); tbl.hidden = true;
     api("GET", API + "/" + c.id + "/price-history").then(function (r) {
       data = r; var s = r.summary;
       if (s.latest) {
-        sum.textContent = "Latest invoice " + money(s.latest.unit_price) + " on " + s.latest.doc_date + (s.first && s.invoice_count > 1 ? ". First " + money(s.first.unit_price) + " on " + s.first.doc_date + " (" + (s.change_pct > 0 ? "+" : "") + s.change_pct + "%)." : ".");
-        if (s.steps.length > 1) sum.textContent += " Price steps: " + s.steps.map(function (x) { return money(x.unit_price); }).join(" > ") + ".";
+        var chip = null;
+        if (s.first && s.invoice_count > 1) chip = el("span", { "class": "pt-chg " + (s.change_pct > 0 ? "up" : s.change_pct < 0 ? "down" : "") }, (s.change_pct > 0 ? "\u25B2 +" : s.change_pct < 0 ? "\u25BC " : "") + s.change_pct + "% since first");
+        if (s.invoice_count > 1) kpis.appendChild(kpi("First purchase", s.first));
+        kpis.appendChild(kpi(s.invoice_count > 1 ? "Latest purchase" : "Only purchase", s.latest, chip));
+        if (s.steps.length > 1) steps.textContent = "Price steps: " + s.steps.map(function (x) { return money(x.unit_price); }).join("  \u203A  ");
       }
-      var g = priceChart(r.rows); if (g) chart.appendChild(g);
-      draw();
+      chart = priceChart(r.rows); if (chart) holder.appendChild(chart.el);
+      draw(); showView();
     }).catch(function (e) { msg.textContent = errText(e, "Could not load the price history."); });
-    b.appendChild(sum); b.appendChild(chart); b.appendChild(msg); b.appendChild(el("div", { "class": "pt-hwrap" }, null)).appendChild(tbl);
-    var row = el("div", {}); row.appendChild(all); row.appendChild(lab); b.appendChild(row);
+    wrap.appendChild(tbl); row.appendChild(all); row.appendChild(lab);
+    b.appendChild(kpis); b.appendChild(steps); b.appendChild(tabs); b.appendChild(holder); b.appendChild(msg); b.appendChild(wrap); b.appendChild(row);
+    tabs.hidden = true; holder.hidden = true; steps.hidden = true; wrap.hidden = row.hidden = true;
     return b;
   }
 

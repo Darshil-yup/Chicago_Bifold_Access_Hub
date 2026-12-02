@@ -207,6 +207,7 @@ def test_price_history_lists_every_line_and_summarises_invoice_steps(env):
     s = j["summary"]
     assert s["invoice_count"] == 4 and s["latest"]["unit_price"] == 18.41 and s["first"]["unit_price"] == 14.16
     assert s["change_pct"] == 30.0
+    assert s["first"]["doc_no"] == "I1" and s["latest"]["doc_no"] == "I5" and s["latest"]["qty"] == 50
     assert [x["unit_price"] for x in s["steps"]] == [14.16, 17.91, 18.41]      # 17.91 twice in a row is one step
 
 

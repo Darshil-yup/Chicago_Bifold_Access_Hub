@@ -203,5 +203,5 @@ def price_summary(rows: Iterable[dict]) -> dict:
         return {"invoice_count": 0, "latest": None, "first": None, "change_pct": None, "steps": []}
     first, latest = inv[0], inv[-1]
     pct = round((latest["unit_price"] - first["unit_price"]) / first["unit_price"] * 100, 1)
-    return {"invoice_count": len(inv), "latest": {"unit_price": latest["unit_price"], "doc_date": latest["doc_date"], "doc_no": latest.get("doc_no")},
-            "first": {"unit_price": first["unit_price"], "doc_date": first["doc_date"]}, "change_pct": pct, "steps": steps}
+    pick = lambda r: {"unit_price": r["unit_price"], "doc_date": r["doc_date"], "doc_no": r.get("doc_no"), "qty": r.get("qty"), "vendor": r.get("vendor") or ""}
+    return {"invoice_count": len(inv), "latest": pick(latest), "first": pick(first), "change_pct": pct, "steps": steps}
