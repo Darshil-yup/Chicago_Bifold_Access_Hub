@@ -188,3 +188,20 @@ def list_price(invoice_max: Optional[float], effective: Optional[float]) -> Opti
     if invoice_max is None:
         return effective
     return round(PRICE_FACTOR * invoice_max, 2)
+
+
+def price_summary(rows: Iterable[dict]) -> dict:
+    """Headline numbers for a part's price history: the vendor-invoice price steps, oldest to newest.
+    Only priced vendor invoices (type 7) count; a credit memo or an unpriced PO/packing list never moves the price."""
+    inv = sorted((r for r in rows if r.get("doc_type_id") == VENDOR_INVOICE_DOCTYPE_ID and (r.get("unit_price") or 0) > 0),
+                 key=lambda r: (r.get("doc_date") or "", r.get("doc_id") or 0))
+    steps = []
+    for r in inv:
+        if not steps or round(steps[-1]["unit_price"], 4) != round(r["unit_price"], 4):
+            steps.append({"doc_date": r["doc_date"], "unit_price": r["unit_price"], "doc_no": r.get("doc_no")})
+    if not inv:
+        return {"invoice_count": 0, "latest": None, "first": None, "change_pct": None, "steps": []}
+    first, latest = inv[0], inv[-1]
+    pct = round((latest["unit_price"] - first["unit_price"]) / first["unit_price"] * 100, 1)
+    return {"invoice_count": len(inv), "latest": {"unit_price": latest["unit_price"], "doc_date": latest["doc_date"], "doc_no": latest.get("doc_no")},
+            "first": {"unit_price": first["unit_price"], "doc_date": first["doc_date"]}, "change_pct": pct, "steps": steps}

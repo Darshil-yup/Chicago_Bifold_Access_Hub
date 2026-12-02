@@ -217,6 +217,17 @@ def get_part(pid: int):
     return {**row, "documents_count": n}
 
 
+@router.get("/{pid}/price-history")
+def part_price_history(pid: int):
+    """Every purchase line for the part (quote to invoice), newest first, with the vendor-invoice price steps. Read live from Access."""
+    rows = _run(lambda: pa.price_history(pid), pid)
+    st = mirror_store()
+    for r in rows:
+        doc = st.get_purchase_doc(r["doc_id"]) or {}
+        r["vendor"] = doc.get("vendor") or ""
+    return {"rows": rows, "summary": rules.price_summary(rows)}
+
+
 @router.post("")
 def add_part(body: PartCreate):
     row = _enrich(_run(lambda: pa.create_part(body.values, force=body.force)))

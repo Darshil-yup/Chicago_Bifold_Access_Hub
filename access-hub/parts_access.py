@@ -130,6 +130,7 @@ class MemoryBackend:
         self.down = False
         self.refs: dict = {}
         self.refs_fail = False
+        self.price_rows: dict = {}
         self.docs: dict = {}
         self._next_doc = 1
         self._next = max(self.rows, default=0) + 1
@@ -181,6 +182,10 @@ class MemoryBackend:
         if self.refs_fail:
             raise RuntimeError("lookup failed")
         return list(self.refs.get(int(pid), []))
+
+    def price_history(self, pid):
+        self._check()
+        return [dict(r) for r in self.price_rows.get(int(pid), [])]
 
     # documents (T_PartDocAttachments is keyed by the CBF part number)
     def count_documents(self, cbf):
@@ -321,6 +326,25 @@ class AccessBackend:
         finally:
             conn.close()
 
+    def price_history(self, pid):
+        """Every purchase line for this part with its document, newest first. Read only; Unit_Price is 0 on unpriced documents (PO, packing list)."""
+        conn = self._conn()
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT h.[ID], h.[DocType_ID], t.[DocTypShortCode], t.[DocType], h.[Doc_No], h.[Created_Date], h.[DocStatus], "
+                        "d.[Qty], d.[Unit_Price], h.[Vendor_ID] "
+                        "FROM (T_PurchaseDocDetails AS d INNER JOIN T_PurchasingDocs AS h ON h.[ID] = d.[PurchDoc_ID]) "
+                        "INNER JOIN T_PurchaseDocType AS t ON t.[ID] = h.[DocType_ID] WHERE d.[Part_ID] = ? "
+                        "ORDER BY h.[Created_Date] DESC, h.[ID] DESC", (int(pid),))
+            out = []
+            for r in cur.fetchall():
+                out.append({"doc_id": r[0], "doc_type_id": r[1], "doc_code": r[2], "doc_type": r[3], "doc_no": r[4],
+                            "doc_date": r[5].date().isoformat() if hasattr(r[5], "date") else (str(r[5])[:10] if r[5] else ""),
+                            "status": r[6] or "", "qty": float(r[7] or 0), "unit_price": float(r[8] or 0), "vendor_id": r[9]})
+            return out
+        finally:
+            conn.close()
+
     # documents
     def count_documents(self, cbf):
         conn = self._conn()
@@ -401,6 +425,12 @@ def require_part(pid: int, *, backend: Any = None) -> dict:
     if row is None:
         raise NotFound(pid)
     return row
+
+
+def price_history(pid: int, *, backend: Any = None) -> list:
+    be = _be(backend)
+    require_part(pid, backend=be)
+    return be.price_history(pid)
 
 
 def numbers(*, backend: Any = None) -> list:

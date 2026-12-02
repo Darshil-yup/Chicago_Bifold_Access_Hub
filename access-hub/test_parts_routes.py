@@ -187,3 +187,34 @@ def test_a_blank_mirror_price_is_recomputed_not_kept(env):
     mem.rows[pid]["effective_purchase_price"] = 7.0
     row = part_routes._enrich(mem.rows[pid])
     assert row["purchase_price"] == 7.0
+
+
+def test_price_history_lists_every_line_and_summarises_invoice_steps(env):
+    store, mem, _ = env
+    pid = _make().json()["id"]
+    inv = lambda i, d, p, **k: {"doc_id": i, "doc_type_id": 7, "doc_code": "IN", "doc_type": "Vendor Invoice", "doc_no": f"I{i}",
+                                "doc_date": d, "status": "Close", "qty": 50, "unit_price": p, "vendor_id": 93, **k}
+    mem.price_rows[pid] = [
+        inv(5, "2026-05-12", 18.41), inv(4, "2025-11-05", 17.91), inv(3, "2025-05-08", 17.91),
+        {**inv(2, "2023-03-02", 15.32), "doc_type_id": 8, "doc_code": "CM", "qty": -25},           # credit memo: never a price step
+        {**inv(9, "2022-07-08", 0), "doc_type_id": 3, "doc_code": "PO"},                          # unpriced PO
+        inv(1, "2022-05-26", 14.16),
+    ]
+    r = client.get(f"{BASE}/{pid}/price-history")
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert len(j["rows"]) == 6
+    s = j["summary"]
+    assert s["invoice_count"] == 4 and s["latest"]["unit_price"] == 18.41 and s["first"]["unit_price"] == 14.16
+    assert s["change_pct"] == 30.0
+    assert [x["unit_price"] for x in s["steps"]] == [14.16, 17.91, 18.41]      # 17.91 twice in a row is one step
+
+
+def test_price_history_empty_missing_part_and_access_down(env):
+    store, mem, _ = env
+    pid = _make().json()["id"]
+    j = client.get(f"{BASE}/{pid}/price-history").json()
+    assert j["rows"] == [] and j["summary"]["latest"] is None and j["summary"]["steps"] == []
+    assert client.get(f"{BASE}/999/price-history").status_code == 404
+    mem.down = True
+    assert client.get(f"{BASE}/{pid}/price-history").status_code == 503

@@ -296,7 +296,7 @@
       });
       bx.appendChild(grid); body.appendChild(bx);
     });
-    if (!editing && c.id) { body.appendChild(docsBox(c)); body.appendChild(pictureBox(c)); }
+    if (!editing && c.id) { body.appendChild(priceBox(c)); body.appendChild(docsBox(c)); body.appendChild(pictureBox(c)); }
     var parts = [], by1 = has(c.created_by) ? " by " + c.created_by : "", by2 = has(c.modified_by) ? " by " + c.modified_by : "";
     if (c.date_created || by1) parts.push("Created" + (c.date_created ? " " + stamp(c.date_created) : "") + by1 + ".");
     if (c.date_modified || by2) parts.push("Last changed" + (c.date_modified ? " " + stamp(c.date_modified) : "") + by2 + ".");
@@ -351,6 +351,39 @@
     }
     if (!usable) b.appendChild(el("p", { "class": "pt-lbl" }, "Give the part a CBF part number to add a picture."));
     b.appendChild(input); b.appendChild(msg);
+    return b;
+  }
+
+  /* ---------- price history ---------- */
+  function priceBox(c) {
+    var b = box("Price history"), msg = el("p", { "class": "pt-lbl", role: "status" }, "Loading..."), sum = el("p", { "class": "pt-hsum" });
+    var all = el("input", { type: "checkbox", id: "pt-hall" }), lab = el("label", { "class": "pt-hall", "for": "pt-hall" }, "Show unpriced documents (quote requests, POs, packing lists)");
+    var tbl = el("table", { "class": "pt-htable" }), body = el("tbody"), data = null;
+    var hr = el("tr"); ["Date", "Type", "Unit price", "Qty", "Number", "Vendor"].forEach(function (h) { hr.appendChild(el("th", { scope: "col" }, h)); });
+    tbl.appendChild(el("thead")).appendChild(hr); tbl.appendChild(body); tbl.hidden = true;
+    function draw() {
+      body.textContent = ""; var n = 0;
+      (data ? data.rows : []).forEach(function (r) {
+        if (!all.checked && !(r.unit_price > 0)) return;
+        n++; var tr = el("tr");
+        [r.doc_date, r.doc_type, null, r.qty, r.doc_no, r.vendor].forEach(function (v, i) {
+          tr.appendChild(el("td", i === 2 || i === 3 ? { style: "text-align:right" } : {}, i === 2 ? (r.unit_price > 0 ? money(r.unit_price) : "") : (v == null ? "" : String(v))));
+        });
+        body.appendChild(tr);
+      });
+      tbl.hidden = !n; msg.textContent = n ? "" : (data && data.rows.length ? "No priced documents. Tick the box to see the unpriced ones." : "No purchase documents use this part yet.");
+    }
+    all.addEventListener("change", draw);
+    api("GET", API + "/" + c.id + "/price-history").then(function (r) {
+      data = r; var s = r.summary;
+      if (s.latest) {
+        sum.textContent = "Latest invoice " + money(s.latest.unit_price) + " on " + s.latest.doc_date + (s.first && s.invoice_count > 1 ? ". First " + money(s.first.unit_price) + " on " + s.first.doc_date + " (" + (s.change_pct > 0 ? "+" : "") + s.change_pct + "%)." : ".");
+        if (s.steps.length > 1) sum.textContent += " Price steps: " + s.steps.map(function (x) { return money(x.unit_price); }).join(" > ") + ".";
+      }
+      draw();
+    }).catch(function (e) { msg.textContent = errText(e, "Could not load the price history."); });
+    b.appendChild(sum); b.appendChild(msg); b.appendChild(el("div", { "class": "pt-hwrap" }, null)).appendChild(tbl);
+    var row = el("div", {}); row.appendChild(all); row.appendChild(lab); b.appendChild(row);
     return b;
   }
 

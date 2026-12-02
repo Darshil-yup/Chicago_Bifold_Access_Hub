@@ -316,6 +316,13 @@ html { scroll-behavior: smooth; }
 #pt-modal .pt-pic { max-width:100%; max-height:260px; border-radius:8px; }
 #pt-modal .pt-drop { border:1.5px dashed var(--border-strong); border-radius:8px; padding:var(--sp-3); text-align:center; font-size:12.5px; color:var(--muted); cursor:pointer; margin-bottom:var(--sp-2); }
 #pt-modal .pt-drop.over, #pt-modal .pt-drop:focus-visible { border-color:var(--brand); color:var(--text); outline:none; }
+#pt-modal .pt-hsum { margin:0 0 var(--sp-2); font-size:13px; }
+#pt-modal .pt-hwrap { max-height:260px; overflow:auto; }
+#pt-modal .pt-htable { width:100%; border-collapse:collapse; font-size:13px; }
+#pt-modal .pt-htable th, #pt-modal .pt-htable td { padding:4px 8px; text-align:left; border-top:1px solid var(--border); }
+#pt-modal .pt-htable td:nth-child(1), #pt-modal .pt-htable td:nth-child(3) { white-space:nowrap; }
+#pt-modal .pt-htable th { position:sticky; top:0; background:var(--surface, #fff); font-size:12px; color:var(--muted); }
+#pt-modal .pt-hall { font-size:12px; color:var(--muted); margin-left:6px; }
 #pt-modal .pt-docs { list-style:none; margin:var(--sp-2) 0 0; padding:0; }
 #pt-modal .pt-docs li { display:flex; justify-content:space-between; align-items:center; gap:var(--sp-2); padding:4px 0; border-top:1px solid var(--border); font-size:13px; }
 #pt-modal .pt-docname { overflow-wrap:anywhere; }
