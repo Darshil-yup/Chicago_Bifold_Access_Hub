@@ -103,3 +103,30 @@ def test_refresh_all_runs_purchasing_after_the_parts_cards():
     src = inspect.getsource(refresh.refresh_all)
     assert src.index('("part_cards", refresh_part_cards)') < src.index('("purchasing", refresh_purchase_docs)')
     assert '"purchasing": None' in src
+
+
+def test_refresh_keeps_attachment_counts_and_the_last_good_ones(st):
+    refresh.refresh_purchase_docs(store=st, conn_factory=lambda: FakeConn(_answers(**{"FROM T_PurchaseDocAttachments": [(1, 2), (2, 1)]})))
+    assert st.get_meta("purchase_attach_counts") == {"1": 2, "2": 1}
+    refresh.refresh_purchase_docs(store=st, conn_factory=lambda: FakeConn(_answers(**{"FROM T_PurchaseDocAttachments": RuntimeError("locked")})))
+    assert st.get_meta("purchase_attach_counts") == {"1": 2, "2": 1}
+
+
+def test_refresh_builds_the_item_list_and_keeps_it_when_lines_cannot_be_read(st):
+    line = (11, 1, 1, 27.5, None, None, 5, "10x10", 2, 3, Decimal("13.75"), None, None, "Open", None)
+    refresh.refresh_purchase_docs(store=st, conn_factory=lambda: FakeConn({"ORDER BY [PurchDoc_ID]": [line], **_answers()}))
+    got = st.list_purchase_items(received=True)
+    assert got["total"] == 1
+    it = got["items"][0]
+    assert (it["doc_no"], it["vendor"], it["uom"], it["qty"], it["unit_price"], it["ext_price"], it["size"], it["job"]) == \
+        ("PO260001", "Acme Supply", "EA", 2.0, 13.75, 27.5, "10x10", "Stock")
+    refresh.refresh_purchase_docs(store=st, conn_factory=lambda: FakeConn({"ORDER BY [PurchDoc_ID]": RuntimeError("locked"), **_answers()}))
+    assert st.list_purchase_items(received=True)["total"] == 1                              # the last good list stays
+
+
+def test_a_refresh_does_not_undo_lines_the_hub_just_saved(st):
+    st.replace_items_for_doc(1, [{"id": 5, "doc_id": 1, "doc_no": "PO1", "qty": 1, "unit_price": 2, "ext_price": 2}])
+    st.replace_purchase_items([{"id": 5, "doc_id": 1, "doc_no": "PO1", "qty": 9, "unit_price": 2, "ext_price": 18}], now=datetime.now())     # Access still shows the old line
+    assert st.list_purchase_items(received=True)["items"][0]["qty"] == 1
+    st.replace_purchase_items([{"id": 5, "doc_id": 1, "doc_no": "PO1", "qty": 9, "unit_price": 2, "ext_price": 18}], now=datetime(2099, 1, 1))  # a minute later
+    assert st.list_purchase_items(received=True)["items"][0]["qty"] == 9

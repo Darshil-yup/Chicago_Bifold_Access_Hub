@@ -140,3 +140,31 @@ def test_build_chain_for_an_unlinked_document_shows_just_that_document():
     c = rules.build_chain([q, _d(1, 3, "PO1")], "", q)
     assert c["count"] == 1 and c["stages"][0]["docs"][0]["id"] == 7 and "no PO reference" in c["notes"][0]
     assert rules.build_chain([], "", None) == {"key": "", "stages": rules.build_chain([], "", None)["stages"], "count": 0, "notes": []}
+
+
+def test_attention_ids_group_documents_by_what_is_wrong():
+    rows = [_d(1, 3, "PO1", status="Open"), _d(2, 6, "a", "1"),                          # order 1: received, never invoiced
+            _d(3, 7, "b", "2", status="Open"),                                           # order 2: open invoice, no packing list
+            _d(4, 3, "PO3", status="Open"),                                              # order 3: nothing happened
+            _d(5, 3, "PO4", status="Close"),                                             # closed PO with nothing: not flagged
+            {**_d(6, 6, "RCV-1", "9"), "received": True},                                # inventory receiving record: never "no attachment"
+            _d(7, 1, "QR 1")]                                                            # our own quote request: never "no attachment"
+    got = rules.attention_ids(rows, {"2": 1})
+    assert got["uninvoiced"] == {2, 6} and got["no_packing"] == {3} and got["open_invoices"] == {3} and got["open_po"] == {4}
+    assert got["no_attachment"] == {3}                                                   # doc 2 has a file; 6 is a receiving record; 1/4/5/7 are ours
+    assert rules.attention_ids(rows, None)["no_attachment"] == set()                     # counts not read yet: flag nothing
+
+
+def test_attention_codes_are_unique_and_described():
+    codes = [c for c, _, _ in rules.ATTENTION]
+    assert len(codes) == len(set(codes)) and all(label and hint for _, label, hint in rules.ATTENTION)
+
+
+def test_item_row_carries_the_line_its_part_and_its_document():
+    line = {"id": 11, "doc_id": 1, "item_no": 2, "part_id": 5, "size": "10x10", "qty": 6, "uom_id": 3, "unit_price": 4.5, "expected_date": "2026-12-01T00:00:00"}
+    doc = {"doc_type_id": 7, "doc_code": "IN", "doc_no": "CD1", "doc_date": "2026-11-30T00:00:00", "status": "Open", "vendor_id": 93, "vendor": "Acme", "job": "Stock"}
+    r = rules.item_row(line, doc, {"cbf_part_no": "CBF-1", "vendor_part_no": "V-9", "part_description": "Handle"}, {3: "EA"})
+    assert (r["ext_price"], r["uom"], r["doc_date"], r["expected_date"], r["doc_status"], r["cbf_part_no"]) == (27.0, "EA", "2026-11-30", "2026-12-01", "Open", "CBF-1")
+    assert "handle" in r["search_text"] and "acme" in r["search_text"] and "cd1" in r["search_text"]
+    blank = rules.item_row({"id": 1, "doc_id": 1}, {}, None, {})                       # a line with no part, no unit, no price
+    assert blank["cbf_part_no"] == "" and blank["ext_price"] == 0 and blank["uom"] == ""

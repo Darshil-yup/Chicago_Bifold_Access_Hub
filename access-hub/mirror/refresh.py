@@ -576,6 +576,16 @@ def refresh_purchase_docs(store: Optional[MirrorStore] = None, conn_factory: Opt
         except Exception as e:  # noqa: BLE001 - keep the last good names
             names = store.get_meta("purchasing_contact_names") or {}
             log.info("mirror: contact names for purchasing skipped (%s)", e)
+        try:
+            attach = purchasing_access.read_attachment_counts(cur)
+        except Exception as e:  # noqa: BLE001 - keep the last good counts
+            attach = None
+            log.info("mirror: attachment counts for purchasing skipped (%s)", e)
+        try:
+            lines = purchasing_access.read_all_lines(cur)
+        except Exception as e:  # noqa: BLE001 - keep the last good Item list
+            lines = None
+            log.info("mirror: purchase lines for the Item list skipped (%s)", e)
     finally:
         conn.close()
     maps = purchasing_rules.name_maps(look, names)
@@ -584,8 +594,15 @@ def refresh_purchase_docs(store: Optional[MirrorStore] = None, conn_factory: Opt
         n, total = totals.get(r["id"], (0, 0.0))
         out.append({**purchasing_rules.with_names(r, maps), "line_count": n, "total": total})
     count = store.replace_purchase_docs(out)
+    if lines is not None:
+        by_id, parts = {r["id"]: r for r in out}, store.part_names()
+        uoms = {u["id"]: u["name"] for u in look.get("uoms", [])}
+        store.replace_purchase_items([purchasing_rules.item_row(ln, by_id[ln["doc_id"]], parts.get(ln.get("part_id")), uoms)
+                                      for ln in lines if ln.get("doc_id") in by_id])
     store.set_meta("purchasing_lookups", look)
     store.set_meta("purchasing_contact_names", names)
+    if attach is not None:
+        store.set_meta("purchase_attach_counts", {str(k): v for k, v in attach.items()})
     store.set_meta("purchasing_synced_at", datetime.now(timezone.utc).isoformat())
     return {"purchase_docs": count}
 

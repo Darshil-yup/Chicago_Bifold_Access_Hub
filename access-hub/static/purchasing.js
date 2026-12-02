@@ -2,7 +2,7 @@
 (function () {
   var API = "/api/dashboard/purchasing";
   var $ = function (id) { return document.getElementById(id); };
-  var st = { type: "", page: 1, size: 200, sort: "date", desc: true, look: null, loaded: false, cur: null, form: null, lines: [], removed: [], busy: false,
+  var st = { view: "docs", isort: "date", idesc: true, type: "", attn: "", page: 1, size: 200, sort: "date", desc: true, look: null, loaded: false, cur: null, form: null, lines: [], removed: [], busy: false,
              initial: "", seq: 0, opener: null, lineErrs: null, ro: false, linesBody: null, totalEl: null, msg: null };
   var GROUPS = [
     ["Document", [["doc_type_id", "Type", "types"], ["doc_no", "Number", "number"], ["doc_date", "Date", "date"], ["status", "Status", "status"],
@@ -120,6 +120,7 @@
     if (st.type) p.set("doc_type_id", st.type);
     Object.keys(FIELD_IDS).forEach(function (k) { var v = $(FIELD_IDS[k]).value.trim(); if (v) p.set(k, v); });
     if ($("pu-received").checked) p.set("received", "true");
+    if (st.attn) p.set("attention", st.attn);
     return p;
   }
   function qs() {
@@ -146,7 +147,70 @@
       box.appendChild(b);
     });
   }
+  /* needs attention: ready-made lists for what a document controller chases (counts follow the search, vendor, job and date boxes) */
+  function loadAttention() {
+    var p = new URLSearchParams(), q = $("pu-search").value.trim();
+    if (q) p.set("q", q);
+    [["pu-vendor", "vendor_id"], ["pu-from", "date_from"], ["pu-to", "date_to"]].forEach(function (m) { if ($(m[0]).value) p.set(m[1], $(m[0]).value); });
+    if ($("pu-received").checked) p.set("received", "true");
+    return api("GET", API + "/attention?" + p.toString()).then(function (r) {
+      var box = $("pu-attn"), hint = "";
+      box.textContent = "";
+      box.appendChild(el("span", { "class": "pu-attn-l" }, "Needs attention:"));
+      (r.items || []).forEach(function (a) {
+        var on = st.attn === a.code, b = btn(a.label + " (" + a.count + ")", "pu-chip" + (on ? " active" : ""), function () { st.attn = on ? "" : a.code; reload(); });
+        b.setAttribute("aria-pressed", on ? "true" : "false"); b.title = a.ready ? a.hint : "Counted after the next sync with Access.";
+        if (!a.ready) b.disabled = true;
+        if (on) hint = a.hint;
+        box.appendChild(b);
+      });
+      if (hint) box.appendChild(el("span", { "class": "pu-attn-h" }, hint + " Click the chip again to clear."));
+    }).catch(function () { $("pu-attn").textContent = ""; });
+  }
+  /* Item list: one row per purchase line across every document (T_PurchaseDocDetails with its document and part) */
+  function loadItems() {
+    var p = filters();
+    ["ref", "notes", "attention"].forEach(function (k) { p.delete(k); });          // document-only boxes
+    p.set("sort", st.isort); p.set("desc", st.idesc); p.set("page", st.page); p.set("page_size", st.size);
+    return api("GET", API + "/items?" + p.toString()).then(function (r) {
+      var body = $("pu-item-rows"), items = r.items || [], first = (r.page - 1) * r.page_size;
+      body.textContent = "";
+      items.forEach(function (d, i) {
+        var tr = el("tr", { tabindex: "0", "data-id": String(d.doc_id) });
+        if (d.received) tr.className = "pu-muted";
+        tr.appendChild(el("td", { "class": "rs" }, String(first + i + 1)));
+        [day(d.doc_date), d.doc_code, d.doc_no, d.vendor, d.job, d.cbf_part_no, d.part_description, d.size].forEach(function (v, k) {
+          tr.appendChild(el("td", k === 1 ? { title: d.doc_code } : {}, v || ""));
+        });
+        tr.appendChild(el("td", { "class": "pu-num" }, d.qty == null ? "" : String(d.qty)));
+        tr.appendChild(el("td", {}, d.uom || ""));
+        tr.appendChild(el("td", { "class": "pu-num" }, Number(d.unit_price) === 0 ? "—" : money(d.unit_price)));
+        tr.appendChild(el("td", { "class": "pu-num" }, Number(d.ext_price) === 0 ? "—" : money(d.ext_price)));
+        tr.appendChild(el("td", {}, d.doc_status === "Close" ? "Closed" : d.doc_status || ""));
+        tr.addEventListener("click", function () { openCard(d.doc_id, tr); });
+        tr.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); openCard(d.doc_id, tr); } });
+        body.appendChild(tr);
+      });
+      var from = items.length ? first + 1 : 0, to = first + items.length;
+      $("pu-count").textContent = "Showing " + from + (items.length ? "-" + to : "") + " of " + r.total + " lines" + (r.total ? " · total " + money(r.sum) : "");
+      $("pu-prev").disabled = r.page <= 1; $("pu-next").disabled = to >= r.total;
+      $("pu-empty").hidden = items.length > 0; $("pu-empty").textContent = "No line items match these filters.";
+      renderChips(r.counts);
+      if (window.queueSticky) window.queueSticky();
+    });
+  }
+  function setView(v) {
+    st.view = v === "items" ? "items" : "docs"; st.page = 1;
+    var items = st.view === "items";
+    $("pu-docs-wrap").hidden = items; $("pu-items-wrap").hidden = !items; $("pu-attn").hidden = items;
+    [["pu-view-docs", !items], ["pu-view-items", items]].forEach(function (m) {
+      var b = $(m[0]); b.setAttribute("aria-pressed", m[1] ? "true" : "false"); b.classList.toggle("on", m[1]); b.classList.toggle("ghost", !m[1]);
+    });
+    reload();
+  }
   function load() {
+    if (st.view === "items") return loadItems();
+    loadAttention();
     return api("GET", API + "?" + qs()).then(function (r) {
       var body = $("pu-rows"), items = r.items || [], first = (r.page - 1) * r.page_size;
       body.textContent = "";
@@ -160,6 +224,7 @@
         if (d.received) no.appendChild(el("span", { "class": "pu-badge" }, "received"));
         tr.appendChild(no);
         [d.vendor, d.job, d.status === "Close" ? "Closed" : d.status, d.ref_text].forEach(function (v) { tr.appendChild(el("td", {}, v || "")); });
+        tr.appendChild(el("td", { "class": "pu-num", title: d.files === 0 ? "No file attached" : "" }, d.files == null ? "" : d.files === 0 ? "—" : String(d.files)));
         tr.appendChild(el("td", { "class": "pu-num" }, String(d.line_count || 0)));
         tr.appendChild(el("td", { "class": "pu-num" }, Number(d.total) === 0 ? "—" : money(d.total)));   // most POs go out unpriced: a dash, not $0.00
         tr.addEventListener("click", function () { openCard(d.id, tr); });
@@ -659,13 +724,24 @@
   $("pu-prev").addEventListener("click", function () { st.page -= 1; load(); });
   $("pu-next").addEventListener("click", function () { st.page += 1; load(); });
   $("pu-add").addEventListener("click", function () { openCard(null, $("pu-add")); });
+  $("pu-view-docs").addEventListener("click", function () { if (st.view !== "docs") setView("docs"); });
+  $("pu-view-items").addEventListener("click", function () { if (st.view !== "items") setView("items"); });
+  Array.prototype.forEach.call(document.querySelectorAll("#pu-items-wrap th[data-isort]"), function (th) {
+    th.addEventListener("click", function () {
+      var k = th.getAttribute("data-isort"); st.idesc = st.isort === k ? !st.idesc : k === "date"; st.isort = k; st.page = 1; load();
+    });
+  });
   Array.prototype.forEach.call(document.querySelectorAll("#detail-purchasing th[data-sort]"), function (th) {
     th.addEventListener("click", function () {
       var k = th.getAttribute("data-sort"); st.desc = st.sort === k ? !st.desc : k === "date"; st.sort = k; st.page = 1; markSort(); load();
     });
   });
   if (window.exportWire) {
-    window.exportWire("pu-export", function (fmt) { return API + "/export?format=" + encodeURIComponent(fmt) + "&" + filters().toString(); });
+    window.exportWire("pu-export", function (fmt) {
+      var p = filters();
+      if (st.view === "items") { ["ref", "notes", "attention"].forEach(function (k) { p.delete(k); }); }
+      return API + (st.view === "items" ? "/items/export?format=" : "/export?format=") + encodeURIComponent(fmt) + "&" + p.toString();
+    });
   }
   markSort();
   function show() {

@@ -140,6 +140,7 @@ class MirrorStore:
         self._contact_tombstones: dict = {}   # id -> when the Hub deleted it (hides Access's read lag)
         self._part_tombstones: dict = {}
         self._purchase_tombstones: dict = {}
+        self._item_recent: dict = {}
         self._invoice_tombstones: dict = {}
         if self.db_path not in (":memory:",):
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -289,6 +290,14 @@ class MirrorStore:
                            "status TEXT DEFAULT '', doc_date TEXT DEFAULT '', line_count INTEGER DEFAULT 0, total REAL DEFAULT 0, "
                            "received INTEGER DEFAULT 0, date_created TEXT, date_modified TEXT, search_text TEXT DEFAULT '', data TEXT NOT NULL)")
         c.execute("CREATE INDEX IF NOT EXISTS idx_purchase_docs_no ON purchase_docs(doc_no COLLATE NOCASE)")
+        # the Purchase Item list: every purchase line with its part and document columns (rebuilt from Access on each refresh)
+        c.execute("CREATE TABLE IF NOT EXISTS purchase_items (id INTEGER PRIMARY KEY, doc_id INTEGER, item_no INTEGER, part_id INTEGER, "
+                  "cbf_part_no TEXT DEFAULT '', vendor_part_no TEXT DEFAULT '', part_description TEXT DEFAULT '', size TEXT DEFAULT '', "
+                  "qty REAL DEFAULT 0, uom TEXT DEFAULT '', unit_price REAL DEFAULT 0, ext_price REAL DEFAULT 0, expected_date TEXT DEFAULT '', "
+                  "part_status TEXT DEFAULT '', notes_part TEXT DEFAULT '', doc_type_id INTEGER, doc_code TEXT DEFAULT '', doc_no TEXT DEFAULT '', "
+                  "doc_date TEXT DEFAULT '', doc_status TEXT DEFAULT '', vendor_id INTEGER, vendor TEXT DEFAULT '', job TEXT DEFAULT '', "
+                  "received INTEGER DEFAULT 0, search_text TEXT DEFAULT '')")
+        c.execute("CREATE INDEX IF NOT EXISTS idx_purchase_items_doc ON purchase_items(doc_id)")
         # the Invoice list: the columns it filters and sorts on, the job's outstanding balance, the whole header as JSON
         c.execute("CREATE TABLE IF NOT EXISTS invoices (id INTEGER PRIMARY KEY, inquiry_id INTEGER, invoice_type TEXT DEFAULT '', "
                            "invoice_no TEXT DEFAULT '', invoice_date TEXT DEFAULT '', bill_to_id INTEGER, customer TEXT DEFAULT '', "
@@ -681,6 +690,7 @@ class MirrorStore:
     def upsert_purchase_doc(self, row: dict) -> None:
         with self._lock, self._conn:
             self._put_purchase(row)
+            self._sync_item_header(row)
 
     def remove_purchase_doc(self, doc_id: int, now: Optional[datetime] = None) -> None:
         with self._lock, self._conn:
@@ -703,6 +713,100 @@ class MirrorStore:
             return [{"id": r[0], "doc_type_id": r[1], "doc_no": r[2]}
                     for r in self._conn.execute("SELECT id, doc_type_id, doc_no FROM purchase_docs WHERE doc_no <> ''")]
 
+    # ── the Purchase Item list ───────────────────────────────────────────────────────────────────────
+    _ITEM_COLS = ("id", "doc_id", "item_no", "part_id", "cbf_part_no", "vendor_part_no", "part_description", "size", "qty", "uom", "unit_price",
+                  "ext_price", "expected_date", "part_status", "notes_part", "doc_type_id", "doc_code", "doc_no", "doc_date", "doc_status",
+                  "vendor_id", "vendor", "job", "received", "search_text")
+
+    def _put_items(self, rows: Iterable[dict]) -> None:
+        cols = self._ITEM_COLS
+        self._conn.executemany(f"INSERT OR REPLACE INTO purchase_items ({', '.join(cols)}) VALUES ({', '.join(':' + c for c in cols)})",
+                               [{**{c: r.get(c) for c in cols}, "received": int(bool(r.get("received")))} for r in rows])
+
+    def replace_purchase_items(self, rows: Iterable[dict], now: Optional[datetime] = None) -> int:
+        """Full swap from Access, except the documents whose lines the Hub saved in the last 60 seconds (Access may still show the old ones)."""
+        cutoff = (now or datetime.now()) - timedelta(seconds=60)
+        with self._lock, self._conn:
+            self._item_recent = {k: t for k, t in self._item_recent.items() if t >= cutoff}
+            keep = list(self._item_recent)
+            marks = ",".join("?" * len(keep))
+            self._conn.execute("DELETE FROM purchase_items" + (f" WHERE doc_id NOT IN ({marks})" if keep else ""), keep)
+            self._put_items(r for r in rows if r.get("doc_id") not in self._item_recent)
+            return self._conn.execute("SELECT COUNT(*) FROM purchase_items").fetchone()[0]
+
+    def replace_items_for_doc(self, doc_id: int, rows: Iterable[dict], now: Optional[datetime] = None) -> None:
+        """The lines the Hub just saved for one document."""
+        with self._lock, self._conn:
+            self._item_recent[int(doc_id)] = now or datetime.now()
+            self._conn.execute("DELETE FROM purchase_items WHERE doc_id = ?", (int(doc_id),))
+            self._put_items(rows)
+
+    def remove_items_for_doc(self, doc_id: int, now: Optional[datetime] = None) -> None:
+        self.replace_items_for_doc(doc_id, [], now)
+
+    def _sync_item_header(self, row: dict) -> None:
+        """A document's header changed: the columns its lines carry follow it."""
+        self._conn.execute("UPDATE purchase_items SET doc_type_id = ?, doc_code = ?, doc_no = ?, doc_date = ?, doc_status = ?, vendor_id = ?, "
+                           "vendor = ?, job = ?, received = ? WHERE doc_id = ?",
+                           (row.get("doc_type_id"), row.get("doc_code") or "", row.get("doc_no") or "", str(row.get("doc_date") or "")[:10],
+                            row.get("status") or "", row.get("vendor_id"), row.get("vendor") or "", row.get("job") or "",
+                            int(bool(row.get("received"))), int(row["id"])))
+
+    @staticmethod
+    def _item_where(q, doc_type_id, vendor_id, status, date_from, date_to, received, number="", vendor_q="", job_q="", part_q="") -> tuple:
+        where, args = [], []
+        for col, text in (("doc_no", number), ("vendor", vendor_q), ("job", job_q), ("cbf_part_no || ' ' || vendor_part_no || ' ' || part_description", part_q)):
+            text = (text or "").strip().lower()
+            if text:
+                where.append(f"lower({col}) LIKE ? ESCAPE '\\'")
+                args.append(MirrorStore._like(text))
+        for word in (q or "").lower().split():
+            where.append("search_text LIKE ? ESCAPE '\\'")
+            args.append(MirrorStore._like(word))
+        for col, val in (("doc_type_id", doc_type_id), ("vendor_id", vendor_id)):
+            if val not in (None, ""):
+                where.append(f"{col} = ?")
+                args.append(int(val))
+        if status:
+            where.append("doc_status = ?")
+            args.append(status)
+        if date_from:
+            where.append("substr(doc_date, 1, 10) >= ?")
+            args.append(str(date_from)[:10])
+        if date_to:
+            where.append("substr(doc_date, 1, 10) <= ?")
+            args.append(str(date_to)[:10])
+        if not received:
+            where.append("received = 0")
+        return ((" WHERE " + " AND ".join(where)) if where else ""), args
+
+    _ITEM_SORTS = {"date": "doc_date", "type": "doc_code", "number": "doc_no COLLATE NOCASE", "vendor": "vendor COLLATE NOCASE",
+                   "job": "job COLLATE NOCASE", "part": "cbf_part_no COLLATE NOCASE", "description": "part_description COLLATE NOCASE",
+                   "qty": "qty", "price": "unit_price", "ext": "ext_price", "status": "doc_status"}
+
+    def list_purchase_items(self, q: str = "", doc_type_id=None, vendor_id=None, status: str = "", date_from: str = "", date_to: str = "",
+                            received: bool = False, sort: str = "date", desc: bool = True, page: int = 1, page_size: int = 50,
+                            number: str = "", vendor_q: str = "", job_q: str = "", part_q: str = "") -> dict:
+        where, args = self._item_where(q, doc_type_id, vendor_id, status, date_from, date_to, received, number, vendor_q, job_q, part_q)
+        cwhere, cargs = self._item_where(q, None, vendor_id, status, date_from, date_to, received, number, vendor_q, job_q, part_q)
+        order = self._ITEM_SORTS.get(sort, self._ITEM_SORTS["date"])
+        page, page_size = max(1, int(page)), max(1, min(int(page_size), 5000))
+        with self._lock:
+            total, ext = self._conn.execute("SELECT COUNT(*), COALESCE(SUM(ext_price), 0) FROM purchase_items" + where, args).fetchone()
+            rows = self._conn.execute(f"SELECT * FROM purchase_items{where} ORDER BY {order} {'DESC' if desc else 'ASC'}, doc_id, item_no, id LIMIT ? OFFSET ?",
+                                      [*args, page_size, (page - 1) * page_size]).fetchall()
+            counts = self._conn.execute(f"SELECT doc_type_id AS i, MAX(doc_code) AS c, COUNT(*) AS n FROM purchase_items{cwhere} GROUP BY doc_type_id", cargs).fetchall()
+        types = {t["id"]: t["name"] for t in (self.get_meta("purchasing_lookups") or {}).get("types", [])}
+        chips = [{"doc_type_id": r["i"], "doc_type": types.get(r["i"]) or r["c"] or "No type", "count": r["n"]} for r in counts]
+        chips.sort(key=lambda g: (g["doc_type_id"] is None, g["doc_type_id"] or 0))
+        return {"items": [{**dict(r), "received": bool(r["received"])} for r in rows], "total": total, "sum": round(ext, 2), "counts": chips}
+
+    def part_names(self) -> dict:
+        """{part id: (CBF number, vendor part number, description)} from the Parts cards, for the Item list."""
+        with self._lock:
+            return {r[0]: {"cbf_part_no": r[1], "vendor_part_no": r[2], "part_description": r[3]}
+                    for r in self._conn.execute("SELECT id, cbf_part_no, vendor_part_no, part_description FROM part_cards")}
+
     def purchase_chain_rows(self) -> list:
         """The light columns of every purchase document plus RefPO, for matching a document to its order (a few thousand rows)."""
         with self._lock:
@@ -711,8 +815,11 @@ class MirrorStore:
         return [{**dict(r), "received": bool(r["received"])} for r in rows]
 
     @staticmethod
-    def _purchase_where(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received, fields=None) -> tuple:
+    def _purchase_where(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received, fields=None, ids=None) -> tuple:
         where, args = [], []
+        if ids is not None:                      # "needs attention": only these documents
+            where.append("id IN (SELECT value FROM json_each(?))")
+            args.append(json.dumps(sorted(int(i) for i in ids)))
         # per-field boxes (Access's "contains"): the typed text as one piece, case-insensitive, ANDed with everything else.
         # notes and the reference columns live only in the JSON header, so they are read with json_extract (no schema change)
         ref = " || ' ' || ".join(f"COALESCE(json_extract(data, '$.{k}'), '')" for k in ("ref_po", "ref_doc1_no", "ref_doc2_no", "ref_doc3_no"))
@@ -744,9 +851,10 @@ class MirrorStore:
 
     def list_purchase_docs(self, q: str = "", doc_type_id=None, vendor_id=None, project_id=None, status: str = "", date_from: str = "",
                            date_to: str = "", received: bool = False, sort: str = "date", desc: bool = True, page: int = 1,
-                           page_size: int = 50, number: str = "", vendor_q: str = "", job_q: str = "", ref: str = "", notes: str = "") -> dict:
+                           page_size: int = 50, number: str = "", vendor_q: str = "", job_q: str = "", ref: str = "", notes: str = "",
+                           ids=None) -> dict:
         where, args = self._purchase_where(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received,
-                                           dict(number=number, vendor_q=vendor_q, job_q=job_q, ref=ref, notes=notes))
+                                           dict(number=number, vendor_q=vendor_q, job_q=job_q, ref=ref, notes=notes), ids)
         order = _PURCHASE_SORTS.get(sort, _PURCHASE_SORTS["date"])
         page, page_size = max(1, int(page)), max(1, min(int(page_size), 5000))
         with self._lock:
@@ -757,10 +865,10 @@ class MirrorStore:
 
     def purchase_type_counts(self, q: str = "", doc_type_id=None, vendor_id=None, project_id=None, status: str = "", date_from: str = "",
                              date_to: str = "", received: bool = False, number: str = "", vendor_q: str = "", job_q: str = "", ref: str = "",
-                             notes: str = "") -> list:
+                             notes: str = "", ids=None) -> list:
         """Documents per type for the filters (the type filter itself is ignored so the chips always show every type), in type order."""
         where, args = self._purchase_where(q, None, vendor_id, project_id, status, date_from, date_to, received,
-                                           dict(number=number, vendor_q=vendor_q, job_q=job_q, ref=ref, notes=notes))
+                                           dict(number=number, vendor_q=vendor_q, job_q=job_q, ref=ref, notes=notes), ids)
         with self._lock:
             rows = self._conn.execute(f"SELECT doc_type_id AS i, doc_type AS t, COUNT(*) AS n FROM purchase_docs{where} "
                                       "GROUP BY doc_type_id, doc_type", args).fetchall()

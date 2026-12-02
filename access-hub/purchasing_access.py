@@ -34,6 +34,7 @@ LINE_SELECT_SQL = ("SELECT " + ", ".join(f"[{c}]" for c in ["ID", "PurchDoc_ID",
                                          + [rules.LINE_COLUMN_OF[k] for k in rules.LINE_KEYS]) + f" FROM {LINES}")
 _LINE_COL = {**rules.LINE_COLUMN_OF, "item_no": "Item_No", "ext_price": "Ext_Price"}
 TOTALS_SQL = f"SELECT [PurchDoc_ID], COUNT(*), SUM([Unit_Price] * [Qty]) FROM {LINES} GROUP BY [PurchDoc_ID]"
+ATTACH_COUNTS_SQL = f"SELECT [Doc_ID], COUNT(*) FROM {FILES} GROUP BY [Doc_ID]"
 FILE_SELECT_SQL = f"SELECT [ID], [Doc_ID], [FileName], [FilePath] FROM {FILES}"
 CONTACT_NAMES_SQL = "SELECT [ID], [Company] FROM T_Contacts"
 
@@ -168,6 +169,18 @@ def read_totals(cur) -> dict:
     """{document id: (line count, sum of Unit_Price x Qty)}: the Access form's total (TB_Total)."""
     cur.execute(TOTALS_SQL)
     return {int(d): (int(n), round(float(t or 0), 2)) for d, n, t in cur.fetchall() if d is not None}
+
+
+def read_all_lines(cur) -> list:
+    """Every purchase line (T_PurchaseDocDetails), for the Item list."""
+    cur.execute(LINE_SELECT_SQL + " ORDER BY [PurchDoc_ID], [Item_No], [ID]")
+    return [line_from_access(r) for r in cur.fetchall()]
+
+
+def read_attachment_counts(cur) -> dict:
+    """{document id: number of attachment rows}; a document with none is absent."""
+    cur.execute(ATTACH_COUNTS_SQL)
+    return {int(d): int(n) for d, n in cur.fetchall() if d is not None}
 
 
 def read_lookups(cur, prev: Optional[dict]) -> dict:

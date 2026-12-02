@@ -304,3 +304,55 @@ def build_chain(rows: Iterable[dict], key: str, anchor: Optional[dict] = None) -
     if open_n:
         notes.append(f"{open_n} document{'s are' if open_n != 1 else ' is'} still Open.")
     return {"key": key, "stages": stages, "count": len(docs), "notes": notes}
+
+
+# -- needs attention: the lists a document controller works through ---------------------------------------------------------------------
+VENDOR_TYPE_IDS = {2, 4, 5, 6, 7, 8}     # T_PurchaseDocType.DocOwner = 'Vendor': the paper comes from the vendor, so it should be attached
+ATTENTION = [("open_invoices", "Open invoices", "Vendor invoices still marked Open."),
+             ("uninvoiced", "Received, not invoiced", "Packing lists whose order has no vendor invoice yet."),
+             ("no_packing", "Invoice, no packing list", "Vendor invoices whose order has no packing list."),
+             ("open_po", "Open PO, nothing received", "Open purchase orders with no packing list and no invoice."),
+             ("no_attachment", "No attachment", "Vendor documents with no file attached (our own POs and quote requests are left out).")]
+
+
+def attention_ids(rows: Iterable[dict], attach_counts: Optional[dict]) -> dict:
+    """{category code: set of document ids}. `attach_counts` is {document id as text: attachment rows}; None means the counts have not
+    been read yet, so the attachment category stays empty instead of flagging every document."""
+    out = {code: set() for code, _, _ in ATTENTION}
+    chains: dict = {}
+    for r in rows:
+        key = doc_chain_key(r)
+        if key:
+            chains.setdefault(key, []).append(r)
+        if r.get("doc_type_id") == _IN and r.get("status") == "Open":
+            out["open_invoices"].add(r["id"])
+        if attach_counts is not None and r.get("doc_type_id") in VENDOR_TYPE_IDS and not r.get("received") and not attach_counts.get(str(r["id"])):
+            out["no_attachment"].add(r["id"])
+    for docs in chains.values():
+        types = {d.get("doc_type_id") for d in docs}
+        ids = lambda t, only_open=False: {d["id"] for d in docs if d.get("doc_type_id") == t and (not only_open or d.get("status") == "Open")}
+        if _PL in types and _IN not in types:
+            out["uninvoiced"] |= ids(_PL)
+        if _IN in types and _PL not in types:
+            out["no_packing"] |= ids(_IN)
+        if PO_TYPE_ID in types and not types & {_PL, _IN}:
+            out["open_po"] |= ids(PO_TYPE_ID, True)
+    return out
+
+
+# -- the Item list: every purchase line with its document and part (Access form "Purchase Item List") --------------------------------
+def item_row(line: dict, doc: dict, part: Optional[dict], uoms: dict) -> dict:
+    """One line shaped for the Item list: the line, the names of its part and unit, and the columns of its document that the list filters on."""
+    part = part or {}
+    qty, price = float(line.get("qty") or 0), float(line.get("unit_price") or 0)
+    out = {"id": line["id"], "doc_id": line.get("doc_id"), "item_no": line.get("item_no"), "part_id": line.get("part_id"),
+           "cbf_part_no": part.get("cbf_part_no") or "", "vendor_part_no": part.get("vendor_part_no") or "",
+           "part_description": part.get("part_description") or "", "size": line.get("size") or "", "qty": qty,
+           "uom": uoms.get(line.get("uom_id"), ""), "unit_price": price, "ext_price": round(qty * price, 2),
+           "expected_date": str(line.get("expected_date") or "")[:10], "part_status": line.get("part_status") or "",
+           "notes_part": line.get("notes_part") or "", "doc_type_id": doc.get("doc_type_id"), "doc_code": doc.get("doc_code") or "",
+           "doc_no": doc.get("doc_no") or "", "doc_date": str(doc.get("doc_date") or "")[:10], "doc_status": doc.get("status") or "",
+           "vendor_id": doc.get("vendor_id"), "vendor": doc.get("vendor") or "", "job": doc.get("job") or "",
+           "received": bool(doc.get("received"))}
+    out["search_text"] = " ".join(str(out[k]) for k in ("cbf_part_no", "vendor_part_no", "part_description", "size", "notes_part", "doc_no", "vendor", "job")).lower()
+    return out

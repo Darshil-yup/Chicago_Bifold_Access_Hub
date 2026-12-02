@@ -275,3 +275,68 @@ def test_order_chain_from_a_document_and_from_a_typed_number(env):
     assert k["count"] == 2 and k["key"] == "250142"
     assert client.get(f"{BASE}/chain", params={"po": ""}).status_code == 422
     assert client.get(f"{BASE}/9999/chain").status_code == 404
+
+
+def test_needs_attention_counts_filter_and_follow_uploads(env):
+    store, mem, *_ = env
+    store.set_meta("purchase_attach_counts", {})
+    _make(doc_no="PO250142", ref_po="PO250142")                                         # order 1: received, not invoiced
+    pl = _make(doc_type_id=6, doc_no="181457", ref_po="250142").json()["id"]
+    inv = _make(doc_type_id=7, doc_no="Z9", ref_po="260070").json()["id"]               # order 2: open invoice, no packing list
+    items = {i["code"]: i for i in client.get(f"{BASE}/attention").json()["items"]}
+    assert [i["count"] for i in items.values()] == [1, 1, 1, 0, 2]                      # open invoices, uninvoiced, no packing list, open PO, no attachment
+    assert all(i["ready"] for i in items.values())
+    r = client.get(BASE, params={"attention": "uninvoiced"}).json()
+    assert r["total"] == 1 and r["items"][0]["id"] == pl and r["counts"][0]["doc_type_id"] == 6
+    assert client.get(BASE, params={"attention": "no_attachment", "q": "z9"}).json()["total"] == 1
+    assert client.get(BASE, params={"attention": "nope"}).status_code == 400
+    assert client.get(f"{BASE}/export", params={"attention": "open_invoices", "format": "csv"}).text.count("Z9") == 1
+    up = client.post(f"{BASE}/{pl}/attachments", files={"file": ("slip.pdf", b"%PDF-1.4 x", "application/pdf")})
+    assert up.status_code == 200, up.text
+    assert client.get(BASE, params={"attention": "no_attachment"}).json()["total"] == 1     # the packing list left the list
+    fid = client.get(f"{BASE}/{pl}/attachments").json()["items"][0]["id"]
+    assert client.delete(f"{BASE}/{pl}/attachments/{fid}").status_code == 200
+    assert client.get(BASE, params={"attention": "no_attachment"}).json()["total"] == 2     # and came back
+    assert inv
+
+
+def test_no_attachment_waits_until_the_counts_are_read(env):
+    store, *_ = env
+    _make(doc_type_id=7, doc_no="Z9", ref_po="1")
+    items = {i["code"]: i for i in client.get(f"{BASE}/attention").json()["items"]}
+    assert items["no_attachment"]["ready"] is False and items["no_attachment"]["count"] == 0
+
+
+def test_item_list_follows_saves_header_edits_and_deletes(env):
+    store, mem, *_ = env
+    store.replace_part_cards([{"id": 2, "cbf_part_no": "CBF-1101", "vendor_part_no": "V-9", "part_description": "Lever handle", "part_type_id": 4, "vendor_id": 93},
+                              {"id": 3, "cbf_part_no": "CBF-1102", "vendor_part_no": "V-10", "part_description": "Cover plate", "part_type_id": 4, "vendor_id": 93}])
+    row = _make(doc_type_id=7, doc_no="CD1").json()
+    client.put(f"{BASE}/{row['id']}/lines", json={"lines": [{"part_id": 2, "qty": 6, "unit_price": 4.5, "uom_id": 3}, {"part_id": 3, "size": "free text", "qty": 1, "unit_price": 10}],
+                                                  "expected_modified": row["date_modified"]})
+    j = client.get(f"{BASE}/items").json()
+    assert j["total"] == 2 and j["sum"] == 37.0 and [c["count"] for c in j["counts"]] == [2]
+    first = next(i for i in j["items"] if i["part_id"] == 2)
+    assert (first["cbf_part_no"], first["part_description"], first["uom"], first["ext_price"], first["doc_no"], first["vendor"], first["doc_code"]) == \
+        ("CBF-1101", "Lever handle", "EA", 27.0, "CD1", "Acme Supply", "IN")
+    assert client.get(f"{BASE}/items", params={"part_q": "lever"}).json()["total"] == 1
+    assert client.get(f"{BASE}/items", params={"q": "free"}).json()["total"] == 1
+    assert client.get(f"{BASE}/items", params={"doc_type_id": 3}).json()["total"] == 0
+    assert client.get(f"{BASE}/items", params={"sort": "ext", "desc": "false"}).json()["items"][0]["ext_price"] == 10.0
+    assert client.put(f"{BASE}/{row['id']}", json={"values": {"doc_no": "CD2"}, "expected_modified": client.get(f"{BASE}/{row['id']}").json()["date_modified"]}).status_code == 200
+    assert client.get(f"{BASE}/items", params={"number": "cd2"}).json()["total"] == 2          # the lines took the new document number
+    csv = client.get(f"{BASE}/items/export", params={"format": "csv"}).text
+    assert "Lever handle" in csv and "CBF-1101" in csv
+    doc = client.get(f"{BASE}/{row['id']}").json()
+    client.put(f"{BASE}/{row['id']}/lines", json={"lines": [], "removed": [ln["id"] for ln in doc["lines"]], "expected_modified": doc["date_modified"]})
+    assert client.get(f"{BASE}/items").json()["total"] == 0                                    # removing the lines empties the list
+    assert client.delete(f"{BASE}/{row['id']}").status_code == 200
+
+
+def test_item_list_hides_received_goods_unless_asked(env):
+    store, mem, *_ = env
+    _rcv(mem, 9)
+    store.upsert_purchase_doc({"id": 9, "doc_type_id": 6, "doc_code": "PL", "doc_no": "RCV-1", "status": "Close", "received": True, "vendor": "", "job": ""})
+    store.replace_items_for_doc(9, [{"id": 90, "doc_id": 9, "doc_no": "RCV-1", "received": True, "qty": 1, "unit_price": 0, "ext_price": 0}])
+    assert client.get(f"{BASE}/items").json()["total"] == 0
+    assert client.get(f"{BASE}/items", params={"received": "true"}).json()["total"] == 1

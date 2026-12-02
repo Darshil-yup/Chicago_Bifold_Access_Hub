@@ -384,6 +384,8 @@ html { scroll-behavior: smooth; }
 }
 
 /* ── Purchasing page ────────────────────────────────────────────────────── */
+#detail-purchasing .pu-view { display:flex; gap:var(--sp-1); margin:0 0 var(--sp-2); }
+#detail-purchasing .pu-view .btn.on { background:var(--brand); color:#fff; border-color:var(--brand); }
 #detail-purchasing .pu-chips { display:flex; flex-wrap:wrap; gap:var(--sp-2); margin:0 0 var(--sp-3); }
 #detail-purchasing .pu-chip {
   border:1px solid var(--border-strong); background:var(--card); color:var(--text); border-radius:999px;
@@ -392,6 +394,10 @@ html { scroll-behavior: smooth; }
 #detail-purchasing .pu-chip:hover { background:var(--sunken); }
 #detail-purchasing .pu-chip.active { background:var(--brand); border-color:var(--brand); color:#fff; }
 #detail-purchasing .pu-chip:disabled { opacity:.6; cursor:default; }
+#detail-purchasing .pu-attn { align-items:center; }
+#detail-purchasing .pu-attn-l { font-size:12px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
+#detail-purchasing .pu-attn .pu-chip.active { background:var(--brand-red); border-color:var(--brand-red); }
+#detail-purchasing .pu-attn-h { font-size:12px; color:var(--muted); }
 #detail-purchasing tbody tr[data-id] { cursor:pointer; }
 #detail-purchasing tbody tr:focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
 #detail-purchasing .pu-muted td { color:var(--muted); }

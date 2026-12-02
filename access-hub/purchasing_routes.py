@@ -120,9 +120,37 @@ def _run(fn, doc_id: Optional[int] = None, *, drop_on_missing: bool = True):
 
 
 def _filters(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received, number="", vendor_q="", job_q="", ref="",
-             notes="") -> dict:
-    return dict(q=q, doc_type_id=doc_type_id, vendor_id=vendor_id, project_id=project_id, status=status, date_from=date_from,
-                date_to=date_to, received=received, number=number, vendor_q=vendor_q, job_q=job_q, ref=ref, notes=notes)
+             notes="", attention="") -> dict:
+    f = dict(q=q, doc_type_id=doc_type_id, vendor_id=vendor_id, project_id=project_id, status=status, date_from=date_from,
+             date_to=date_to, received=received, number=number, vendor_q=vendor_q, job_q=job_q, ref=ref, notes=notes)
+    if attention:
+        sets = _attention_sets()
+        if attention not in sets:
+            raise _err(400, "bad_attention", "Unknown 'needs attention' list.")
+        f["ids"] = sets[attention]
+    return f
+
+
+def _attention_sets() -> dict:
+    st = mirror_store()
+    return rules.attention_ids(st.purchase_chain_rows(), st.get_meta("purchase_attach_counts"))
+
+
+def _sync_items(row: dict, lines: list) -> None:
+    """The lines the Hub just saved go straight into the Item list (the next sync recounts from Access)."""
+    st = mirror_store()
+    uoms = {u["id"]: u["name"] for u in _lookups().get("uoms", [])}
+    st.replace_items_for_doc(row["id"], [rules.item_row(ln, row, st.get_part_card(ln["part_id"]) if ln.get("part_id") else None, uoms)
+                                         for ln in lines])
+
+
+def _bump_attachments(doc_id: int, delta: int) -> None:
+    """Keep the attachment counts the 'No attachment' list uses in step with what was just saved (the next sync recounts from Access)."""
+    st = mirror_store()
+    counts = st.get_meta("purchase_attach_counts")
+    if counts is not None:
+        counts[str(doc_id)] = max(0, int(counts.get(str(doc_id), 0)) + delta)
+        st.set_meta("purchase_attach_counts", counts)
 
 
 def _ref_text(row: dict, types: list) -> str:
@@ -140,13 +168,68 @@ def _ref_text(row: dict, types: list) -> str:
 def list_docs(q: str = "", doc_type_id: Optional[int] = None, vendor_id: Optional[int] = None, project_id: Optional[int] = None,
               status: str = STATUS, date_from: str = DATE, date_to: str = DATE, received: bool = False, sort: str = "date",
               desc: bool = True, page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=2000), number: str = "",
-              vendor_q: str = "", job_q: str = "", ref: str = "", notes: str = ""):
+              vendor_q: str = "", job_q: str = "", ref: str = "", notes: str = "", attention: str = ""):
     st = mirror_store()
-    f = _filters(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received, number, vendor_q, job_q, ref, notes)
+    f = _filters(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received, number, vendor_q, job_q, ref, notes, attention)
     res = st.list_purchase_docs(**f, sort=sort, desc=desc, page=page, page_size=page_size)
     types = _lookups().get("types", [])
-    return {"items": [{**r, "ref_text": _ref_text(r, types)} for r in res["items"]], "total": res["total"], "page": page, "page_size": page_size, "counts": st.purchase_type_counts(**f),
+    files = st.get_meta("purchase_attach_counts")
+    return {"items": [{**r, "ref_text": _ref_text(r, types), "files": None if files is None else files.get(str(r["id"]), 0)} for r in res["items"]], "total": res["total"], "page": page, "page_size": page_size, "counts": st.purchase_type_counts(**f),
             "synced_at": st.get_meta("purchasing_synced_at")}
+
+
+ITEM_EXPORT_COLUMNS = [("Date", "doc_date", "date"), ("Type", "doc_code", "text"), ("Document no.", "doc_no", "text"), ("Vendor", "vendor", "text"),
+                       ("Job", "job", "text"), ("Part", "cbf_part_no", "text"), ("Vendor part", "vendor_part_no", "text"),
+                       ("Description", "part_description", "text"), ("Size", "size", "text"), ("Qty", "qty", "number"), ("Unit", "uom", "text"),
+                       ("Unit price", "unit_price", "money"), ("Ext. price", "ext_price", "money"), ("Expected", "expected_date", "date"),
+                       ("Line status", "part_status", "text"), ("Doc. status", "doc_status", "text")]
+
+
+@router.get("/items")
+def list_items(q: str = "", doc_type_id: Optional[int] = None, vendor_id: Optional[int] = None, status: str = STATUS, date_from: str = DATE,
+               date_to: str = DATE, received: bool = False, sort: str = "date", desc: bool = True, page: int = Query(1, ge=1),
+               page_size: int = Query(50, ge=1, le=2000), number: str = "", vendor_q: str = "", job_q: str = "", part_q: str = ""):
+    """The Purchase Item list: every purchase line with its document and part, for the same kind of filters as the document list."""
+    st = mirror_store()
+    res = st.list_purchase_items(q=q, doc_type_id=doc_type_id, vendor_id=vendor_id, status=status, date_from=date_from, date_to=date_to,
+                                 received=received, sort=sort, desc=desc, page=page, page_size=page_size, number=number, vendor_q=vendor_q,
+                                 job_q=job_q, part_q=part_q)
+    return {**res, "page": page, "page_size": page_size, "synced_at": st.get_meta("purchasing_synced_at")}
+
+
+@router.get("/items/export")
+def export_items(q: str = "", doc_type_id: Optional[int] = None, vendor_id: Optional[int] = None, status: str = STATUS, date_from: str = DATE,
+                 date_to: str = DATE, received: bool = False, format: str = Query("csv"), number: str = "", vendor_q: str = "",
+                 job_q: str = "", part_q: str = ""):
+    """The Item list with the same filters as CSV, Excel or PDF (export_formats); unknown format -> 400."""
+    import export_formats as ef
+    st, rows, page = mirror_store(), [], 1
+    while True:
+        res = st.list_purchase_items(q=q, doc_type_id=doc_type_id, vendor_id=vendor_id, status=status, date_from=date_from, date_to=date_to,
+                                     received=received, page=page, page_size=1000, number=number, vendor_q=vendor_q, job_q=job_q, part_q=part_q)
+        rows += res["items"]
+        if not res["items"] or len(rows) >= res["total"]:
+            break
+        page += 1
+    cols = [ef.Col(label, key, kind) for label, key, kind in ITEM_EXPORT_COLUMNS]
+    return ef.respond_export(format, "Purchase items", cols, rows, "purchase-items",
+                             {"filters": {"Search": q, "Status": status, "From": date_from, "To": date_to, "Document no.": number,
+                                          "Vendor contains": vendor_q, "Job contains": job_q, "Part contains": part_q,
+                                          "Received goods": "included" if received else ""}})
+
+
+@router.get("/attention")
+def attention(q: str = "", vendor_id: Optional[int] = None, project_id: Optional[int] = None, date_from: str = DATE, date_to: str = DATE,
+              received: bool = False):
+    """The 'needs attention' lists with how many documents each holds (for the same search, vendor, job and date filters)."""
+    st, sets = mirror_store(), _attention_sets()
+    ready = st.get_meta("purchase_attach_counts") is not None
+    out = []
+    for code, label, hint in rules.ATTENTION:
+        f = _filters(q, None, vendor_id, project_id, "", date_from, date_to, received)
+        n = st.list_purchase_docs(**f, ids=sets[code], page_size=1)["total"]
+        out.append({"code": code, "label": label, "hint": hint, "count": n, "ready": ready or code != "no_attachment"})
+    return {"items": out}
 
 
 @router.get("/lookups")
@@ -187,11 +270,11 @@ EXPORT_COLUMNS = [("Date", "doc_date", "date"), ("Type", "doc_type", "text"), ("
 @router.get("/export")
 def export_docs(q: str = "", doc_type_id: Optional[int] = None, vendor_id: Optional[int] = None, project_id: Optional[int] = None,
                 status: str = STATUS, date_from: str = DATE, date_to: str = DATE, received: bool = False, format: str = Query("csv"), number: str = "", vendor_q: str = "", job_q: str = "",
-                ref: str = "", notes: str = ""):
+                ref: str = "", notes: str = "", attention: str = ""):
     """The list with the same filters as CSV, Excel or PDF (export_formats); unknown format -> 400."""
     import export_formats as ef
     st, rows, page = mirror_store(), [], 1
-    f = _filters(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received, number, vendor_q, job_q, ref, notes)
+    f = _filters(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received, number, vendor_q, job_q, ref, notes, attention)
     types = _lookups().get("types", [])
     while True:
         res = st.list_purchase_docs(**f, page=page, page_size=1000)
@@ -255,6 +338,7 @@ def save_lines(doc_id: int, body: LinesUpdate):
                       doc_id, drop_on_missing=False)
     row = _enrich(doc, len(lines), rules.doc_total(lines))
     mirror_store().upsert_purchase_doc(row)
+    _sync_items(row, lines)
     return {"doc": row, "lines": [_line_out(ln) for ln in lines]}
 
 
@@ -267,6 +351,7 @@ def doc_references(doc_id: int):
 def delete_doc(doc_id: int):
     _run(lambda: pa.delete_doc(doc_id), doc_id)
     mirror_store().remove_purchase_doc(doc_id)
+    mirror_store().remove_items_for_doc(doc_id)
     return {"deleted": doc_id}
 
 
@@ -325,6 +410,7 @@ def add_attachment(doc_id: int, file: UploadFile = File(...)):
     except HTTPException:
         target.unlink(missing_ok=True)       # no row, no orphan file
         raise
+    _bump_attachments(doc_id, 1)
     return _file_item(f, base)
 
 
@@ -343,6 +429,7 @@ def delete_attachment(doc_id: int, file_id: int):
     _run(lambda: pa.require_writable(doc_id), doc_id)
     f = _run(lambda: pa.get_file(doc_id, file_id))
     _run(lambda: pa.remove_file(doc_id, file_id))
+    _bump_attachments(doc_id, -1)
     real = pdocs.inside(pdocs.attachments_dir(), f["path"]) if f.get("path") else None
     if real is not None:
         try:
