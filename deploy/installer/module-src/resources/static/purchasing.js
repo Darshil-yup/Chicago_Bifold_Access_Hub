@@ -135,17 +135,12 @@
     });
   }
   function renderChips(counts) {
-    var box = $("pu-chips"), cur = st.type;
-    box.textContent = "";
-    (counts || []).forEach(function (c) {
-      var id = c.doc_type_id == null ? "" : String(c.doc_type_id);
-      var b = btn(c.doc_type + " (" + c.count + ")", "pu-chip" + (id && id === cur ? " active" : ""), function () {
-        st.type = id === cur ? "" : id; reload();
-      });
-      b.setAttribute("aria-pressed", id && id === cur ? "true" : "false");
-      if (!id) b.disabled = true;
-      box.appendChild(b);
-    });
+    var sel = $("pu-type"), cur = st.type;
+    sel.textContent = "";
+    sel.appendChild(el("option", { value: "" }, "All document types"));
+    (counts || []).forEach(function (c) { if (c.doc_type_id != null) sel.appendChild(el("option", { value: String(c.doc_type_id) }, c.doc_type + " (" + c.count + ")")); });
+    sel.value = cur;
+    if (sel.value !== cur) sel.value = "";
   }
   /* needs attention: ready-made lists for what a document controller chases (counts follow the search, vendor, job and date boxes) */
   function loadAttention() {
@@ -371,7 +366,12 @@
     st.linesBody = el("tbody", {}); table.appendChild(st.linesBody);
     wrap.appendChild(table); b.appendChild(wrap);
     st.totalEl = el("p", { "class": "pu-total", "aria-live": "polite" }); b.appendChild(st.totalEl);
-    if (!ro) b.appendChild(btn("Add line", "btn sm", addLine));
+    if (!ro) {
+      var bar = el("div", { "class": "pu-lbar" }), lab = el("label", { "class": "pu-check" });
+      st.sortChk = el("input", { type: "checkbox" }); st.sortChk.addEventListener("change", function () { if (st.sortChk.checked) sortLines(); });
+      lab.appendChild(st.sortChk); lab.appendChild(document.createTextNode(" Keep lines sorted A-Z by part"));
+      bar.appendChild(btn("Add line", "btn sm", addLine)); bar.appendChild(lab); b.appendChild(bar);
+    }
     st.lineErrs = errs || null; st.ro = ro;
     renderLines();
     return b;
@@ -444,6 +444,15 @@
     t = st.lines[i]; st.lines[i] = st.lines[j]; st.lines[j] = t;
     st.lineErrs = null; renderLines();
   }
+  // The tick sorts now and again at every Save, so the Item_No order stored in Access (and the PDF) is A-Z. Lines with no part yet stay last.
+  function orderLines() {
+    st.lines.forEach(function (ln) { if (ln.ctl) ln.cur = collectLine(ln); });
+    st.lines.sort(function (x, y) {
+      if (!x.label !== !y.label) return x.label ? -1 : 1;
+      return String(x.label).localeCompare(String(y.label), undefined, { numeric: true, sensitivity: "base" });
+    });
+  }
+  function sortLines() { if (st.busy) return; orderLines(); st.lineErrs = null; renderLines(); }
   function removeLine(i) { if (st.busy) return; if (st.lines[i].id) st.removed.push(st.lines[i].id); st.lines.splice(i, 1); st.lineErrs = null; renderLines(); }
   function addLine() {
     var blank = { part_id: "", size: "", qty: "", uom_id: "", unit_price: "", expected_date: "", part_status: "Open", notes_part: "" };
@@ -583,6 +592,7 @@
   }
   function typedLine(k, raw) { raw = String(raw).trim(); if (raw === "") return null; return LINE_NUM[k] ? Number(raw) : raw; }
   function linesPayload() {
+    if (st.sortChk && st.sortChk.checked && !st.ro) orderLines();
     var out = [], changed = st.removed.length > 0;
     st.lines.forEach(function (ln, i) {
       var v = collectLine(ln), item = {};
@@ -665,22 +675,72 @@
   }
   function makePdf(c) {
     if (dirty()) { dialog("Save first", "Save your changes before making the PDF.", [["OK", null]]); return; }
-    var w = window.open("", "_blank");  // opened now, while the click still counts, so a popup blocker lets it through
     st.msg.textContent = "Making the PDF...";
     fetch(API + "/" + c.id + "/pdf", { method: "POST", credentials: "same-origin" }).then(function (r) {
       if (!r.ok) return r.json().then(function (j) { throw { status: r.status, body: j }; }, function () { throw { status: r.status, body: null }; });
       var savedTo = r.headers.get("X-Saved-To"), bad = r.headers.get("X-Save-Error");
       return r.blob().then(function (b) {
-        var url = URL.createObjectURL(b);
-        if (w) w.location = url; else window.open(url, "_blank");
         st.msg.textContent = savedTo ? "PDF saved to " + decodeURIComponent(savedTo) + "."
           : "The PDF opened but was not saved to the vendor folder: " + decodeURIComponent(bad || "unknown error") + ".";
+        showPdf(c, URL.createObjectURL(b));
       });
     }).catch(function (e) {
-      if (w) w.close();
       st.msg.textContent = "";
       dialog("No PDF", errText(e, "Could not make the PDF."), [["OK", null]]);
     });
+  }
+  // The document in a frame on top of the card, with Open in new window and Email in its corner.
+  function showPdf(c, url) {
+    var d = $("pu-pdfview"); d.textContent = "";
+    var head = el("div", { "class": "pu-pdf-head" }), tools = el("div", { "class": "pu-pdf-tools" });
+    head.appendChild(el("h3", { id: "pu-pdf-title" }, (c.doc_type || "Document") + " " + (c.doc_no || "")));
+    tools.appendChild(btn("Open in new window", "btn sm ghost", function () { window.open(url, "_blank"); }));
+    tools.appendChild(btn("Email", "btn sm", function () { askEmail(c); }));
+    tools.appendChild(btn("Close", "btn sm ghost", function () { d.close(); }));
+    head.appendChild(tools); d.appendChild(head);
+    d.appendChild(el("iframe", { "class": "pu-pdf-frame", src: url, title: "Document PDF" }));
+    d.addEventListener("close", function () { URL.revokeObjectURL(url); }, { once: true });
+    d.showModal();
+  }
+  // Small card with the contact linked to the document; Send mails the PDF to that contact's address.
+  function askEmail(c) {
+    api("GET", API + "/" + c.id + "/contact").then(function (k) {
+      var rows = [["Company", k.company], ["Contact", k.name], ["Email", k.email], ["Phone", k.phone]].filter(function (r) { return r[1]; });
+      var d = $("pu-dialog"); d.textContent = "";
+      d.appendChild(el("h3", {}, "Email this document"));
+      var dl = el("dl", { "class": "pu-contact" });
+      rows.forEach(function (r) { dl.appendChild(el("dt", {}, r[0])); dl.appendChild(el("dd", {}, r[1])); });
+      d.appendChild(dl);
+      var label = [c.doc_type, c.doc_no].filter(Boolean).join(" ");
+      var tick = el("input", { type: "checkbox", id: "pu-mail-edit" }), box = el("div", { "class": "pu-mail-edit" });
+      var subj = el("input", { type: "text", id: "pu-mail-subject", maxlength: "200", "aria-label": "Subject", "class": "ctl" });
+      var text = el("textarea", { id: "pu-mail-body", rows: "6", maxlength: "5000", "aria-label": "Message", "class": "ctl" });
+      subj.value = (label + (k.company ? " - " + k.company : "")).trim();
+      text.value = "Hello" + (k.name ? " " + k.name : "") + ",\n\nPlease find " + label + " attached.\n\nChicago BiFold";
+      box.hidden = true; box.appendChild(subj); box.appendChild(text);
+      tick.addEventListener("change", function () { box.hidden = !tick.checked; if (tick.checked) subj.focus(); });
+      var tl = el("label", { "class": "pu-check" }); tl.appendChild(tick); tl.appendChild(document.createTextNode(" Edit the message first"));
+      d.appendChild(tl); d.appendChild(box);
+      var msg = el("p", { "class": "pu-err", role: "status" }), row = el("div", { "class": "pu-dlg-row" });
+      d.appendChild(msg); d.appendChild(row);
+      row.appendChild(btn("Cancel", "btn ghost", function () { d.close(); }));
+      var draft = btn("Open in Outlook", "btn", function () {
+        draft.disabled = true; msg.textContent = "Preparing the draft...";
+        fetch(API + "/" + c.id + "/outlook-draft", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(tick.checked ? { subject: subj.value, body: text.value } : {}) }).then(function (r) {
+          if (!r.ok) return r.json().then(function (j) { throw new Error((j.detail && j.detail.message) || "Could not make the draft."); });
+          var name = ((r.headers.get("Content-Disposition") || "").match(/filename="([^"]+)"/) || [])[1] || "draft.eml";
+          return r.blob().then(function (b) {
+            var u = URL.createObjectURL(b), a = el("a", { href: u, download: name });
+            document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 5000);
+            msg.textContent = "Open the downloaded file " + name + " to get the Outlook draft (nothing has been sent).";
+          });
+        }).catch(function (e) { msg.textContent = e.message || "Could not make the draft."; }).then(function () { draft.disabled = !k.email; });
+      });
+      row.appendChild(draft);
+      if (!k.email) { draft.disabled = true; msg.textContent = "This contact has no email address. Add one on the Contacts page first."; }
+      d.showModal();
+    }).catch(function (e) { dialog("No contact", errText(e, "Could not find the contact."), [["OK", null]]); });
   }
 
   /* ---------- wiring ---------- */
@@ -689,7 +749,7 @@
     modal.setAttribute("role", "dialog"); modal.setAttribute("aria-modal", "true"); modal.setAttribute("aria-labelledby", "pu-title");
     bg.addEventListener("click", function (e) { if (e.target === bg) requestClose(); });
     document.addEventListener("keydown", function (e) {
-      if (!cardOpen() || $("pu-dialog").open) return;
+      if (!cardOpen() || $("pu-dialog").open || $("pu-pdfview").open) return;
       if (e.key === "Escape") { e.preventDefault(); requestClose(); return; }
       if (e.key !== "Tab") return;
       var f = focusables(); if (!f.length) return;
@@ -721,6 +781,7 @@
   try { savedFields = localStorage.getItem("hubPurchasingFields") || "1"; } catch (e) { /* private mode */ }
   setFieldsOpen(savedFields !== "0"); syncFields();
   ["pu-vendor", "pu-status", "pu-from", "pu-to", "pu-received"].forEach(function (id) { $(id).addEventListener("change", reload); });
+  $("pu-type").addEventListener("change", function () { st.type = $("pu-type").value; reload(); });
   $("pu-prev").addEventListener("click", function () { st.page -= 1; load(); });
   $("pu-next").addEventListener("click", function () { st.page += 1; load(); });
   $("pu-add").addEventListener("click", function () { openCard(null, $("pu-add")); });

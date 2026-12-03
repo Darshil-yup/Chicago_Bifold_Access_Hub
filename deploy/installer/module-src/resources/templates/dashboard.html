@@ -2281,6 +2281,7 @@
     <div class="toolbar sticky-tools">
       <input id="pu-search" type="search" placeholder="Search number, vendor, job, notes" autocomplete="off" class="ctl" style="min-width:240px;">
       <select id="pu-vendor" class="ctl" aria-label="Vendor"><option value="">All vendors</option></select>
+      <select id="pu-type" class="ctl" aria-label="Document type"><option value="">All document types</option></select>
       <select id="pu-status" class="ctl" aria-label="Status"><option value="">Open and closed</option><option value="Open">Open</option><option value="Close">Closed</option></select>
       <label class="pu-date">From <input id="pu-from" type="date" class="ctl"></label>
       <label class="pu-date">To <input id="pu-to" type="date" class="ctl"></label>
@@ -2302,7 +2303,6 @@
       <button id="pu-view-docs" type="button" class="btn sm on" aria-pressed="true" title="One row per purchase document">Document list</button>
       <button id="pu-view-items" type="button" class="btn sm ghost" aria-pressed="false" title="One row per line item, across all documents">Item list</button>
     </div>
-    <div id="pu-chips" class="pu-chips" aria-label="Documents by type"></div>
     <div id="pu-attn" class="pu-chips pu-attn" role="group" aria-label="Needs attention"></div>
     <div class="panel">
       <div class="dsheet-wrap" id="pu-docs-wrap"><table class="dsheet">
@@ -2885,6 +2885,7 @@
 <!-- purchase document card (built by purchasing.js; outside the page sections so it centres on the viewport) -->
 <div class="modal-bg" id="pu-modal-bg"><div class="modal" id="pu-modal" role="dialog" aria-modal="true" aria-labelledby="pu-title" tabindex="-1"></div></div>
     <dialog id="pu-dialog"></dialog>
+    <dialog id="pu-pdfview" aria-labelledby="pu-pdf-title"></dialog>
 <!-- invoice card (built by invoices.js; outside the page sections so it centres on the viewport) -->
 <div class="modal-bg" id="iv-modal-bg"><div class="modal" id="iv-modal" role="dialog" aria-modal="true" aria-labelledby="iv-title" tabindex="-1"></div></div>
     <dialog id="iv-dialog"></dialog>

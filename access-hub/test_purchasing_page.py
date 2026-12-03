@@ -8,7 +8,7 @@ from main import app
 client = TestClient(app)
 HERE = Path(__file__).parent
 IDS = ["detail-purchasing", "pu-search", "pu-vendor", "pu-status", "pu-from", "pu-to", "pu-received", "pu-add",
-       "pu-export", "pu-notice", "pu-chips", "pu-rows", "pu-empty", "pu-count", "pu-prev", "pu-next", "pu-modal-bg", "pu-modal", "pu-dialog",
+       "pu-export", "pu-notice", "pu-type", "pu-rows", "pu-empty", "pu-count", "pu-prev", "pu-next", "pu-modal-bg", "pu-modal", "pu-dialog",
        "pu-fields-toggle", "pu-fields", "pu-f-number", "pu-f-vendor", "pu-f-job", "pu-f-ref", "pu-f-notes", "pu-f-clear"]
 
 
@@ -28,7 +28,7 @@ def test_dashboard_has_the_purchasing_section_and_every_id_the_script_reads():
     html = _page()
     for i in IDS:
         assert f'id="{i}"' in html, i
-    assert 'id="pu-type"' not in html and "<th>Ref.</th>" in html
+    assert "<th>Ref.</th>" in html
     assert 'data-anchor="purchasing"' in html and "/dashboard#purchasing" in html and "/static/purchasing.js" in html
 
 
@@ -97,5 +97,19 @@ def test_packaged_copy_of_the_script_matches_the_source():
 
 def test_field_search_state_and_zero_totals_in_the_script():
     js = _js()
-    assert "hubPurchasingFields" in js and '"pu-type"' not in js and "doc_type_id" in js
+    assert "hubPurchasingFields" in js and '"pu-type"' in js and "doc_type_id" in js
     assert 'Number(d.total) === 0 ? "\u2014"' in js
+
+
+def test_lines_have_a_keep_sorted_tick_that_is_applied_at_save():
+    js = (HERE / "static" / "purchasing.js").read_text(encoding="utf-8")
+    assert "Keep lines sorted A-Z by part" in js and "function orderLines" in js
+    assert "orderLines();" in js[js.index("function linesPayload"):js.index("function linesPayload") + 200]   # the stored Item_No order (and the PDF) follows
+    body = js[js.index("function orderLines"):js.index("function removeLine")]
+    assert "api(" not in body      # saving stays with the normal Save
+
+
+def test_the_card_keyboard_trap_stands_aside_while_the_pdf_viewer_is_open():
+    js = (HERE / "static" / "purchasing.js").read_text(encoding="utf-8")
+    guard = js[js.index('document.addEventListener("keydown"'):][:200]
+    assert '$("pu-pdfview").open' in guard      # else Tab is stolen and Esc closes the card behind the viewer

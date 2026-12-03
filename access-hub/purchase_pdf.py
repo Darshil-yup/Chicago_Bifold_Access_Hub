@@ -161,8 +161,8 @@ def build_pdf(doc: dict, lines: list, parties: dict, *, compress: bool = True) -
                        colWidths=[width * 0.5, width * 0.5],
                        style=[("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
                               ("LEFTPADDING", (0, 0), (-1, -1), 4)]))
-    cols = [("#", 0.04, center), ("Part #", 0.15, base), ("FN.", 0.05, base), ("Description", 0.30, base), ("Size", 0.12, base),
-            ("Unit Price", 0.09, right), ("Qty.", 0.07, right), ("UOM", 0.08, base), ("Extended Price", 0.10, right)]
+    cols = [("#", 0.05, center), ("Part #", 0.12, base), ("FN.", 0.05, base), ("Description", 0.26, base), ("Size", 0.12, base),
+            ("Unit Price", 0.11, right), ("Qty.", 0.07, right), ("UOM", 0.07, base), ("Extended Price", 0.15, right)]
     body = [[Paragraph(escape(c[0]), head) for c in cols]]
     total = 0.0
     for i, ln in enumerate(lines or [], 1):

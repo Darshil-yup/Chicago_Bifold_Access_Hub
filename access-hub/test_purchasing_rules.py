@@ -99,8 +99,8 @@ def test_names_come_from_the_lookups_and_unknown_ids_stay_blank():
 
 
 def test_pdf_path_follows_the_filing_rule(tmp_path):
-    p = rules.pdf_path(tmp_path, "Acme Supply", "C - Purchase Order", "2026-11-22T00:00:00", "PO260001", "Stock")
-    assert p == tmp_path / "Acme Supply" / "C - Purchase Order" / "20261122 - PO260001 - Stock.pdf"
+    p = rules.pdf_path(tmp_path, "Acme Supply", "C - Purchase Order", "2026-11-22T00:00:00", "PO260001", "Stock", "Purchase Order")
+    assert p == tmp_path / "Acme Supply" / "C - Purchase Order" / "Purchase Order - 20261122 - PO260001 - Stock.pdf"
     odd = rules.pdf_path(tmp_path, 'A/B "Co"', "C - Purchase Order", None, "PO 22/03", "")
     assert odd.parent.parent.parent == tmp_path and odd.parent.parent.name == "A-B Co" and odd.name.endswith(" - PO 22-03.pdf")
     with pytest.raises(rules.PurchaseError) as e:

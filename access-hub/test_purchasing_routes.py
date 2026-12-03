@@ -179,7 +179,7 @@ def test_pdf_is_returned_and_filed_in_the_vendor_folder(env):
     _make()
     r = client.post(f"{BASE}/1/pdf")
     assert r.status_code == 200 and r.content[:4] == b"%PDF" and r.headers["content-type"] == "application/pdf"
-    target = ven / "Acme Supply" / "C - Purchase Order" / "20261122 - PO260001 - Stock.pdf"
+    target = ven / "Acme Supply" / "C - Purchase Order" / "Purchase Order - 20261122 - PO260001 - Stock.pdf"
     assert target.read_bytes() == r.content and unquote(r.headers["x-saved-to"]) == str(target)
 
 
@@ -340,3 +340,52 @@ def test_item_list_hides_received_goods_unless_asked(env):
     store.replace_items_for_doc(9, [{"id": 90, "doc_id": 9, "doc_no": "RCV-1", "received": True, "qty": 1, "unit_price": 0, "ext_price": 0}])
     assert client.get(f"{BASE}/items").json()["total"] == 0
     assert client.get(f"{BASE}/items", params={"received": "true"}).json()["total"] == 1
+
+
+def _vendor(store, **kw):
+    store.upsert_contact({"id": 93, "company": "Acme Supply", "first_name": "Ann", "last_name": "Lee", "email": "ann@acme.test",
+                          "business_phone": "555-0100", "active": True, **kw})
+
+
+def _draft(doc=1, **body):
+    import email
+    from email import policy
+    r = client.post(f"{BASE}/{doc}/outlook-draft", json=body or None)
+    return r, (email.message_from_bytes(r.content, policy=policy.default) if r.status_code == 200 else None)
+
+
+def test_outlook_draft_is_an_unsent_eml_with_the_pdf_attached(env):
+    store, *_ = env
+    _make()
+    _vendor(store)
+    r, m = _draft()
+    assert r.status_code == 200 and r.headers["content-type"].startswith("message/rfc822") and r.headers["content-disposition"].endswith('.eml"')
+    assert m["To"] == "ann@acme.test" and m["X-Unsent"] == "1" and m["Subject"] == "Purchase Order PO260001 - Acme Supply"
+    pdf = next(m.iter_attachments())
+    assert pdf.get_filename() == "Purchase Order - 20261122 - PO260001 - Stock.pdf" and pdf.get_content()[:4] == b"%PDF"
+
+
+def test_outlook_draft_uses_the_edited_subject_and_message(env):
+    store, *_ = env
+    _make()
+    _vendor(store)
+    r, m = _draft(subject="PO260001 - rush", body="Call me.")
+    assert m["Subject"] == "PO260001 - rush" and "Call me." in m.get_body(("plain",)).get_content()
+    assert client.post(f"{BASE}/1/outlook-draft", json={"subject": "x" * 201}).status_code == 422
+
+
+@pytest.mark.parametrize("email", ["", "nope"])
+def test_outlook_draft_refuses_a_contact_without_a_valid_email(env, email):
+    store, *_ = env
+    _make()
+    _vendor(store, email=email)
+    r = client.post(f"{BASE}/1/outlook-draft")
+    assert r.status_code == 422 and r.json()["detail"]["code"] == "no_email"
+
+
+def test_outlook_draft_download_name_survives_characters_outside_latin_1(env):
+    store, *_ = env
+    _make(doc_no="PO26Ł01")
+    _vendor(store)
+    r = client.post(f"{BASE}/1/outlook-draft")
+    assert r.status_code == 200 and r.headers["content-disposition"].endswith(' - Stock.eml"') and "PO26_01" in r.headers["content-disposition"]

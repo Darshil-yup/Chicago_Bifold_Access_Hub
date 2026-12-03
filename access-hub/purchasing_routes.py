@@ -22,6 +22,7 @@ import purchasing_access as pa
 import purchasing_documents as pdocs
 import purchasing_rules as rules
 from email_access import EmailConfigUnavailable
+from mailer import security as mail_security
 from mirror.store import mirror_store
 
 logger = logging.getLogger("hub.purchasing_routes")
@@ -441,10 +442,8 @@ def delete_attachment(doc_id: int, file_id: int):
 
 # -- printable PDF --------------------------------------------------------------------------------------------------------
 
-@router.post("/{doc_id}/pdf")
-def make_pdf(doc_id: int):
-    """Build the PDF, file it in the vendor folder (purchasing_rules.pdf_path) and return it to open in the browser. A folder that cannot
-    be written still returns the PDF, with X-Save-Error saying why; X-Saved-To names the file when it was saved (both URL-quoted)."""
+def _pdf_for(doc_id: int):
+    """Build the PDF and file it in the vendor folder (purchasing_rules.pdf_path). Returns (bytes, path, header, saved-or-error headers)."""
     import export_formats as ef
     st, look = mirror_store(), _lookups()
     row = _enrich(_run(lambda: pa.require_doc(doc_id), doc_id))
@@ -460,7 +459,7 @@ def make_pdf(doc_id: int):
     if not pdocs.reachable(root):
         raise _err(503, "folder_unreachable", f"The vendor documents folder cannot be reached ({root}), so no PDF was filed.")
     try:
-        path = rules.pdf_path(root, row.get("vendor") or "", folder, row.get("doc_date"), row.get("doc_no") or "", row.get("job") or "")
+        path = rules.pdf_path(root, row.get("vendor") or "", folder, row.get("doc_date"), row.get("doc_no") or "", row.get("job") or "", row.get("doc_type") or "")
     except rules.PurchaseError as e:
         raise _err(422, "invalid", "Fill these in before making the PDF.", fields=e.fields)
     data = purchase_pdf.build_pdf(doc, lines, parties)
@@ -474,4 +473,52 @@ def make_pdf(doc_id: int):
     except OSError as e:
         logger.warning("purchase PDF for %s not saved to %s: %s", doc_id, path, e)
         headers["X-Save-Error"] = quote(str(e)[:200])
+    return data, path, row, headers
+
+
+@router.post("/{doc_id}/pdf")
+def make_pdf(doc_id: int):
+    """Build the PDF, file it in the vendor folder and return it to show in the card. A folder that cannot be written still returns the PDF,
+    with X-Save-Error saying why; X-Saved-To names the file when it was saved (both URL-quoted)."""
+    data, _path, _row, headers = _pdf_for(doc_id)
     return Response(content=data, media_type="application/pdf", headers=headers)
+
+
+@router.get("/{doc_id}/contact")
+def pdf_contact(doc_id: int):
+    """Who the PDF goes to: the contact linked to the document (its vendor), for the small card shown before sending."""
+    row = _run(lambda: pa.require_doc(doc_id), doc_id)
+    c = mirror_store().get_contact(row["vendor_id"]) if row.get("vendor_id") else None
+    if not c:
+        raise _err(404, "no_contact", "This document has no contact linked to it. Choose the vendor first.")
+    return {"id": c["id"], "company": c.get("company") or "", "name": " ".join(x for x in (c.get("first_name"), c.get("last_name")) if x),
+            "job_title": c.get("job_title") or "", "email": c.get("email") or "",
+            "phone": c.get("business_phone") or c.get("direct_phone_1") or c.get("mobile_phone_1") or ""}
+
+
+class EmailPdf(BaseModel):
+    """The message as edited in the card; blank fields keep the standard text."""
+    model_config = ConfigDict(extra="forbid")
+    subject: str = Field("", max_length=200)
+    body: str = Field("", max_length=5000)
+
+
+@router.post("/{doc_id}/outlook-draft")
+def outlook_draft(doc_id: int, payload: EmailPdf | None = None):
+    """An unsent .eml draft (To, subject, body, PDF attached) that opens in Outlook as an editable message. The Hub sends nothing, so this
+    works with email switched off and the test-mode redirect does not apply."""
+    import export_formats as ef
+    from email.message import EmailMessage as MimeMessage
+    payload = payload or EmailPdf()
+    c = pdf_contact(doc_id)
+    to = (c["email"] or "").strip()
+    if not mail_security.is_valid_email(to):
+        raise _err(422, "no_email", f"{c['company'] or 'This contact'} has no valid email address. Add one on the Contacts page first.")
+    data, path, row, _headers = _pdf_for(doc_id)
+    label = " ".join(x for x in (row.get("doc_type"), row.get("doc_no")) if x)
+    m = MimeMessage()
+    m["To"], m["X-Unsent"] = to, "1"            # X-Unsent makes Outlook open it as a draft to edit, not as a received message
+    m["Subject"] = " ".join((payload.subject.strip() or f"{label} - {c['company']}".rstrip(" -")).split())
+    m.set_content(payload.body.strip() or "Hello" + (" " + c["name"] if c["name"] else "") + ",\n\nPlease find " + label + " attached.\n\nChicago BiFold")
+    m.add_attachment(data, maintype="application", subtype="pdf", filename=path.name)
+    return Response(content=bytes(m), media_type="message/rfc822", headers={"Content-Disposition": f'attachment; filename="{ef._safe_stem(path.stem)}.eml"'})

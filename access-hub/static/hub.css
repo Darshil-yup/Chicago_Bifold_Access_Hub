@@ -430,6 +430,24 @@ html { scroll-behavior: smooth; }
 #pu-modal .pu-audit { font-size:12px; color:var(--muted); margin:var(--sp-2) 0 0; }
 #pu-modal .pu-danger { margin-right:auto; color:var(--bad); }
 #pu-modal .pu-lines-wrap { overflow-x:auto; }
+#pu-modal .pu-lbar { display:flex; flex-wrap:wrap; align-items:center; gap:var(--sp-3); margin-top:var(--sp-3); }
+#pu-modal .pu-check, #pu-dialog .pu-check { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); cursor:pointer; }
+#pu-dialog .pu-mail-edit { display:grid; gap:8px; margin:8px 0; }
+#pu-dialog .pu-mail-edit textarea { resize:vertical; font:inherit; }
+#pu-modal .m-foot { flex-wrap:wrap; gap:var(--sp-2); }
+#pu-modal .m-foot .btn { min-width:104px; }
+#pu-modal .pu-box > .btn { margin-top:var(--sp-2); }
+#pu-pdfview { background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:14px; box-shadow:var(--shadow-lg); padding:0; width:min(960px, 94vw); height:min(88vh, 1000px); }
+#pu-pdfview[open] { display:flex; flex-direction:column; }
+#pu-pdfview::backdrop { background:rgba(15,23,42,.55); backdrop-filter:blur(2px); }
+#pu-pdfview .pu-pdf-head { display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3); padding:10px 16px; border-bottom:1px solid var(--border); flex:none; }
+#pu-pdfview h3 { margin:0; font-size:1rem; font-weight:650; }
+#pu-pdfview .pu-pdf-tools { display:flex; gap:var(--sp-2); flex-wrap:wrap; justify-content:flex-end; }
+#pu-pdfview .pu-pdf-frame { flex:1; width:100%; border:0; background:#fff; border-radius:0 0 14px 14px; }
+#pu-dialog .pu-contact { display:grid; grid-template-columns:auto 1fr; gap:4px var(--sp-3); margin:0 0 var(--sp-2); font-size:13px; }
+#pu-dialog .pu-contact dt { color:var(--muted); }
+#pu-dialog .pu-contact dd { margin:0; overflow-wrap:anywhere; font-weight:550; }
+#pu-dialog .pu-err { color:var(--bad); font-size:12.5px; min-height:1em; }
 #pu-modal .pu-lines { min-width:1040px; }
 #pu-modal .pu-lines td { vertical-align:top; padding:4px; }
 #pu-modal .pu-lines .ctl { width:100%; min-width:64px; box-sizing:border-box; }
