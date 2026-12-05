@@ -4495,7 +4495,8 @@
 
   // ── access card: tick the tables and what this worker may do with them (read / write, own records / others') ──
   var accessCard = { open: false, loaded: false, role: null, data: null, cells: {}, dirty: false };
-  var ACCESS_SELF_ONLY = { ProjectStatus: true };
+  var ACCESS_SELF_ONLY = { ProjectStatus: true, Contacts: true, Invoice: true, ProjectManagement: true, InquiryList: true, PartsList: true,
+    PurchaseDocuments: true, InventoryLog: true, InventoryCost: true, YoutubeVideos: true, Tutorials: true, Dashboard: true };   // one yes/no, no Self / Others split
   function accessKey(r, p) { return r + "|" + p; }
   function accessChanged(k) {
     var d = accessCard.data.defaults[k] || [0, 0], c = accessCard.cells[k];

@@ -327,7 +327,7 @@ def _read_upload(upload: UploadFile) -> bytes:
 
 @router.post("/{contact_id}/documents")
 def add_document(contact_id: int, file: UploadFile = File(...)):
-    _run(lambda: ca.require_contact(contact_id), contact_id)
+    contact = _run(lambda: ca.require_contact(contact_id), contact_id)
     if not _run(ca.documents_available):
         raise _err(503, "no_documents_table", NO_TABLE)
     base = cd.base_dir()
@@ -342,7 +342,7 @@ def add_document(contact_id: int, file: UploadFile = File(...)):
     data = _read_upload(file)
     if not data:
         raise _err(422, "invalid", "The file is empty.")
-    folder = base / str(contact_id)
+    folder = cd.contact_folder(base, {**contact, "id": contact_id})
     try:
         folder.mkdir(parents=True, exist_ok=True)
     except OSError as e:

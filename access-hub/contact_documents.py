@@ -2,7 +2,7 @@
 Files attached to a contact: where they are kept, which names and types are allowed, and the path-safety checks.
 
 Where: the folder Access names in T_Directory (Purpose 'Contact Doc Attachements', normally Z:\\Database\\Documnts\\Contact), read
-once per five minutes. CONTACT_DOC_BASE_DIR overrides it (tests, a second site). A file is saved as <base>\\<ContactID>\\<FileName>
+once per five minutes. CONTACT_DOC_BASE_DIR overrides it (tests, a second site). A file is saved as <base>\\<Contact Type>\\<Company>\\<ID>-<First Middle Last>\\<FileName> (contact_folder)
 and T_ContactDocAttachments.FilePath holds that full path, exactly as T_PartDocAttachments does for parts.
 
 Nothing outside the base folder is ever opened or deleted, whatever a database row says.
@@ -105,6 +105,20 @@ def sanitize_name(raw: str) -> str:
     if len(stem) + len(ext) + 1 > MAX_NAME:
         stem = stem[: max(1, MAX_NAME - len(ext) - 1)].rstrip(". ")
     return f"{stem}.{ext}" if dot else stem
+
+
+def contact_folder(base: Path, row: dict) -> Path:
+    """The client's layout: <base>\\<Contact Type>\\<Company>\\<ID>-<First Middle Last>. A missing type, company or name becomes a
+    named gap ('No type', 'No company', the bare ID) so every contact still lands in one predictable place."""
+    def part(raw, fallback: str) -> str:
+        text = str(raw or "").replace("/", "-").replace("\\", "-").strip()     # keep both halves of "A/B" instead of dropping "A/"
+        try:
+            return sanitize_name(text) if text else fallback
+        except BadName:
+            return fallback
+    who = " ".join(str(row.get(k) or "").strip() for k in ("first_name", "middle_name", "last_name") if str(row.get(k) or "").strip())
+    cid = str(row["id"])
+    return base / part(row.get("contact_type"), "No type") / part(row.get("company"), "No company") / part(f"{cid}-{who}" if who else cid, cid)
 
 
 def extension_of(name: str) -> str:

@@ -42,7 +42,7 @@ def test_upload_writes_the_file_then_lists_it(env):
     assert r.status_code == 200, r.text
     item = r.json()
     assert item["name"] == "quote.pdf" and item["size"] == 5 and item["added_by"] == "Hub (owner)" and item["added"]
-    assert (base / str(cid) / "quote.pdf").read_bytes() == b"hello"
+    assert (base / "Vendor" / "Acme Supply" / str(cid) / "quote.pdf").read_bytes() == b"hello"
     lst = client.get(f"{BASE}/{cid}/documents").json()
     assert lst["available"] is True and lst["reason"] is None
     assert [(i["id"], i["name"], i["size"]) for i in lst["items"]] == [(item["id"], "quote.pdf", 5)]
@@ -52,7 +52,7 @@ def test_the_row_stores_the_full_path_inside_the_base_folder(env):
     cid, base, mem = env
     _up(cid)
     (row,) = mem.docs.values()
-    assert row["contact_id"] == cid and row["path"] == str(base / str(cid) / "quote.pdf")
+    assert row["contact_id"] == cid and row["path"] == str(base / "Vendor" / "Acme Supply" / str(cid) / "quote.pdf")
 
 
 def test_too_big_is_413_and_leaves_nothing(env, monkeypatch):
@@ -80,7 +80,7 @@ def test_names_are_sanitised_and_stay_inside_the_contact_folder(env, raw, saved)
     r = _up(cid, name=raw)
     assert r.status_code == 200, r.text
     assert r.json()["name"] == saved
-    assert (base / str(cid) / saved).is_file()
+    assert (base / "Vendor" / "Acme Supply" / str(cid) / saved).is_file()
     assert not (base.parent / "evil.pdf").exists()
 
 
@@ -100,8 +100,8 @@ def test_same_name_gets_a_numbered_suffix(env):
     assert _up(cid, data=b"1").json()["name"] == "quote.pdf"
     assert _up(cid, data=b"2").json()["name"] == "quote (2).pdf"
     assert _up(cid, data=b"3").json()["name"] == "quote (3).pdf"
-    assert (base / str(cid) / "quote.pdf").read_bytes() == b"1"
-    assert (base / str(cid) / "quote (3).pdf").read_bytes() == b"3"
+    assert (base / "Vendor" / "Acme Supply" / str(cid) / "quote.pdf").read_bytes() == b"1"
+    assert (base / "Vendor" / "Acme Supply" / str(cid) / "quote (3).pdf").read_bytes() == b"3"
 
 
 def test_download_streams_the_bytes_with_the_stored_name(env):
@@ -156,14 +156,14 @@ def test_delete_removes_the_file_and_the_row(env):
     d = _up(cid).json()
     r = client.delete(f"{BASE}/{cid}/documents/{d['id']}")
     assert r.status_code == 200 and r.json() == {"deleted": d["id"]}
-    assert not (base / str(cid) / "quote.pdf").exists() and not mem.docs
+    assert not (base / "Vendor" / "Acme Supply" / str(cid) / "quote.pdf").exists() and not mem.docs
     assert client.get(f"{BASE}/{cid}/documents").json()["items"] == []
 
 
 def test_delete_works_when_the_file_is_already_gone(env):
     cid, base, mem = env
     d = _up(cid).json()
-    (base / str(cid) / "quote.pdf").unlink()
+    (base / "Vendor" / "Acme Supply" / str(cid) / "quote.pdf").unlink()
     assert client.delete(f"{BASE}/{cid}/documents/{d['id']}").status_code == 200 and not mem.docs
 
 
@@ -185,7 +185,7 @@ def test_a_failed_row_insert_removes_the_file(env, monkeypatch):
     monkeypatch.setattr(mem, "add_document", boom)
     with pytest.raises(RuntimeError):
         _up(cid)
-    folder = base / str(cid)
+    folder = base / "Vendor" / "Acme Supply" / str(cid)
     assert not folder.exists() or not list(folder.glob("*"))
 
 
@@ -314,9 +314,19 @@ def test_html_and_exe_like_rows_can_never_be_inline(env):
     cid, base, mem = env
     d = _up(cid).json()
     for bad in ("evil.html", "evil.svg", "evil.exe", "noext"):
-        (base / str(cid) / bad).write_bytes(b"<script>1</script>")
+        (base / "Vendor" / "Acme Supply" / str(cid) / bad).write_bytes(b"<script>1</script>")
         row = list(mem.docs.values())[0]
         row["name"] = bad
-        row["path"] = str(base / str(cid) / bad)
+        row["path"] = str(base / "Vendor" / "Acme Supply" / str(cid) / bad)
         r = client.get(f"{BASE}/{cid}/documents/{d['id']}/download?inline=1")
         assert r.status_code == 200 and r.headers["content-disposition"].startswith("attachment"), bad
+
+
+def test_contact_folder_follows_the_clients_layout(tmp_path):
+    f = cd.contact_folder
+    row = {"id": 93, "contact_type": "Vendor", "company": "Mid-American Glass, Inc", "first_name": "Michelle", "middle_name": "A", "last_name": "Miller"}
+    assert f(tmp_path, row) == tmp_path / "Vendor" / "Mid-American Glass, Inc" / "93-Michelle A Miller"
+    assert f(tmp_path, {**row, "middle_name": None}).name == "93-Michelle Miller"
+    gap = f(tmp_path, {"id": 7, "company": "", "first_name": None})
+    assert gap == tmp_path / "No type" / "No company" / "7"
+    assert f(tmp_path, {**row, "company": "A/B:Co*"}).parent.name == "A-BCo"      # no character that splits or breaks a Windows path

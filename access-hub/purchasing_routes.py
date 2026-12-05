@@ -459,7 +459,7 @@ def _pdf_for(doc_id: int):
     if not pdocs.reachable(root):
         raise _err(503, "folder_unreachable", f"The vendor documents folder cannot be reached ({root}), so no PDF was filed.")
     try:
-        path = rules.pdf_path(root, row.get("vendor") or "", folder, row.get("doc_date"), row.get("doc_no") or "", row.get("job") or "", row.get("doc_type") or "")
+        path = rules.pdf_path(root, row.get("vendor") or "", folder, row.get("doc_date"), row.get("doc_no") or "", row.get("job") or "")
     except rules.PurchaseError as e:
         raise _err(422, "invalid", "Fill these in before making the PDF.", fields=e.fields)
     data = purchase_pdf.build_pdf(doc, lines, parties)
@@ -521,4 +521,17 @@ def outlook_draft(doc_id: int, payload: EmailPdf | None = None):
     m["Subject"] = " ".join((payload.subject.strip() or f"{label} - {c['company']}".rstrip(" -")).split())
     m.set_content(payload.body.strip() or "Hello" + (" " + c["name"] if c["name"] else "") + ",\n\nPlease find " + label + " attached.\n\nChicago BiFold")
     m.add_attachment(data, maintype="application", subtype="pdf", filename=path.name)
-    return Response(content=bytes(m), media_type="message/rfc822", headers={"Content-Disposition": f'attachment; filename="{ef._safe_stem(path.stem)}.eml"'})
+    eml = bytes(m)
+    headers = {"Content-Disposition": f'attachment; filename="{ef._safe_stem(path.stem)}.eml"'}
+    try:                                         # keep a copy in <Vendor Documents>\Mail, same name overwritten; never blocks the draft
+        mail_dir = pdocs.vendor_dir() / "Mail"
+        target = mail_dir / f"{ef._safe_stem(path.stem)}.eml"
+        if pdocs.inside(mail_dir.parent, target) is None:
+            raise OSError("the file would land outside the vendor folder")
+        mail_dir.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(eml)
+        headers["X-Saved-To"] = quote(str(target))
+    except OSError as e:
+        logger.warning("Outlook draft for %s not saved to the Mail folder: %s", doc_id, e)
+        headers["X-Save-Error"] = quote(str(e)[:200])
+    return Response(content=eml, media_type="message/rfc822", headers=headers)

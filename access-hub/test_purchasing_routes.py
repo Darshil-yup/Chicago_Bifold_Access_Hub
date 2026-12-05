@@ -179,7 +179,7 @@ def test_pdf_is_returned_and_filed_in_the_vendor_folder(env):
     _make()
     r = client.post(f"{BASE}/1/pdf")
     assert r.status_code == 200 and r.content[:4] == b"%PDF" and r.headers["content-type"] == "application/pdf"
-    target = ven / "Acme Supply" / "C - Purchase Order" / "Purchase Order - 20261122 - PO260001 - Stock.pdf"
+    target = ven / "Acme Supply" / "C - Purchase Order" / "20261122 - PO260001 - Stock.pdf"
     assert target.read_bytes() == r.content and unquote(r.headers["x-saved-to"]) == str(target)
 
 
@@ -362,7 +362,27 @@ def test_outlook_draft_is_an_unsent_eml_with_the_pdf_attached(env):
     assert r.status_code == 200 and r.headers["content-type"].startswith("message/rfc822") and r.headers["content-disposition"].endswith('.eml"')
     assert m["To"] == "ann@acme.test" and m["X-Unsent"] == "1" and m["Subject"] == "Purchase Order PO260001 - Acme Supply"
     pdf = next(m.iter_attachments())
-    assert pdf.get_filename() == "Purchase Order - 20261122 - PO260001 - Stock.pdf" and pdf.get_content()[:4] == b"%PDF"
+    assert pdf.get_filename() == "20261122 - PO260001 - Stock.pdf" and pdf.get_content()[:4] == b"%PDF"
+
+
+def test_outlook_draft_is_kept_in_the_mail_folder_and_overwritten(env):
+    store, _mem, _att, ven = env
+    _make()
+    _vendor(store)
+    r, _ = _draft()
+    saved = ven / "Mail" / "20261122 - PO260001 - Stock.eml"        # the Mail folder is created on the first draft
+    assert saved.read_bytes() == r.content and "X-Saved-To" in r.headers
+    _draft(subject="second")
+    assert [p.name for p in (ven / "Mail").iterdir()] == [saved.name] and b"second" in saved.read_bytes()
+
+
+def test_outlook_draft_still_downloads_when_the_mail_folder_cannot_be_written(env):
+    store, _mem, _att, ven = env
+    _make()
+    _vendor(store)
+    (ven / "Mail").write_text("a file, not a folder")
+    r, m = _draft()
+    assert r.status_code == 200 and m["X-Unsent"] == "1" and "X-Save-Error" in r.headers
 
 
 def test_outlook_draft_uses_the_edited_subject_and_message(env):

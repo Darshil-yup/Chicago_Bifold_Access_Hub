@@ -1905,7 +1905,7 @@ def save_access_levels(emp_id: str, body: AccessSave):
             key = (c.resource, c.permission)
             if key not in valid:
                 raise HTTPException(status_code=400, detail=f"Unknown access cell {c.resource}/{c.permission}.")
-            if c.resource == access.STATUS:                 # project status is one yes/no
+            if c.resource in access.SINGLE:                 # project status and the workbook's other pages are one yes/no
                 c.others = c.self_
             want = (1 if c.self_ else 0, 1 if c.others else 0)
             if tuple(defaults.get(key, (0, 0))) != want:

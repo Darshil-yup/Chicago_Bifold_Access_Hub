@@ -30,7 +30,30 @@ RESOURCES = {
     JOBS: ("Job Hours Log", [("ViewCurrent", "View current week"), ("ViewPrevious", "View previous weeks")]),
     STATUS: ("Project Status", [("View", "View"), ("Edit", "Edit")]),
 }
-ROLES = ("Employee", "Supervisor", "Accountant", "Sales", "Data Entry", "Admin")
+# The workbook's other pages: one "Status" column (yes/no), no Self / Others split, like Project Status. Recorded and editable here;
+# no page enforces them yet.
+_VC = [("View", "View"), ("Create", "Create")]
+SINGLE_RESOURCES = {
+    "Contacts": ("Contacts", _VC), "Invoice": ("Invoice", _VC),
+    "ProjectManagement": ("Project Management", _VC + [("EditSections", "Edit specific sections")]),
+    "InquiryList": ("Inquiry List", _VC), "PartsList": ("Parts List", _VC), "PurchaseDocuments": ("Purchase Documents List", _VC),
+    "InventoryLog": ("Inventory Log", _VC), "InventoryCost": ("Inventory Cost", _VC),
+    "YoutubeVideos": ("Youtube Videos", _VC), "Tutorials": ("Tutorials Training", _VC), "Dashboard": ("Dashboard", _VC),
+}
+RESOURCES.update(SINGLE_RESOURCES)
+SINGLE = frozenset({STATUS, *SINGLE_RESOURCES})
+_SINGLE_ORDER = [(res, perm) for res, (_l, perms) in SINGLE_RESOURCES.items() for perm, _x in perms]
+# per role, the workbook's Status cells in _SINGLE_ORDER: Contacts V C, Invoice V C, Project Mgmt V C Edit-specific, Inquiry V C, Parts V C,
+# Purchase V C, Inventory Log V C, Inventory Cost V C, Youtube V C, Tutorials V C, Dashboard V C
+_SINGLE_DEFAULTS = {
+    "Employee":   (1, 0,  0, 0,  1, 0, 1,  0, 0,  1, 0,  1, 0,  1, 1,  0, 0,  1, 0,  1, 0,  1, 0),
+    "Supervisor": (1, 0,  0, 0,  1, 0, 1,  0, 0,  1, 0,  1, 0,  1, 1,  0, 0,  1, 0,  1, 0,  1, 0),
+    "Accountant": (1, 0,  1, 0,  1, 0, 0,  1, 0,  1, 0,  1, 0,  1, 0,  0, 0,  1, 0,  1, 0,  1, 0),
+    "Sales":      (1, 1,  1, 0,  1, 0, 0,  1, 1,  1, 0,  1, 0,  1, 0,  0, 0,  1, 0,  1, 0,  1, 0),
+    "Data Entry": (1, 1,  0, 0,  1, 0, 0,  1, 0,  1, 1,  1, 1,  1, 1,  0, 0,  1, 1,  1, 1,  1, 1),
+    "Admin":      (1, 1,  1, 1,  1, 1, 1,  1, 1,  1, 1,  1, 1,  1, 1,  1, 1,  1, 1,  1, 1,  1, 1),
+}
+ROLES =("Employee", "Supervisor", "Accountant", "Sales", "Data Entry", "Admin")
 # the roles the timesheet already had that the workbook does not list use the nearest row
 ROLE_ALIAS = {"employee": "Employee", "supervisor": "Supervisor", "accountant": "Accountant", "manager": "Accountant",
               "payroll": "Accountant", "sales": "Sales", "dataentry": "Data Entry", "data entry": "Data Entry", "data_entry": "Data Entry",
@@ -59,7 +82,12 @@ def _build() -> dict:
     adm = {TIME: _four((1, 1), (1, 1), (1, 1), (1, 1)), CLOCK: _four((1, 1), (1, 1), (1, 1), (1, 1)),      # the admin edits anyone's clock, this week or earlier
            TIMEOFF: _four((1, 1), (1, 1), (1, 1), (1, 1)), JOBS: {"ViewCurrent": (1, 1), "ViewPrevious": (1, 1)},
            STATUS: {"View": (1, 1), "Edit": (1, 1)}}
-    return {"Employee": emp, "Supervisor": sup, "Accountant": acc, "Sales": emp, "Data Entry": emp, "Admin": adm}
+    out = {"Employee": emp, "Supervisor": sup, "Accountant": acc, "Sales": emp, "Data Entry": emp, "Admin": adm}
+    out = {role: dict(grid) for role, grid in out.items()}       # Sales and Data Entry share Employee's dict above; copy before adding to it
+    for role, values in _SINGLE_DEFAULTS.items():
+        for (res, perm), v in zip(_SINGLE_ORDER, values):
+            out[role].setdefault(res, {})[perm] = (v, v)         # one yes/no: the same answer for Self and Others
+    return out
 
 
 _DEFAULTS = _build()

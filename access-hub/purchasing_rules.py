@@ -233,9 +233,10 @@ def _safe_part(s) -> str:
     return sanitize_name(str(s or "").replace("/", "-").replace("\\", "-"))
 
 
-def pdf_path(vendor_root: Path, vendor: str, folder: str, doc_date, doc_no: str, job: str, doc_type: str = "") -> Path:
-    """The filing rule: <Vendor Documents>\\<vendor>\\<type FolderName>\\<document type> - <yyyymmdd> - <Doc_No> - <job name>.pdf
-    (Sunil, 2026-12-03 meeting). The date is the document date (today when blank); each part is made safe as one file or folder name."""
+def pdf_path(vendor_root: Path, vendor: str, folder: str, doc_date, doc_no: str, job: str) -> Path:
+    """The filing rule: <Vendor Documents>\\<vendor>\\<type FolderName>\\<yyyymmdd> - <Doc_No> - <job name>.pdf, as in the client's own
+    files (20230202 - PO230004 - Jim N Nicks Rome.pdf); the type is the folder, not part of the name. The date is the document
+    date (today when blank); each part is made safe as one file or folder name."""
     errors = {}
     try:
         v = _safe_part(vendor)
@@ -250,7 +251,7 @@ def pdf_path(vendor_root: Path, vendor: str, folder: str, doc_date, doc_no: str,
     if errors:
         raise PurchaseError(errors)
     d = parse_date(doc_date) if doc_date else None
-    stem = " - ".join(s for s in ((doc_type or "").strip(), (d or datetime.now()).strftime("%Y%m%d"), doc_no.strip(), (job or "").strip()) if s)
+    stem = " - ".join(s for s in ((d or datetime.now()).strftime("%Y%m%d"), doc_no.strip(), (job or "").strip()) if s)
     return Path(vendor_root) / v / f / _safe_part(stem + ".pdf")
 
 
