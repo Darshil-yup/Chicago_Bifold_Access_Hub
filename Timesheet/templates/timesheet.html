@@ -2131,7 +2131,7 @@
       if (row.status) actions.append(el("span", { class: "stat", text: row.status + " " }));
       if (draft) actions.append(el("span", { class: "to-draft-tag", text: "Not submitted" }));
       if (rowCan) {
-        actions.append(el("button", { class: "btn sm ghost", title: "Delete this row", text: "✕",
+        actions.append(el("button", { class: "btn sm bad", title: "Delete this row", text: "✕",
           onclick: () => { state.rows.splice(i, 1); if (!state.rows.length) addRow(false); renderGrid(); } }));
       }
       tr.append(actions);
@@ -3435,7 +3435,7 @@
         td.append(edit, " ");
       }
       if (r.revocable) {
-        const rv = el("button", { class: "btn xs ghost", type: "button", text: "Revoke",
+        const rv = el("button", { class: "btn xs bad", type: "button", text: "Revoke",
           title: r.status === "approved" ? "Give back approved days that have not been taken yet" : r.status === "pending" ? "Withdraw this request" : "Take this declined request off your list" });
         rv.addEventListener("click", () => openRevoke(r, () => loadTimeOffRequests(holder)));
         td.append(rv);
@@ -3516,7 +3516,7 @@
       const hours = el("input", { type: "text", inputmode: "decimal", value: d.hours ? hrs(d.hours) : "", placeholder: "hours", style: "flex:1" });
       date.addEventListener("change", () => { d.date = date.value; });
       hours.addEventListener("change", () => { d.hours = clampHours(hours.value); });
-      const x = el("button", { class: "btn xs ghost", type: "button", text: "Remove", title: "Remove this day" });
+      const x = el("button", { class: "btn xs bad", type: "button", text: "Remove", title: "Remove this day" });
       x.addEventListener("click", () => { days.splice(i, 1); teRenderDays(days); });
       row.append(date, hours, x);
       box.append(row);
@@ -3611,7 +3611,7 @@
           box.append(edit, " ");
         }
         if (r.revocable) {
-          const rv = el("button", { class: "btn xs ghost", type: "button", text: "Revoke", title: "Revoke this request: the worker is emailed" });
+          const rv = el("button", { class: "btn xs bad", type: "button", text: "Revoke", title: "Revoke this request: the worker is emailed" });
           rv.addEventListener("click", () => openRevoke(r, again, { manager: true }));
           box.append(rv);
         }

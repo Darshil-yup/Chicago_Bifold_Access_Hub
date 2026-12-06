@@ -110,7 +110,7 @@
    corner, not a menu row. It sits in a zero-height sticky wrapper so it stays put
    if the rail scrolls, and it is hidden (and out of the tab order) while the rail
    is collapsed to icons so it can never overlap them. Pressed = pinned. */
-.hubnav-corner { position:sticky; top:0; height:0; flex:none; z-index:3; }
+.hubnav-corner { position:sticky; top:0; height:0; flex:none; z-index:3; align-self:stretch; width:100%; }
 .hubnav-pin {
   position:absolute; top:9px; right:10px;
   width:30px; height:30px; padding:0; border:0; border-radius:var(--ctl-r);

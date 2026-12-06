@@ -8,6 +8,7 @@ Shipped artefacts seen in `dist/` on 2026-11-20: full installers (delivery folde
 
 ## [1.6.30] - 2026-12-06
 
+- **Same theme everywhere:** every delete, remove, discard, deactivate, revoke and decline button is now the same red (outlined, solid on hover) on the Timesheet and the dashboard, including the confirm buttons in dialogs; the Timesheet's form fields now match the dashboard's. The sidebar's pin button can no longer slip out of the rail.
 - **Shared-PC safety:** a worker's access to the dashboard pages now ends two hours after their last page load (it was until the browser closed), and the sign-in token is hidden in the service's access log as well as in `hub.log`.
 - **One look for everyone.** The Timesheet page now has the same left menu as the dashboard (Timesheet, Contacts, Parts, Purchasing, Invoices, Quotes, Sign out), so moving between the Timesheet and a module page no longer changes the layout. Each person sees only the pages their access level allows; the menu replaces the row of page links under the tabs. The clock kiosk and the dashboard's embedded editor are unchanged.
 - **Timesheet on a phone:** the week range now sits on its own line, with the arrows, This week and the date box in one row below it.

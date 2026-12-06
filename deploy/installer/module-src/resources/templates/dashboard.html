@@ -3089,7 +3089,7 @@
           <button class="btn sm" id="inq-rem-save-btn" type="button">Enable / Save</button>
           <button class="btn sm ghost" id="inq-rem-pause-btn" type="button" style="display:none;">Pause</button>
           <button class="btn sm ghost" id="inq-rem-resume-btn" type="button" style="display:none;">Resume</button>
-          <button class="btn sm ghost" id="inq-rem-stop-btn" type="button" style="display:none; color:var(--bad);">Stop Series</button>
+          <button class="btn sm bad" id="inq-rem-stop-btn" type="button" style="display:none;">Stop Series</button>
           <button class="btn sm ghost" id="inq-rem-sendnow-btn" type="button" title="Send a reminder right now">Send Now</button>
           <button class="btn sm ghost" id="inq-rem-dnc-btn" type="button" title="Add or remove from Do Not Contact">Add to DNC</button>
           <span id="inq-rem-msg" class="em-msg" style="margin-left:auto; font-size:12px;"></span>
@@ -4443,7 +4443,7 @@
       var wid = esc(w.emp_id);
       var wname = esc(w.name);
       var toggle = w.active
-        ? '<button class="btn sm warn" data-wact="disable" data-wid="' + wid + '" data-wname="' + wname + '">Deactivate</button>'
+        ? '<button class="btn sm bad" data-wact="disable" data-wid="' + wid + '" data-wname="' + wname + '">Deactivate</button>'
         : '<button class="btn sm" data-wact="enable" data-wid="' + wid + '" data-wname="' + wname + '">Activate</button>';
       return '<tr' + trStyle + '>' +
         '<td><span class="mono" style="font-weight:700;">' + wid + '</span></td>' +
@@ -6916,7 +6916,7 @@
           if (row.status === "failed" || row.status === "queued") {
             actions += '<button class="btn xs outbox-retry-btn" type="button" data-id="' + row.id + '" style="margin-right:6px;">Retry</button>';
           }
-          actions += '<button class="btn xs ghost outbox-discard-btn" type="button" data-id="' + row.id + '">Discard</button>';
+          actions += '<button class="btn xs bad outbox-discard-btn" type="button" data-id="' + row.id + '">Discard</button>';
 
           var createdStr = (row.created_at || "").slice(0, 19).replace("T", " ");
           tr.innerHTML =
@@ -7133,7 +7133,7 @@
           var actions =
             '<button class="btn xs ghost profile-test-btn" data-id="' + p.id + '" data-label="' + esc(p.label) + '" style="margin-right:4px;">Test</button>' +
             '<button class="btn xs ghost profile-edit-btn" data-id="' + p.id + '" style="margin-right:4px;">Edit</button>' +
-            (!p.is_default ? '<button class="btn xs ghost profile-del-btn" data-id="' + p.id + '" style="color:var(--bad);">Delete</button>' : '');
+            (!p.is_default ? '<button class="btn xs bad profile-del-btn" data-id="' + p.id + '">Delete</button>' : '');
 
           var hostStr = esc(p.smtp_host) + ":" + p.smtp_port + " (" + esc(p.smtp_security) + ")";
 
@@ -7383,7 +7383,7 @@
             '<button class="btn xs ghost tmpl-preview-btn" data-id="' + t.id + '" style="margin-right:4px;">Preview</button>' +
             '<a class="btn xs ghost" href="/api/email/message-templates/' + t.id + '/view" target="_blank" rel="noopener" style="margin-right:4px;">View</a>' +
             '<button class="btn xs ghost tmpl-edit-btn" data-id="' + t.id + '" style="margin-right:4px;">Edit</button>' +
-            (!t.is_default ? '<button class="btn xs ghost tmpl-del-btn" data-id="' + t.id + '" style="color:var(--bad);">Delete</button>' : '');
+            (!t.is_default ? '<button class="btn xs bad tmpl-del-btn" data-id="' + t.id + '">Delete</button>' : '');
 
           tr.innerHTML =
             '<td><b>' + esc(t.name) + '</b></td>' +
@@ -7676,7 +7676,7 @@
             '<td class="mono"><b>' + esc(d.email) + '</b></td>' +
             '<td style="font-size:12.5px; color:var(--muted);">' + esc(d.reason || "—") + '</td>' +
             '<td style="font-size:12px; color:var(--muted);">' + esc(created) + '</td>' +
-            '<td style="text-align:right;"><button class="btn xs ghost dnc-del-btn" data-email="' + esc(d.email) + '" style="color:var(--bad);">Remove</button></td>';
+            '<td style="text-align:right;"><button class="btn xs bad dnc-del-btn" data-email="' + esc(d.email) + '">Remove</button></td>';
           tbody.appendChild(tr);
         });
       })
@@ -9416,7 +9416,7 @@
     (Array.isArray(message) ? message : [message]).forEach(function (m) { d.appendChild(el("p", {}, m)); });
     var row = el("div", { style: "display:flex; gap:8px; justify-content:flex-end; margin-top:12px;" });
     buttons.forEach(function (b) {
-      var btn = el("button", { type: "button", "class": "btn" }, b[0]);
+      var btn = el("button", { type: "button", "class": /^(delete|discard|remove|deactivate)/i.test(b[0]) ? "btn bad" : "btn" }, b[0]);
       btn.addEventListener("click", function () { d.close(); if (b[1]) b[1](); });
       row.appendChild(btn);
     });
@@ -9547,7 +9547,7 @@
         var view = el("a", { "class": "btn sm ghost", href: DOC_VIEW[ext] ? base + "?inline=1" : base, target: "_blank", rel: "noopener noreferrer",
                              "aria-label": (DOC_VIEW[ext] ? "View " : "Open ") + name + (DOC_VIEW[ext] ? " (opens in a new tab)" : " (downloads the file)") }, "View");
         var dl = el("a", { "class": "btn sm ghost", href: base, download: name, "aria-label": "Download " + name }, "Download");
-        var del = cbtn("Delete", "btn sm ghost ct-doc-del", function () { askRemove(it); }); del.setAttribute("aria-label", "Delete " + name);
+        var del = cbtn("Delete", "btn sm bad ct-doc-del", function () { askRemove(it); }); del.setAttribute("aria-label", "Delete " + name);
         acts.appendChild(view); acts.appendChild(dl); acts.appendChild(del);
         li.appendChild(acts); list.appendChild(li);
       });
@@ -9765,7 +9765,7 @@
       setHead(cardName(c), c.contact_type, c.id && !c.active, sub);
       body.appendChild(readRow(c));
       foot.appendChild(cbtn("Edit", "btn sm", function () { renderCard(c, true, null); }));
-      foot.appendChild(cbtn(c.active ? "Deactivate" : "Restore", "btn sm", function () { c.active ? deactivate(c, false) : restore(c); }));
+      foot.appendChild(cbtn(c.active ? "Deactivate" : "Restore", c.active ? "btn sm bad" : "btn sm", function () { c.active ? deactivate(c, false) : restore(c); }));
       foot.appendChild(cbtn("Delete permanently", "btn sm bad", function () { askDelete(c); }));
       $("ct-m-close").focus();
       return;

@@ -76,3 +76,25 @@ tbody tr:hover { background:color-mix(in srgb, var(--brand) 5%, transparent); }
   [data-motion-armed] { opacity:1 !important; }
   html.theme-fade, html.theme-fade * { transition:none !important; }
 }
+
+
+/* ── one look for every destructive button (delete, remove, discard, deactivate, revoke, decline) ──────────────
+   The dashboard called these .bad and the timesheet .danger, each styled by its own page. Same here for both, last in
+   the cascade: red outline at rest, solid red on hover, ghost or not. */
+body .btn.bad, body .btn.danger {
+  background:var(--card); color:var(--bad); border-color:var(--bad-bd);
+}
+body .btn.bad:hover:not(:disabled), body .btn.danger:hover:not(:disabled) {
+  background:var(--bad); color:#fff; border-color:var(--bad);
+}
+body .btn.bad:focus-visible, body .btn.danger:focus-visible { outline:2px solid var(--bad); outline-offset:2px; }
+body .btn.bad:disabled, body .btn.danger:disabled { opacity:.5; }
+
+/* ── form controls on the Timesheet match the dashboard: same corner radius, border, text colour and height ── */
+body.ts-app select,
+body.ts-app input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not(#grid input),
+body.ts-app textarea {
+  border:1px solid var(--border-strong); border-radius:var(--ctl-r); color:var(--text);
+}
+body.ts-app select,
+body.ts-app input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=number]):not(#grid input) { min-height:var(--ctl-h); }
