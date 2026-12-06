@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-import dashboard_auth
+import module_access
 import purchase_pdf
 import purchasing_access as pa
 import purchasing_documents as pdocs
@@ -27,7 +27,7 @@ from mirror.store import mirror_store
 
 logger = logging.getLogger("hub.purchasing_routes")
 
-router = APIRouter(prefix="/api/dashboard/purchasing", tags=["purchasing"], dependencies=[Depends(dashboard_auth.require_dashboard)])
+router = APIRouter(prefix="/api/dashboard/purchasing", tags=["purchasing"], dependencies=[Depends(module_access.guard("PurchaseDocuments"))])
 
 LOOKUP_KEYS = ("types", "vendors", "jobs", "billing", "shipping", "employees", "uoms", "freight", "payment_terms")
 DATE = Query("", pattern=r"^(\d{4}-\d{2}-\d{2})?$")

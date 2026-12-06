@@ -13,7 +13,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-import dashboard_auth
+import module_access
 import part_documents as pdoc
 import part_pictures as pp
 import parts_access as pa
@@ -23,7 +23,7 @@ from mirror.store import mirror_store
 
 logger = logging.getLogger("hub.part_routes")
 
-router = APIRouter(prefix="/api/dashboard/parts", tags=["parts"], dependencies=[Depends(dashboard_auth.require_dashboard)])
+router = APIRouter(prefix="/api/dashboard/parts", tags=["parts"], dependencies=[Depends(module_access.guard("PartsList"))])
 
 DISC = Query("no", pattern="^(no|yes|all)$")
 

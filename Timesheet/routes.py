@@ -156,7 +156,11 @@ class ChangeRequestBody(BaseModel):
 def current_user(request: Request) -> dict:
     """The signed-in employee, from the bearer token. 401 when absent/invalid."""
     header = request.headers.get("authorization", "")
-    token = header[7:].strip() if header.lower().startswith("bearer ") else None
+    return user_from_token(header[7:].strip() if header.lower().startswith("bearer ") else None)
+
+
+def user_from_token(token: str | None) -> dict:
+    """The employee a session token belongs to, with their current role from the database. 401 when absent, invalid or deactivated."""
     user = auth.read_token(token)
     if user is None:
         raise HTTPException(status_code=401, detail="Sign in to continue.")

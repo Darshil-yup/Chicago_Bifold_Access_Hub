@@ -24,6 +24,7 @@ import segno
 
 import config
 import dashboard_auth
+import module_access
 import login_throttle
 import worker_auth
 from logging_setup import configure_logging
@@ -1245,7 +1246,11 @@ def unified_login_submit(
     # app deliberately keeps its session in sessionStorage only (a shared shop
     # PC must not stay signed in past the tab closing). timesheet.html's boot()
     # picks this up, moves it into sessionStorage, then strips it from the URL.
-    return RedirectResponse(url=f"/timesheet?login_token={quote(result['token'])}", status_code=303)
+    resp = RedirectResponse(url=f"/timesheet?login_token={quote(result['token'])}", status_code=303)
+    # The same session token as a cookie, so the module pages (Contacts, Invoices, ...) can recognise the employee; module_access
+    # checks it against their access levels. Session cookie: gone when the browser closes, like the Timesheet app's own session.
+    resp.set_cookie(module_access.EMP_COOKIE, result["token"], httponly=True, samesite="lax")
+    return resp
 
 
 @app.get("/dashboard/login", response_class=HTMLResponse, include_in_schema=False)
@@ -1266,6 +1271,7 @@ def dashboard_logout(request: Request):
     dashboard_auth.revoke(request.cookies.get(dashboard_auth.COOKIE_NAME))
     resp = RedirectResponse(url="/login", status_code=303)
     resp.delete_cookie(dashboard_auth.COOKIE_NAME)
+    resp.delete_cookie(module_access.EMP_COOKIE)
     _expire_legacy_cookie(resp)
     return resp
 
@@ -1278,20 +1284,33 @@ def get_dashboard(request: Request, quote: str | None = None):
     """
     global LAST_SYNC_RESULTS
     state = dashboard_auth.auth_state(request)
-    if not state["allowed"]:
+    emp = None if state["allowed"] else module_access.person(request)
+    if not state["allowed"] and emp is None:
         # Keep a quote link (from the customer-reply email) alive through sign-in.
         target = "/dashboard"
         if quote and re.fullmatch(r"[0-9A-Za-z._-]{1,40}", quote):
             target = f"/dashboard?quote={quote}"
         return RedirectResponse(url=f"/login?next={_url_quote(target, safe='')}", status_code=303)
 
-    data = fetch_dashboard_data_dict()
-    data["sync_results"] = LAST_SYNC_RESULTS
-    LAST_SYNC_RESULTS = None  # Consume flash results
-    data["auth_warning"] = state["unprotected"]
-    data["app_url"] = _resolve_app_url(request)
-    data["hub_module"] = "overview"
-    data["hub_user"] = OWNER_USERNAME.capitalize()
+    if emp is not None:
+        # An employee sees only the module pages their access level allows; none of the owner's queue, sync or user data is rendered.
+        pages = module_access.allowed_pages(emp)
+        if not pages:
+            return RedirectResponse(url="/timesheet", status_code=303)
+        data = {"items": [], "total_pending": 0, "ready_count": 0, "attention_count": 0,
+                "counts": {"pending": 0, "needs_review": 0, "synced": 0, "discarded": 0}, "lock_info": None,
+                "connected_users": [], "mirror": None, "history": [], "auto_sync": {"enabled": False, "interval_seconds": 0},
+                "sync_results": None, "auth_warning": False, "app_url": _resolve_app_url(request),
+                "hub_module": "", "hub_user": emp["name"], "hub_pages": pages,
+                "hub_read_only": module_access.read_only_pages(emp, pages)}
+    else:
+        data = fetch_dashboard_data_dict()
+        data["sync_results"] = LAST_SYNC_RESULTS
+        LAST_SYNC_RESULTS = None  # Consume flash results
+        data["auth_warning"] = state["unprotected"]
+        data["app_url"] = _resolve_app_url(request)
+        data["hub_module"] = "overview"
+        data["hub_user"] = OWNER_USERNAME.capitalize()
 
     resp = templates.TemplateResponse(
         request=request, name="dashboard.html", context=data

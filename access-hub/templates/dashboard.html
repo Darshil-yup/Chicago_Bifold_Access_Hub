@@ -1139,6 +1139,40 @@
   })();
 </script>
 
+{% if hub_pages is defined %}
+<script>
+/* An employee's page: only their allowed modules. The server already refuses everything else (module_access.py); this keeps the
+   owner-only polls (queue, sync, notifications) from running, since they would only be refused. */
+(function () {
+  var pages = {{ hub_pages | tojson }};
+  var api = { contacts: "/api/dashboard/contacts", invoices: "/api/dashboard/invoices", parts: "/api/dashboard/parts",
+              purchasing: "/api/dashboard/purchasing", inquiries: "/api/inquiries" };
+  var open = pages.map(function (p) { return api[p]; });
+  var realFetch = window.fetch;
+  window.fetch = function (u) {
+    var path = String(typeof u === "string" ? u : (u && u.url) || "").split("?")[0];
+    if (path.indexOf("/api/") === 0 && !open.some(function (x) { return path.indexOf(x) === 0; })) return new Promise(function () {});
+    return realFetch.apply(this, arguments);
+  };
+  function pin() { if (pages.indexOf(location.hash.slice(1)) < 0) location.replace("#" + pages[0]); }
+  pin();
+  window.addEventListener("hashchange", pin);
+  // On a page the employee may only view, hide the buttons that add, change or delete (the server would refuse them anyway).
+  var readOnly = {{ hub_read_only | tojson }};
+  var changes = /^\s*\+?\s*(add|new|create|save|delete|remove|edit|upload|duplicate|restore|deactivate|import|pdf|outlook)\b/i;
+  function sweep() {
+    if (readOnly.indexOf(location.hash.slice(1)) < 0) return;
+    Array.prototype.forEach.call(document.querySelectorAll("button"), function (b) {
+      if (!b.closest(".hubnav") && changes.test(b.textContent)) b.style.display = "none";
+    });
+  }
+  new MutationObserver(sweep).observe(document.documentElement, { subtree: true, childList: true });
+  window.addEventListener("hashchange", sweep);
+  document.addEventListener("DOMContentLoaded", sweep);
+  document.documentElement.classList.add("hub-emp");
+})();
+</script>
+{% endif %}
 <div class="hub-body">
   {% include "_hubnav.html" %}
   <div class="hub-content">

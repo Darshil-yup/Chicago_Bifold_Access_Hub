@@ -19,7 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field
 
-import dashboard_auth
+import module_access
 import invoice_access as ia
 import invoice_documents as idocs
 import invoice_pdf
@@ -29,7 +29,7 @@ from mirror.store import mirror_store
 
 logger = logging.getLogger("hub.invoice_routes")
 
-router = APIRouter(prefix="/api/dashboard/invoices", tags=["invoices"], dependencies=[Depends(dashboard_auth.require_dashboard)])
+router = APIRouter(prefix="/api/dashboard/invoices", tags=["invoices"], dependencies=[Depends(module_access.guard("Invoice"))])
 
 LOOKUP_KEYS = ("jobs", "contacts", "tax_statuses", "ship_vias", "ship_terms")
 DATE = Query("", pattern=r"^(\d{4}-\d{2}-\d{2})?$")

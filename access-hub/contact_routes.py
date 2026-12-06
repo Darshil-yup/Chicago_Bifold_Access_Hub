@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 import contact_documents as cd
 import contacts_access as ca
 import contacts_rules as rules
-import dashboard_auth
+import module_access
 from email_access import EmailConfigUnavailable
 from mirror.store import mirror_store
 
@@ -26,7 +26,7 @@ logger = logging.getLogger("hub.contact_routes")
 router = APIRouter(
     prefix="/api/dashboard/contacts",
     tags=["contacts"],
-    dependencies=[Depends(dashboard_auth.require_dashboard)],
+    dependencies=[Depends(module_access.guard("Contacts"))],
 )
 
 

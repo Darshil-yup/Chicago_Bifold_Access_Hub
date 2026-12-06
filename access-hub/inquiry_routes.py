@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import config
 from export_formats import Col, respond_export
-import dashboard_auth
+import module_access
 from mailer import email_store, quote_response, reminder_scheduler, reminder_store, security
 from mirror.store import mirror_store
 
@@ -27,7 +27,7 @@ logger = logging.getLogger("hub.inquiry_routes")
 router = APIRouter(
     prefix="/api/inquiries",
     tags=["inquiries"],
-    dependencies=[Depends(dashboard_auth.require_dashboard)],
+    dependencies=[Depends(module_access.guard("InquiryList", owner_only=module_access.inquiry_owner_only))],
 )
 
 

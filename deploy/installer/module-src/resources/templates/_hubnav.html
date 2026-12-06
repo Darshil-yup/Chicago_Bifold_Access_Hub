@@ -60,6 +60,9 @@
      ('email',         '/dashboard#email',           'Email')
    ] %}
 
+{# An employee (hub_pages set) sees only the module pages their access level allows. #}
+{% if hub_pages is defined %}{% set _items = _items | selectattr('0', 'in', hub_pages) | list %}{% endif %}
+
 {# Plain outline glyphs, one stroke weight, 24x24 -- deliberately simple
    shapes (a box, two circles) that still read at 20px collapsed. #}
 {% set _icons = {
