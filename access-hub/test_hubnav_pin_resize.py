@@ -18,27 +18,26 @@ def _rail_markup() -> str:
     return NAV[start:NAV.index("</div><!-- /.hubnav-shell -->")]
 
 
-def test_pin_control_is_an_ordinary_rail_row_in_the_footer():
+def test_pin_control_is_a_corner_icon_toggle_button_not_a_menu_row():
     rail = _rail_markup()
     btn = re.search(r'<button[^>]*id="hubnavPin"[^>]*>(.*?)</button>', rail, re.S)
     assert btn, "pin button missing"
     tag = re.search(r'<button[^>]*id="hubnavPin"[^>]*>', rail).group(0)
-    assert 'class="hubnav-item hubnav-pin"' in tag
+    assert 'class="hubnav-pin"' in tag and "hubnav-item" not in tag
     assert 'aria-pressed="false"' in tag and 'aria-label="Pin sidebar"' in tag and 'title="Pin sidebar"' in tag
-    assert "<svg" in btn.group(1) and 'id="hubnavPinLabel"' in btn.group(1)   # icon + label, like every other row
-    # a row of the footer, not a loose corner button
+    assert "<svg" in btn.group(1) and "hubnav-label" not in btn.group(1)   # icon only, no text row
     nav = rail[rail.index("<nav"):]
-    assert nav.index("hubnav-footer") < nav.index('id="hubnavPin"') < nav.index("Sign out")
-    assert "hubnav-corner" not in NAV
-    # toggled text is still swapped in script
+    assert nav.index('id="hubnavPin"') < nav.index("hubnav-items")        # a direct child of the rail, before the items
+    assert "hubnav-corner" not in NAV and 'id="hubnavPinLabel"' not in NAV and "hubnav-item hubnav-pin" not in NAV
     assert '"Unpin sidebar"' in NAV and 'setAttribute("aria-pressed"' in NAV
 
 
-def test_pin_row_css_is_a_plain_row_not_an_absolutely_placed_button():
-    assert "position:absolute" not in re.search(r"button\.hubnav-pin \{(.*?)\}", CSS, re.S).group(1)
-    assert "hubnav-corner" not in CSS
-    assert ".hubnav-pin[aria-pressed=\"true\"]" in CSS
-    assert ".hubnav-pin:focus-visible" in CSS
+def test_pin_button_css_is_a_small_square_ghost_that_pages_cannot_move_or_paint():
+    block = re.search(r"\.hubnav-pin \{(.*?)\}", CSS, re.S).group(1)
+    assert "width:30px" in block and "height:30px" in block and "right:10px !important" in block
+    assert "position:absolute !important" in block and "background:transparent !important" in block and "visibility:hidden" in block
+    assert ".hubnav:hover .hubnav-pin, .hubnav:focus-within .hubnav-pin, html.hubnav-pinned .hubnav-pin" in CSS
+    assert ".hubnav-pin[aria-pressed=\"true\"]" in CSS and ".hubnav-pin:focus-visible" in CSS
 
 
 def test_resize_handle_is_a_keyboard_operable_separator():
