@@ -106,11 +106,6 @@
 </script>
 <div class="hubnav-shell">
 <nav class="hubnav" id="hubSidebar" aria-label="Hub navigation">
-  <div class="hubnav-corner">
-    <button type="button" class="hubnav-pin" id="hubnavPin" aria-pressed="false" aria-label="Pin sidebar" title="Pin sidebar">
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
-    </button>
-  </div>
   <div class="hubnav-items">
     {% for key, href, label in _items %}
       <a href="{{ href }}" class="hubnav-item" data-page="{{ key }}"{% if key == _m %} aria-current="page"{% endif %} title="{{ label }}">
@@ -123,6 +118,10 @@
   <div class="hubnav-spacer"></div>
 
   <div class="hubnav-footer">
+    <button type="button" class="hubnav-item hubnav-pin" id="hubnavPin" aria-pressed="false" aria-label="Pin sidebar" title="Pin sidebar">
+      <span class="hubnav-icon"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></span>
+      <span class="hubnav-label" id="hubnavPinLabel">Pin sidebar</span>
+    </button>
     {% if hub_user %}
       <div class="hubnav-item hubnav-user" title="Signed in as {{ hub_user }}">
         <span class="hubnav-icon avatar">{{ hub_user.split() | map('first') | join | upper | truncate(2, true, '') }}</span>
@@ -158,6 +157,8 @@
       btn.setAttribute("aria-pressed", String(on));
       btn.setAttribute("aria-label", text);
       btn.title = text;
+      var lab = document.getElementById("hubnavPinLabel");
+      if (lab) lab.textContent = text;
     }
     btn.addEventListener("click", function () {
       var on = !root.classList.contains("hubnav-pinned");

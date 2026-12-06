@@ -6,6 +6,7 @@ the owner's own endpoints.
 Defaults used: Employee = Contacts, Parts, Purchasing view-only. Data Entry = Contacts/Parts/Purchasing create, Quotes view, no Invoice.
 """
 import pytest
+import module_access
 from fastapi.testclient import TestClient
 
 import config
@@ -148,3 +149,35 @@ def test_uvicorn_access_line_hides_the_login_token():
                             ("1.2.3.4", "GET", "/timesheet?login_token=abc.def&x=1", "1.1", 200), None)
     assert _HideSecrets().filter(rec) and "abc.def" not in rec.getMessage() and "login_token=***" in rec.getMessage()
     assert len(rec.args) == 5 and rec.args[4] == 200
+
+
+# ── prices hidden from Employee / Supervisor / Manager ──────────────────────
+
+def test_scrub_blanks_money_but_keeps_paging_and_dates():
+    out = module_access.scrub({"items": [{"unit_price": 3, "Ext_Price": 4, "total": 9, "generated_at": "x", "due_date": "d", "qty": 2}],
+                               "total": 5, "page": 1, "page_size": 50})
+    assert out["items"] == [{"unit_price": None, "Ext_Price": None, "total": None, "generated_at": "x", "due_date": "d", "qty": 2}]
+    assert out["total"] == 5 and out["page"] == 1
+
+
+def test_a_worker_without_prices_gets_no_pdf_or_export(monkeypatch):
+    from fastapi.testclient import TestClient
+    import main
+    monkeypatch.setattr(module_access, "hidden_prices", lambda request: True)
+    c = TestClient(main.app)
+    for path in ("/api/dashboard/invoices/1/pdf", "/api/dashboard/invoices/export", "/api/dashboard/purchasing/export"):
+        r = c.get(path) if "pdf" not in path else c.post(path)
+        assert r.status_code == 403 and "Prices are hidden" in r.json()["detail"]
+
+
+def test_a_worker_without_prices_gets_gzipped_json_blanked(monkeypatch):
+    import main
+    def _probe():
+        return {"unit_price": 3, "name": "x" * 3000, "page": 1, "total": 7}
+    main.app.router.add_api_route("/api/dashboard/parts/zz/_price_probe/x", _probe, methods=["GET"])
+    main.app.router.routes.insert(0, main.app.router.routes.pop())      # ahead of any catch-all
+    monkeypatch.setattr(module_access, "hidden_prices", lambda request: True)
+    r = TestClient(main.app).get("/api/dashboard/parts/zz/_price_probe/x", headers={"Accept-Encoding": "gzip"})
+    assert r.status_code == 200 and r.json()["unit_price"] is None and r.json()["total"] == 7 and r.json()["name"].startswith("xxx")
+    monkeypatch.setattr(module_access, "hidden_prices", lambda request: False)
+    assert TestClient(main.app).get("/api/dashboard/parts/zz/_price_probe/x").json()["unit_price"] == 3

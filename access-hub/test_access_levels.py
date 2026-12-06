@@ -83,11 +83,15 @@ def test_the_role_defaults_are_the_clients_workbook():
     ts = lambda role: {k: v for k, v in access.role_defaults(None, role).items() if k[0] not in access.SINGLE_RESOURCES}      # the timesheet pages only
     assert ts("sales") == ts("employee") == ts("dataentry")
     # the roles the timesheet had before and the workbook does not list use the nearest row
-    assert access.role_defaults(None, "manager") == access.role_defaults(None, "accountant") == access.role_defaults(None, "payroll")
+    drop = lambda role: {k: v for k, v in access.role_defaults(None, role).items() if k != ("Prices", "View")}
+    assert drop("manager") == drop("accountant") == drop("payroll")
+    # the client's rule: Employee, Supervisor and Manager see no price; the other roles do
+    assert [_eff(r, "Prices", "View") for r in ("employee", "supervisor", "manager")] == [(0, 0)] * 3
+    assert [_eff(r, "Prices", "View") for r in ("accountant", "sales", "dataentry", "admin")] == [(1, 1)] * 4
     # the Clock Log also has Edit current / previous (admin only by default: the owner asked that the admin can correct anyone's clock times)
     assert _eff("admin", C, "EditPrevious") == (1, 1) and _eff("admin", C, "EditCurrent") == (1, 1)
     assert _eff("supervisor", C, "EditCurrent") == (0, 0) and _eff("employee", C, "EditCurrent") == (0, 0) and _eff("accountant", C, "EditPrevious") == (0, 0)
-    assert len(access.default_rows()) == 6 * 39
+    assert len(access.default_rows()) == 6 * 40
 
 
 def test_each_table_and_permission_in_the_workbook_is_in_the_layout():
@@ -98,7 +102,7 @@ def test_each_table_and_permission_in_the_workbook_is_in_the_layout():
         ("Contacts", ["View", "Create"]), ("Invoice", ["View", "Create"]), ("ProjectManagement", ["View", "Create", "EditSections"]),
         ("InquiryList", ["View", "Create"]), ("PartsList", ["View", "Create"]), ("PurchaseDocuments", ["View", "Create"]),
         ("InventoryLog", ["View", "Create"]), ("InventoryCost", ["View", "Create"]), ("YoutubeVideos", ["View", "Create"]),
-        ("Tutorials", ["View", "Create"]), ("Dashboard", ["View", "Create"])]
+        ("Tutorials", ["View", "Create"]), ("Dashboard", ["View", "Create"]), ("Prices", ["View"])]
 
 
 def test_the_other_pages_of_the_workbook_have_its_role_defaults():
@@ -191,7 +195,7 @@ def test_the_dashboard_shows_the_role_defaults_and_saves_only_what_differs(admin
     r = client.get(f"/api/dashboard/access-levels?role=employee&emp_id={eid}").json()
     assert r["role_name"] == "Employee" and r["worker"] == "Emp Employee" and r["overrides"] == {}
     assert [x["key"] for x in r["resources"]] [:5] == ["TimeLog", "ClockLog", "TimeOffLog", "JobHoursLog", "ProjectStatus"]
-    assert len(r["resources"]) == 16 and r["resources"][-1]["key"] == "Dashboard"      # the workbook's other pages follow the timesheet ones
+    assert len(r["resources"]) == 17 and r["resources"][-1]["key"] == "Prices"      # the workbook's other pages follow the timesheet ones
     cells = [{"resource": k.split("|")[0], "permission": k.split("|")[1], "self": bool(v[0]), "others": bool(v[1])} for k, v in r["effective"].items()]
     for c in cells:                                                                            # tick "view others' current week" on the Time Log
         if (c["resource"], c["permission"]) == ("TimeLog", "ViewCurrent"):
@@ -254,7 +258,7 @@ def test_the_first_sync_loads_the_workbook_into_access_and_edits_in_access_reach
     mem = access_perms.MemoryBackend()
     access_perms.set_backend(mem)
     r = access_perms.sync_cache()
-    assert r["seeded"] == 234 and len(mem.roles) == 234
+    assert r["seeded"] == 240 and len(mem.roles) == 240
     # the client unticks Supervisor's "view previous weeks of others" for the time log in Access
     for row in mem.roles:
         if (row["role"], row["resource"], row["permission"]) == ("Supervisor", "TimeLog", "ViewPrevious"):

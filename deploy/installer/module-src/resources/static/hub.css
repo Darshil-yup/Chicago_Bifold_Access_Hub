@@ -106,35 +106,14 @@
   font-size:10.5px; font-weight:700;
 }
 
-/* Pin / unpin toggle: a small icon-only ghost button in the rail's top-right
-   corner, not a menu row. It sits in a zero-height sticky wrapper so it stays put
-   if the rail scrolls, and it is hidden (and out of the tab order) while the rail
-   is collapsed to icons so it can never overlap them. Pressed = pinned. */
-.hubnav-corner { position:sticky; top:0; height:0; flex:none; z-index:3; align-self:stretch; width:100%; }
-.hubnav-pin {
-  position:absolute; top:9px; right:10px;
-  width:30px; height:30px; padding:0; border:0; border-radius:var(--ctl-r);
-  display:flex; align-items:center; justify-content:center;
-  background:transparent; color:var(--nav-off); cursor:pointer;
-  visibility:hidden; opacity:0;
-  transition:opacity .12s ease, visibility 0s .12s, background .15s ease, color .15s ease;
-}
-.hubnav:hover .hubnav-pin, .hubnav:focus-within .hubnav-pin, html.hubnav-pinned .hubnav-pin {
-  visibility:visible; opacity:1;
-  transition:opacity .2s ease .08s, visibility 0s, background .15s ease, color .15s ease;
-}
-.hubnav-pin svg {
-  width:18px; height:18px; fill:none; stroke:currentColor;
-  stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round;
-  transform:rotate(45deg); transition:transform .15s ease;
-}
-.hubnav-pin:hover { color:var(--nav-on); background:rgba(255,255,255,.14); }
-.hubnav-pin[aria-pressed="true"] { color:var(--nav-on); background:rgba(255,255,255,.18); }
+/* Pin / unpin toggle: an ordinary rail row (icon + label) at the bottom, above the user, so it looks and
+   behaves like every other item and can never sit loose in a corner. Pressed = pinned. */
+button.hubnav-pin { width:100%; border:0; background:transparent; font:inherit; font-size:13px; font-weight:600;
+  text-align:left; cursor:pointer; }
+.hubnav-pin svg { transform:rotate(45deg); }
 .hubnav-pin[aria-pressed="true"] svg { transform:none; fill:currentColor; fill-opacity:.35; }
-/* The shared page focus ring (brand blue) is for light grounds; on the rail keep the white one. */
-.has-hubnav .hubnav .hubnav-pin:focus-visible { outline:2px solid #fff; outline-offset:1px; border-radius:var(--ctl-r); box-shadow:none; }
-/* Keep the first row's label clear of the corner button. */
-.hubnav-items .hubnav-item:first-child { padding-right:52px; }
+.hubnav-pin[aria-pressed="true"] { color:var(--nav-on); }
+.has-hubnav .hubnav .hubnav-pin:focus-visible { outline:2px solid #fff; outline-offset:-3px; box-shadow:none; }
 
 /* Collapsed: only the icon shows, the label fades in with the panel rather
    than snapping in, so the flyout reads as one smooth motion. A title=""

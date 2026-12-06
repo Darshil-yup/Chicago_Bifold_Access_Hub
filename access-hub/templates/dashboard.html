@@ -1169,6 +1169,39 @@
   new MutationObserver(sweep).observe(document.documentElement, { subtree: true, childList: true });
   window.addEventListener("hashchange", sweep);
   document.addEventListener("DOMContentLoaded", sweep);
+
+  // Workers without "Prices" see no money: the server blanks the figures, this hides the columns, fields and buttons that held them.
+  if ({{ hub_no_price | tojson }}) {
+    var money = /(^|[^a-z])(prices?|costs?|amounts?|subtotal|balance|margin|markup|freight|discount|deposit|tax(es)?|totals?|grand|pdf|export)([^a-z]|$)|[$]/i;
+    var hiding = false;
+    function hideMoney() {
+      if (hiding) return;
+      hiding = true;
+      try {
+        Array.prototype.forEach.call(document.querySelectorAll("table"), function (t) {
+          Array.prototype.forEach.call(t.querySelectorAll("thead th"), function (th, i) {
+            if (th.style.display === "none" || !money.test(th.textContent)) return;
+            Array.prototype.forEach.call(t.querySelectorAll("tr"), function (tr) {
+              var c = tr.children[i];
+              if (c && c.colSpan <= 1) c.style.display = "none";
+            });
+          });
+        });
+        Array.prototype.forEach.call(document.querySelectorAll("input, select, textarea"), function (f) {
+          if (f.closest(".hubnav") || !money.test((f.id || "") + " " + (f.name || "").replace(/_/g, " ") + " " + (f.getAttribute("aria-label") || ""))) return;
+          var box = f.closest("label, .fld, .field") || f;
+          box.style.display = "none";
+          if (f.id) Array.prototype.forEach.call(document.querySelectorAll('label[for="' + f.id + '"]'), function (l) { l.style.display = "none"; });
+        });
+        Array.prototype.forEach.call(document.querySelectorAll("button, a"), function (b) {
+          if (!b.closest(".hubnav") && /^\s*(pdf|export|print|download)\b/i.test(b.textContent) && money.test(b.textContent + " pdf")) b.style.display = "none";
+        });
+      } finally { hiding = false; }
+    }
+    new MutationObserver(hideMoney).observe(document.documentElement, { subtree: true, childList: true });
+    window.addEventListener("hashchange", hideMoney);
+    document.addEventListener("DOMContentLoaded", hideMoney);
+  }
   document.documentElement.classList.add("hub-emp");
 })();
 </script>
@@ -4530,7 +4563,7 @@
   // ── access card: tick the tables and what this worker may do with them (read / write, own records / others') ──
   var accessCard = { open: false, loaded: false, role: null, data: null, cells: {}, dirty: false };
   var ACCESS_SELF_ONLY = { ProjectStatus: true, Contacts: true, Invoice: true, ProjectManagement: true, InquiryList: true, PartsList: true,
-    PurchaseDocuments: true, InventoryLog: true, InventoryCost: true, YoutubeVideos: true, Tutorials: true, Dashboard: true };   // one yes/no, no Self / Others split
+    PurchaseDocuments: true, InventoryLog: true, InventoryCost: true, YoutubeVideos: true, Tutorials: true, Dashboard: true, Prices: true };   // one yes/no, no Self / Others split
   function accessKey(r, p) { return r + "|" + p; }
   function accessChanged(k) {
     var d = accessCard.data.defaults[k] || [0, 0], c = accessCard.cells[k];

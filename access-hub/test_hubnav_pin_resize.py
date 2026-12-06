@@ -18,29 +18,25 @@ def _rail_markup() -> str:
     return NAV[start:NAV.index("</div><!-- /.hubnav-shell -->")]
 
 
-def test_pin_control_is_a_corner_icon_button_not_a_menu_row():
+def test_pin_control_is_an_ordinary_rail_row_in_the_footer():
     rail = _rail_markup()
     btn = re.search(r'<button[^>]*id="hubnavPin"[^>]*>(.*?)</button>', rail, re.S)
     assert btn, "pin button missing"
     tag = re.search(r'<button[^>]*id="hubnavPin"[^>]*>', rail).group(0)
-    assert 'class="hubnav-pin"' in tag and "hubnav-item" not in tag
+    assert 'class="hubnav-item hubnav-pin"' in tag
     assert 'aria-pressed="false"' in tag and 'aria-label="Pin sidebar"' in tag and 'title="Pin sidebar"' in tag
-    assert "<svg" in btn.group(1) and "hubnav-label" not in btn.group(1)   # icon only, no text row
-    # it lives in the corner wrapper at the top of the nav, before the items
+    assert "<svg" in btn.group(1) and 'id="hubnavPinLabel"' in btn.group(1)   # icon + label, like every other row
+    # a row of the footer, not a loose corner button
     nav = rail[rail.index("<nav"):]
-    assert nav.index("hubnav-corner") < nav.index('id="hubnavPin"') < nav.index("hubnav-items")
-    # the old full-width row and its label are gone
-    assert 'id="hubnavPinLabel"' not in NAV and "hubnav-item hubnav-pin" not in NAV
-    assert 'class="hubnav-label">Pin sidebar' not in NAV
+    assert nav.index("hubnav-footer") < nav.index('id="hubnavPin"') < nav.index("Sign out")
+    assert "hubnav-corner" not in NAV
     # toggled text is still swapped in script
     assert '"Unpin sidebar"' in NAV and 'setAttribute("aria-pressed"' in NAV
 
 
-def test_pin_button_css_is_small_square_ghost_and_hidden_when_collapsed():
-    block = re.search(r"\.hubnav-pin \{(.*?)\}", CSS, re.S).group(1)
-    assert "width:30px" in block and "height:30px" in block and "right:10px" in block
-    assert "background:transparent" in block and "visibility:hidden" in block
-    assert ".hubnav:hover .hubnav-pin, .hubnav:focus-within .hubnav-pin, html.hubnav-pinned .hubnav-pin" in CSS
+def test_pin_row_css_is_a_plain_row_not_an_absolutely_placed_button():
+    assert "position:absolute" not in re.search(r"button\.hubnav-pin \{(.*?)\}", CSS, re.S).group(1)
+    assert "hubnav-corner" not in CSS
     assert ".hubnav-pin[aria-pressed=\"true\"]" in CSS
     assert ".hubnav-pin:focus-visible" in CSS
 

@@ -39,19 +39,20 @@ SINGLE_RESOURCES = {
     "InquiryList": ("Inquiry List", _VC), "PartsList": ("Parts List", _VC), "PurchaseDocuments": ("Purchase Documents List", _VC),
     "InventoryLog": ("Inventory Log", _VC), "InventoryCost": ("Inventory Cost", _VC),
     "YoutubeVideos": ("Youtube Videos", _VC), "Tutorials": ("Tutorials Training", _VC), "Dashboard": ("Dashboard", _VC),
+    "Prices": ("Prices", [("View", "View prices")]),     # the client's rule: Employee, Supervisor and Manager see no price in any module
 }
 RESOURCES.update(SINGLE_RESOURCES)
 SINGLE = frozenset({STATUS, *SINGLE_RESOURCES})
 _SINGLE_ORDER = [(res, perm) for res, (_l, perms) in SINGLE_RESOURCES.items() for perm, _x in perms]
 # per role, the workbook's Status cells in _SINGLE_ORDER: Contacts V C, Invoice V C, Project Mgmt V C Edit-specific, Inquiry V C, Parts V C,
-# Purchase V C, Inventory Log V C, Inventory Cost V C, Youtube V C, Tutorials V C, Dashboard V C
+# Purchase V C, Inventory Log V C, Inventory Cost V C, Youtube V C, Tutorials V C, Dashboard V C, Prices V
 _SINGLE_DEFAULTS = {
-    "Employee":   (1, 0,  0, 0,  1, 0, 1,  0, 0,  1, 0,  1, 0,  1, 1,  0, 0,  1, 0,  1, 0,  1, 0),
-    "Supervisor": (1, 0,  0, 0,  1, 0, 1,  0, 0,  1, 0,  1, 0,  1, 1,  0, 0,  1, 0,  1, 0,  1, 0),
-    "Accountant": (1, 0,  1, 0,  1, 0, 0,  1, 0,  1, 0,  1, 0,  1, 0,  0, 0,  1, 0,  1, 0,  1, 0),
-    "Sales":      (1, 1,  1, 0,  1, 0, 0,  1, 1,  1, 0,  1, 0,  1, 0,  0, 0,  1, 0,  1, 0,  1, 0),
-    "Data Entry": (1, 1,  0, 0,  1, 0, 0,  1, 0,  1, 1,  1, 1,  1, 1,  0, 0,  1, 1,  1, 1,  1, 1),
-    "Admin":      (1, 1,  1, 1,  1, 1, 1,  1, 1,  1, 1,  1, 1,  1, 1,  1, 1,  1, 1,  1, 1,  1, 1),
+    "Employee":   (1, 0,  0, 0,  1, 0, 1,  0, 0,  1, 0,  1, 0,  1, 1,  0, 0,  1, 0,  1, 0,  1, 0, 0),
+    "Supervisor": (1, 0,  0, 0,  1, 0, 1,  0, 0,  1, 0,  1, 0,  1, 1,  0, 0,  1, 0,  1, 0,  1, 0, 0),
+    "Accountant": (1, 0,  1, 0,  1, 0, 0,  1, 0,  1, 0,  1, 0,  1, 0,  0, 0,  1, 0,  1, 0,  1, 0, 1),
+    "Sales":      (1, 1,  1, 0,  1, 0, 0,  1, 1,  1, 0,  1, 0,  1, 0,  0, 0,  1, 0,  1, 0,  1, 0, 1),
+    "Data Entry": (1, 1,  0, 0,  1, 0, 0,  1, 0,  1, 1,  1, 1,  1, 1,  0, 0,  1, 1,  1, 1,  1, 1, 1),
+    "Admin":      (1, 1,  1, 1,  1, 1, 1,  1, 1,  1, 1,  1, 1,  1, 1,  1, 1,  1, 1,  1, 1,  1, 1, 1),
 }
 ROLES =("Employee", "Supervisor", "Accountant", "Sales", "Data Entry", "Admin")
 # the roles the timesheet already had that the workbook does not list use the nearest row
@@ -119,6 +120,8 @@ def role_defaults(conn, role: Optional[str]) -> dict:
                     out[(r["resource"], r["permission"])] = (1 if r["allow_self"] else 0, 1 if r["allow_others"] else 0)
         except Exception:  # noqa: BLE001 - table not there yet: the workbook defaults stand
             pass
+    if (role or "").strip().lower() == "manager":       # Manager borrows the Accountant's rows but, like Employee and Supervisor, sees no prices
+        out[("Prices", "View")] = (0, 0)
     return out
 
 

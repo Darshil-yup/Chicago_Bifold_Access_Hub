@@ -88,3 +88,35 @@ def inquiry_owner_only(request: Request) -> bool:
     if request.method in SAFE:
         return not _INQ_OPEN.match(path) or path in _INQ_OWNER or path.endswith(("/reminders", "/reminders/summary", "/reminders/settings"))
     return not _INQ_WRITE.match(path)
+
+
+# ── prices ───────────────────────────────────────────────────────────────────────────────────────────────────────────────
+# The client's rule: Employee, Supervisor and Manager see no price in any module. "Prices / View" in the access card turns it on
+# or off for a role or one worker; the owner always sees prices. A worker without it gets every money field of the module APIs
+# blanked (null), and the PDF / export routes (which are all prices) refused.
+PRICE_KEY = re.compile(r"(?<![a-z])(prices?|costs?|amounts?|subtotals?|balance|margin|markup|freight|discount|deposit|tax|taxes|totals?|grand)(?![a-z])", re.I)
+PRICE_PATHS = re.compile(r"^/api/(dashboard/(contacts|invoices|parts|purchasing)|inquiries)(/|$)")
+PRICE_BLOCKED = re.compile(r"/(pdf|export|print|price-list|prices?)(/|$)|\.(pdf|csv)$", re.I)
+
+
+def can_see_prices(user: dict) -> bool:
+    return _can(user, "Prices", "View")
+
+
+def hidden_prices(request: Request) -> bool:
+    """True when this request comes from a signed-in worker (not the owner) who may not see prices."""
+    if dashboard_auth.auth_state(request)["allowed"]:
+        return False
+    user = person(request)
+    return user is not None and not can_see_prices(user)
+
+
+def scrub(o):
+    """Copy of a decoded JSON value with every money field set to null."""
+    if isinstance(o, list):
+        return [scrub(x) for x in o]
+    if not isinstance(o, dict):
+        return o
+    paged = "page_size" in o or "page" in o
+    return {k: (o[k] if (paged and k in ("total", "counts")) else (None if PRICE_KEY.search(k) and not isinstance(o[k], (dict, list)) else scrub(o[k])))
+            for k in o}

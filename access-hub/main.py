@@ -1,4 +1,5 @@
 import hashlib
+import gzip
 import json
 import re
 import logging
@@ -283,6 +284,29 @@ app.add_middleware(
 # Compress JSON responses — /api/parts is ~290 KB uncompressed, ~40 KB gzipped,
 # which matters a lot on the first load over mobile Wi-Fi.
 app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+
+@app.middleware("http")
+async def hide_prices(request: Request, call_next):
+    """Workers without the Prices permission get no money on the module pages: PDFs and exports are refused, JSON has its money
+    fields blanked. The owner and workers with the permission pass untouched."""
+    path = request.url.path
+    if not module_access.PRICE_PATHS.match(path) or not module_access.hidden_prices(request):
+        return await call_next(request)
+    if module_access.PRICE_BLOCKED.search(path):
+        return JSONResponse({"detail": "Prices are hidden for your access level."}, status_code=403)
+    resp = await call_next(request)
+    if "application/json" not in resp.headers.get("content-type", ""):
+        return resp
+    body = b"".join([chunk async for chunk in resp.body_iterator])
+    if resp.headers.get("content-encoding") == "gzip":      # this middleware sits outside the GZip one
+        body = gzip.decompress(body)
+    try:
+        out = json.dumps(module_access.scrub(json.loads(body))).encode()
+    except ValueError:
+        out = body
+    headers = {k: v for k, v in resp.headers.items() if k.lower() not in ("content-length", "content-encoding")}
+    return Response(content=out, status_code=resp.status_code, headers=headers, media_type="application/json")
 
 app.include_router(mirror_router)
 app.include_router(inventory_drafts_router)
@@ -1302,7 +1326,7 @@ def get_dashboard(request: Request, quote: str | None = None):
                 "connected_users": [], "mirror": None, "history": [], "auto_sync": {"enabled": False, "interval_seconds": 0},
                 "sync_results": None, "auth_warning": False, "app_url": _resolve_app_url(request),
                 "hub_module": "", "hub_user": emp["name"], "hub_pages": pages,
-                "hub_read_only": module_access.read_only_pages(emp, pages)}
+                "hub_read_only": module_access.read_only_pages(emp, pages), "hub_no_price": not module_access.can_see_prices(emp)}
     else:
         data = fetch_dashboard_data_dict()
         data["sync_results"] = LAST_SYNC_RESULTS
