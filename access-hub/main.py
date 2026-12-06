@@ -342,6 +342,15 @@ class LayeredStaticFiles(StaticFiles):
         super().__init__(directory=self.dirs[0] if self.dirs else None, check_dir=False, **kwargs)
         self.all_directories = self.dirs
 
+    async def get_response(self, path: str, scope):
+        # Stylesheets and scripts change with every update. Sent without a cache rule, a browser kept its old hub.css for days
+        # after an update, and the new page markup drawn with the old styles broke (the sidebar pin turned into a white box, then
+        # a giant icon). no-cache makes it ask each time; an unchanged file costs only a 304.
+        resp = await super().get_response(path, scope)
+        if path.endswith((".css", ".js")):
+            resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
 
 def _template_dirs() -> list[str]:
     dirs = []
