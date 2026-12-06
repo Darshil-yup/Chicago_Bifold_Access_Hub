@@ -111,3 +111,24 @@ def test_sign_out_removes_the_cookie(env):
     c = _signed_in("Mod Employee")
     c.get("/dashboard/logout", follow_redirects=False)
     assert "cbf_hub_emp" not in c.cookies
+
+
+def _token(name):
+    from Timesheet import auth as a
+    return TestClient(app).post("/api/timesheet/auth/login", json={"name": name, "pin": "4242"}).json()["token"]
+
+
+def test_timesheet_app_gets_the_pages_and_the_cookie_from_its_own_token(env):
+    c = TestClient(app)                                   # a worker signed in before the cookie existed: only the bearer token
+    r = c.get("/api/my-pages", headers={"Authorization": "Bearer " + _token("Mod Employee")})
+    assert r.status_code == 200 and [p["key"] for p in r.json()["pages"]] == ["contacts", "parts", "purchasing"]
+    assert "cbf_hub_emp" in c.cookies and c.get("/api/dashboard/contacts").status_code not in OPEN
+
+
+def test_my_pages_needs_a_signed_in_worker(env):
+    assert TestClient(app).get("/api/my-pages").status_code == 401
+
+
+def test_employee_menu_leads_back_to_the_timesheet(env):
+    menu = _signed_in("Mod Employee").get("/dashboard").text.split('class="hubnav-items"', 1)[1].split("hubnav-spacer", 1)[0]
+    assert 'href="/timesheet"' in menu

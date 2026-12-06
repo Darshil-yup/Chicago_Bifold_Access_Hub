@@ -684,6 +684,8 @@
     <button role="tab" data-tab="toreq"   aria-selected="false" data-admin="1">Time-off requests</button>
     <button role="tab" data-tab="status"  aria-selected="false" data-admin="1">Project status</button>
   </div>
+  <!-- The dashboard pages this worker's access level allows (Contacts, Parts, ...). Filled by loadModuleLinks(); hidden when none. -->
+  <nav class="viewbar" id="moduleLinks" aria-label="Other pages" hidden style="margin-top:8px"></nav>
 
   <!-- ── timesheet tab ── -->
   <section data-panel="week">
@@ -1448,7 +1450,27 @@
     // there is no inline sign-in card left to fall back into here -- send the
     // browser back to the one shared front door instead.
     store.token = null;
-    location.href = "/login";
+    // /dashboard/logout also drops the cookie that opens the dashboard pages, so the next person on a shared PC cannot use them.
+    location.href = document.documentElement.classList.contains("embedded") ? "/login" : "/dashboard/logout";
+  }
+
+  // Links to the dashboard pages this worker may open; the same call sets the cookie those pages need.
+  async function loadModuleLinks() {
+    const nav = $("#moduleLinks");
+    if (!nav || document.documentElement.classList.contains("embedded")) return;
+    try {
+      const res = await fetch("/api/my-pages", { headers: { "Authorization": "Bearer " + store.token } });
+      const pages = res.ok ? (await res.json()).pages || [] : [];
+      nav.textContent = "";
+      for (const p of pages) {
+        const a = document.createElement("a");
+        a.className = "btn sm ghost";
+        a.href = p.href;
+        a.textContent = p.label;
+        nav.appendChild(a);
+      }
+      nav.hidden = !pages.length;
+    } catch (e) { nav.hidden = true; }
   }
 
   async function enterApp() {
@@ -1469,6 +1491,7 @@
     if (!state.viewMode) state.viewMode = viewModeStored();
     if (state.viewMode === "self" && !document.documentElement.classList.contains("embedded")) state.viewing = state.user.name;
     applyRole();
+    loadModuleLinks();
     await loadWeek();
     maybeStartTour();
   }

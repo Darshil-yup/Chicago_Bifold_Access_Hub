@@ -15,7 +15,7 @@ from urllib.parse import quote as _url_quote
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from contextlib import asynccontextmanager
@@ -1322,6 +1322,24 @@ def get_dashboard(request: Request, quote: str | None = None):
     # then redirects to the login screen.
     resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
     resp.headers["Pragma"] = "no-cache"
+    return resp
+
+
+_PAGE_LABELS = {"contacts": "Contacts", "invoices": "Invoices", "parts": "Parts", "purchasing": "Purchasing", "inquiries": "Quotes"}
+
+
+@app.get("/api/my-pages", include_in_schema=False)
+def my_pages(request: Request):
+    """The dashboard pages the signed-in Timesheet worker may open, for the links in the Timesheet app. Also (re)sets the employee
+    cookie from the bearer token, so a worker signed in before that cookie existed, or whose session was renewed, can follow them."""
+    from Timesheet import routes as ts
+    header = request.headers.get("authorization", "")
+    token = header[7:].strip() if header.lower().startswith("bearer ") else None
+    user = ts.user_from_token(token)                    # 401 when the token is missing, invalid or the worker is deactivated
+    pages = module_access.allowed_pages(user)
+    resp = JSONResponse({"pages": [{"key": p, "label": _PAGE_LABELS[p], "href": f"/dashboard#{p}"} for p in pages]})
+    if pages:
+        resp.set_cookie(module_access.EMP_COOKIE, token, httponly=True, samesite="lax")
     return resp
 
 

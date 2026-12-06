@@ -6,6 +6,19 @@ where there is direct evidence tying a change to a build. The repository carries
 
 Shipped artefacts seen in `dist/` on 2026-11-20: full installers (delivery folders) up to **1.6.17**; update modules from **1.1.0** through **1.6.25** (`v1.6.24` and `v1.6.25` each with a `.sha256`). Whether a given client has applied a given module is not recorded in the repository.
 
+## [1.6.30] - 2026-12-06
+
+- **Employees can reach their pages.** The Timesheet app now shows links to the dashboard pages the worker's access level allows (`GET /api/my-pages`, which also sets the employee cookie, so a worker signed in before 1.6.29 works too). The employee's dashboard menu starts with a Timesheet link, and signing out of the Timesheet also drops the dashboard cookie.
+
+## [1.6.29] - 2026-12-06
+
+Cumulative update module for a Hub on 1.6.21 (everything from 1.6.22; the entries under [Unreleased] below shipped in it).
+
+- **Employees on the module pages.** Name + PIN sign-in also opens the dashboard pages the employee's access level allows (Contacts, Invoices, Parts, Purchasing, Quotes): View reads, Create changes, other pages are refused and hidden. Quote reminders, do-not-contact and the owner console stay owner-only (`module_access.py`).
+- **Access levels** cover the whole "Access Permission Level" workbook (11 more modules with the workbook's role defaults).
+- **Purchasing**: PDF viewer, filed PDF overwritten in place at `<Vendor Documents>\<vendor>\<type folder>\<date> - <Doc No> - <job>.pdf`, Outlook draft (`.eml`, unsent) with a copy kept in `<Vendor Documents>\Mail`.
+- **Contact documents** are filed under `<Contact Type>\<Company>\<ID>-<First Middle Last>`; the import tool reads that layout and the older `<ID>` folders.
+
 ## [Unreleased]
 
 ### Interface
