@@ -1249,7 +1249,7 @@ def unified_login_submit(
     resp = RedirectResponse(url=f"/timesheet?login_token={quote(result['token'])}", status_code=303)
     # The same session token as a cookie, so the module pages (Contacts, Invoices, ...) can recognise the employee; module_access
     # checks it against their access levels. Session cookie: gone when the browser closes, like the Timesheet app's own session.
-    resp.set_cookie(module_access.EMP_COOKIE, result["token"], httponly=True, samesite="lax")
+    module_access.remember(resp, result["token"])
     return resp
 
 
@@ -1322,6 +1322,8 @@ def get_dashboard(request: Request, quote: str | None = None):
     # then redirects to the login screen.
     resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private"
     resp.headers["Pragma"] = "no-cache"
+    if emp is not None:
+        module_access.remember(resp, request.cookies[module_access.EMP_COOKIE])   # working on the pages keeps the short cookie alive
     return resp
 
 
@@ -1339,7 +1341,7 @@ def my_pages(request: Request):
     pages = module_access.allowed_pages(user)
     resp = JSONResponse({"pages": [{"key": p, "label": _PAGE_LABELS[p], "href": f"/dashboard#{p}"} for p in pages]})
     if pages:
-        resp.set_cookie(module_access.EMP_COOKIE, token, httponly=True, samesite="lax")
+        module_access.remember(resp, token)
     return resp
 
 

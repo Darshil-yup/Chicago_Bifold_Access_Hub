@@ -132,3 +132,19 @@ def test_my_pages_needs_a_signed_in_worker(env):
 def test_employee_menu_leads_back_to_the_timesheet(env):
     menu = _signed_in("Mod Employee").get("/dashboard").text.split('class="hubnav-items"', 1)[1].split("hubnav-spacer", 1)[0]
     assert 'href="/timesheet"' in menu
+
+
+def test_employee_cookie_is_short_lived(env):
+    """A shared PC keeps its browser open: the employee cookie must expire within hours, not outlive the browser for days."""
+    r = TestClient(app).post("/login", data={"username": "Mod Employee", "password": "4242", "next": "/dashboard"}, follow_redirects=False)
+    assert "max-age=7200" in r.headers["set-cookie"].lower()
+
+
+def test_uvicorn_access_line_hides_the_login_token():
+    """uvicorn formats its access line from args (client, method, path, ...): the filter must clean them and keep the tuple."""
+    import logging
+    from logging_setup import _HideSecrets
+    rec = logging.LogRecord("uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+                            ("1.2.3.4", "GET", "/timesheet?login_token=abc.def&x=1", "1.1", 200), None)
+    assert _HideSecrets().filter(rec) and "abc.def" not in rec.getMessage() and "login_token=***" in rec.getMessage()
+    assert len(rec.args) == 5 and rec.args[4] == 200

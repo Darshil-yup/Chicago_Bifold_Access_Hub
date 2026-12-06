@@ -8,6 +8,9 @@ Shipped artefacts seen in `dist/` on 2026-11-20: full installers (delivery folde
 
 ## [1.6.30] - 2026-12-06
 
+- **Shared-PC safety:** a worker's access to the dashboard pages now ends two hours after their last page load (it was until the browser closed), and the sign-in token is hidden in the service's access log as well as in `hub.log`.
+- **One look for everyone.** The Timesheet page now has the same left menu as the dashboard (Timesheet, Contacts, Parts, Purchasing, Invoices, Quotes, Sign out), so moving between the Timesheet and a module page no longer changes the layout. Each person sees only the pages their access level allows; the menu replaces the row of page links under the tabs. The clock kiosk and the dashboard's embedded editor are unchanged.
+- **Timesheet on a phone:** the week range now sits on its own line, with the arrows, This week and the date box in one row below it.
 - **Employees can reach their pages.** The Timesheet app now shows links to the dashboard pages the worker's access level allows (`GET /api/my-pages`, which also sets the employee cookie, so a worker signed in before 1.6.29 works too). The employee's dashboard menu starts with a Timesheet link, and signing out of the Timesheet also drops the dashboard cookie.
 
 ## [1.6.29] - 2026-12-06

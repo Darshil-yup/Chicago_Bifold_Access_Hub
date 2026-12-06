@@ -23,6 +23,10 @@ class _HideSecrets(logging.Filter):
     """The access log prints the whole URL, and a few pages take a sign-in token in the query string: keep the value out of the file."""
 
     def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and any(isinstance(a, str) and "=" in a for a in record.args):
+            # uvicorn's access line: its own formatter unpacks args, so clean each one and keep the tuple shape
+            record.args = tuple(_SECRET_IN_URL.sub(r"\g<1>***", a) if isinstance(a, str) else a for a in record.args)
+            return True
         text = record.getMessage()
         if "=" in text:
             record.msg, record.args = _SECRET_IN_URL.sub(r"\g<1>***", text), ()
@@ -45,6 +49,9 @@ def configure_logging() -> None:
     # Drop handlers added by an earlier logging.basicConfig()
     for h in list(root.handlers):
         root.removeHandler(h)
+
+    # uvicorn gives its access log its own handler that never reaches the root handlers below (it feeds service-stdout.log).
+    logging.getLogger("uvicorn.access").addFilter(_HideSecrets())
 
     console = logging.StreamHandler()
     console.setFormatter(fmt)

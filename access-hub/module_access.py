@@ -16,6 +16,13 @@ import dashboard_auth
 
 EMP_COOKIE = "cbf_hub_emp"
 SAFE = {"GET", "HEAD", "OPTIONS"}
+# A shared PC keeps its browser open after a worker closes the Timesheet tab, so the cookie must run out soon; every Timesheet and
+# dashboard page load renews it.
+EMP_COOKIE_AGE = 2 * 3600
+
+
+def remember(resp, token: str) -> None:
+    resp.set_cookie(EMP_COOKIE, token, max_age=EMP_COOKIE_AGE, httponly=True, samesite="lax")
 
 # page (the hash in /dashboard#...) -> workbook resource
 MODULES = {"contacts": "Contacts", "invoices": "Invoice", "parts": "PartsList", "purchasing": "PurchaseDocuments", "inquiries": "InquiryList"}

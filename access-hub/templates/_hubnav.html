@@ -113,7 +113,7 @@
   </div>
   <div class="hubnav-items">
     {% for key, href, label in _items %}
-      <a href="{{ href }}" class="hubnav-item"{% if key == _m %} aria-current="page"{% endif %} title="{{ label }}">
+      <a href="{{ href }}" class="hubnav-item" data-page="{{ key }}"{% if key == _m %} aria-current="page"{% endif %} title="{{ label }}">
         <span class="hubnav-icon">{{ _icons[key] | safe }}</span>
         <span class="hubnav-label">{{ label }}</span>
       </a>

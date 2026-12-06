@@ -181,6 +181,8 @@
     .weekbar { display:flex; align-items:center; gap:16px; flex-wrap:wrap; }
     .weekbar .range { font-size:1.02rem; font-weight:700; letter-spacing:-.01em; }
     .weekbar .wk { font-size:12px; color:var(--muted); }
+    /* Phone: the week range on its own line, then arrows, This week and the date box in one row. */
+    @media (max-width:640px) { .weekbar { gap:8px; } .weekbar > div:first-of-type { order:-1; flex:1 1 100%; } .weekbar #jumpDate { flex:1 1 auto; min-width:0; } }
     .facts { display:flex; gap:36px; flex-wrap:wrap; margin-left:auto; }
     .fact-k { font-size:11px; text-transform:uppercase; letter-spacing:.055em;
               color:var(--faint); font-weight:650; }
@@ -192,6 +194,9 @@
     table { border-collapse:collapse; width:100%; font-size:13px; }
     th, td { padding:10px 12px; text-align:left; border-bottom:1px solid var(--border);
              white-space:nowrap; }
+    #tsRail { display:contents; } #tsRail[hidden] { display:none; }
+    #tsRail .hubnav-item[data-page]:not([data-page="timesheet"]):not(.ok) { display:none; }
+    .embedded #tsRail { display:none; }
     .embedded .appbar, .embedded .tabs, .embedded #btnMultiWorker, .embedded #exportWrap,
     .embedded #btnClockWidget, .embedded #clockState, .embedded #btnMyRequests { display:none !important; }
     .embedded .wrap { padding-top:8px; }
@@ -579,7 +584,7 @@
   <link rel="stylesheet" href="/static/hub-polish.css?v={{ hub_css_v }}">
   <link rel="stylesheet" href="/static/hub-industrial.css?v={{ hub_css_v }}">
 </head>
-<body class="ts-app {{ 'kiosk' if mode == 'clock' else '' }}">
+<body class="ts-app {{ 'kiosk' if mode == 'clock' else 'has-hubnav' }}">
 
 <div class="appbar">
   <div class="inner">
@@ -623,6 +628,12 @@
   </div>
 </div>
 
+<!-- Same left rail as the dashboard, so every page looks alike. Hidden until sign-in; loadModuleLinks() shows only the pages this person may open. -->
+<div class="hub-body">
+<div id="tsRail" hidden>
+{% if mode != 'clock' %}{% set hub_module = 'timesheet' %}{% set hub_pages = ['contacts', 'invoices', 'parts', 'purchasing', 'inquiries'] %}{% include "_hubnav.html" %}{% endif %}
+</div>
+<div class="hub-content">
 <!-- ── sign in ──────────────────────────────────────────────────────────── -->
 <div class="wrap signin" id="signinView">
   <div class="card">
@@ -684,8 +695,6 @@
     <button role="tab" data-tab="toreq"   aria-selected="false" data-admin="1">Time-off requests</button>
     <button role="tab" data-tab="status"  aria-selected="false" data-admin="1">Project status</button>
   </div>
-  <!-- The dashboard pages this worker's access level allows (Contacts, Parts, ...). Filled by loadModuleLinks(); hidden when none. -->
-  <nav class="viewbar" id="moduleLinks" aria-label="Other pages" hidden style="margin-top:8px"></nav>
 
   <!-- ── timesheet tab ── -->
   <section data-panel="week">
@@ -945,6 +954,8 @@
     </div>
   </section>
 </div>
+</div><!-- /.hub-content -->
+</div><!-- /.hub-body -->
 
 <!-- ── select multiple workers modal ──────────────────────────────────────── -->
 <div class="modal" id="multiWorkerModal" hidden>
@@ -1454,23 +1465,19 @@
     location.href = document.documentElement.classList.contains("embedded") ? "/login" : "/dashboard/logout";
   }
 
-  // Links to the dashboard pages this worker may open; the same call sets the cookie those pages need.
+  // Shows the left rail with only the dashboard pages this person may open; the same call sets the cookie those pages need.
   async function loadModuleLinks() {
-    const nav = $("#moduleLinks");
-    if (!nav || document.documentElement.classList.contains("embedded")) return;
+    const rail = $("#tsRail");
+    if (!rail || document.documentElement.classList.contains("embedded")) return;
     try {
       const res = await fetch("/api/my-pages", { headers: { "Authorization": "Bearer " + store.token } });
       const pages = res.ok ? (await res.json()).pages || [] : [];
-      nav.textContent = "";
-      for (const p of pages) {
-        const a = document.createElement("a");
-        a.className = "btn sm ghost";
-        a.href = p.href;
-        a.textContent = p.label;
-        nav.appendChild(a);
-      }
-      nav.hidden = !pages.length;
-    } catch (e) { nav.hidden = true; }
+      const keys = new Set(pages.map((p) => p.href.split("#")[1]));
+      rail.querySelectorAll(".hubnav-item[data-page]").forEach((a) => a.classList.toggle("ok", keys.has(a.dataset.page)));
+    } catch (e) { /* rail still shows Timesheet and Sign out */ }
+    rail.hidden = false;
+    const out = rail.querySelector('a[href="/dashboard/logout"]');
+    if (out) out.addEventListener("click", (e) => { e.preventDefault(); signOut(); });
   }
 
   async function enterApp() {
