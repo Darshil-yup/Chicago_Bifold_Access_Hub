@@ -27,3 +27,13 @@ def test_scan_sorts_files_into_add_already_and_skipped(tmp_path):
 
 def test_scan_missing_folder_is_empty(tmp_path):
     assert imp.scan(tmp_path / "nope", {1}, set()) == {"add": [], "already": 0, "skipped": []}
+
+
+def test_scan_reads_the_clients_folder_layout(tmp_path):
+    for rel in ("Customer/Acme Inc/7-Ann B Lee/quote.pdf", "Vendor/Bolt Co/12-Bob Ray/spec.xlsx", "Vendor/Bolt Co/notes/x.pdf", "3/old.pdf"):
+        p = tmp_path / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("x")
+    plan = imp.scan(tmp_path, {3, 7, 12}, set())
+    assert sorted((c, n) for c, n, _p, _w in plan["add"]) == [(3, "old.pdf"), (7, "quote.pdf"), (12, "spec.xlsx")]
+    assert [w for _p, w in plan["skipped"]] == ["folder name does not start with a contact number"]

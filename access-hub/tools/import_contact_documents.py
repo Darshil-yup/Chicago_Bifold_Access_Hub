@@ -2,7 +2,7 @@
 Register contact documents that are already on disk.
 
 The Hub lists a contact's documents from T_ContactDocAttachments, not from the folder. Files that were put into
-<contact folder>\\<ContactID>\\ by hand (or by another tool) therefore do not show on the contact card until they have a row.
+a contact's folder by hand (or by another tool) therefore do not show on the contact card until they have a row.
 This script adds the missing rows. It never moves, renames, copies or deletes a file.
 
   python import_contact_documents.py --db "Z:\\Database\\DBMS_be.accdb"                 (dry run: lists what it would add)
@@ -12,7 +12,7 @@ Options: --base FOLDER   contact documents folder (default: the 'Contact Doc Att
          --added-by NAME recorded in the AddedBy column (default: 'import')
          --no-backup     skip the database copy that --apply makes first
 
-Rules: only <base>\\<ContactID>\\<file> is read (one level); the folder name must be a number that exists in T_Contacts; the file
+Rules: a contact's folder is <base>\\<Contact Type>\\<Company>\\<ID>-<First Middle Last> (or the older <base>\\<ID>); only files directly in it are read; the folder name must start with a number that exists in T_Contacts; the file
 type must be one the Hub allows; the full path must fit the 255-character column; a file that already has a row (same path,
 ignoring case) is left alone, so running it again adds nothing. Needs T_ContactDocAttachments (the Database Changes tool makes it).
 Exit code 0 on success, 1 when it could not run, 2 when some items were skipped.
@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -38,16 +39,38 @@ def _connect(db: str):
     return pyodbc.connect(f"DRIVER={{Microsoft Access Driver (*.mdb, *.accdb)}};DBQ={db};")
 
 
+_ID = re.compile(r"^(\d+)(?:-.*)?$")          # "123" or "123-First Middle Last"
+
+
+def _dirs(p: Path) -> list:
+    return sorted((x for x in p.iterdir() if x.is_dir()), key=lambda x: x.name)
+
+
+def _contact_folders(base: Path, skipped: list):
+    r"""Yield (contact id, folder): <base>\<ID>\ (the first layout) or <base>\<Contact Type>\<Company>\<ID>-<First Middle Last>\ (the client's)."""
+    for d1 in _dirs(base):
+        m = _ID.match(d1.name)
+        if m:
+            yield int(m.group(1)), d1
+            continue
+        companies = _dirs(d1)
+        if not companies:
+            skipped.append((str(d1), "folder name is not a contact number"))
+        for d2 in companies:
+            for d3 in _dirs(d2):
+                m = _ID.match(d3.name)
+                if m:
+                    yield int(m.group(1)), d3
+                else:
+                    skipped.append((str(d3), "folder name does not start with a contact number"))
+
+
 def scan(base: Path, contact_ids: set, registered: set) -> dict:
-    """Classify every file one level below <base>\\<digits>\\. Pure: touches nothing."""
+    """Classify every file one level below a contact folder (see _contact_folders). Pure: touches nothing."""
     out = {"add": [], "already": 0, "skipped": []}
     if not base.is_dir():
         return out
-    for folder in sorted((p for p in base.iterdir() if p.is_dir()), key=lambda p: p.name):
-        if not folder.name.isdigit():
-            out["skipped"].append((str(folder), "folder name is not a contact number"))
-            continue
-        cid = int(folder.name)
+    for cid, folder in _contact_folders(base, out["skipped"]):
         if cid not in contact_ids:
             out["skipped"].append((str(folder), f"no contact with ID {cid}"))
             continue

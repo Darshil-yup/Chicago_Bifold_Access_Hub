@@ -1,7 +1,7 @@
 # Access database changes - complete list
 
 Applies to the **backend file** `DBMS_be.accdb` (live: `Z:\Database\DBMS_be.accdb`). Every change is made by `upgrade_database.bat`
-in this folder (schema version 10). It makes a backup first, changes nothing that is already there, verifies the result and rolls
+in this folder (schema version 9). It makes a backup first, changes nothing that is already there, verifies the result and rolls
 back on any failure. Nothing in your existing data is renamed or removed except the two cleanups marked **(cleanup)**.
 
 Run it twice if you like: the second run reports "ok" for every line and changes nothing.
@@ -52,12 +52,13 @@ hours worked for the six people in the tracker, and earlier-service years where 
 | `T_Timesheet_AccessRoles` | the timesheet **access levels** by role (from the client's "Access Permission Level" workbook): for each table (Time Log, Clock Log, Time Off Log, Job Hours Log, Project Status) and permission (view / edit, current / previous week) whether the role may do it on its own records (`AllowSelf`) and on other people's (`AllowOthers`). The Hub fills it the first time; edit a tick here and the Hub follows within a minute |
 | `T_Timesheet_AccessUsers` | changes an admin made for one worker on the dashboard (only the cells that differ from the role). Delete a worker's rows to put them back on the role's defaults |
 | `T_Timesheet_Weeks` | the weekly timesheet sign-off: one row per worker per week with its status (`open`, `submitted`, `approved`, `returned`), who submitted and when, who approved or returned it and when, an optional note, the hours on the week, and **Unlocked** (an approver let a past week be edited again). Set Status back to `open` or tick Unlocked here and the Hub follows within a minute |
+| `T_ContactDocAttachments` | the documents attached to a contact: **Contact_ID** (`T_Contacts.ID`), **FileName**, **FilePath** (the full path of the saved file, under the folder `T_Directory` lists as "Contact Doc Attachements", normally `Z:\Database\Documnts\Contact\<Contact Type>\<Company>\<ID>-<First Middle Last>\`), **DateAdded** and **AddedBy**. The Hub writes it when a document is added on the Contacts page. A contact that has documents here cannot be deleted (deactivate it instead). Starts empty |
 
 Times in the follow-up and outbox tables are **UTC** (Chicago time plus 5 or 6 hours).
 
 ## D. Version marker
 
-`T_HubSchema` (created if missing) gets one row per applied version; the last row is `10`.
+`T_HubSchema` (created if missing) gets one row per applied version; the last row is `11`.
 
 ## D1. A fourth time-off status: Revoked
 
@@ -88,7 +89,7 @@ To undo everything, close the database and copy the backup file back over `DBMS_
 ## G. Quick check that it worked (Access: Create > Query Design > SQL View)
 
 ```sql
-SELECT MAX(SchemaVersion) FROM T_HubSchema;            -- 10
+SELECT MAX(SchemaVersion) FROM T_HubSchema;            -- 11
 SELECT COUNT(*) FROM T_Timeoff_Balances;                -- 6 (the people in the PTO Tracker)
 SELECT COUNT(*) FROM T_Timeoff_Policy;                  -- 7
 SELECT COUNT(*) FROM T_Email_AlertRules;                -- 9 once the Hub has started

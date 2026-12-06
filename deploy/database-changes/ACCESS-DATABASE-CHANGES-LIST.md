@@ -18,7 +18,7 @@ Run it twice if you like: the second run reports "ok" for every line and changes
 | 6 | `T_TimeSheetList` | rebuild the week key `EmpID_YY_WK` where it is missing or wrong; delete empty rows and collapse duplicate person-weeks **(cleanup)**; add a unique index `idx_tsl_key` | one row per person per week; rows that cannot be repaired are listed for a person to review, not deleted |
 | 7 | `T_Contacts` | add `Joining Date` (date), `Probation Days` (number) and `Previous Service Years` DOUBLE | PTO is earned by years of service |
 | 8 | `T_Contacts` | add a contact (Contact Type = Employee) for each of Chris, Douglas, Jesse, Jordon if missing | every timesheet worker is a contact |
-| 9 | `T_Inquiry` | add `Customer_Response_A` TEXT(255), `Customer_Response_B` TEXT(255), `Customer_Response_Date` DATETIME, `Do_Not_Contact` INTEGER | what a customer answered on the follow-up page; the "do not contact" flag |
+| 9 | `T_Inquiry` | add `Customer_Response_A` TEXT(255), `Customer_Response_B` TEXT(255), `Customer_Response_Date` DATETIME, `Do_Not_Contact` INTEGER, `Recipient_Email` TEXT(255), `Duplicate_Of` INTEGER | what a customer answered on the follow-up page; the "do not contact" flag; a quote copied for another recipient (who it goes to, and which quote it was copied from) |
 | 10 | `T_Timeoff_logs` (if an older copy exists) | add `ApprovalStatus_ID`, `ApprovalDate`, `Approved_by`; every old row is set to Approved | approval tracking |
 
 ## B. New tables for time off (PTO)
