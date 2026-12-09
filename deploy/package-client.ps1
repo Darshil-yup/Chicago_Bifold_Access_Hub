@@ -95,7 +95,7 @@ New-Item -ItemType Directory -Force -Path $dbk | Out-Null
 foreach ($f in "README.md","upgrade_database.py","timeoff_seed_data.py","link_timeoff_tables.ps1","upgrade_database.bat","manual_changes.sql","CLIENT_DATABASE_CHANGES.md") {
     Copy-Item (Join-Path $repo "deploy\database-changes\$f") (Join-Path $dbk $f) -Force
 }
-Copy-Item (Join-Path $repo "access-hub	oolsdd_invoice_tables_to_access.py") (Join-Path $dbk "add_invoice_tables_to_access.py") -Force   # a step of upgrade_database.py
+Copy-Item (Join-Path $repo "access-hub\tools\add_invoice_tables_to_access.py") (Join-Path $dbk "add_invoice_tables_to_access.py") -Force   # a step of upgrade_database.py
 Ok "Database Changes/"
 
 # -- 2. verify the package before zipping ---------------------------------
