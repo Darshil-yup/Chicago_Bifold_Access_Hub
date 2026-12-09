@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Current — the matrix below is generated from `Timesheet/access.py` on 2026-11-20 (through `464b8c1`) |
+| **Status** | Current — timesheet matrix generated from `Timesheet/access.py` on 2026-11-20; module-page pages, Prices and the worker-versus-owner rule added 2026-12-09 (version 1.6.30) |
 | **Audience** | The owner (deciding who may do what), auditors, engineers adding a permission |
 | **Companion docs** | [Security](SECURITY.md) · [ADR-0013](../architecture/adr/0013-access-holds-hub-records-hub-keeps-a-refreshed-copy.md) · [API reference](../api/API-REFERENCE.md) |
 
@@ -21,6 +21,13 @@
 | **Timesheet admin** | A timesheet worker who then enters the shared *admin unlock* password | The `admin` role for the session | Edit past weeks, anyone's clock |
 | **Email recipient** | A signed link | One decision on one request | Approve / decline a time-off, change or PIN-reset request |
 | **Customer** | A signed link to the hosted page | One answer on one quote | Quote follow-up ([ADR-0014](../architecture/adr/0014-hosted-follow-up-page-with-outbound-pull.md)) |
+
+**A worker is only ever that worker.** A Timesheet worker who signs in also gets a worker cookie (`cbf_hub_emp`, 2 hours, renewed by every page load) that carries the same token. The module pages
+(Contacts, Invoices, Parts, Purchasing, Quotes) read it and apply the worker's access levels (section 3b). Two rules keep a worker from inheriting the owner's dashboard on a shared PC:
+
+- A worker signing in ends any owner session in that browser (the owner cookie is removed), and the owner signing in ends any worker session.
+- When a worker cookie is present it wins: the module pages and their data follow the worker's levels even if an owner cookie or an allowed address would otherwise open everything. The owner's own embedded
+  Timesheet token (name `Sunil (owner)`, `Timesheet.auth.OWNER_NAME`) is not a worker and does not trigger this.
 
 Worker-app roles (`T_AppUsers.Access`, for example `Shop_Superviser`) are free-text values merged with whatever exists in Access; they do not currently gate Hub endpoints beyond signing in
 (`known_roles()` only feeds a dropdown). The timesheet role below is what gates the timesheet.
@@ -65,7 +72,42 @@ Source: the client's *Access Permission Level* workbook, loaded into Access `T_T
 | Project Status · edit | - | - | - | - | - | S O |
 
 Reading the table: a **Supervisor** can *see* everyone's time, clock, time off and job hours, but can edit only their own current week. An **Accountant** can additionally *edit other people's current
-week* of time and time off, but never the clock. Only **Admin** can edit previous weeks, edit anyone's clock, or edit project status. **Sales** and **Data Entry** currently have the same defaults as **Employee**.
+week* of time and time off, but never the clock. Only **Admin** can edit previous weeks, edit anyone's clock, or edit project status. **Sales** and **Data Entry** have the same *timesheet* defaults as **Employee**; they differ on the module pages above (Sales: Contacts create, Invoice view, Quotes create; Data Entry: create on Contacts, Parts and Purchasing).
+
+### The workbook's other pages (one yes/no each)
+
+These have a single Status column — the same answer for own and others' records. `Y` = allowed, `-` = not allowed. They gate the module pages (section 3b); **Project Management, Inventory Log, Inventory Cost, Youtube Videos, Tutorials
+Training and Dashboard are recorded and editable but no page enforces them yet.**
+
+| Page · permission | Employee | Supervisor | Accountant | Sales | Data Entry | Admin |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| Contacts · view | Y | Y | Y | Y | Y | Y |
+| Contacts · create | - | - | - | Y | Y | Y |
+| Invoice · view | - | - | Y | Y | - | Y |
+| Invoice · create | - | - | - | - | - | Y |
+| Project Management · view | Y | Y | Y | Y | Y | Y |
+| Project Management · create | - | - | - | - | - | Y |
+| Project Management · edit specific sections | Y | Y | - | - | - | Y |
+| Inquiry List · view | - | - | Y | Y | Y | Y |
+| Inquiry List · create | - | - | - | Y | - | Y |
+| Parts List · view | Y | Y | Y | Y | Y | Y |
+| Parts List · create | - | - | - | - | Y | Y |
+| Purchase Documents List · view | Y | Y | Y | Y | Y | Y |
+| Purchase Documents List · create | - | - | - | - | Y | Y |
+| Inventory Log · view | Y | Y | Y | Y | Y | Y |
+| Inventory Log · create | Y | Y | - | - | Y | Y |
+| Inventory Cost · view | - | - | - | - | - | Y |
+| Inventory Cost · create | - | - | - | - | - | Y |
+| Youtube Videos · view | Y | Y | Y | Y | Y | Y |
+| Youtube Videos · create | - | - | - | - | Y | Y |
+| Tutorials Training · view | Y | Y | Y | Y | Y | Y |
+| Tutorials Training · create | - | - | - | - | Y | Y |
+| Dashboard · view | Y | Y | Y | Y | Y | Y |
+| Dashboard · create | - | - | - | - | Y | Y |
+| Prices · view prices | - | - | Y | Y | Y | Y |
+
+**Prices** is the last row: Employee, Supervisor and **Manager** see no price in any module (the client's rule); Accountant, Sales, Data Entry and Admin do, and the owner always does. Manager takes every other
+default from Accountant but not this one (`role_defaults` special-cases it). Ticking *Prices* in a worker's access card turns it on or off for that worker alone.
 
 **Role names in the database map onto these rows** (`ROLE_ALIAS`): `manager` and `payroll` → Accountant; `dataentry` / `data_entry` / `data entry` → Data Entry; an unknown or blank role → Employee.
 
@@ -96,6 +138,24 @@ Every timesheet endpoint that touches other people's data depends on one of thes
 
 > `require_elevated` used to mean "admin, manager, payroll or accountant". It now means "may edit other people's time log", which is Accountant and Admin by default. A Supervisor, who can view but not edit others, is no longer "elevated".
 
+## 3b. The module pages and prices
+
+`module_access.guard(resource)` protects `/api/dashboard/{contacts,invoices,parts,purchasing}` and `/api/inquiries`. A worker needs **View** on the page's resource for a read and **Create** for any change; the owner is unrestricted.
+Quotes keep their own limits: a worker reads the list and a quote and may duplicate it or change its status; reminders, the do-not-contact list and refresh stay with the owner.
+Dashboard pages and APIs outside these (queue, sync, users, email, reminders) still need the owner session.
+
+| Page | Resource | Default (Employee / Supervisor) |
+|---|---|---|
+| Contacts | `Contacts` | view only |
+| Invoices | `Invoice` | none |
+| Parts | `PartsList` | view only |
+| Purchasing | `PurchaseDocuments` | view only |
+| Quotes | `InquiryList` | none |
+
+**Prices.** A worker without *Prices / View* gets no money on these pages: `hide_prices` in `main.py` blanks every money field in the JSON responses (`module_access.scrub`, matched by field name — price, cost, amount,
+total, tax, freight, discount, deposit, balance …; paging counts are kept), refuses PDFs and exports (`PRICE_BLOCKED`) with 403, and the dashboard page hides price columns, fields and buttons by label. The server-side
+blanking is the control; the page hiding is cosmetic.
+
 ## 4. Weekly sign-off and locks
 
 - A worker saves their sheet through the week and **submits** it when the week ends (from Friday, or the last working day before it when Friday is a holiday). The "submit your week" button blinks on Thursday and Friday.
@@ -121,7 +181,9 @@ A time-off request is `Pending` until a manager decides it. The decision can be 
 |---|---|---|
 | The owner is a single shared login | One username and one password; no per-person audit of console actions | [S-5](SECURITY.md#7-known-gaps-and-accepted-risks) |
 | Editing the Access tables changes permissions | Anyone who can edit `T_Timesheet_AccessRoles`, `T_Timesheet_AccessUsers` or `T_Hub_Settings` can grant themselves access or reset the admin-unlock hash | [S-19](SECURITY.md#7-known-gaps-and-accepted-risks) |
-| Sales and Data Entry have no distinct rights | They mirror Employee; the roles exist in the workbook but nothing yet differentiates them | — |
+| Price hiding is by field name | A new money field whose name does not contain one of the price words is not blanked until the list in `module_access.PRICE_KEY` is extended | — |
+| Trusted addresses and no-password mode skip the owner login | A request from an address in `DASHBOARD_IP_ALLOWLIST`, or from the Hub PC when no dashboard password is set, passes `require_dashboard`, so a worker on that machine can still call owner-only endpoints directly. The module pages themselves follow the worker's levels. Set a dashboard password and keep the allow-list empty or owner-only | — |
+| Six of the workbook's other pages are not enforced | Project Management, Inventory Log/Cost, Youtube Videos, Tutorials Training and Dashboard are recorded only | — |
 | Worker-app roles do not gate anything | `T_AppUsers.Access` feeds a dropdown only; worker-API authentication is not yet enforced | [S-1](SECURITY.md#7-known-gaps-and-accepted-risks) |
 | No separation of duties on payroll | An Accountant can edit current-week time for others and an Admin can edit any week | — |
 
