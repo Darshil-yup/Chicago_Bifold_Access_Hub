@@ -196,6 +196,7 @@ def record_success(name: str, *, conn=None) -> None:
 # The token names the employee and whether admin was unlocked. It is signed,
 # not encrypted — treat it as public. Nothing sensitive goes in it.
 
+OWNER_NAME = "Sunil (owner)"      # the name on the token the dashboard hands the owner for the embedded Timesheet; not a worker
 SESSION_HOURS = 12
 SESSION_MAX_HOURS = 7 * 24      # a refresh (/auth/me) never carries a sign-in past this
 _SECRET_KEY = "session_secret"

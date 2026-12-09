@@ -1244,6 +1244,7 @@ def unified_login_submit(
             url=target if target.startswith("/dashboard") else "/dashboard", status_code=303
         )
         _expire_legacy_cookie(resp)
+        resp.delete_cookie(module_access.EMP_COOKIE)        # the owner signing in ends any worker session in this browser
         resp.set_cookie(
             dashboard_auth.COOKIE_NAME, value,
             max_age=max_age, httponly=True, samesite="lax",
@@ -1282,7 +1283,7 @@ def unified_login_submit(
     resp = RedirectResponse(url=f"/timesheet?login_token={quote(result['token'])}", status_code=303)
     # The same session token as a cookie, so the module pages (Contacts, Invoices, ...) can recognise the employee; module_access
     # checks it against their access levels. Session cookie: gone when the browser closes, like the Timesheet app's own session.
-    module_access.remember(resp, result["token"])
+    module_access.sign_in_worker(resp, result["token"])
     return resp
 
 
@@ -1317,7 +1318,7 @@ def get_dashboard(request: Request, quote: str | None = None):
     """
     global LAST_SYNC_RESULTS
     state = dashboard_auth.auth_state(request)
-    emp = None if state["allowed"] else module_access.person(request)
+    emp = module_access.worker(request)       # a worker signed in in this browser is a worker here, whatever else would open the dashboard
     if not state["allowed"] and emp is None:
         # Keep a quote link (from the customer-reply email) alive through sign-in.
         target = "/dashboard"
@@ -1374,7 +1375,10 @@ def my_pages(request: Request):
     pages = module_access.allowed_pages(user)
     resp = JSONResponse({"pages": [{"key": p, "label": _PAGE_LABELS[p], "href": f"/dashboard#{p}"} for p in pages]})
     if pages:
-        module_access.remember(resp, token)
+        if user["name"] == ts.auth.OWNER_NAME:
+            module_access.remember(resp, token)
+        else:
+            module_access.sign_in_worker(resp, token)
     return resp
 
 

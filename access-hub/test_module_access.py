@@ -181,3 +181,49 @@ def test_a_worker_without_prices_gets_gzipped_json_blanked(monkeypatch):
     assert r.status_code == 200 and r.json()["unit_price"] is None and r.json()["total"] == 7 and r.json()["name"].startswith("xxx")
     monkeypatch.setattr(module_access, "hidden_prices", lambda request: False)
     assert TestClient(main.app).get("/api/dashboard/parts/zz/_price_probe/x").json()["unit_price"] == 3
+
+
+# ── a worker on a browser that holds the owner's session is still only a worker ─────────────────────────────
+
+def _owner_login(c):
+    r = c.post("/login", data={"username": OWNER_USERNAME, "password": "owner-pass", "next": "/dashboard"}, follow_redirects=False)
+    assert r.status_code == 303 and "cbf_hub_dash" in c.cookies
+
+
+def test_worker_signing_in_on_the_owners_browser_does_not_inherit_the_owner_dashboard(env):
+    c = TestClient(app)
+    _owner_login(c)
+    assert c.get("/api/dashboard/invoices").status_code == 200 or c.get("/api/dashboard/invoices").status_code not in OPEN   # owner: everything
+    r = c.post("/login", data={"username": "Mod Employee", "password": "4242", "next": "/dashboard"}, follow_redirects=False)
+    assert r.status_code == 303
+    assert "cbf_hub_dash" not in c.cookies and "cbf_hub_emp" in c.cookies          # the worker's sign-in ended the owner session
+    assert c.get("/api/dashboard/invoices").status_code == 403                    # an Employee has no Invoice access
+    assert c.get("/api/employees").status_code == 401
+
+
+def test_a_stale_owner_cookie_cannot_override_a_worker_cookie(env):
+    """Even when both cookies are sent (copied, or an allowed address), the worker's limits apply on the pages and APIs."""
+    owner = TestClient(app)
+    _owner_login(owner)
+    worker = _signed_in("Mod Employee")
+    both = TestClient(app)
+    both.cookies.set("cbf_hub_dash", owner.cookies["cbf_hub_dash"])
+    both.cookies.set("cbf_hub_emp", worker.cookies["cbf_hub_emp"])
+    assert both.get("/api/dashboard/invoices").status_code == 403
+    assert both.get("/api/inquiries").status_code == 403
+    page = both.get("/dashboard")
+    assert page.status_code == 200 and "hub_no_price" not in page.text and "var readOnly" in page.text      # the worker's page, not the owner console
+
+
+def test_owner_signing_in_ends_a_worker_session_in_that_browser(env):
+    c = _signed_in("Mod Employee")
+    _owner_login(c)
+    assert "cbf_hub_emp" not in c.cookies
+    assert c.get("/api/dashboard/invoices").status_code not in OPEN
+
+
+def test_the_owners_embedded_timesheet_token_is_not_a_worker(env):
+    c = TestClient(app)
+    _owner_login(c)
+    c.cookies.set("cbf_hub_emp", ts_auth.make_token(ts_auth.OWNER_NAME, "admin", hours=8))
+    assert c.get("/api/dashboard/invoices").status_code not in OPEN                # still the owner

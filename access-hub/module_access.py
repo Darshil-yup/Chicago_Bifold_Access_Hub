@@ -40,6 +40,23 @@ def person(request: Request) -> dict | None:
         return None
 
 
+def worker(request: Request) -> dict | None:
+    """The signed-in Timesheet worker behind the cookie, or None. The owner's own embedded-Timesheet token is not a worker.
+    A worker who signed in in this browser is treated as that worker on every module page and API, even if an owner session
+    or an allowed address would otherwise open the whole dashboard: the one who signed in last is who it is."""
+    from Timesheet import auth as ts_auth
+    user = person(request)
+    return None if user is None or user.get("name") == ts_auth.OWNER_NAME else user
+
+
+def sign_in_worker(resp, token: str) -> None:
+    """Set the worker's cookie and drop any owner session in this browser, so a worker on a PC where the owner signed in never
+    inherits the owner's dashboard."""
+    remember(resp, token)
+    resp.delete_cookie(dashboard_auth.COOKIE_NAME)
+    resp.delete_cookie(dashboard_auth.COOKIE_NAME, path="/dashboard")
+
+
 def _can(user: dict, resource: str, permission: str) -> bool:
     from Timesheet import access, db as tdb
     conn = tdb.get_connection()
@@ -62,10 +79,10 @@ def read_only_pages(user: dict, pages: list[str]) -> list[str]:
 def guard(resource: str, *, owner_only=None):
     """Dependency for a module router. `owner_only(request)` (optional) names the paths an employee never reaches."""
     def dep(request: Request) -> dict:
-        if dashboard_auth.auth_state(request)["allowed"]:
-            return {"owner": True}
-        user = person(request)
+        user = worker(request)
         if user is None:
+            if dashboard_auth.auth_state(request)["allowed"]:
+                return {"owner": True}
             raise HTTPException(status_code=401, detail="Dashboard login required.")
         if owner_only is not None and owner_only(request):
             raise HTTPException(status_code=403, detail="Only the owner can do this.")
@@ -105,9 +122,7 @@ def can_see_prices(user: dict) -> bool:
 
 def hidden_prices(request: Request) -> bool:
     """True when this request comes from a signed-in worker (not the owner) who may not see prices."""
-    if dashboard_auth.auth_state(request)["allowed"]:
-        return False
-    user = person(request)
+    user = worker(request)
     return user is not None and not can_see_prices(user)
 
 

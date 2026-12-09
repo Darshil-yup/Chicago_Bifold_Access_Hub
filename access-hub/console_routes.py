@@ -390,7 +390,7 @@ def timesheet_session():
     The dashboard login is what proves who is asking; no PIN or password is typed or stored.
     """
     from Timesheet import auth as ts_auth
-    token = ts_auth.make_token("Sunil (owner)", "admin", hours=8)
+    token = ts_auth.make_token(ts_auth.OWNER_NAME, "admin", hours=8)
     return {"token": token, "url": "/timesheet?embed=1&login_token=" + token}
 
 
