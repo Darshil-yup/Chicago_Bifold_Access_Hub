@@ -359,3 +359,70 @@ def test_a_line_or_payment_cannot_point_at_an_invoice_that_does_not_exist(ready)
         assert type(e.value).__name__ == "IntegrityError"
     finally:
         conn.close()
+
+
+# ── the client's "Invoice Table Format" workbook ───────────────────────────────
+
+def _cols(path, table):
+    conn = _factory(path)()
+    try:
+        return {r.column_name for r in conn.cursor().columns(table=table)}
+    finally:
+        conn.close()
+
+
+def test_tables_carry_the_workbooks_columns_package_table_and_lists(ready):
+    assert {c for c, _t in tool.INVOICE_EXTRA} <= _cols(ready, "T_Invoices")
+    assert {"Inquiry_ID", "PackageType", "FreightClass", "NMFC", "LengthOver96", "RoundedClass"} <= _cols(ready, "T_ShippingPackages")
+    conn = _factory(ready)()
+    try:
+        cur = conn.cursor()
+        names = lambda t: {r[0] for r in cur.execute(f"SELECT [Name] FROM [{t}]").fetchall()}
+        assert names("T_Invoice_PaymentMethod") == {"ACH", "Check", "Cash", "Credit Card", "Debit Card", "Website"}
+        assert names("T_Invoice_ProductType") == {"Parts", "Service"}
+        assert names("T_Shipping_PackageType") == {"Panel", "Framing", "Glass", "Hardware"}
+    finally:
+        conn.close()
+
+
+def test_an_older_t_invoices_gets_the_new_columns_and_keeps_its_rows(tmp_path):
+    db = tmp_path / "old.accdb"
+    shutil.copy2(SCRATCH, db)
+    assert tool.main(["--be", str(db), "--no-backup"]) == 0
+    conn = _factory(db)()
+    try:                                                       # make it look like a T_Invoices made before the workbook: drop two columns, keep a row
+        cur = conn.cursor()
+        cur.execute("INSERT INTO [T_Invoices] ([Invoice_No], [InvoiceType], [Status]) VALUES ('OLD-1', 'Final', 'Draft')")
+        cur.execute("ALTER TABLE [T_Invoices] DROP COLUMN [BOL_No]")
+        cur.execute("ALTER TABLE [T_Invoices] DROP COLUMN [Send_Auto_Reminder]")
+        assert not {"BOL_No", "Send_Auto_Reminder"} & _cols(db, "T_Invoices")
+    finally:
+        conn.close()
+    assert tool.main(["--be", str(db), "--no-backup"]) == 0
+    assert {"BOL_No", "Send_Auto_Reminder"} <= _cols(db, "T_Invoices")
+    conn = _factory(db)()
+    try:
+        assert conn.cursor().execute("SELECT COUNT(*) FROM [T_Invoices] WHERE [Invoice_No] = 'OLD-1'").fetchone()[0] == 1
+    finally:
+        conn.close()
+
+
+def test_freight_terms_the_workbook_lists_are_added_once_and_nothing_else_changes(tmp_path):
+    db = tmp_path / "ft.accdb"
+    shutil.copy2(SCRATCH, db)
+    conn = _factory(db)()
+    try:
+        cur = conn.cursor()
+        if not any(True for _ in cur.tables(table="T_Freight_Terms", tableType="TABLE")):
+            pytest.skip("the scratch database has no T_Freight_Terms")
+        before = {r[0] for r in cur.execute("SELECT [IncoTerms] FROM [T_Freight_Terms]").fetchall()}
+    finally:
+        conn.close()
+    assert tool.main(["--be", str(db), "--no-backup"]) == 0 and tool.main(["--be", str(db), "--no-backup"]) == 0
+    conn = _factory(db)()
+    try:
+        rows = [r[0] for r in conn.cursor().execute("SELECT [IncoTerms] FROM [T_Freight_Terms]").fetchall()]
+    finally:
+        conn.close()
+    assert before <= set(rows) and {"FOBO", "FOBD", "FP", "FC", "TPB"} <= set(rows)
+    assert len(rows) == len(set(rows))                         # a second run added nothing again

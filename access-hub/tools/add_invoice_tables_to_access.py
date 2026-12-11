@@ -6,6 +6,12 @@ The Hub's Invoice page keeps its invoices in Access. Nothing for invoices exists
   T_Invoices         one row per invoice (deposit, final or credit card): job, number, date, bill-to, ship-to, amounts, status
   T_InvoiceLines     the lines of each invoice (qty, description, unit price, amount)
   T_InvoicePayments  payments received for a job (date, amount, reference); never any card or bank details
+  T_ShippingPackages the crates / packages of a job (type, size, weight, freight class, NMFC), from the client's "Invoice Table Format" workbook
+
+and the columns of that workbook's Invoice Documents sheet that T_Invoices lacked (product type, payment terms, deposit percent, validity,
+payment methods, QuickBooks number and date, shipping agent / company / quote / ship date / BOL / tracking, automatic reminder), added to a
+T_Invoices that already exists without touching a row. Pick-lists T_Invoice_PaymentMethod, T_Invoice_ProductType and T_Shipping_PackageType
+are seeded, and the freight terms the workbook lists (FOBO, FOBD, FP, FC, TPB) are added to T_Freight_Terms when that table is there.
 
 and adds, when missing, the 'Invoice Documents' folder row to T_Directory (where the invoice PDFs are filed) and the invoice
 settings to T_Hub_Settings (card fee 3.4 % + $0.30, freight mark-up 15 %, invoice number suggestion on, company header). Anything
@@ -28,6 +34,19 @@ from pathlib import Path
 DRIVER = "Microsoft Access Driver (*.mdb, *.accdb)"
 AUDIT = "[DateCreated] DATETIME, [DateModified] DATETIME, [CreatedBy] TEXT(60), [ModifiedBy] TEXT(60)"
 # Access ODBC refuses DECIMAL(p,s) in DDL, so every amount, quantity and percentage is CURRENCY: four fixed decimals, exact.
+# Columns of the client's workbook (sheet Invoice Documents) that T_Invoices did not have. Everything else on that sheet is already here under
+# another name or worked out: Project ID = Inquiry_ID, Billing ID = BillTo_ID, Shipping ID = ShipTo_ID, Invoice Amount = TotalDue,
+# Tax-Total = TaxAmount, credit card variable / fixed / total fee = CCPercent / CCFixed / CCCharge, Shipping Billed Amount = FreightBilled,
+# payment date / amount / transaction reference = T_InvoicePayments, the two remaining balances are worked out from the payments.
+INVOICE_EXTRA = [
+    ("Customer_ID", "INTEGER"), ("Shipping_Package_ID", "INTEGER"), ("Product_Type", "TEXT(30)"), ("Payment_Terms_ID", "INTEGER"),
+    ("Project_Total", "CURRENCY"), ("Deposit_Percent", "CURRENCY"), ("Validity", "TEXT(30)"), ("Expiry_Date", "DATETIME"),
+    ("Allowed_Payment_Methods", "TEXT(255)"), ("Used_Payment_Method", "TEXT(30)"), ("QB_Invoice_No", "TEXT(50)"), ("QB_Invoice_Date", "DATETIME"),
+    ("Shipping_Agent", "TEXT(100)"), ("Shipping_Comp", "TEXT(100)"), ("Shipping_Quote_Amount", "CURRENCY"), ("Ship_Date", "DATETIME"),
+    ("BOL_No", "TEXT(50)"), ("Tracking_Number", "TEXT(100)"), ("Send_Auto_Reminder", "YESNO"),
+]
+_EXTRA_SQL = ", " + ", ".join(f"[{n}] {t}" for n, t in INVOICE_EXTRA)
+EXTRA_COLUMNS = {"T_Invoices": INVOICE_EXTRA}
 TABLES = [
     ("T_Invoices",
      "[ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Inquiry_ID] INTEGER, [InvoiceType] TEXT(20), [Invoice_No] TEXT(50), "
@@ -35,7 +54,7 @@ TABLES = [
      "[ProjectLine2] TEXT(255), [ProjectLine3] TEXT(255), [Customer_PO] TEXT(255), [ShipVia] TEXT(100), [FreightTerms] TEXT(100), "
      "[Subtotal] CURRENCY, [NonTaxable] CURRENCY, [TaxState] CURRENCY, [TaxCounty] CURRENCY, [TaxDistrict] CURRENCY, "
      "[TaxAmount] CURRENCY, [FreightCost] CURRENCY, [FreightMarkup] CURRENCY, [FreightBilled] CURRENCY, [PreviousPayments] CURRENCY, "
-     "[CCPercent] CURRENCY, [CCFixed] CURRENCY, [CCCharge] CURRENCY, [TotalDue] CURRENCY, [Notes] MEMO, [Status] TEXT(20), " + AUDIT,
+     "[CCPercent] CURRENCY, [CCFixed] CURRENCY, [CCCharge] CURRENCY, [TotalDue] CURRENCY, [Notes] MEMO, [Status] TEXT(20), " + AUDIT + _EXTRA_SQL,
      [("idx_T_Invoices_job", "[Inquiry_ID]"), ("uq_T_Invoices_no", "[Invoice_No]", True)]),   # unique: the last line of defence for the number check
     ("T_InvoiceLines",
      "[ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Invoice_ID] INTEGER NOT NULL, [Item_No] INTEGER, [Qty] CURRENCY, "
@@ -45,12 +64,25 @@ TABLES = [
      "[ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Inquiry_ID] INTEGER NOT NULL, [Invoice_ID] INTEGER, [Pay_Date] DATETIME, "
      "[Amount] CURRENCY, [Reference] TEXT(255), " + AUDIT,
      [("idx_T_InvoicePayments_job", "[Inquiry_ID]")]),
+    # sheet "Shipping Package Details": one row per crate or package of a job. SUB is kept as the workbook has it (its meaning is not written down).
+    ("T_ShippingPackages",
+     "[ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Inquiry_ID] INTEGER, [Number] INTEGER, [PackageType] TEXT(30), [Length] CURRENCY, "
+     "[Width] CURRENCY, [Height] CURRENCY, [Weight] CURRENCY, [FreightClass] TEXT(20), [Density] CURRENCY, [NMFC] TEXT(30), "
+     "[SpecialService] TEXT(100), [DensityRoundDown] CURRENCY, [LengthOver96] YESNO, [RoundedClass] TEXT(20), [Sub] TEXT(30), " + AUDIT,
+     [("idx_T_ShippingPackages_job", "[Inquiry_ID]")]),
 ]
 # Pick-lists for the card's Ship via / Freight terms boxes (from the client's workbook, sheet Basics). Seeded once, then the client edits them in Access.
 LIST_TABLES = {
     "T_Invoice_ShipVia": ["Common Carrier", "FedEx Freight", "Customer Pickup", "Delivery", "Will-Call", "UPS Ground", "UPS NDA", "UPS 2nd Day"],
     "T_Invoice_ShipTerms": ["Prepaid and Add", "Collect", "N/A"],
+    # from the "Invoice Table Format" workbook
+    "T_Invoice_PaymentMethod": ["ACH", "Check", "Cash", "Credit Card", "Debit Card", "Website"],
+    "T_Invoice_ProductType": ["Parts", "Service"],
+    "T_Shipping_PackageType": ["Panel", "Framing", "Glass", "Hardware"],
 }
+# Freight terms the workbook lists that the client's own T_Freight_Terms (IncoTerms, Description) lacks. Only missing ones are added; nothing is changed or removed.
+FREIGHT_TERMS = [("FOBO", "Free On Board Origin"), ("FOBD", "Free On Board Destination"), ("FP", "Freight Prepaid"),
+                 ("FC", "Freight Collect"), ("TPB", "Third-Party Billing")]
 LINKS = [("T_InvoiceLines", "fk_invoicelines_invoice", "Invoice_ID"), ("T_InvoicePayments", "fk_invoicepayments_invoice", "Invoice_ID")]
 DIRECTORY = ("Invoice Documents", r"Z:\Database\Invoice")
 SETTINGS = [("invoice_cc_percent", "3.4"), ("invoice_cc_fixed", "0.30"), ("invoice_freight_markup", "15"),
@@ -127,6 +159,15 @@ def apply_to(conn, log=print, write: bool = True) -> int:
             run(f"CREATE {'UNIQUE ' if unique else ''}INDEX [{idx}] ON [{name}] ({col})")
             log(f"{would}INDEX   {idx}")
             added += 1
+    for table, extra in EXTRA_COLUMNS.items():       # a T_Invoices made by an earlier version gets the workbook's columns, rows untouched
+        if not table_exists(conn, table):
+            continue
+        have_cols = {r.column_name.lower() for r in cur.columns(table=table)}
+        for col, typ in extra:
+            if col.lower() not in have_cols:
+                run(f"ALTER TABLE [{table}] ADD COLUMN [{col}] {typ}")
+                log(f"{would}COLUMN  {table}.{col}")
+                added += 1
     for table, fk, col in LINKS:      # a line or payment must belong to a real invoice (no orphans after a delete)
         have_table = table_exists(conn, table)
         if have_table and fk in {r.index_name for r in cur.statistics(table) if r.index_name}:
@@ -155,6 +196,15 @@ def apply_to(conn, log=print, write: bool = True) -> int:
                 run(f"INSERT INTO [{name}] ([Name]) VALUES (?)", (v,))
             log(f"ADD     the missing values in {name}")
             added += 1
+    if table_exists(conn, "T_Freight_Terms") and {"incoterms", "description"} <= {r.column_name.lower() for r in cur.columns(table="T_Freight_Terms")}:
+        have_terms = {str(r[0]).strip().upper() for r in cur.execute("SELECT [IncoTerms] FROM [T_Freight_Terms]").fetchall()}
+        for code, desc in FREIGHT_TERMS:
+            if code not in have_terms:
+                run("INSERT INTO [T_Freight_Terms] ([IncoTerms], [Description]) VALUES (?, ?)", (code, desc))
+                log(f"{would}ADD     T_Freight_Terms {code}")
+                added += 1
+    else:
+        log("skip    T_Freight_Terms (IncoTerms, Description) is not in this database, so the workbook's freight terms are not added")
     now = dt.datetime.now().replace(microsecond=0)
     if table_exists(conn, "T_Directory"):
         if cur.execute("SELECT COUNT(*) FROM [T_Directory] WHERE [Purpose] = ?", (DIRECTORY[0],)).fetchone()[0]:
