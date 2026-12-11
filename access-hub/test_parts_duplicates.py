@@ -105,8 +105,10 @@ def acc(tmp_path):
     cur.execute("INSERT INTO T_InventoryLog (Part_ID, Quantity, Inventory_Date) VALUES (?, 5, ?)", (ids["dup"], "2026-01-01"))
     cur.execute("INSERT INTO T_InventoryLog (Part_ID, Quantity, Inventory_Date) VALUES (?, 7, ?)", (ids["dup2"], "2026-01-01"))
     cur.execute("INSERT INTO T_InventoryLog (Part_ID, Quantity, Inventory_Date) VALUES (?, 9, ?)", (ids["other"], "2026-01-01"))
-    cur.execute("INSERT INTO T_MTODocDetails (Part_ID, Requested_Qty) VALUES (?, 2)", (ids["dup"],))
-    cur.execute("INSERT INTO T_PurchaseDocDetails (Part_ID, Qty) VALUES (?, 3)", (ids["dup"],))
+    mto = cur.execute("SELECT MIN(ID) FROM T_MTODocs").fetchone()[0]
+    po = cur.execute("SELECT MIN(ID) FROM T_PurchasingDocs").fetchone()[0]
+    cur.execute("INSERT INTO T_MTODocDetails (MTODoc_ID, Part_ID, Requested_Qty) VALUES (?, ?, 2)", (mto, ids["dup"]))
+    cur.execute("INSERT INTO T_PurchaseDocDetails (PurchDoc_ID, Part_ID, Qty) VALUES (?, ?, 3)", (po, ids["dup"]))
     conn.close()
     return factory, ids
 
@@ -143,3 +145,25 @@ def test_switch_all_points_every_duplicate_at_the_oldest_row(acc):
     assert _uses(factory, ids["dup"]) == {} and _uses(factory, ids["dup2"]) == {}
     assert _uses(factory, ids["orig"])["T_InventoryLog"] == 2 and _uses(factory, ids["other"]) == {"T_InventoryLog": 1}
     assert pd.switch_all(factory=factory)["total"] == 0                           # nothing left to do
+
+
+def test_documents_endpoint_is_owner_only_and_returns_the_three_lists(monkeypatch):
+    assert TestClient(app).get(BASE + "/duplicates/1/documents").status_code == 401
+    import access_bridge_test
+    monkeypatch.setattr(access_bridge_test, "get_connection", lambda: type("C", (), {"close": lambda self: None})())
+    monkeypatch.setattr(pd, "documents", lambda conn, pid: {"purchasing": {"total": 1, "items": [{"doc_id": 5}]}, "mto": {"total": 0, "items": []}, "inventory": {"total": 0, "items": []}})
+    body = _authed().get(BASE + "/duplicates/7/documents").json()
+    assert body["purchasing"]["items"][0]["doc_id"] == 5 and set(body) == {"purchasing", "mto", "inventory"}
+
+
+def test_documents_lists_every_document_that_uses_the_part_newest_first(acc):
+    factory, ids = acc
+    conn = factory()
+    try:
+        got = pd.documents(conn, ids["dup"])
+        assert got["mto"]["total"] == 1 and got["mto"]["items"][0]["requested"] == 2
+        assert got["inventory"]["items"][0]["qty"] == 5 and got["inventory"]["total"] == 1
+        assert got["purchasing"]["total"] == 1 and got["purchasing"]["items"][0]["qty"] == 3
+        assert pd.documents(conn, ids["other"])["mto"]["total"] == 0
+    finally:
+        conn.close()

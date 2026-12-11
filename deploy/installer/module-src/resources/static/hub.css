@@ -555,3 +555,9 @@ html { scroll-behavior: smooth; }
 .pt-dups-table .pt-dup-orig td { background:rgba(46,125,50,.08); font-weight:600; }
 .pt-dups-table .pt-dup-diff { background:rgba(245,166,35,.22); }
 .pt-dups-done { padding:8px 10px; border-radius:7px; background:rgba(46,125,50,.12); }
+
+.pt-dup-docs td { background:rgba(0,0,0,.025); }
+.pt-dup-docs-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:14px; }
+.pt-dup-docs-sec h4 { margin:0 0 4px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+.pt-dup-docs-sec ul { margin:0; padding-left:16px; max-height:180px; overflow:auto; }
+.pt-dup-link { background:none; border:0; padding:2px 0; color:var(--brand, #0b4a8f); text-decoration:underline; cursor:pointer; text-align:left; font:inherit; }

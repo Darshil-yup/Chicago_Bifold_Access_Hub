@@ -184,6 +184,19 @@ def _switch(fn):
         raise _err(409, "not_duplicates", e.message)
 
 
+@router.get("/duplicates/{pid}/documents")
+def duplicate_documents(pid: int):
+    """The purchase documents, MTO documents and inventory count dates that use one part (read live from Access), so each can be opened."""
+    def read():
+        from access_bridge_test import get_connection
+        conn = get_connection()
+        try:
+            return pdup.documents(conn, pid)
+        finally:
+            conn.close()
+    return _run(read)
+
+
 @router.post("/duplicates/switch")
 def duplicates_switch(body: SwitchBody):
     """Point every purchase line, MTO line and inventory count of one duplicate at its original."""

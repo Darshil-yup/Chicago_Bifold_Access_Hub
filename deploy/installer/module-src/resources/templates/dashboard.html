@@ -5406,6 +5406,18 @@
     }).join("");
     document.getElementById("mto-note").textContent = rows.length + (mtoTotal > rows.length ? " newest of " + mtoTotal : "") + " document(s)";
   }
+  var mtoWant = null;                // a document another page asked to open
+  window.hubOpenMto = function (id) {
+    mtoWant = id; mtoStatus = "";
+    document.getElementById("mto-search").value = String(id);
+    Array.prototype.forEach.call(document.querySelectorAll("[data-mto-status]"), function (c) { c.classList.toggle("active", c.dataset.mtoStatus === ""); });
+    var firstTime = !loadedSections.mto;           // the first visit is loaded by showDetail (the search box is already set); later ones here
+    if (location.hash !== "#mto") location.hash = "#mto";
+    if (!firstTime) loadMto();
+  };
+  window.hubOpenInventory = function (day) {
+    if (location.hash === "#inventory") loadInventory(day); else { location.hash = "#inventory"; loadedSections.inventory = true; loadInventory(day); }
+  };
   async function loadMto() {
     var note = document.getElementById("mto-note");
     note.textContent = "loading…";
@@ -5417,6 +5429,11 @@
       mtoRows = d.rows || [];
       mtoTotal = d.total || 0;
       mtoRender();
+      if (mtoWant != null) {
+        var want = document.querySelector('#mto-rows tr.mto-row[data-id="' + mtoWant + '"]');
+        mtoWant = null;
+        if (want) { want.click(); want.scrollIntoView({ block: "center" }); }
+      }
     } catch (e) { note.textContent = "Could not load MTO documents."; }
   }
   (function () {

@@ -659,13 +659,50 @@
       tr.appendChild(td);
     });
     tr.appendChild(el("td", {}, c.discontinued ? "Yes" : "No"));
-    tr.appendChild(el("td", {}, usesText(c)));
+    var used = el("td", {}, usesText(c) + " ");
+    if (c.used_total) used.appendChild(btn("Documents", "btn sm ghost", function () { dupDocs(tr, c); }));
+    tr.appendChild(used);
     if (!original) first.appendChild(btn("Switch", "btn sm", function () {
       dialog("Switch " + c.cbf_part_no + " (entry " + c.id + ") to the original (entry " + g.original.id + ")?",
         ["Everything that uses this duplicate (" + usesText(c) + ") will use the original instead. This cannot be undone from here.", "The duplicate stays in the parts list, unused."],
         [["Cancel", null], ["Switch", function () { dupSwitch(c, g); }]]);
     }));
     return tr;
+  }
+  function dupLink(label, go) {
+    var a = btn(label, "pt-dup-link", function () { $("pt-dups-dialog").close(); go(); });
+    return a;
+  }
+  function dupSection(title, sec, make) {
+    var box = el("div", { "class": "pt-dup-docs-sec" });
+    box.appendChild(el("h4", {}, title + " (" + sec.total + ")"));
+    if (!sec.items.length) box.appendChild(el("p", { "class": "note" }, "None."));
+    var ul = el("ul");
+    sec.items.forEach(function (x) { var li = el("li"); li.appendChild(make(x)); ul.appendChild(li); });
+    box.appendChild(ul);
+    if (sec.total > sec.items.length) box.appendChild(el("p", { "class": "note" }, "Newest " + sec.items.length + " shown."));
+    return box;
+  }
+  function dupDocs(tr, c) {          // the documents that use this part, each one a link that opens it
+    var next = tr.nextElementSibling;
+    if (next && next.classList.contains("pt-dup-docs")) { next.remove(); return; }
+    var row = el("tr", { "class": "pt-dup-docs" }), td = el("td", { colspan: String(DUP_COLS.length + 3) }, "Loading...");
+    row.appendChild(td); tr.after(row);
+    api("GET", API + "/duplicates/" + c.id + "/documents").then(function (d) {
+      td.textContent = "";
+      var grid = el("div", { "class": "pt-dup-docs-grid" });
+      grid.appendChild(dupSection("Purchase documents", d.purchasing, function (x) {
+        return dupLink((x.doc_code || x.doc_type) + " " + x.doc_no + " · " + x.date + " · " + x.status + " · qty " + x.qty, function () { window.hubOpenPurchase(x.doc_id); });
+      }));
+      grid.appendChild(dupSection("MTO documents", d.mto, function (x) {
+        return dupLink("MTO " + x.doc_id + (x.job ? " · " + x.job : "") + " · " + x.date + " · " + (x.status === "Close" ? "Closed" : x.status) + " · asked " + x.requested + ", pulled " + x.pulled,
+          function () { window.hubOpenMto(x.doc_id); });
+      }));
+      grid.appendChild(dupSection("Inventory counts", d.inventory, function (x) {
+        return dupLink(x.date + " · counted " + x.qty + (x.lines > 1 ? " (" + x.lines + " lines)" : ""), function () { window.hubOpenInventory(x.date); });
+      }));
+      td.appendChild(grid);
+    }).catch(function (e) { td.textContent = errText(e, "Could not load the documents."); });
   }
   function dupSwitch(c, g) {
     api("POST", API + "/duplicates/switch", { duplicate_id: c.id, original_id: g.original.id })

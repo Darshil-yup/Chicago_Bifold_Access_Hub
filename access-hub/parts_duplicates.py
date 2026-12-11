@@ -125,3 +125,30 @@ def switch_all(*, factory: Optional[Callable] = None) -> dict:
         return {"switched": switched, "moved": totals, "total": sum(totals.values())}
     finally:
         conn.close()
+
+
+def documents(conn, pid: int, limit: int = 50) -> dict:
+    """Where one part is used, so the page can link to each document: purchase documents, MTO documents and inventory count dates (newest first).
+    No prices here. Each list is cut to `limit`; its `total` says how many there are."""
+    from mto_routes import _jobs
+    pid, cur = int(pid), conn.cursor()
+
+    def day(v):
+        return v.date().isoformat() if hasattr(v, "date") else (str(v)[:10] if v else "")
+    buy = [{"doc_id": r[0], "doc_code": r[1] or "", "doc_type": r[2] or "", "doc_no": r[3] or "", "date": day(r[4]), "status": r[5] or "", "qty": float(r[6] or 0)}
+           for r in cur.execute("SELECT h.[ID], t.[DocTypShortCode], t.[DocType], h.[Doc_No], h.[Created_Date], h.[DocStatus], SUM(d.[Qty]) "
+                                "FROM (T_PurchaseDocDetails AS d INNER JOIN T_PurchasingDocs AS h ON h.[ID] = d.[PurchDoc_ID]) "
+                                "INNER JOIN T_PurchaseDocType AS t ON t.[ID] = h.[DocType_ID] WHERE d.[Part_ID] = ? "
+                                "GROUP BY h.[ID], t.[DocTypShortCode], t.[DocType], h.[Doc_No], h.[Created_Date], h.[DocStatus] "
+                                "ORDER BY h.[Created_Date] DESC, h.[ID] DESC", (pid,)).fetchall()]
+    jobs = _jobs(cur)
+    mto = [{"doc_id": r[0], "job": jobs.get(int(r[1]) if r[1] is not None else -1, {}).get("job", ""), "date": day(r[2]), "status": r[3] or "Open",
+            "requested": int(r[4] or 0), "pulled": int(r[5] or 0)}
+           for r in cur.execute("SELECT m.[ID], m.[Project_ID], m.[Request_Date], m.[Doc_Status], SUM(d.[Requested_Qty]), SUM(d.[Pulled_Qty]) "
+                                "FROM T_MTODocDetails AS d INNER JOIN T_MTODocs AS m ON m.[ID] = d.[MTODoc_ID] WHERE d.[Part_ID] = ? "
+                                "GROUP BY m.[ID], m.[Project_ID], m.[Request_Date], m.[Doc_Status] ORDER BY m.[ID] DESC", (pid,)).fetchall()]
+    counts = [{"date": day(r[0]), "qty": int(r[1] or 0), "lines": int(r[2] or 0)}
+              for r in cur.execute("SELECT [Inventory_Date], SUM([Quantity]), COUNT(*) FROM T_InventoryLog WHERE [Part_ID] = ? "
+                                   "GROUP BY [Inventory_Date] ORDER BY [Inventory_Date] DESC", (pid,)).fetchall()]
+    cut = lambda rows: {"total": len(rows), "items": rows[:limit]}      # noqa: E731
+    return {"purchasing": cut(buy), "mto": cut(mto), "inventory": cut(counts)}

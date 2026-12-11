@@ -812,6 +812,8 @@
       st.loaded = false; $("pu-empty").hidden = false; $("pu-empty").textContent = "Could not load documents: " + errText(e, "the Hub did not answer.");
     });
   }
+  // Other pages (the Parts duplicates list) open a purchase document: go to Purchasing, then show that document's card.
+  window.hubOpenPurchase = function (id) { if (location.hash !== "#purchasing") location.hash = "#purchasing"; else show(); openCard(id, null); };
   window.addEventListener("hashchange", function () { if (location.hash === "#purchasing") show(); });
   if (location.hash === "#purchasing") show();
 })();
