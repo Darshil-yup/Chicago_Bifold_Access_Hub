@@ -105,6 +105,22 @@ def default_rows() -> list[dict]:
     return out
 
 
+def role_rows() -> list[dict]:
+    """The role names in the workbook's order, for T_Access_Roles in Access."""
+    return [{"role": r, "sort": i} for i, r in enumerate(ROLES, 1)]
+
+
+def module_rows() -> list[dict]:
+    """Every module and each permission that can be ticked on it, for T_Access_Modules in Access. scope: Self/Others or one yes/no."""
+    out, i = [], 0
+    for res, (label, perms) in RESOURCES.items():
+        for perm, plabel in perms:
+            i += 1
+            out.append({"resource": res, "module": label, "permission": perm, "permission_name": plabel,
+                        "scope": "Single" if res in SINGLE else "Self/Others", "sort": i})
+    return out
+
+
 def role_name(role: Optional[str]) -> str:
     return ROLE_ALIAS.get((role or "employee").strip().lower(), "Employee")
 

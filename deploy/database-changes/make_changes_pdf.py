@@ -93,6 +93,8 @@ PURPOSE = {
     "T_Followup_SendLog": ("Quotes", "One row per follow-up email sent"),
     "T_Timesheet_Weeks": ("Timesheet", "One row per worker per week: submitted, reopened, locked"),
     "T_Timesheet_AccessRoles": ("Timesheet", "Access levels by role (the client's permission workbook)"),
+    "T_Access_Roles": ("Timesheet", "Role names (Employee, Supervisor, ...)"),
+    "T_Access_Modules": ("Timesheet", "Modules and what can be ticked on each"),
     "T_Timesheet_AccessUsers": ("Timesheet", "Access changes for one worker"),
     "T_ContactDocAttachments": ("Contacts", "One row per document attached to a contact (the file is on the share; this row holds its path)"),
 }

@@ -136,6 +136,10 @@ TIMESHEET_WEEKS = "T_Timesheet_Weeks"
 #   T_Timesheet_AccessUsers  the changes an admin made for one worker
 ACCESS_ROLES = "T_Timesheet_AccessRoles"
 ACCESS_USERS = "T_Timesheet_AccessUsers"
+#   T_Access_Roles    the role names (Employee, Supervisor, ...); T_Access_Modules  every module and what can be ticked on it. The Hub fills both,
+#   so the tick marks in the two tables above can be read in Access with their names.
+ACCESS_ROLE_NAMES = "T_Access_Roles"
+ACCESS_MODULES = "T_Access_Modules"
 # Documents attached to a contact (the file itself sits in the folder T_Directory names for "Contact Doc Attachements").
 CONTACT_DOCS = "T_ContactDocAttachments"
 FOLLOWUP_LOG = "T_Followup_SendLog"      # one row per reminder email queued / sent / failed
@@ -1006,6 +1010,23 @@ def step_timesheet_access(conn, apply: bool, ctx) -> int:
         n += 1
     else:
         say(f"    ok      {ACCESS_USERS}")
+    if not table_exists(conn, ACCESS_ROLE_NAMES):
+        say(f"    {'CREATE ' if apply else 'would create'} {ACCESS_ROLE_NAMES}  (RoleName, SortOrder)")
+        if apply:
+            cur.execute(f"CREATE TABLE [{ACCESS_ROLE_NAMES}] (ID COUNTER CONSTRAINT PrimaryKey PRIMARY KEY, RoleName TEXT(30) NOT NULL, SortOrder INTEGER)")
+            cur.execute(f"CREATE UNIQUE INDEX idx_{ACCESS_ROLE_NAMES}_name ON [{ACCESS_ROLE_NAMES}] (RoleName)")
+        n += 1
+    else:
+        say(f"    ok      {ACCESS_ROLE_NAMES}")
+    if not table_exists(conn, ACCESS_MODULES):
+        say(f"    {'CREATE ' if apply else 'would create'} {ACCESS_MODULES}  (Resource, ModuleName, Permission, PermissionName, Scope, SortOrder)")
+        if apply:
+            cur.execute(f"CREATE TABLE [{ACCESS_MODULES}] (ID COUNTER CONSTRAINT PrimaryKey PRIMARY KEY, Resource TEXT(30) NOT NULL, ModuleName TEXT(60), "
+                        "Permission TEXT(30) NOT NULL, PermissionName TEXT(60), Scope TEXT(12), SortOrder INTEGER)")
+            cur.execute(f"CREATE UNIQUE INDEX idx_{ACCESS_MODULES}_key ON [{ACCESS_MODULES}] (Resource, Permission)")
+        n += 1
+    else:
+        say(f"    ok      {ACCESS_MODULES}")
     return n
 
 

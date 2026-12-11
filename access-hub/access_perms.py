@@ -22,6 +22,8 @@ from email_access import EmailConfigUnavailable
 
 logger = logging.getLogger("hub.access_perms")
 
+ROLE_NAMES_TABLE = "T_Access_Roles"
+MODULES_TABLE = "T_Access_Modules"
 ROLES_TABLE = "T_Timesheet_AccessRoles"
 USERS_TABLE = "T_Timesheet_AccessUsers"
 RECENT_SECONDS = 30
@@ -67,6 +69,32 @@ class AccessBackend:
         finally:
             conn.close()
 
+    def seed_lookups(self, roles: list, modules: list) -> int:
+        """Add the role names and modules Access does not have yet (never changes or removes a row). A table that is not there is skipped."""
+        conn = self._conn()
+        added = 0
+        try:
+            cur = conn.cursor()
+            for table, key_cols, rows, cols in (
+                    (ROLE_NAMES_TABLE, ("RoleName",), roles, (("RoleName", "role"), ("SortOrder", "sort"))),
+                    (MODULES_TABLE, ("Resource", "Permission"), modules,
+                     (("Resource", "resource"), ("ModuleName", "module"), ("Permission", "permission"), ("PermissionName", "permission_name"),
+                      ("Scope", "scope"), ("SortOrder", "sort")))):
+                try:
+                    have = {tuple((v or "") for v in r) for r in cur.execute(f"SELECT {', '.join(key_cols)} FROM {table}").fetchall()}
+                except Exception:  # noqa: BLE001 - the Database Changes tool has not made this table yet
+                    continue
+                keys = [dict(cols)[k] for k in key_cols]
+                for r in rows:
+                    if tuple(r[k] for k in keys) in have:
+                        continue
+                    cur.execute(f"INSERT INTO {table} ({', '.join(c for c, _k in cols)}) VALUES ({', '.join('?' for _ in cols)})", tuple(r[k] for _c, k in cols))
+                    added += 1
+            conn.commit()
+            return added
+        finally:
+            conn.close()
+
     def replace_user(self, employee: str, rows: list) -> None:
         conn = self._conn()
         try:
@@ -98,6 +126,13 @@ class MemoryBackend:
         if self.down:
             raise EmailConfigUnavailable("Access is not reachable")
         self.roles.extend(dict(r) for r in rows)
+
+    def seed_lookups(self, roles: list, modules: list) -> int:
+        if self.down:
+            raise EmailConfigUnavailable("Access is not reachable")
+        self.role_names = [dict(r) for r in roles]
+        self.modules = [dict(m) for m in modules]
+        return len(roles) + len(modules)
 
     def replace_user(self, employee: str, rows: list) -> None:
         if self.down:
@@ -172,6 +207,10 @@ def sync_cache() -> Optional[dict]:
         backend.seed_roles(rows)
         seeded = len(rows)
         snap = backend.read()
+    try:                                   # the names and modules behind the tick marks, so they read well in Access
+        backend.seed_lookups(access.role_rows(), access.module_rows())
+    except EmailConfigUnavailable as e:
+        logger.info("access-level names not written: %s", e)
     conn = _conn()
     try:
         with conn:

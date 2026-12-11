@@ -2354,6 +2354,7 @@
       </div>
       <button id="pt-add" type="button" class="btn">Add part</button>
       <button id="pt-hardware" type="button" class="btn" title="Open the customer price sheet for BiFold hardware (active Hardware parts that have a sales price)">Hardware price sheet</button>
+      <button id="pt-dups" type="button" class="btn pt-dups" title="Parts that share a part number with an older entry: compare them and switch their uses to the original">Duplicates<span class="pt-bubble" id="pt-dups-n" hidden aria-label="duplicate entries"></span></button>
       <button id="pt-export" type="button" class="btn" title="Download this list as CSV, Excel or PDF">Export &#9662;</button>
     </div>
     <div id="pt-notice" class="note" role="status" hidden></div>
@@ -2981,6 +2982,7 @@
 <!-- part card (built by parts.js; outside the page sections so it centres on the viewport) -->
 <div class="modal-bg" id="pt-modal-bg"><div class="modal" id="pt-modal" role="dialog" aria-modal="true" aria-labelledby="pt-title" tabindex="-1"></div></div>
     <dialog id="pt-dialog"></dialog>
+    <dialog id="pt-dups-dialog" class="pt-dups-dialog" aria-labelledby="pt-dups-title"></dialog>
 <!-- purchase document card (built by purchasing.js; outside the page sections so it centres on the viewport) -->
 <div class="modal-bg" id="pu-modal-bg"><div class="modal" id="pu-modal" role="dialog" aria-modal="true" aria-labelledby="pu-title" tabindex="-1"></div></div>
     <dialog id="pu-dialog"></dialog>

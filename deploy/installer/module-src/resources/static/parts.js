@@ -634,6 +634,80 @@
       return r.blob().then(function (b) { var u = URL.createObjectURL(b); if (w) w.location = u; else window.open(u, "_blank"); });
     }).catch(function (e) { if (w) w.close(); dialog("No price sheet", errText(e, "Could not make the price sheet."), [["OK", null]]); });
   });
+  /* ---------- duplicates: same part number on more than one row; the oldest row is the original ---------- */
+  var DUP_COLS = [["Part no", "cbf_part_no"], ["Vendor part no", "vendor_part_no"], ["Description", "part_description"], ["Type", "part_type"],
+                  ["Vendor", "vendor"], ["Finish", "finish"], ["List price", "list_purchase_price", "money"], ["Sales price", "sales_price", "money"]];
+  function dupBubble(n) { var b = $("pt-dups-n"); b.textContent = n > 99 ? "99+" : String(n); b.hidden = !n; }
+  function loadDupCount() {
+    return api("GET", API + "/duplicates/count").then(function (j) { dupBubble(j.count); }).catch(function () { /* the button works without the bubble */ });
+  }
+  function usesText(c) {
+    var k = Object.keys(c.uses || {});
+    return k.length ? k.map(function (a) { return c.uses[a] + " " + a; }).join(", ") : "not used";
+  }
+  function dupMovedText(r) {
+    var parts = Object.keys(r.moved || {}).map(function (t) { return r.moved[t] + " " + ({ T_PurchaseDocDetails: "purchase lines", T_MTODocDetails: "MTO lines", T_InventoryLog: "inventory counts" })[t]; });
+    return (r.total || 0) + " use" + (r.total === 1 ? "" : "s") + " switched (" + parts.join(", ") + ").";
+  }
+  function dupRow(c, original, g) {
+    var tr = el("tr", original ? { "class": "pt-dup-orig" } : {});
+    var first = el("td", {}, original ? "Original" : "Duplicate");
+    tr.appendChild(first);
+    DUP_COLS.forEach(function (col) {
+      var v = c[col[1]], td = el("td", col[2] ? { "class": "num" } : {}, col[2] === "money" ? money(v) : (v == null ? "" : String(v)));
+      if (!original && g.original[col[1]] !== c[col[1]]) td.classList.add("pt-dup-diff");     // a value that differs from the original's
+      tr.appendChild(td);
+    });
+    tr.appendChild(el("td", {}, c.discontinued ? "Yes" : "No"));
+    tr.appendChild(el("td", {}, usesText(c)));
+    if (!original) first.appendChild(btn("Switch", "btn sm", function () {
+      dialog("Switch " + c.cbf_part_no + " (entry " + c.id + ") to the original (entry " + g.original.id + ")?",
+        ["Everything that uses this duplicate (" + usesText(c) + ") will use the original instead. This cannot be undone from here.", "The duplicate stays in the parts list, unused."],
+        [["Cancel", null], ["Switch", function () { dupSwitch(c, g); }]]);
+    }));
+    return tr;
+  }
+  function dupSwitch(c, g) {
+    api("POST", API + "/duplicates/switch", { duplicate_id: c.id, original_id: g.original.id })
+      .then(function (r) { dupOpen(dupMovedText(r)); loadDupCount(); })
+      .catch(function (e) { dialog("Not switched", errText(e, "Nothing was changed."), [["OK", null]]); });
+  }
+  function dupSwitchAll(n) {
+    dialog("Switch all " + n + " duplicate" + (n === 1 ? "" : "s") + " to their originals?",
+      ["Every purchase line, MTO line and inventory count that uses a duplicate will use its original (the oldest entry with that part number) instead. This cannot be undone from here."],
+      [["Cancel", null], ["Switch all", function () {
+        api("POST", API + "/duplicates/switch-all", {})
+          .then(function (r) { dupOpen(r.switched + " duplicate" + (r.switched === 1 ? "" : "s") + " switched: " + dupMovedText(r)); loadDupCount(); })
+          .catch(function (e) { dialog("Not switched", errText(e, "Nothing was changed."), [["OK", null]]); });
+      }]]);
+  }
+  function dupOpen(message) {
+    var d = $("pt-dups-dialog");
+    api("GET", API + "/duplicates").then(function (j) {
+      d.textContent = "";
+      var head = el("div", { "class": "pt-dups-head" });
+      head.appendChild(el("h3", { id: "pt-dups-title" }, "Duplicate parts (" + j.count + ")"));
+      var tools = el("div", {});
+      if (j.count) tools.appendChild(btn("Switch all", "btn", function () { dupSwitchAll(j.count); }));
+      tools.appendChild(btn("Close", "btn ghost", function () { d.close(); }));
+      head.appendChild(tools);
+      d.appendChild(head);
+      d.appendChild(el("p", { "class": "note" }, "Each part number below is used by more than one entry. The oldest entry is the original. Changed values are highlighted. " + j.note));
+      if (message) d.appendChild(el("p", { "class": "pt-dups-done", role: "status" }, message));
+      if (!j.groups.length) d.appendChild(el("p", {}, "No duplicate parts."));
+      j.groups.forEach(function (g) {
+        var wrap = el("div", { "class": "tablewrap" }), table = el("table", { "class": "pt-dups-table" }), hr = el("tr");
+        ["", ].concat(DUP_COLS.map(function (c) { return c[0]; }), ["Discontinued", "Used in"]).forEach(function (h) { hr.appendChild(el("th", {}, h)); });
+        table.appendChild(el("thead")).appendChild(hr);
+        var body = el("tbody");
+        body.appendChild(dupRow(g.original, true, g));
+        g.duplicates.forEach(function (c) { body.appendChild(dupRow(c, false, g)); });
+        table.appendChild(body); wrap.appendChild(table); d.appendChild(wrap);
+      });
+      if (!d.open) d.showModal();
+    }).catch(function (e) { dialog("Duplicates unavailable", errText(e, "Could not load the duplicate parts."), [["OK", null]]); });
+  }
+  $("pt-dups").addEventListener("click", function () { dupOpen(""); });
   $("pt-tab-list").addEventListener("click", function () { setView("list"); });
   $("pt-tab-price").addEventListener("click", function () { setView("price"); });
   Array.prototype.forEach.call(document.querySelectorAll("#detail-parts th[data-sort]"), function (th) {
@@ -646,8 +720,9 @@
   }
   markSort();
   function show() {
-    if (st.loaded) { reload(); return; }
+    if (st.loaded) { reload(); loadDupCount(); return; }
     st.loaded = true;
+    loadDupCount();
     loadLookups().then(load).catch(function (e) {
       st.loaded = false; $("pt-empty").hidden = false; $("pt-empty").textContent = "Could not load parts: " + errText(e, "the Hub did not answer.");
     });

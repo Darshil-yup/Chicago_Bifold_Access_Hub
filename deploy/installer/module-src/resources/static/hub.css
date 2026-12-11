@@ -538,3 +538,20 @@ html { scroll-behavior: smooth; }
   .iv-pager { flex-direction:column; align-items:flex-start; }
   #iv-modal .iv-totals { max-width:none; }
 }
+
+
+/* parts: Duplicates button with its count bubble in the top left corner, and the comparison dialog */
+#detail-parts .pt-dups { position:relative; }
+#detail-parts .pt-dups .pt-bubble { position:absolute; top:-8px; left:-8px; min-width:20px; height:20px; padding:0 5px; box-sizing:border-box; border-radius:10px;
+  background:var(--danger, #c62828); color:#fff; font:600 11px/20px var(--font-ui, system-ui); text-align:center; pointer-events:none; }
+.pt-dups-dialog { width:min(1240px, 96vw); max-height:90vh; overflow:auto; border:1px solid var(--border-strong, #bbb); border-radius:10px; padding:16px 18px; }
+.pt-dups-dialog::backdrop { background:rgba(0,0,0,.45); }
+.pt-dups-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.pt-dups-head h3 { margin:0; }
+.pt-dups-head > div { display:flex; gap:8px; }
+.pt-dups-table { width:100%; margin-bottom:12px; font-size:12.5px; }
+.pt-dups-table td:first-child { white-space:nowrap; }
+.pt-dups-table td:first-child .btn { display:block; margin-top:6px; }
+.pt-dups-table .pt-dup-orig td { background:rgba(46,125,50,.08); font-weight:600; }
+.pt-dups-table .pt-dup-diff { background:rgba(245,166,35,.22); }
+.pt-dups-done { padding:8px 10px; border-radius:7px; background:rgba(46,125,50,.12); }

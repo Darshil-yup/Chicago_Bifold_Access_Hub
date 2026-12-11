@@ -17,6 +17,7 @@ import module_access
 import part_documents as pdoc
 import part_pictures as pp
 import parts_access as pa
+import parts_duplicates as pdup
 import parts_rules as rules
 from email_access import EmailConfigUnavailable
 from mirror.store import mirror_store
@@ -124,6 +125,75 @@ def lookups():
     look = _lookups()
     return {**look, "finishes": st.get_finishes(), "synced_at": st.get_meta("parts_synced_at"),
             "finishes_error": st.get_meta("finishes_error") or None}
+
+
+# -- duplicates (same CBF part number on more than one row; the oldest row is the original) -----------------------------------
+
+def _all_cards() -> list:
+    st, out, page = mirror_store(), [], 1
+    while True:
+        res = st.list_part_cards(discontinued="all", page=page, page_size=5000)
+        out += res["items"]
+        if len(out) >= res["total"] or not res["items"]:
+            return out
+        page += 1
+
+
+@router.get("/duplicates/count")
+def duplicates_count():
+    """The number on the Duplicates button: duplicate entries (originals not counted), from the Hub's copy so it costs nothing."""
+    return {"count": pdup.count(_all_cards())}
+
+
+@router.get("/duplicates")
+def duplicates():
+    """Each duplicated part number with its original and its duplicates side by side, and how many lines of each area use every row (live from Access)."""
+    groups = pdup.group_rows(_all_cards())
+    ids = [int(r["id"]) for g in groups for r in [g["original"], *g["duplicates"]]]
+    used = _run(lambda: _usage(ids)) if ids else {}
+
+    def card(r):
+        u = used.get(int(r["id"]), {})
+        return {**{k: r.get(k) for k in ("id", "cbf_part_no", "vendor_part_no", "manufacturer_part_no", "part_description", "part_type", "vendor",
+                                         "finish", "list_purchase_price", "sales_price", "discontinued", "date_created", "date_modified")},
+                "uses": {pdup.AREAS[t]: n for t, n in u.items()}, "used_total": sum(u.values())}
+    return {"count": sum(len(g["duplicates"]) for g in groups), "areas": list(pdup.AREAS.values()),
+            "groups": [{"cbf": g["cbf"], "original": card(g["original"]), "duplicates": [card(d) for d in g["duplicates"]]} for g in groups],
+            "note": "Invoice lines hold text, not a part, so there is nothing to switch on invoices."}
+
+
+def _usage(ids):
+    from access_bridge_test import get_connection
+    conn = get_connection()
+    try:
+        return pdup.usage(conn, ids)
+    finally:
+        conn.close()
+
+
+class SwitchBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    duplicate_id: int
+    original_id: int
+
+
+def _switch(fn):
+    try:
+        return _run(fn)
+    except pdup.SwitchError as e:
+        raise _err(409, "not_duplicates", e.message)
+
+
+@router.post("/duplicates/switch")
+def duplicates_switch(body: SwitchBody):
+    """Point every purchase line, MTO line and inventory count of one duplicate at its original."""
+    return _switch(lambda: pdup.switch(body.duplicate_id, body.original_id))
+
+
+@router.post("/duplicates/switch-all")
+def duplicates_switch_all():
+    """Do that for every duplicate in the parts list."""
+    return _switch(pdup.switch_all)
 
 
 @router.get("/next-number")
