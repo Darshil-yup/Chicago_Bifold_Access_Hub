@@ -1785,6 +1785,38 @@
   </div>
   </section>
 
+  <!-- ── MTO (material take-off), read-only, below Inventory. Read live from Access; loaded on demand. ─────────── -->
+  <section class="hub-detail" data-anchor="mto" id="detail-mto" hidden>
+  <div class="sec-head" id="mto">
+    <h2>MTO</h2>
+    <span class="note">Material take-offs: what each job asked for and what was pulled.</span>
+    <span class="source-tag access" title="Read live from the Access tables T_MTODocs and T_MTODocDetails.">
+      <span class="src-kind">Access</span>T_MTODocs</span>
+  </div>
+  <div class="panel">
+    <div class="body">
+      <div class="toolbar" style="margin-bottom:10px;">
+        <button class="chip active" data-mto-status="">All</button>
+        <button class="chip" data-mto-status="Open">Open</button>
+        <button class="chip" data-mto-status="Close">Closed</button>
+        <input type="search" id="mto-search" placeholder="Search job, quote no., person, notes…" autocomplete="off"
+               style="padding:6px 10px;border:1px solid var(--border-strong);border-radius:7px;min-width:min(330px,100%);">
+        <span class="note" id="mto-note"></span>
+      </div>
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr><th>MTO</th><th>Job</th><th>Customer</th><th>Requested</th><th>By</th><th>Pulled</th><th>By</th>
+                <th style="text-align:right;">Lines</th><th style="text-align:right;">Asked</th><th style="text-align:right;">Pulled</th><th>Status</th></tr>
+          </thead>
+          <tbody id="mto-rows"></tbody>
+        </table>
+      </div>
+      <div class="empty" id="mto-empty" hidden>No MTO documents match.</div>
+    </div>
+  </div>
+  </section>
+
   <!-- ── notifications: worker change requests awaiting review ─────────── -->
   <section class="hub-detail" data-anchor="notifications" id="detail-notifications" hidden>
   <div class="sec-head" id="notifications">
@@ -5358,6 +5390,70 @@
     }
   }
 
+  // ── MTO: read-only list; click a document to see its lines and files under the row ──
+  var mtoRows = [], mtoStatus = "", mtoTotal = 0;
+  function mtoRender() {
+    var rows = mtoRows;
+    document.getElementById("mto-empty").hidden = rows.length > 0;
+    document.getElementById("mto-rows").innerHTML = rows.map(function (r) {
+      return "<tr class=\"mto-row\" data-id=\"" + r.id + "\" tabindex=\"0\" title=\"Click to show the lines\"><td class=\"mono\"><span class=\"inv-chev\">&#9656;</span> " + r.id + "</td>" +
+        "<td>" + esc(r.job) + (r.inquiry_no ? " <span class=\"note\">" + esc(r.inquiry_no) + "</span>" : "") + "</td><td>" + esc(r.customer) + "</td>" +
+        "<td>" + esc(r.request_date) + "</td><td>" + esc(r.requested_by) + "</td><td>" + esc(r.pulled_date) + "</td><td>" + esc(r.pulled_by) + "</td>" +
+        "<td class=\"num\" style=\"text-align:right\">" + r.lines + "</td><td class=\"num\" style=\"text-align:right\">" + r.requested_qty + "</td>" +
+        "<td class=\"num\" style=\"text-align:right\">" + r.pulled_qty + "</td><td>" + esc(r.status === "Close" ? "Closed" : r.status) + "</td></tr>";
+    }).join("");
+    document.getElementById("mto-note").textContent = rows.length + (mtoTotal > rows.length ? " newest of " + mtoTotal : "") + " document(s)";
+  }
+  async function loadMto() {
+    var note = document.getElementById("mto-note");
+    note.textContent = "loading…";
+    try {
+      var q = (document.getElementById("mto-search").value || "").trim();
+      var r = await fetch("/api/dashboard/mto?status=" + encodeURIComponent(mtoStatus) + "&q=" + encodeURIComponent(q));
+      var d = await r.json();
+      if (!r.ok) { note.textContent = (d.detail && d.detail.message) || "MTO is unavailable."; return; }
+      mtoRows = d.rows || [];
+      mtoTotal = d.total || 0;
+      mtoRender();
+    } catch (e) { note.textContent = "Could not load MTO documents."; }
+  }
+  (function () {
+    var box = document.getElementById("mto-search"), t = null, body = document.getElementById("mto-rows");
+    box.addEventListener("input", function () { clearTimeout(t); t = setTimeout(loadMto, 300); });
+    box.addEventListener("keydown", function (e) { if (e.key === "Escape") { box.value = ""; loadMto(); } });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-mto-status]"), function (b) {
+      b.addEventListener("click", function () {
+        mtoStatus = b.dataset.mtoStatus;
+        Array.prototype.forEach.call(document.querySelectorAll("[data-mto-status]"), function (c) { c.classList.toggle("active", c === b); });
+        loadMto();
+      });
+    });
+    async function toggle(tr) {
+      var next = tr.nextElementSibling;
+      if (next && next.classList.contains("mto-detail")) { next.remove(); tr.classList.remove("open"); return; }
+      tr.classList.add("open");
+      var row = document.createElement("tr");
+      row.className = "mto-detail";
+      row.innerHTML = "<td colspan=\"11\"><span class=\"note\">loading…</span></td>";
+      tr.after(row);
+      try {
+        var r = await fetch("/api/dashboard/mto/" + tr.dataset.id), d = await r.json();
+        if (!r.ok) throw new Error();
+        var lines = d.lines.map(function (l) {
+          return "<tr><td>" + esc(String(l.item == null ? "" : l.item)) + "</td><td class=\"mono\">" + esc(l.part) + "</td><td>" + esc(l.description) + "</td><td>" + esc(l.size) + "</td>" +
+            "<td class=\"num\" style=\"text-align:right\">" + esc(String(l.requested == null ? "" : l.requested)) + "</td><td class=\"num\" style=\"text-align:right\">" + esc(String(l.pulled == null ? "" : l.pulled)) + "</td>" +
+            "<td>" + esc(l.uom) + "</td><td>" + esc(l.pulled_date) + "</td><td>" + esc(l.pulled_by) + "</td><td>" + esc(l.notes) + "</td></tr>";
+        }).join("");
+        var files = d.files.length ? "<p class=\"note\">Files: " + d.files.map(function (f) { return esc(f.name); }).join(", ") + "</p>" : "";
+        row.innerHTML = "<td colspan=\"11\">" + (d.notes ? "<p class=\"note\">" + esc(d.notes) + "</p>" : "") +
+          "<table><thead><tr><th>#</th><th>Part</th><th>Description</th><th>Size</th><th style=\"text-align:right\">Asked</th><th style=\"text-align:right\">Pulled</th><th>UOM</th><th>Pulled on</th><th>Pulled by</th><th>Notes</th></tr></thead><tbody>" +
+          (lines || "<tr><td colspan=\"10\" class=\"note\">No lines on this document.</td></tr>") + "</tbody></table>" + files + "</td>";
+      } catch (e) { row.innerHTML = "<td colspan=\"11\"><span class=\"note\">Could not load this document.</span></td>"; }
+    }
+    body.addEventListener("click", function (e) { var tr = e.target.closest("tr.mto-row"); if (tr) toggle(tr); });
+    body.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { var tr = e.target.closest("tr.mto-row"); if (tr) { e.preventDefault(); toggle(tr); } } });
+  })();
+
   // Click a part to open its picture under the row (click again to close).
   (function () {
     var body = document.getElementById("inv-rows");
@@ -6253,7 +6349,7 @@
   // through to Overview, where the queue table lives permanently.
   var HASH_TO_SECTION = {
     timesheets: "timesheets", projects: "projects", clock: "clock",
-    inventory: "inventory", appusers: "users", notifications: "notifications",
+    inventory: "inventory", mto: "mto", appusers: "users", notifications: "notifications",
     email: "email", inquiries: "inquiries", contacts: "contacts", parts: "parts", purchasing: "purchasing",
     invoices: "invoices"
   };
@@ -6287,6 +6383,7 @@
     projects:      ["Projects", "Jobs, job hours and project status"],
     clock:         ["Clock", "Punches, and who is on the clock"],
     inventory:     ["Inventory", "Parts and stock on hand"],
+    mto:           ["MTO", "Material take-offs: what each job asked for and what was pulled"],
     contacts:      ["Contacts", "Customers, suppliers and other contacts"],
     parts:         ["Parts", "Part list, part cards and the price list"],
     purchasing:    ["Purchasing", "Purchase orders, quote requests and vendor documents"],
@@ -6407,6 +6504,9 @@
     } else if (key === "inventory" && !loadedSections.inventory) {
       loadedSections.inventory = true;
       loadInventory();
+    } else if (key === "mto" && !loadedSections.mto) {
+      loadedSections.mto = true;
+      loadMto();
     } else if (key === "users" && !loadedSections.users) {
       loadedSections.users = true;
       loadAppUsers();
@@ -9172,6 +9272,8 @@
         loadClock();
       } else if (key === "inventory") {
         loadInventory(document.getElementById("inv-date").value);
+      } else if (key === "mto") {
+        loadMto();
       } else if (key === "users") {
         loadAppUsers(); loadWorkers();
       } else if (key === "notifications") {

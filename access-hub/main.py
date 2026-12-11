@@ -67,6 +67,7 @@ from job_routes import router as job_router
 from contact_routes import router as contact_router
 from part_routes import router as part_router
 from purchasing_routes import router as purchasing_router
+from mto_routes import router as mto_router
 from invoice_routes import router as invoice_router
 from pto_routes import router as pto_router
 from quote_response_routes import router as quote_response_router
@@ -326,6 +327,7 @@ app.include_router(job_router)
 app.include_router(contact_router)
 app.include_router(part_router)
 app.include_router(purchasing_router)
+app.include_router(mto_router)
 app.include_router(invoice_router)
 app.include_router(pto_router)
 app.include_router(quote_response_router)
