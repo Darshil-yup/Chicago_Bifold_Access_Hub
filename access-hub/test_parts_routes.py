@@ -219,3 +219,17 @@ def test_price_history_empty_missing_part_and_access_down(env):
     assert client.get(f"{BASE}/999/price-history").status_code == 404
     mem.down = True
     assert client.get(f"{BASE}/{pid}/price-history").status_code == 503
+
+
+def test_priced_filter_and_facets_narrow_with_the_other_filters(env):
+    store, _, _ = env
+    _seed_prices(store)
+    assert client.get(f"{BASE}", params={"priced": "true"}).json()["total"] == 1       # only the part with a price
+    assert client.get(f"{BASE}", params={"priced": "false"}).json()["total"] == 2
+    assert client.get(f"{BASE}/price-list", params={"priced": "true"}).json()["total"] == 1
+    f = client.get(f"{BASE}/facets", params={"q": "CBF-1101"}).json()                   # a part number leaves only its own vendor and type
+    assert f["vendors"] == [93] and f["types"] == [4]
+    both = client.get(f"{BASE}/facets").json()
+    assert both["vendors"] == [7, 93] and both["types"] == [3, 4]
+    assert client.get(f"{BASE}/facets", params={"vendor_id": 93}).json()["vendors"] == [7, 93]   # a list ignores its own filter
+    assert client.get(f"{BASE}/facets", params={"vendor_id": 93}).json()["types"] == [4]

@@ -5,8 +5,8 @@ from fastapi.testclient import TestClient
 from main import app
 
 client = TestClient(app)
-IDS = ["detail-parts", "pt-search", "pt-type", "pt-vendor", "pt-finish", "pt-disc", "pt-add", "pt-tab-list", "pt-tab-price", "pt-chips",
-       "pt-rows", "pt-count", "pt-prev", "pt-next", "pt-empty", "pt-notice", "pt-price-view", "pt-price-rows", "pt-export",
+IDS = ["detail-parts", "pt-search", "pt-type", "pt-vendor", "pt-finish", "pt-disc", "pt-add", "pt-pricing", "pt-priced", "pt-chips",
+       "pt-rows", "pt-count", "pt-prev", "pt-next", "pt-empty", "pt-notice", "pt-export",
        "pt-modal-bg", "pt-modal", "pt-dialog"]
 
 

@@ -561,3 +561,14 @@ html { scroll-behavior: smooth; }
 .pt-dup-docs-sec h4 { margin:0 0 4px; font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
 .pt-dup-docs-sec ul { margin:0; padding-left:16px; max-height:180px; overflow:auto; }
 .pt-dup-link { background:none; border:0; padding:2px 0; color:var(--brand, #0b4a8f); text-decoration:underline; cursor:pointer; text-align:left; font:inherit; }
+
+.pt-price-col { display:none; }
+.pt-pricing .pt-price-col { display:table-cell; text-align:right; white-space:nowrap; }
+.pt-switch { display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:600; cursor:pointer; user-select:none; }
+.pt-switch input { position:absolute; opacity:0; width:1px; height:1px; }
+.pt-track { position:relative; width:34px; height:20px; border-radius:999px; background:var(--border-strong, #b6bcc6); transition:background .15s; flex:none; }
+.pt-track::after { content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; transition:transform .15s; }
+.pt-switch input:checked + .pt-track { background:var(--brand, #0b4a8f); }
+.pt-switch input:checked + .pt-track::after { transform:translateX(14px); }
+.pt-switch input:focus-visible + .pt-track { outline:2px solid var(--brand, #0b4a8f); outline-offset:2px; }
+@media (prefers-reduced-motion: reduce) { .pt-track, .pt-track::after { transition:none; } }

@@ -578,8 +578,10 @@ class MirrorStore:
         return self._part_out(r) if r else None
 
     @staticmethod
-    def _part_where(q, part_type_id, vendor_id, finish_id, cbf, vendor_part, description, discontinued) -> tuple:
+    def _part_where(q, part_type_id, vendor_id, finish_id, cbf, vendor_part, description, discontinued, priced=False) -> tuple:
         where, args = [], []
+        if priced:       # only parts that have a purchase price or a sales price
+            where.append("(COALESCE(p.purchase_price, 0) > 0 OR COALESCE(p.sales_price, 0) > 0)")
         like = MirrorStore._like
         for word in (q or "").lower().split():
             where.append("p.search_text LIKE ? ESCAPE '\\'")
@@ -600,8 +602,8 @@ class MirrorStore:
 
     def list_part_cards(self, q: str = "", part_type_id=None, vendor_id=None, finish_id=None, cbf: str = "", vendor_part: str = "",
                         description: str = "", discontinued: str = "no", sort: str = "cbf", desc: bool = False, page: int = 1,
-                        page_size: int = 50) -> dict:
-        where, args = self._part_where(q, part_type_id, vendor_id, finish_id, cbf, vendor_part, description, discontinued)
+                        page_size: int = 50, priced: bool = False) -> dict:
+        where, args = self._part_where(q, part_type_id, vendor_id, finish_id, cbf, vendor_part, description, discontinued, priced)
         order = _PART_SORTS.get(sort, _PART_SORTS["cbf"])
         page, page_size = max(1, int(page)), max(1, min(int(page_size), 5000))
         with self._lock:
@@ -611,14 +613,28 @@ class MirrorStore:
         return {"items": [self._part_out(r) for r in rows], "total": total}
 
     def part_type_counts(self, q: str = "", part_type_id=None, vendor_id=None, finish_id=None, cbf: str = "", vendor_part: str = "",
-                         description: str = "", discontinued: str = "no") -> list:
+                         description: str = "", discontinued: str = "no", priced: bool = False) -> list:
         """Parts per type for the filters (the type filter itself is ignored so the chips always show every type)."""
-        where, args = self._part_where(q, None, vendor_id, finish_id, cbf, vendor_part, description, discontinued)
+        where, args = self._part_where(q, None, vendor_id, finish_id, cbf, vendor_part, description, discontinued, priced)
         with self._lock:
             rows = self._conn.execute(f"SELECT p.part_type_id AS i, p.part_type AS t, COUNT(*) AS n FROM part_cards p{where} "
                                       "GROUP BY p.part_type_id, p.part_type", args).fetchall()
         out = [{"part_type_id": r["i"], "part_type": r["t"] or "No type", "count": r["n"]} for r in rows]
         out.sort(key=lambda g: (-g["count"], g["part_type"].lower()))
+        return out
+
+    def part_facets(self, q: str = "", part_type_id=None, vendor_id=None, finish_id=None, cbf: str = "", vendor_part: str = "",
+                    description: str = "", discontinued: str = "no", priced: bool = False) -> dict:
+        """The vendor, finish and type ids that still have parts under the other filters. Each list ignores its own filter, so the
+        chosen value stays in its list and the person can still switch to a sibling."""
+        out = {}
+        for key, col, own in (("vendors", "vendor_id", "vendor_id"), ("finishes", "finish_id", "finish_id"), ("types", "part_type_id", "part_type_id")):
+            args = dict(part_type_id=part_type_id, vendor_id=vendor_id, finish_id=finish_id)
+            args[own] = None
+            where, a = self._part_where(q, args["part_type_id"], args["vendor_id"], args["finish_id"], cbf, vendor_part, description, discontinued, priced)
+            with self._lock:
+                rows = self._conn.execute(f"SELECT DISTINCT p.{col} FROM part_cards p{where}", a).fetchall()
+            out[key] = sorted(r[0] for r in rows if r[0] is not None)
         return out
 
     def replace_finishes(self, rows: Iterable[dict]) -> int:

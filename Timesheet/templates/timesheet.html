@@ -2318,13 +2318,19 @@
       const remind = shouldRemindSubmit({ friday: isSubmitReminderDay(new Date()), own, status: sh.status,
         weekStart: state.weekStart, currentWeek: state.ref && state.ref.current_week, canSubmit: sh.can_submit });
       if (remind) b.classList.add("remind");
-      let armed = null;
+      // The armed state lives outside this function: the page re-reads the week every 20 seconds and rebuilds this bar, which used to
+      // forget the first press, so the second press only armed the button again and nothing was ever submitted.
+      const armedText = "Press again to submit — this locks the week";
+      const armedNow = () => soArmed.key === state.viewing + "|" + state.weekStart && Date.now() < soArmed.until;
+      if (armedNow()) b.textContent = armedText;
       b.addEventListener("click", () => {
-        if (armed) { clearTimeout(armed); armed = null; return soAct("submit"); }
-        b.textContent = "Press again to submit — this locks the week";
-        armed = setTimeout(() => { armed = null; b.textContent = "Submit week" + name; }, 5000);
+        if (armedNow()) { soArmed.until = 0; b.disabled = true; b.textContent = "Submitting..."; return soAct("submit"); }
+        soArmed = { key: state.viewing + "|" + state.weekStart, until: Date.now() + 8000 };
+        b.textContent = armedText;
+        setTimeout(() => { if (!armedNow() && b.isConnected && !b.disabled) b.textContent = "Submit week" + name; }, 8100);
       });
       bar.append(b);
+      if (soError) bar.append(el("span", { class: "sonote", style: "color:#b91c1c;font-weight:600", text: soError }));
       if (remind) bar.append(el("span", { class: "sonote remind-hint", text: "It's " + reminderDayName(new Date()) + ": remember to submit your week." }));
     }
     if (isElevatedUser()) {
@@ -2335,12 +2341,21 @@
     if (open && !sh.can_submit && sh.submit_hint) bar.append(el("span", { class: "sonote", text: sh.submit_hint }));
   }
 
+  let soArmed = { key: "", until: 0 }, soError = "";
   async function soAct(action, noteText) {
+    soError = "";
+    if (action === "submit" && isDirty()) {       // the server submits what is saved, so unsaved hours would be left out
+      soError = "You have unsaved changes. Press Save timesheet first, then submit the week.";
+      note(soError, "bad"); return renderSignoff();
+    }
     try {
       await call("/week/" + action, { method: "POST", body: JSON.stringify({ employee: state.viewing, week_start: state.weekStart, note: noteText || null }) });
       await loadWeek();
       note({ submit: "Week submitted and locked. Nothing more to do.", unlock: "Week reopened for editing.", lock: "Week locked." }[action] || "Done.", "ok");
-    } catch (e) { note(e.message, "bad"); }
+    } catch (e) {
+      soError = e.message || "The week could not be submitted.";    // shown next to the button too: the notes line can be out of sight
+      note(soError, "bad"); renderSignoff();
+    }
   }
 
   // Submissions tab: every worker's state for the week (nothing to approve), with Open, Submit for them and Reopen.

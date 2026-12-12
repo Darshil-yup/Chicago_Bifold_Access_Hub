@@ -103,20 +103,27 @@ def _run(fn, pid: Optional[int] = None):
         raise
 
 
-def _filters(q, part_type_id, vendor_id, finish_id, cbf, vendor_part, description, discontinued) -> dict:
+def _filters(q, part_type_id, vendor_id, finish_id, cbf, vendor_part, description, discontinued, priced=False) -> dict:
     return dict(q=q, part_type_id=part_type_id, vendor_id=vendor_id, finish_id=finish_id, cbf=cbf, vendor_part=vendor_part,
-                description=description, discontinued=discontinued)
+                description=description, discontinued=discontinued, priced=priced)
 
 
 @router.get("")
 def list_parts(q: str = "", part_type_id: Optional[int] = None, vendor_id: Optional[int] = None, finish_id: Optional[int] = None,
                cbf: str = "", vendor_part: str = "", description: str = "", discontinued: str = DISC, sort: str = "cbf",
-               desc: bool = False, page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=2000)):
+               desc: bool = False, page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=2000), priced: bool = False):
     st = mirror_store()
-    f = _filters(q, part_type_id, vendor_id, finish_id, cbf, vendor_part, description, discontinued)
+    f = _filters(q, part_type_id, vendor_id, finish_id, cbf, vendor_part, description, discontinued, priced)
     res = st.list_part_cards(**f, sort=sort, desc=desc, page=page, page_size=page_size)
     return {"items": res["items"], "total": res["total"], "page": page, "page_size": page_size, "counts": st.part_type_counts(**f),
             "synced_at": st.get_meta("parts_synced_at")}
+
+
+@router.get("/facets")
+def facets(q: str = "", part_type_id: Optional[int] = None, vendor_id: Optional[int] = None, finish_id: Optional[int] = None,
+           cbf: str = "", vendor_part: str = "", description: str = "", discontinued: str = DISC, priced: bool = False):
+    """Which vendors, finishes and types still have parts under the other filters, so the three lists can shrink as the search narrows."""
+    return mirror_store().part_facets(**_filters(q, part_type_id, vendor_id, finish_id, cbf, vendor_part, description, discontinued, priced))
 
 
 @router.get("/lookups")
@@ -232,9 +239,9 @@ def _price_row(r: dict) -> dict:
 @router.get("/price-list")
 def price_list(q: str = "", part_type_id: Optional[int] = None, vendor_id: Optional[int] = None, finish_id: Optional[int] = None,
                cbf: str = "", vendor_part: str = "", description: str = "", discontinued: str = DISC, sort: str = "cbf",
-               desc: bool = False, page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200)):
+               desc: bool = False, page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=200), priced: bool = False):
     st = mirror_store()
-    f = _filters(q, part_type_id, vendor_id, finish_id, cbf, vendor_part, description, discontinued)
+    f = _filters(q, part_type_id, vendor_id, finish_id, cbf, vendor_part, description, discontinued, priced)
     res = st.list_part_cards(**f, sort=sort, desc=desc, page=page, page_size=page_size)
     return {"items": [_price_row(r) for r in res["items"]], "total": res["total"], "page": page, "page_size": page_size,
             "synced_at": st.get_meta("parts_synced_at")}
@@ -242,13 +249,14 @@ def price_list(q: str = "", part_type_id: Optional[int] = None, vendor_id: Optio
 
 @router.get("/price-list/export")
 def price_list_export(q: str = "", part_type_id: Optional[int] = None, vendor_id: Optional[int] = None, finish_id: Optional[int] = None,
-                      cbf: str = "", vendor_part: str = "", description: str = "", discontinued: str = DISC, format: str = Query("csv"), view: str = "price"):
+                      cbf: str = "", vendor_part: str = "", description: str = "", discontinued: str = DISC, format: str = Query("csv"), view: str = "price",
+                      priced: bool = False):
     import export_formats as ef
     fmt = (format or "csv").strip().lower()
     if fmt not in ef.FORMATS:
         raise HTTPException(status_code=400, detail=f"Unknown export format '{format}'. Use csv, xlsx or pdf.")
     st, rows, page = mirror_store(), [], 1
-    f = _filters(q, part_type_id, vendor_id, finish_id, cbf, vendor_part, description, discontinued)
+    f = _filters(q, part_type_id, vendor_id, finish_id, cbf, vendor_part, description, discontinued, priced)
     while True:
         res = st.list_part_cards(**f, page=page, page_size=1000)
         rows += [_price_row(r) for r in res["items"]]

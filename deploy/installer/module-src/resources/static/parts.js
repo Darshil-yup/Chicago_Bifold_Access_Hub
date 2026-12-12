@@ -2,7 +2,7 @@
 (function () {
   var API = "/api/dashboard/parts";
   var $ = function (id) { return document.getElementById(id); };
-  var st = { page: 1, size: 2000, sort: "cbf", desc: false, view: "list", look: null, loaded: false, cur: null, initial: "" };
+  var st = { page: 1, size: 2000, sort: "cbf", desc: false, look: null, loaded: false, cur: null, initial: "" };
   var GROUPS = [
     ["Details", [["cbf_part_no", "CBF part no", "number"], ["part_type_id", "Type", "type"], ["vendor_id", "Vendor", "vendor"],
                  ["vendor_part_no", "Vendor part no"], ["manufacturer_part_no", "Manufacturer part no"], ["finish_id", "Finish", "finish"],
@@ -50,6 +50,7 @@
       if ($(m[0]).value) p.set(m[1], $(m[0]).value);
     });
     p.set("discontinued", $("pt-disc").value || "no");
+    if ($("pt-pricing").checked && $("pt-priced").value) p.set("priced", "true");
     return p;
   }
   function qs() {
@@ -129,6 +130,7 @@
         if (p.duplicate_number) no.appendChild(el("span", { "class": "pt-dup", title: "Another part has the same number" }, "duplicate"));
         tr.appendChild(no);
         [p.part_type, p.vendor, p.vendor_part_no, p.finish, p.part_description].forEach(function (v) { tr.appendChild(el("td", {}, v || "")); });
+        [p.purchase_price, p.sales_price].forEach(function (v) { tr.appendChild(el("td", { "class": "pt-price-col" }, money(v))); });
         tr.addEventListener("click", function () { openCard(p.id, tr); });
         tr.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); openCard(p.id, tr); } });
         body.appendChild(tr);
@@ -141,32 +143,28 @@
       if (window.queueSticky) window.queueSticky();
     });
   }
-  function loadPrice(page, acc) {
-    page = page || 1; acc = acc || [];
-    var p = filters(); p.set("page", page); p.set("page_size", 200);
-    return api("GET", API + "/price-list?" + p.toString()).then(function (r) {
-      acc = acc.concat(r.items || []);
-      if ((r.items || []).length && acc.length < r.total && page < 50) return loadPrice(page + 1, acc);
-      var body = $("pt-price-rows"); body.textContent = "";
-      acc.forEach(function (x, i) {
-        var tr = el("tr", {});
-        tr.appendChild(el("td", { "class": "rs" }, String(i + 1)));
-        [x.part_type, x.vendor, x.cbf_part_no, x.vendor_part_no, x.finish, x.part_description].forEach(function (v) { tr.appendChild(el("td", {}, v || "")); });
-        [x.purchase_price, x.sales_price].forEach(function (v) { tr.appendChild(el("td", { style: "text-align:right" }, money(v))); });
-        body.appendChild(tr);
+  // The three lists only offer what still has parts under the other filters (a part number typed in leaves only its vendors and finishes).
+  function applyFacets() {
+    var seq = st.facetSeq = (st.facetSeq || 0) + 1;
+    return api("GET", API + "/facets?" + filters().toString()).then(function (f) {
+      if (seq !== st.facetSeq) return;      // a newer search is already on its way
+      [["pt-type", "types", "All types", st.look.types], ["pt-vendor", "vendors", "All vendors", st.look.vendors], ["pt-finish", "finishes", "All finishes", st.look.finishes]].forEach(function (m) {
+        var sel = $(m[0]), keep = sel.value, ok = {};
+        (f[m[1]] || []).forEach(function (id) { ok[String(id)] = true; });
+        fillSelect(sel, (m[3] || []).filter(function (x) { return ok[String(x.id)] || String(x.id) === keep; }), m[2]);
+        sel.value = keep;
       });
-    });
+    }).catch(function () { /* the lists stay as they were */ });
   }
-  function refresh() { return st.view === "price" ? loadPrice() : load(); }
+  function refresh() { applyFacets(); return load(); }
   function reload() { st.page = 1; refresh().catch(function (e) { $("pt-empty").hidden = false; $("pt-empty").textContent = errText(e, "Could not load parts."); }); }
-  function setView(v) {
-    st.view = v === "price" ? "price" : "list";
-    $("pt-table-view").hidden = st.view !== "list"; $("pt-price-view").hidden = st.view !== "price"; 
-    $("pt-chips").hidden = st.view !== "list";
-    [["pt-tab-list", "list"], ["pt-tab-price", "price"]].forEach(function (m) {
-      var b = $(m[0]); b.classList.toggle("active", st.view === m[1]); b.setAttribute("aria-pressed", st.view === m[1] ? "true" : "false");
-    });
-    refresh().catch(function (e) { notice(errText(e, "Could not load parts.")); });
+  // One table for both: the pricing switch only adds the two price columns (and the choice of which parts to list), so nothing else moves.
+  function setPricing() {
+    var on = $("pt-pricing").checked;
+    $("pt-table-view").classList.toggle("pt-pricing", on);
+    $("pt-priced").hidden = !on;
+    if (!on) $("pt-priced").value = "";
+    reload();
   }
 
   /* ---------- prompts ---------- */
@@ -623,7 +621,7 @@
     });
   })();
   $("pt-search").addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(reload, 250); });
-  ["pt-type", "pt-vendor", "pt-finish", "pt-disc"].forEach(function (id) { $(id).addEventListener("change", reload); });
+  ["pt-type", "pt-vendor", "pt-finish", "pt-disc", "pt-priced"].forEach(function (id) { $(id).addEventListener("change", reload); });
   $("pt-prev").addEventListener("click", function () { st.page -= 1; load(); });
   $("pt-next").addEventListener("click", function () { st.page += 1; load(); });
   $("pt-add").addEventListener("click", function () { openCard(null, $("pt-add")); });
@@ -745,22 +743,21 @@
     }).catch(function (e) { dialog("Duplicates unavailable", errText(e, "Could not load the duplicate parts."), [["OK", null]]); });
   }
   $("pt-dups").addEventListener("click", function () { dupOpen(""); });
-  $("pt-tab-list").addEventListener("click", function () { setView("list"); });
-  $("pt-tab-price").addEventListener("click", function () { setView("price"); });
+  $("pt-pricing").addEventListener("change", setPricing);
   Array.prototype.forEach.call(document.querySelectorAll("#detail-parts th[data-sort]"), function (th) {
     th.addEventListener("click", function () {
       var k = th.getAttribute("data-sort"); st.desc = st.sort === k ? !st.desc : false; st.sort = k; st.page = 1; markSort(); load();
     });
   });
   if (window.exportWire) {
-    window.exportWire("pt-export", function (fmt) { return API + "/price-list/export?view=" + st.view + "&format=" + encodeURIComponent(fmt) + "&" + filters().toString(); });
+    window.exportWire("pt-export", function (fmt) { return API + "/price-list/export?view=" + ($("pt-pricing").checked ? "price" : "list") + "&format=" + encodeURIComponent(fmt) + "&" + filters().toString(); });
   }
   markSort();
   function show() {
     if (st.loaded) { reload(); loadDupCount(); return; }
     st.loaded = true;
     loadDupCount();
-    loadLookups().then(load).catch(function (e) {
+    loadLookups().then(refresh).catch(function (e) {
       st.loaded = false; $("pt-empty").hidden = false; $("pt-empty").textContent = "Could not load parts: " + errText(e, "the Hub did not answer.");
     });
   }
