@@ -197,10 +197,11 @@ def refresh_inquiries_now(force: bool = False):
 
 
 @router.get("/filters")
-def get_filters():
-    """Return distinct statuses, sources, and summary KPI metrics."""
+def get_filters(q: str = "", status: str = "", source: str = "", has_email: str = "", year: str = ""):
+    """Statuses, sources, years and the summary KPIs. With the search or a filter given, each list counts only what the search and the
+    other filters leave (and drops the choices left with none), so the dropdowns narrow as you search."""
     store = mirror_store()
-    return store.get_inquiry_filters()
+    return store.get_inquiry_filters(q=q, status=status, source=source, has_email=has_email, year=year)
 
 
 @router.get("/export/csv")

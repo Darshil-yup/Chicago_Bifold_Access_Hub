@@ -8188,7 +8188,8 @@
   }
 
   function loadInquiryFilters() {
-    fetch("/api/inquiries/filters")
+    fetch("/api/inquiries/filters?" + new URLSearchParams({ q: inqState.q, status: inqState.status, source: inqState.source,
+                                                          has_email: inqState.has_email, year: inqState.year }))
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (data) {
         if (!data) return;
@@ -8267,6 +8268,7 @@
         inqState.total = data.total || 0;
         inqState.items = data.items || [];
         renderInquiriesTable();
+        loadInquiryFilters();            // the Status / Source / Year lists narrow to what this search and these filters leave
       })
       .catch(function (err) {
         if (rowsEl) {

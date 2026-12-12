@@ -137,7 +137,20 @@
     });
   }
   function dash(v) { return Number(v) === 0 ? "—" : money(v); }   // a zero amount in the list is a dash, not $0.00
+  // The Status list offers only the statuses the search and the other filters still leave (its own choice always stays).
+  var facetSeq = 0;
+  function narrowFilters() {
+    var seq = ++facetSeq, p = new URLSearchParams(qs());
+    ["sort", "desc", "page", "page_size"].forEach(function (k) { p.delete(k); });
+    api("GET", API + "/facets?" + p.toString()).then(function (f) {
+      if (seq !== facetSeq) return;
+      Array.prototype.forEach.call($("iv-status").options, function (o) {
+        o.disabled = o.hidden = !!o.value && (f.statuses || []).indexOf(o.value) < 0 && o.value !== $("iv-status").value;
+      });
+    }).catch(function () { /* the list just stays as it was */ });
+  }
   function load() {
+    narrowFilters();
     return api("GET", API + "?" + qs()).then(function (r) {
       var body = $("iv-rows"), items = r.items || [], first = (r.page - 1) * r.page_size;
       body.textContent = "";

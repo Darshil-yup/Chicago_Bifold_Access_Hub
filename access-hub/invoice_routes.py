@@ -165,6 +165,13 @@ def list_invoices(q: str = "", invoice_type: str = TYPE, status: str = STATUS, d
             "synced_at": st.get_meta("invoices_synced_at"), "missing": st.get_meta("invoice_tables_missing") or []}
 
 
+@router.get("/facets")
+def facets(q: str = "", invoice_type: str = TYPE, status: str = STATUS, date_from: str = DATE, date_to: str = DATE,
+           inquiry_id: Optional[int] = None, number: str = "", customer_q: str = "", job_q: str = "", notes: str = ""):
+    """The statuses still possible with the search and the other filters: the Status list narrows as you search."""
+    return mirror_store().invoice_facets(**_filters(q, invoice_type, status, date_from, date_to, inquiry_id, number, customer_q, job_q, notes))
+
+
 @router.get("/lookups")
 def lookups():
     cfg = _cfg()

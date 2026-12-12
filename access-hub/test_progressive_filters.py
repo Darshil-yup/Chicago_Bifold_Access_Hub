@@ -59,3 +59,40 @@ def test_history_lists_follow_the_other_filters_and_the_search(tmp_path):
     assert h["job_list"] == ["Stock"] and h["employee_list"] == ["Ann", "Bob"]             # the employee list ignores its own choice
     h = reports.history(q="install", conn=conn)
     assert h["employee_list"] == ["Ann"] and h["service_item_list"] == ["Install"]
+
+
+def _q(i, **kw):
+    r = {"inquiry_id": i, "inquiry_number": f"2026-1000-{i:02d}", "inquiry_date": "2026-09-24", "customer_id": 500, "customer_name": "Acme",
+         "customer_company": "Acme", "customer_email": "q@acme.com", "customer_phone": "", "project_id": 600, "job_site_name": "Tower",
+         "job_site_address": "", "status_id": 5, "status_name": "Quote Submitted", "source_id": 4, "source_name": "Email", "role_id": 4,
+         "role_name": "Glazing", "project_type_id": 3, "project_type_name": "Commercial", "project_info": "Doors", "project_details": "",
+         "recorded_by": "Brian", "is_broken_link": False}
+    r.update(kw)
+    return r
+
+
+def test_quotes_status_source_and_year_lists_follow_the_search_and_other_filters(st):
+    st.replace_inquiries([_q(1), _q(2, status_id=7, status_name="Won", source_id=9, source_name="Phone", inquiry_date="2025-03-01",
+                              customer_name="Zed Glass", customer_company="Zed Glass")])
+    full = st.get_inquiry_filters()
+    assert {s["status_id"] for s in full["statuses"]} == {5, 7} and [y["year"] for y in full["years"]] == ["2026", "2025"]
+    zed = st.get_inquiry_filters(q="zed")                                                  # typing narrows every list
+    assert [s["status_id"] for s in zed["statuses"]] == [7] and [s["source_id"] for s in zed["sources"]] == [9]
+    assert [y["year"] for y in zed["years"]] == ["2025"]
+    won = st.get_inquiry_filters(status="7")                                               # a status narrows sources and years, not itself
+    assert {s["status_id"] for s in won["statuses"]} == {5, 7} and [s["source_id"] for s in won["sources"]] == [9]
+    assert [y["year"] for y in won["years"]] == ["2025"]
+    assert st.get_inquiry_filters(q="nomatch", status="7")["statuses"][0]["status_id"] == 7  # the chosen value always stays
+
+
+def test_invoice_status_list_follows_the_other_filters(st):
+    def inv(i, no, **kw):
+        r = {"id": i, "inquiry_id": 7, "invoice_type": "Final", "invoice_no": no, "invoice_date": "2026-11-16T00:00:00", "bill_to_id": 70,
+             "customer": "Epic Glass", "job": "School", "job_no": "1", "status": "Draft", "total_due": 100.0, "balance": 0.0, "notes": None,
+             "date_created": "2026-01-01T00:00:00", "date_modified": "2026-01-01T00:00:00"}
+        r.update(kw)
+        return r
+    st.replace_invoices([inv(1, "50720"), inv(2, "50721", status="Paid", customer="Zed Glass"), inv(3, "50722", status="Void", invoice_type="Deposit")])
+    assert st.invoice_facets()["statuses"] == ["Draft", "Paid", "Void"]
+    assert st.invoice_facets(q="zed")["statuses"] == ["Paid"]
+    assert st.invoice_facets(invoice_type="Deposit", status="Draft")["statuses"] == ["Void"]    # its own choice is ignored

@@ -64,7 +64,10 @@ def _mine(body):
 def test_history_opens_on_the_last_90_days():
     body = _hist()
     assert isinstance(body["jobs"], int) and isinstance(body["people"], int)          # the counts the summary line shows
-    assert ACTIVE in body["employee_list"] and LIVE_JOB in body["job_list"] and "Assembly" in body["service_item_list"]
+    # the lists offer only what the dates leave: the last 90 days have no Assembly line and not the old job
+    assert ACTIVE in body["employee_list"] and LIVE_JOB in body["job_list"] and "Assembly" not in body["service_item_list"] and OLD_JOB not in body["job_list"]
+    everything = _hist(all_time="true")
+    assert OLD_JOB in everything["job_list"] and "Assembly" in everything["service_item_list"]
     assert {x["id"] for x in _mine(body)} == {"ZZH1", "ZZH2"}
     assert body["from"] == (TODAY - timedelta(days=90)).isoformat() and body["to"] == TODAY.isoformat()
 

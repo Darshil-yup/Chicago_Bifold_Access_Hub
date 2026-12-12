@@ -18,6 +18,7 @@ PACKED = Path(__file__).resolve().parents[1] / "deploy" / "installer" / "module-
 EXPORTS = {
     "tse-export": ("/api/dashboard/timesheets.csv", True),       # Timesheets (payroll export)
     "hx-csv": ("/api/dashboard/timesheets/history.csv", False),  # History
+    "hx-mo-csv": ("/api/dashboard/timesheets/monthly.csv", False),   # History, Monthly summary
     "clk-export": ("/api/dashboard/clock.csv", False),           # Clock
     "inv-export": ("/api/dashboard/inventory.csv", False),       # Inventory
     "inq-export-btn": ("/api/inquiries/export/csv", False),      # Quotes
@@ -59,7 +60,7 @@ def test_each_export_is_one_menu_button_wired_through_the_helper(page, ident):
     assert "exportUrl(" in _wire(page, ident)
 
 
-def test_exactly_the_eight_exports_use_exportWire(page):
+def test_exactly_the_nine_exports_use_exportWire(page):
     wired = re.findall(r'exportWire\("([\w-]+)"', page)
     assert sorted(wired) == sorted(EXPORTS)
 

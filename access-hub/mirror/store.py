@@ -1032,6 +1032,15 @@ class MirrorStore:
                                       [*args, page_size, (page - 1) * page_size]).fetchall()
         return {"items": [self._invoice_out(r) for r in rows], "total": total}
 
+    def invoice_facets(self, q: str = "", invoice_type: str = "", status: str = "", date_from: str = "", date_to: str = "", inquiry_id=None,
+                       number: str = "", customer_q: str = "", job_q: str = "", notes: str = "") -> dict:
+        """The statuses still possible with the search and the other filters (the status list ignores its own choice)."""
+        where, args = self._invoice_where(q, invoice_type, "", date_from, date_to, inquiry_id,
+                                          dict(number=number, customer_q=customer_q, job_q=job_q, notes=notes))
+        with self._lock:
+            rows = self._conn.execute(f"SELECT DISTINCT status AS s FROM invoices{where}", args).fetchall()
+        return {"statuses": sorted(r["s"] for r in rows if r["s"])}
+
     def invoice_type_counts(self, q: str = "", invoice_type: str = "", status: str = "", date_from: str = "", date_to: str = "", inquiry_id=None,
                             number: str = "", customer_q: str = "", job_q: str = "", notes: str = "") -> list:
         """Invoices per type for the filters, always the three types in order (the type filter itself is ignored so every chip shows)."""
@@ -1238,17 +1247,10 @@ class MirrorStore:
         cur = self._conn.execute(sql, params)
         return [dict(row) for row in cur.fetchall()]
 
-    def get_inquiries(
-        self,
-        q: str = "",
-        status: str = "",
-        source: str = "",
-        has_email: str = "",
-        limit: int = 50,
-        offset: int = 0,
-        year: str = "",
-        dnc: str = "exclude",
-    ) -> dict:
+    @staticmethod
+    def _inquiry_where(q: str = "", status: str = "", source: str = "", has_email: str = "", year: str = "",
+                       dnc: str = "exclude", skip: tuple = ()) -> tuple:
+        """The WHERE for the Quotes filters; `skip` names filters to leave out (a dropdown offers what the OTHER filters leave)."""
         where_clauses = []
         params = []
 
@@ -1259,7 +1261,7 @@ class MirrorStore:
         elif dnc_clean != "all":
             where_clauses.append("do_not_contact = 0")
 
-        yr_clean = (year or "").strip()
+        yr_clean = "" if "year" in skip else (year or "").strip()
         if yr_clean.isdigit() and len(yr_clean) == 4:
             where_clauses.append("substr(inquiry_date, 1, 4) = ?")
             params.append(yr_clean)
@@ -1281,7 +1283,7 @@ class MirrorStore:
             )
             params.extend([like_pat] * 6)
 
-        st_clean = (status or "").strip()
+        st_clean = "" if "status" in skip else (status or "").strip()
         if st_clean:
             if st_clean.lower() == "none":
                 # Quotes whose status is blank or 0 in Access (it shows an empty cell).
@@ -1293,7 +1295,7 @@ class MirrorStore:
                 where_clauses.append("LOWER(status_name) = ?")
                 params.append(st_clean.lower())
 
-        src_clean = (source or "").strip()
+        src_clean = "" if "source" in skip else (source or "").strip()
         if src_clean:
             if src_clean.lower() == "none":
                 where_clauses.append("(source_id IS NULL OR source_id = 0 OR source_name = '')")
@@ -1318,6 +1320,20 @@ class MirrorStore:
                 "ON LOWER(a.customer_email) = d.e AND LOWER(a.project_info) = d.p WHERE a.do_not_contact = 0)")
 
         where_sql = f" WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+        return where_sql, params
+
+    def get_inquiries(
+        self,
+        q: str = "",
+        status: str = "",
+        source: str = "",
+        has_email: str = "",
+        limit: int = 50,
+        offset: int = 0,
+        year: str = "",
+        dnc: str = "exclude",
+    ) -> dict:
+        where_sql, params = self._inquiry_where(q, status, source, has_email, year, dnc)
 
         count_sql = f"SELECT COUNT(*) AS total FROM inquiries{where_sql}"
         cur = self._conn.execute(count_sql, tuple(params))
@@ -1448,7 +1464,7 @@ class MirrorStore:
             options.append({id_col: "none", name_col: f"(No {kind})", "count": none_count})
         return options
 
-    def get_inquiry_filters(self) -> dict:
+    def get_inquiry_filters(self, q: str = "", status: str = "", source: str = "", has_email: str = "", year: str = "") -> dict:
         statuses = self._filter_options("status")
         sources = self._filter_options("source")
 
@@ -1474,6 +1490,22 @@ class MirrorStore:
                 "GROUP BY y ORDER BY y DESC"
             )
         ]
+        if any((x or "").strip() for x in (q, status, source, has_email, year)):
+            # Narrowed: each list counts only what the search and the OTHER filters leave, and drops the choices left with none.
+            args = (q, status, source, has_email, year)
+
+            def narrowed(skip: str, expr: str, options: list, key: str, keep: str) -> list:
+                where, params = self._inquiry_where(*args, skip=(skip,))
+                counts = {r["k"]: r["n"] for r in self._conn.execute(f"SELECT {expr} AS k, COUNT(*) AS n FROM inquiries{where} GROUP BY k", params)}
+                out = [{**o, "count": counts.get(o[key], 0)} for o in options]
+                return [o for o in out if o["count"] or str(o[key]) == (keep or "").strip()]
+            none_of = lambda c: f"CASE WHEN {c}_id IS NULL OR {c}_id = 0 OR {c}_name = '' THEN 'none' ELSE {c}_id END"
+            statuses = narrowed("status", none_of("status"), statuses, "status_id", status)
+            sources = narrowed("source", none_of("source"), sources, "source_id", source)
+            where, params = self._inquiry_where(*args, skip=("year",))
+            where += (" AND" if where else " WHERE") + " inquiry_date GLOB '[0-9][0-9][0-9][0-9]*'"
+            years = [{"year": r["y"], "count": r["n"]} for r in self._conn.execute(
+                f"SELECT substr(inquiry_date, 1, 4) AS y, COUNT(*) AS n FROM inquiries{where} GROUP BY y ORDER BY y DESC", params)]
         return {
             "statuses": statuses,
             "sources": sources,
