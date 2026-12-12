@@ -97,6 +97,16 @@ PURPOSE = {
     "T_Access_Modules": ("Timesheet", "Modules and what can be ticked on each"),
     "T_Timesheet_AccessUsers": ("Timesheet", "Access changes for one worker"),
     "T_ContactDocAttachments": ("Contacts", "One row per document attached to a contact (the file is on the share; this row holds its path)"),
+    "T_Invoices": ("Invoices", "One row per invoice (deposit, final or credit card): job, number, bill-to, ship-to, amounts, status"),
+    "T_InvoiceLines": ("Invoices", "The lines of each invoice: quantity, description, unit price, amount"),
+    "T_InvoicePayments": ("Invoices", "Payments received for a job: date, amount, reference (never card or bank details)"),
+    "T_ShippingPackages": ("Invoices", "The crates / packages of a job: type, size, weight, freight class, NMFC"),
+    "T_Invoice_ShipVia": ("Invoices", "Pick-list for the invoice's Ship via box"),
+    "T_Invoice_ShipTerms": ("Invoices", "Pick-list for the invoice's Freight terms box"),
+    "T_Invoice_PaymentMethod": ("Invoices", "Pick-list of payment methods (ACH, Check, Cash, ...)"),
+    "T_Invoice_ProductType": ("Invoices", "Pick-list of product types (Parts, Service)"),
+    "T_Shipping_PackageType": ("Invoices", "Pick-list of package types (Panel, Framing, Glass, Hardware)"),
+    "T_HubSchema": ("Hub", "One row per applied schema version; the last row is 11"),
 }
 
 

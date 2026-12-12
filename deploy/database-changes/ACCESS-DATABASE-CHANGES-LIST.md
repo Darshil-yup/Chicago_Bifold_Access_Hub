@@ -1,7 +1,7 @@
 # Access database changes - complete list
 
 Applies to the **backend file** `DBMS_be.accdb` (live: `Z:\Database\DBMS_be.accdb`). Every change is made by `upgrade_database.bat`
-in this folder (schema version 9). It makes a backup first, changes nothing that is already there, verifies the result and rolls
+in this folder (schema version 11). It makes a backup first, changes nothing that is already there, verifies the result and rolls
 back on any failure. Nothing in your existing data is renamed or removed except the two cleanups marked **(cleanup)**.
 
 Run it twice if you like: the second run reports "ok" for every line and changes nothing.

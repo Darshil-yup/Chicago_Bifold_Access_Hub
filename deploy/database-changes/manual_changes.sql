@@ -146,3 +146,70 @@ INSERT INTO T_TimeSheetServiceItems (ServiceItem, Type) VALUES ('Vinyl', 'FAB');
 INSERT INTO T_TimeSheetServiceItems (ServiceItem, Type) VALUES ('Loading-Unloading', 'FAB');
 INSERT INTO T_TimeSheetServiceItems (ServiceItem, Type) VALUES ('Admin', 'ADM');
 INSERT INTO T_TimeSheetServiceItems (ServiceItem, Type) VALUES ('Cold Calling', 'ADM');
+
+-- 8. Access levels: the role names and the modules behind the ticks (left empty: the Hub fills them)
+CREATE TABLE T_Access_Roles (ID COUNTER CONSTRAINT PrimaryKey PRIMARY KEY, RoleName TEXT(30) NOT NULL, SortOrder INTEGER);
+CREATE UNIQUE INDEX idx_T_Access_Roles_name ON T_Access_Roles (RoleName);
+CREATE TABLE T_Access_Modules (ID COUNTER CONSTRAINT PrimaryKey PRIMARY KEY, Resource TEXT(30) NOT NULL, ModuleName TEXT(60), Permission TEXT(30) NOT NULL, PermissionName TEXT(60), Scope TEXT(12), SortOrder INTEGER);
+CREATE UNIQUE INDEX idx_T_Access_Modules_key ON T_Access_Modules (Resource, Permission);
+
+-- 9. Invoice tables (money is CURRENCY: four fixed decimals, exact). Run this whole section ONCE:
+--    the CREATE statements refuse a second run, but the INSERTs would add their rows twice.
+CREATE TABLE T_Invoices ([ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Inquiry_ID] INTEGER, [InvoiceType] TEXT(20), [Invoice_No] TEXT(50), [Invoice_Date] DATETIME, [BillTo_ID] INTEGER, [ShipTo_ID] INTEGER, [Attention] TEXT(255), [ProjectLine1] TEXT(255), [ProjectLine2] TEXT(255), [ProjectLine3] TEXT(255), [Customer_PO] TEXT(255), [ShipVia] TEXT(100), [FreightTerms] TEXT(100), [Subtotal] CURRENCY, [NonTaxable] CURRENCY, [TaxState] CURRENCY, [TaxCounty] CURRENCY, [TaxDistrict] CURRENCY, [TaxAmount] CURRENCY, [FreightCost] CURRENCY, [FreightMarkup] CURRENCY, [FreightBilled] CURRENCY, [PreviousPayments] CURRENCY, [CCPercent] CURRENCY, [CCFixed] CURRENCY, [CCCharge] CURRENCY, [TotalDue] CURRENCY, [Notes] MEMO, [Status] TEXT(20), [DateCreated] DATETIME, [DateModified] DATETIME, [CreatedBy] TEXT(60), [ModifiedBy] TEXT(60), [Customer_ID] INTEGER, [Shipping_Package_ID] INTEGER, [Product_Type] TEXT(30), [Payment_Terms_ID] INTEGER, [Project_Total] CURRENCY, [Deposit_Percent] CURRENCY, [Validity] TEXT(30), [Expiry_Date] DATETIME, [Allowed_Payment_Methods] TEXT(255), [Used_Payment_Method] TEXT(30), [QB_Invoice_No] TEXT(50), [QB_Invoice_Date] DATETIME, [Shipping_Agent] TEXT(100), [Shipping_Comp] TEXT(100), [Shipping_Quote_Amount] CURRENCY, [Ship_Date] DATETIME, [BOL_No] TEXT(50), [Tracking_Number] TEXT(100), [Send_Auto_Reminder] YESNO);
+CREATE INDEX idx_T_Invoices_job ON T_Invoices ([Inquiry_ID]);
+CREATE UNIQUE INDEX uq_T_Invoices_no ON T_Invoices ([Invoice_No]);
+CREATE TABLE T_InvoiceLines ([ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Invoice_ID] INTEGER NOT NULL, [Item_No] INTEGER, [Qty] CURRENCY, [Description] MEMO, [Unit_Price] CURRENCY, [Amount] CURRENCY, [Notes] MEMO);
+CREATE INDEX idx_T_InvoiceLines_invoice ON T_InvoiceLines ([Invoice_ID]);
+CREATE TABLE T_InvoicePayments ([ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Inquiry_ID] INTEGER NOT NULL, [Invoice_ID] INTEGER, [Pay_Date] DATETIME, [Amount] CURRENCY, [Reference] TEXT(255), [DateCreated] DATETIME, [DateModified] DATETIME, [CreatedBy] TEXT(60), [ModifiedBy] TEXT(60));
+CREATE INDEX idx_T_InvoicePayments_job ON T_InvoicePayments ([Inquiry_ID]);
+CREATE TABLE T_ShippingPackages ([ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Inquiry_ID] INTEGER, [Number] INTEGER, [PackageType] TEXT(30), [Length] CURRENCY, [Width] CURRENCY, [Height] CURRENCY, [Weight] CURRENCY, [FreightClass] TEXT(20), [Density] CURRENCY, [NMFC] TEXT(30), [SpecialService] TEXT(100), [DensityRoundDown] CURRENCY, [LengthOver96] YESNO, [RoundedClass] TEXT(20), [Sub] TEXT(30), [DateCreated] DATETIME, [DateModified] DATETIME, [CreatedBy] TEXT(60), [ModifiedBy] TEXT(60));
+CREATE INDEX idx_T_ShippingPackages_job ON T_ShippingPackages ([Inquiry_ID]);
+ALTER TABLE T_InvoiceLines ADD CONSTRAINT fk_invoicelines_invoice FOREIGN KEY ([Invoice_ID]) REFERENCES T_Invoices ([ID]);
+ALTER TABLE T_InvoicePayments ADD CONSTRAINT fk_invoicepayments_invoice FOREIGN KEY ([Invoice_ID]) REFERENCES T_Invoices ([ID]);
+-- Pick-lists for the invoice card (the client edits them in Access afterwards)
+CREATE TABLE T_Invoice_ShipVia ([ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Name] TEXT(100));
+INSERT INTO T_Invoice_ShipVia ([Name]) VALUES ('Common Carrier');
+INSERT INTO T_Invoice_ShipVia ([Name]) VALUES ('FedEx Freight');
+INSERT INTO T_Invoice_ShipVia ([Name]) VALUES ('Customer Pickup');
+INSERT INTO T_Invoice_ShipVia ([Name]) VALUES ('Delivery');
+INSERT INTO T_Invoice_ShipVia ([Name]) VALUES ('Will-Call');
+INSERT INTO T_Invoice_ShipVia ([Name]) VALUES ('UPS Ground');
+INSERT INTO T_Invoice_ShipVia ([Name]) VALUES ('UPS NDA');
+INSERT INTO T_Invoice_ShipVia ([Name]) VALUES ('UPS 2nd Day');
+CREATE TABLE T_Invoice_ShipTerms ([ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Name] TEXT(100));
+INSERT INTO T_Invoice_ShipTerms ([Name]) VALUES ('Prepaid and Add');
+INSERT INTO T_Invoice_ShipTerms ([Name]) VALUES ('Collect');
+INSERT INTO T_Invoice_ShipTerms ([Name]) VALUES ('N/A');
+CREATE TABLE T_Invoice_PaymentMethod ([ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Name] TEXT(100));
+INSERT INTO T_Invoice_PaymentMethod ([Name]) VALUES ('ACH');
+INSERT INTO T_Invoice_PaymentMethod ([Name]) VALUES ('Check');
+INSERT INTO T_Invoice_PaymentMethod ([Name]) VALUES ('Cash');
+INSERT INTO T_Invoice_PaymentMethod ([Name]) VALUES ('Credit Card');
+INSERT INTO T_Invoice_PaymentMethod ([Name]) VALUES ('Debit Card');
+INSERT INTO T_Invoice_PaymentMethod ([Name]) VALUES ('Website');
+CREATE TABLE T_Invoice_ProductType ([ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Name] TEXT(100));
+INSERT INTO T_Invoice_ProductType ([Name]) VALUES ('Parts');
+INSERT INTO T_Invoice_ProductType ([Name]) VALUES ('Service');
+CREATE TABLE T_Shipping_PackageType ([ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Name] TEXT(100));
+INSERT INTO T_Shipping_PackageType ([Name]) VALUES ('Panel');
+INSERT INTO T_Shipping_PackageType ([Name]) VALUES ('Framing');
+INSERT INTO T_Shipping_PackageType ([Name]) VALUES ('Glass');
+INSERT INTO T_Shipping_PackageType ([Name]) VALUES ('Hardware');
+-- Freight terms from the workbook (skip any T_Freight_Terms already lists; skip all of these if the table is not in your database)
+INSERT INTO T_Freight_Terms ([IncoTerms], [Description]) VALUES ('FOBO', 'Free On Board Origin');
+INSERT INTO T_Freight_Terms ([IncoTerms], [Description]) VALUES ('FOBD', 'Free On Board Destination');
+INSERT INTO T_Freight_Terms ([IncoTerms], [Description]) VALUES ('FP', 'Freight Prepaid');
+INSERT INTO T_Freight_Terms ([IncoTerms], [Description]) VALUES ('FC', 'Freight Collect');
+INSERT INTO T_Freight_Terms ([IncoTerms], [Description]) VALUES ('TPB', 'Third-Party Billing');
+-- Where invoice PDFs are filed, and the invoice settings (skip any you already have)
+INSERT INTO T_Directory ([Purpose], [Path]) VALUES ('Invoice Documents', 'Z:\Database\Invoice');
+INSERT INTO T_Hub_Settings ([SettingName], [SettingValue], [DateCreated], [CreatedBy]) VALUES ('invoice_cc_percent', '3.4', Now(), 'manual_changes.sql');
+INSERT INTO T_Hub_Settings ([SettingName], [SettingValue], [DateCreated], [CreatedBy]) VALUES ('invoice_cc_fixed', '0.30', Now(), 'manual_changes.sql');
+INSERT INTO T_Hub_Settings ([SettingName], [SettingValue], [DateCreated], [CreatedBy]) VALUES ('invoice_freight_markup', '15', Now(), 'manual_changes.sql');
+INSERT INTO T_Hub_Settings ([SettingName], [SettingValue], [DateCreated], [CreatedBy]) VALUES ('invoice_suggest_number', 'on', Now(), 'manual_changes.sql');
+-- the header text keeps the two characters \n between lines, exactly as written here
+INSERT INTO T_Hub_Settings ([SettingName], [SettingValue], [DateCreated], [CreatedBy]) VALUES ('invoice_company_header', 'Chicago BiFold\n2640 Condit St. - Highland, IN 46322\n(708) 532-4365 - www.chicagobifold.com\nFax (219) 315-0196 - info@chicagobifold.com', Now(), 'manual_changes.sql');
+
+-- 10. Version marker: run LAST, once everything above worked
+CREATE TABLE T_HubSchema (SchemaVersion INTEGER, AppliedOn DATETIME, AppliedBy TEXT(60), Remarks TEXT(255));
+INSERT INTO T_HubSchema (SchemaVersion, AppliedOn, AppliedBy, Remarks) VALUES (11, Now(), 'manual_changes.sql', 'Hub schema upgrade');
