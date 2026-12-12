@@ -203,9 +203,26 @@
     });
     reload();
   }
+  // The Vendor and Status lists offer only what the search and the other filters still leave (each list ignores its own choice).
+  function narrowFilters() {
+    var seq = st.facetSeq = (st.facetSeq || 0) + 1;
+    api("GET", API + "/facets?" + filters().toString()).then(function (f) {
+      if (seq !== st.facetSeq || !st.look) return;
+      var vendors = $("pu-vendor"), keep = vendors.value, ok = {};
+      (f.vendor_ids || []).forEach(function (i) { ok[i] = 1; });
+      vendors.textContent = "";
+      vendors.appendChild(el("option", { value: "" }, "All vendors"));
+      (st.look.vendors || []).forEach(function (x) { if (ok[x.id] || String(x.id) === keep) vendors.appendChild(el("option", { value: String(x.id) }, labelOf("vendors", x))); });
+      vendors.value = keep;
+      Array.prototype.forEach.call($("pu-status").options, function (o) {
+        o.disabled = o.hidden = !!o.value && (f.statuses || []).indexOf(o.value) < 0 && o.value !== $("pu-status").value;
+      });
+    }).catch(function () { /* the lists just stay as they were */ });
+  }
   function load() {
     if (st.view === "items") return loadItems();
     loadAttention();
+    narrowFilters();
     return api("GET", API + "?" + qs()).then(function (r) {
       var body = $("pu-rows"), items = r.items || [], first = (r.page - 1) * r.page_size;
       body.textContent = "";

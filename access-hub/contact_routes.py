@@ -133,6 +133,13 @@ def list_contacts(q: str = "", contact_type: str = "", state: str = "", active: 
             "synced_at": st.get_meta("contacts_synced_at")}
 
 
+@router.get("/facets")
+def contact_facets(q: str = "", contact_type: str = "", state: str = "", active: str = Query("active", pattern="^(active|inactive|all)$"),
+                   company: str = "", name: str = "", email: str = "", phone: str = "", city: str = ""):
+    """The types and states still possible with the other filters and the search: the dropdowns narrow as you type."""
+    return mirror_store().contact_facets(q, contact_type, state, active, company=company, name=name, email=email, phone=phone, city=city)
+
+
 @router.get("/summary")
 def contact_summary(q: str = "", contact_type: str = "", state: str = "", active: str = Query("active", pattern="^(active|inactive|all)$"),
                     company: str = "", name: str = "", email: str = "", phone: str = "", city: str = ""):

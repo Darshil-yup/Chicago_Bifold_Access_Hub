@@ -1768,10 +1768,7 @@ def timesheet_history(
                                 active_only=active_only, limit=limit, offset=offset, conn=conn)
         out["from"] = since.isoformat() if since else None
         out["to"] = until.isoformat() if until else None
-        out["employee_list"] = [r["name"] for r in conn.execute("SELECT name FROM employees ORDER BY active DESC, name COLLATE NOCASE")]
-        out["job_list"] = [r["job"] for r in conn.execute("SELECT DISTINCT job FROM entries ORDER BY job COLLATE NOCASE")]
-        out["service_item_list"] = [r["service_item"] for r in conn.execute("SELECT DISTINCT service_item FROM entries ORDER BY service_item COLLATE NOCASE")]
-        return out
+        return out          # employee_list / job_list / service_item_list come with it: each leaves out its own filter
     finally:
         conn.close()
 

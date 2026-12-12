@@ -100,6 +100,11 @@ _INQ_WRITE = re.compile(r"^/api/inquiries/[^/]+/(duplicate|status)$")
 _INQ_OWNER = {"/api/inquiries/refresh", "/api/inquiries/dnc", "/api/inquiries/do-not-contact"}
 
 
+def parts_owner_only(request: Request) -> bool:
+    """The Duplicates tool (compare, switch, switch all) is the owner's: it rewrites what purchase, MTO and inventory lines point at."""
+    return "/duplicates" in request.url.path
+
+
 def inquiry_owner_only(request: Request) -> bool:
     path = request.url.path.rstrip("/") or "/"
     if request.method in SAFE:

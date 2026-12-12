@@ -2368,7 +2368,7 @@
       <select id="pt-priced" class="ctl" aria-label="Which parts to list" hidden><option value="">Show all parts</option><option value="yes">Only parts with a purchase or sales price</option></select>
       <button id="pt-add" type="button" class="btn">Add part</button>
       <button id="pt-hardware" type="button" class="btn" title="Makes the customer price sheet (PDF) of the BiFold hardware: one row per active Hardware part that has a sales price, with its part number, colour, name, weight, size and price. Same list as the workbook's Hardware Price sheet.">Hardware price sheet</button>
-      <button id="pt-dups" type="button" class="btn pt-dups" title="Parts that share a part number with an older entry: compare them and switch their uses to the original">Duplicates<span class="pt-bubble" id="pt-dups-n" hidden aria-label="duplicate entries"></span></button>
+      {% if hub_pages is not defined %}<button id="pt-dups" type="button" class="btn pt-dups" title="Parts that share a part number with an older entry: compare them and switch their uses to the original">Duplicates<span class="pt-bubble" id="pt-dups-n" hidden aria-label="duplicate entries"></span></button>{% endif %}
       <button id="pt-export" type="button" class="btn" title="Download this list as CSV, Excel or PDF">Export &#9662;</button>
     </div>
     <div id="pt-notice" class="note" role="status" hidden></div>
@@ -5991,14 +5991,15 @@
       if (!r.ok) { reportLoadError("hx-empty", "Could not load the history (" + r.status + ")."); return; }
       clearLoadError("hx-empty");
       var d = await r.json();
-      if (!hx.ready) {
-        hx.ready = true;
-        var fill = function (id, first, list) {
-          var el = document.getElementById(id);
-          el.innerHTML = '<option value="">' + first + "</option>" + (list || []).map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + "</option>"; }).join("");
-        };
-        fill("hx-emp", "All employees", d.employee_list); fill("hx-job", "All jobs", d.job_list); fill("hx-item", "All service items", d.service_item_list);
-      }
+      // The three lists offer only what the dates, the search and the other two filters still leave; the chosen value always stays.
+      var fill = function (id, first, list) {
+        var el = document.getElementById(id), cur = el.value, names = (list || []).slice();
+        if (cur && names.indexOf(cur) < 0) names.unshift(cur);
+        el.innerHTML = '<option value="">' + first + "</option>" + names.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + "</option>"; }).join("");
+        el.value = cur;
+      };
+      fill("hx-emp", "All employees", d.employee_list); fill("hx-job", "All jobs", d.job_list); fill("hx-item", "All service items", d.service_item_list);
+      hx.ready = true;
       var rows = d.rows || [];
       var size = Number(document.getElementById("hx-size").value);
       document.getElementById("hx-summary").textContent = nf(d.total_rows) + " line" + (d.total_rows === 1 ? "" : "s") + " · " + hm(d.total_hours) + " hours · " +
@@ -9488,7 +9489,19 @@
       $("ct-count").textContent = "Showing " + start + "\u2013" + end + " of " + Number(res.total).toLocaleString() + " contacts";
       $("ct-prev").disabled = st.page <= 1; $("ct-next").disabled = end >= res.total;
       $("ct-synced").textContent = res.synced_at ? "Last synced " + new Date(res.synced_at).toLocaleTimeString() : "Not synced yet";
+      narrowFilters();
     }).catch(function (e) { $("ct-count").textContent = "Could not load: " + e.message; });
+  }
+  // The Type and State lists offer only what the search and the other filters still leave (each list ignores its own choice).
+  var facetSeq = 0;
+  function narrowFilters() {
+    var seq = ++facetSeq;
+    api("GET", API + "/facets?" + qs().toString()).then(function (f) {
+      if (seq !== facetSeq || !st.meta) return;
+      var keep = function (all, ok, cur) { return (all || []).filter(function (v) { return ok.indexOf(v) >= 0 || v === cur; }); };
+      fillSelect($("ct-type"), keep(st.meta.types, f.types, $("ct-type").value), "All types");
+      fillSelect($("ct-state"), keep(st.meta.filters.states, f.states, $("ct-state").value), "All states");
+    }).catch(function () { /* the lists just stay as they were */ });
   }
   function reload() { st.page = 1; load(); }
 

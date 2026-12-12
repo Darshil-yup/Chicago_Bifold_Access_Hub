@@ -24,7 +24,7 @@ from mirror.store import mirror_store
 
 logger = logging.getLogger("hub.part_routes")
 
-router = APIRouter(prefix="/api/dashboard/parts", tags=["parts"], dependencies=[Depends(module_access.guard("PartsList"))])
+router = APIRouter(prefix="/api/dashboard/parts", tags=["parts"], dependencies=[Depends(module_access.guard("PartsList", owner_only=module_access.parts_owner_only))])
 
 DISC = Query("no", pattern="^(no|yes|all)$")
 

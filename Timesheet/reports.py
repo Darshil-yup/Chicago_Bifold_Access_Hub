@@ -290,24 +290,28 @@ def history(*, since=None, until=None, employee: str | None = None, job: str | N
     own = conn is None
     conn = conn or tdb.get_connection()
     try:
-        clauses, args = [], []
         wk_from, wk_to = _week_bounds(since, until)
-        if wk_from:
-            clauses.append("e.week_start >= ?"); args.append(wk_from)
-        if wk_to:
-            clauses.append("e.week_start <= ?"); args.append(wk_to)
-        if employee and employee.strip():
-            clauses.append("e.employee = ?"); args.append(employee.strip())
-        if job and job.strip():
-            clauses.append("e.job = ?"); args.append(job.strip())
-        if service_item and service_item.strip():
-            clauses.append("e.service_item = ?"); args.append(service_item.strip())
-        if q and q.strip():
-            clauses.append("(e.notes LIKE ? ESCAPE '\\' OR e.job LIKE ? ESCAPE '\\' OR e.service_item LIKE ? ESCAPE '\\' OR e.employee LIKE ? ESCAPE '\\')")
-            args += [_like(q)] * 4
-        if active_only:
-            clauses.append("e.employee IN (SELECT name FROM employees WHERE active = 1)")
-        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+
+        def build(skip=""):
+            """The WHERE for these filters, leaving out the one named `skip` (a dropdown offers what the OTHER filters still leave)."""
+            clauses, args = [], []
+            if wk_from:
+                clauses.append("e.week_start >= ?"); args.append(wk_from)
+            if wk_to:
+                clauses.append("e.week_start <= ?"); args.append(wk_to)
+            if employee and employee.strip() and skip != "employee":
+                clauses.append("e.employee = ?"); args.append(employee.strip())
+            if job and job.strip() and skip != "job":
+                clauses.append("e.job = ?"); args.append(job.strip())
+            if service_item and service_item.strip() and skip != "service_item":
+                clauses.append("e.service_item = ?"); args.append(service_item.strip())
+            if q and q.strip():
+                clauses.append("(e.notes LIKE ? ESCAPE '\\' OR e.job LIKE ? ESCAPE '\\' OR e.service_item LIKE ? ESCAPE '\\' OR e.employee LIKE ? ESCAPE '\\')")
+                args += [_like(q)] * 4
+            if active_only:
+                clauses.append("e.employee IN (SELECT name FROM employees WHERE active = 1)")
+            return ((" WHERE " + " AND ".join(clauses)) if clauses else ""), args
+        where, args = build()
         agg = conn.execute("SELECT COUNT(*) AS n, COALESCE(SUM(e.total), 0) AS hrs, COUNT(DISTINCT e.employee) AS people, "
                            "COUNT(DISTINCT e.job) AS jobs FROM entries e" + where, args).fetchone()
         span = conn.execute("SELECT MIN(week_start) AS first, MAX(week_start) AS last FROM entries").fetchone()
@@ -317,7 +321,12 @@ def history(*, since=None, until=None, employee: str | None = None, job: str | N
         if limit and limit > 0:
             sql += " LIMIT ? OFFSET ?"; qargs += [int(limit), max(0, int(offset))]
         rows = [dict(r) for r in conn.execute(sql, qargs)]
-        return {"rows": rows, "total_rows": agg["n"], "total_hours": _r(agg["hrs"]), "people": agg["people"], "jobs": agg["jobs"],
+        lists = {}
+        for key, col in (("employee_list", "employee"), ("job_list", "job"), ("service_item_list", "service_item")):
+            w, a = build(col)
+            lists[key] = [r[0] for r in conn.execute(f"SELECT DISTINCT e.{col} FROM entries e{w}{' AND' if w else ' WHERE'} e.{col} <> '' "
+                                                     f"ORDER BY e.{col} COLLATE NOCASE", a)]
+        return {**lists, "rows": rows, "total_rows": agg["n"], "total_hours": _r(agg["hrs"]), "people": agg["people"], "jobs": agg["jobs"],
                 "first_week": span["first"], "last_week": span["last"], "offset": max(0, int(offset)), "limit": int(limit or 0)}
     finally:
         if own:

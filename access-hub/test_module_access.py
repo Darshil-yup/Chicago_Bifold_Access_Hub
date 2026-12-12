@@ -227,3 +227,12 @@ def test_the_owners_embedded_timesheet_token_is_not_a_worker(env):
     _owner_login(c)
     c.cookies.set("cbf_hub_emp", ts_auth.make_token(ts_auth.OWNER_NAME, "admin", hours=8))
     assert c.get("/api/dashboard/invoices").status_code not in OPEN                # still the owner
+
+
+def test_duplicates_tool_is_the_owners_not_a_workers(env):
+    c = _signed_in("Mod DataEntry")
+    assert c.get("/api/dashboard/parts").status_code not in OPEN                 # the Parts list itself is theirs
+    for method, url in (("get", "/duplicates"), ("get", "/duplicates/count"), ("get", "/duplicates/1/documents"),
+                        ("post", "/duplicates/switch"), ("post", "/duplicates/switch-all")):
+        assert getattr(c, method)("/api/dashboard/parts" + url).status_code == 403, url
+    assert 'id="pt-dups"' not in c.get("/dashboard").text

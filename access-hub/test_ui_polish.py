@@ -116,3 +116,10 @@ def test_every_table_header_gets_the_shared_sorter():
     js = c.get("/static/tablesort.js")
     assert js.status_code == 200 and "aria-sort" in js.text and "tsort" in js.text
     assert "/static/tablesort.js" in c.get("/dashboard").text and "/static/tablesort.js" in c.get("/timesheet").text
+
+
+def test_timesheet_page_has_the_auto_save_switch_and_submit_saves_first():
+    from pathlib import Path
+    html = (Path(__file__).resolve().parent.parent / "Timesheet" / "templates" / "timesheet.html").read_text(encoding="utf-8")
+    assert 'id="autoSave"' in html and "saveWeek({ auto: true })" in html
+    assert "await saveWeek();" in html and "soBusy" in html            # Submit week saves what is on screen first, and the auto-save waits for it

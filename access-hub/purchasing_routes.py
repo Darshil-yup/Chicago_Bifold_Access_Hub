@@ -186,6 +186,15 @@ ITEM_EXPORT_COLUMNS = [("Date", "doc_date", "date"), ("Type", "doc_code", "text"
                        ("Line status", "part_status", "text"), ("Doc. status", "doc_status", "text")]
 
 
+@router.get("/facets")
+def facets(q: str = "", doc_type_id: Optional[int] = None, vendor_id: Optional[int] = None, project_id: Optional[int] = None,
+           status: str = STATUS, date_from: str = DATE, date_to: str = DATE, received: bool = False, number: str = "", vendor_q: str = "",
+           job_q: str = "", ref: str = "", notes: str = "", attention: str = ""):
+    """The vendors and statuses still possible with the other filters and the search: the dropdowns narrow as you type."""
+    return mirror_store().purchase_facets(**_filters(q, doc_type_id, vendor_id, project_id, status, date_from, date_to, received, number,
+                                                     vendor_q, job_q, ref, notes, attention))
+
+
 @router.get("/items")
 def list_items(q: str = "", doc_type_id: Optional[int] = None, vendor_id: Optional[int] = None, status: str = STATUS, date_from: str = DATE,
                date_to: str = DATE, received: bool = False, sort: str = "date", desc: bool = True, page: int = Query(1, ge=1),

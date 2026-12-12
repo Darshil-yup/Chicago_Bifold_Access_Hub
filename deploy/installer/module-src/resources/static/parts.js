@@ -637,6 +637,7 @@
                   ["Vendor", "vendor"], ["Finish", "finish"], ["List price", "list_purchase_price", "money"], ["Sales price", "sales_price", "money"]];
   function dupBubble(n) { var b = $("pt-dups-n"); b.textContent = n > 99 ? "99+" : String(n); b.hidden = !n; }
   function loadDupCount() {
+    if (!$("pt-dups")) return Promise.resolve();              // a worker's page has no Duplicates button
     return api("GET", API + "/duplicates/count").then(function (j) { dupBubble(j.count); }).catch(function () { /* the button works without the bubble */ });
   }
   function usesText(c) {
@@ -742,7 +743,7 @@
       if (!d.open) d.showModal();
     }).catch(function (e) { dialog("Duplicates unavailable", errText(e, "Could not load the duplicate parts."), [["OK", null]]); });
   }
-  $("pt-dups").addEventListener("click", function () { dupOpen(""); });
+  if ($("pt-dups")) $("pt-dups").addEventListener("click", function () { dupOpen(""); });
   $("pt-pricing").addEventListener("change", setPricing);
   Array.prototype.forEach.call(document.querySelectorAll("#detail-parts th[data-sort]"), function (th) {
     th.addEventListener("click", function () {

@@ -461,6 +461,17 @@ class MirrorStore:
                 [*args, page_size, (page - 1) * page_size]).fetchall()
         return {"items": [self._contact_out(r) for r in rows], "total": total}
 
+    def contact_facets(self, q: str = "", contact_type: str = "", state: str = "", active: str = "active", *, company: str = "",
+                       name: str = "", email: str = "", phone: str = "", city: str = "") -> dict:
+        """The types and states still possible with everything else typed or picked (each list ignores its own filter)."""
+        rest = dict(company=company, name=name, email=email, phone=phone, city=city)
+        wt, at = self._contact_where(q, "", state, active, **rest)
+        ws, as_ = self._contact_where(q, contact_type, "", active, **rest)
+        with self._lock:
+            types = self._conn.execute(f"SELECT DISTINCT TRIM(contact_type) AS v FROM contacts{wt}", at).fetchall()
+            states = self._conn.execute(f"SELECT DISTINCT state AS v FROM contacts{ws}", as_).fetchall()
+        return {"types": sorted(r["v"] for r in types if r["v"]), "states": sorted(r["v"] for r in states if r["v"])}
+
     def contact_type_counts(self, q: str = "", contact_type: str = "", state: str = "", active: str = "active", *, company: str = "",
                             name: str = "", email: str = "", phone: str = "", city: str = "") -> list:
         """How many contacts of each type match the filters: biggest first, 'Job-Location' last, typeless contacts as None."""
@@ -893,6 +904,19 @@ class MirrorStore:
         return out
 
     # ── invoices (the Invoice module) ─────────────────────────────────────────────────────────────────
+    def purchase_facets(self, q: str = "", doc_type_id=None, vendor_id=None, project_id=None, status: str = "", date_from: str = "",
+                        date_to: str = "", received: bool = False, number: str = "", vendor_q: str = "", job_q: str = "", ref: str = "",
+                        notes: str = "", ids=None) -> dict:
+        """The vendors and statuses still possible with everything else typed or picked (each list ignores its own filter),
+        so a dropdown only offers choices that would find something."""
+        fields = dict(number=number, vendor_q=vendor_q, job_q=job_q, ref=ref, notes=notes)
+        wv, av = self._purchase_where(q, doc_type_id, None, project_id, status, date_from, date_to, received, fields, ids)
+        ws, as_ = self._purchase_where(q, doc_type_id, vendor_id, project_id, "", date_from, date_to, received, fields, ids)
+        with self._lock:
+            vendors = self._conn.execute(f"SELECT DISTINCT vendor_id AS i FROM purchase_docs{wv}{' AND' if wv else ' WHERE'} vendor_id IS NOT NULL", av).fetchall()
+            statuses = self._conn.execute(f"SELECT DISTINCT status AS s FROM purchase_docs{ws}{' AND' if ws else ' WHERE'} status <> ''", as_).fetchall()
+        return {"vendor_ids": sorted(r["i"] for r in vendors), "statuses": sorted(r["s"] for r in statuses)}
+
     @staticmethod
     def _invoice_values(r: dict) -> dict:
         return {"id": int(r["id"]), "inquiry_id": r.get("inquiry_id"), "invoice_type": r.get("invoice_type") or "",

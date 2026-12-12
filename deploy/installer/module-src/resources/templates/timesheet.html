@@ -505,6 +505,13 @@
     td.ok-text  { color:var(--ok);  font-weight:700; }
     td.bad-text { color:var(--bad); font-weight:700; }
     .toolbar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+    .autosave { display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:600; color:var(--muted); cursor:pointer; user-select:none; }
+    .autosave input { appearance:none; -webkit-appearance:none; width:34px; height:20px; margin:0; border-radius:999px; background:var(--border-strong);
+                      position:relative; cursor:pointer; transition:background .15s ease; }
+    .autosave input::after { content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff; transition:transform .15s ease; }
+    .autosave input:checked { background:var(--brand); }
+    .autosave input:checked::after { transform:translateX(14px); }
+    .autosave input:focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
     .toolbar select { font:inherit; font-size:13px; padding:7px 9px; border-radius:8px; min-height:var(--ctl-h);
                       border:1px solid var(--border-strong); background:var(--card); }
 
@@ -749,6 +756,7 @@
               <button type="button" class="export-opt" role="menuitem" tabindex="-1" id="optCustom" data-scope="custom">Custom date range &amp; worker selection…</button>
             </div>
           </div>
+          <label class="autosave" title="Saves your timesheet by itself a couple of seconds after you stop typing. Saving does not send the week to anyone."><input type="checkbox" id="autoSave" role="switch" aria-label="Auto-save">Auto-save</label>
           <button class="btn primary" id="btnSave">Save timesheet</button>
         </div>
       </div>
@@ -1120,9 +1128,9 @@
     <div class="body">
       <p class="hint" style="margin-top:0">This week hasn't been saved.
          Leaving now will lose what you typed.</p>
-      <div style="display:flex;gap:8px;margin-top:14px">
-        <button class="btn" id="btnNavGuardStay" style="flex:1">Stay on this week</button>
-        <button class="btn danger" id="btnNavGuardDiscard">Discard and leave</button>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px">
+        <button class="btn" id="btnNavGuardStay" style="flex:1 1 auto">Stay on this week</button>
+        <button class="btn danger" id="btnNavGuardDiscard" style="flex:1 1 auto">Discard and leave</button>
       </div>
     </div>
   </div>
@@ -2313,7 +2321,7 @@
     if (open && (own || isViewerRole())) {
       // Final: submitting locks the week, so the button asks twice (the second press within a few seconds submits).
       const b = el("button", { class: "btn sm primary", type: "button", text: "Submit week" + name,
-        title: sh.can_submit ? "Submit this week. This is final: it locks the sheet." : (sh.submit_hint || "Not open yet") });
+        title: sh.can_submit ? "Submit this week. It saves what is on screen first, then locks the sheet: this is final." : (sh.submit_hint || "Not open yet") });
       if (!sh.can_submit) b.disabled = true;
       const remind = shouldRemindSubmit({ friday: isSubmitReminderDay(new Date()), own, status: sh.status,
         weekStart: state.weekStart, currentWeek: state.ref && state.ref.current_week, canSubmit: sh.can_submit });
@@ -2341,21 +2349,23 @@
     if (open && !sh.can_submit && sh.submit_hint) bar.append(el("span", { class: "sonote", text: sh.submit_hint }));
   }
 
-  let soArmed = { key: "", until: 0 }, soError = "";
+  let soArmed = { key: "", until: 0 }, soError = "", soBusy = false;
   async function soAct(action, noteText) {
     soError = "";
-    if (action === "submit" && isDirty()) {       // the server submits what is saved, so unsaved hours would be left out
-      soError = "You have unsaved changes. Press Save timesheet first, then submit the week.";
-      note(soError, "bad"); return renderSignoff();
-    }
+    if (soBusy) return;
+    soBusy = true;                                  // the auto-save waits while the week is being submitted
     try {
+      if (action === "submit" && isDirty()) {       // the server submits what is saved: save what is on screen first, then submit
+        await saveWeek();
+        if (isDirty()) { soError = "Your changes could not be saved, so the week was not submitted. Fix the highlighted rows and try again."; return renderSignoff(); }
+      }
       await call("/week/" + action, { method: "POST", body: JSON.stringify({ employee: state.viewing, week_start: state.weekStart, note: noteText || null }) });
       await loadWeek();
       note({ submit: "Week submitted and locked. Nothing more to do.", unlock: "Week reopened for editing.", lock: "Week locked." }[action] || "Done.", "ok");
     } catch (e) {
       soError = e.message || "The week could not be submitted.";    // shown next to the button too: the notes line can be out of sight
       note(soError, "bad"); renderSignoff();
-    }
+    } finally { soBusy = false; }
   }
 
   // Submissions tab: every worker's state for the week (nothing to approve), with Open, Submit for them and Reopen.
@@ -2707,17 +2717,36 @@
     box.append(el("div", { class: "note " + (kind || "ok"), text: msg }));
   }
 
-  async function saveWeek() {
+  // Re-drawing the grid after a save would drop the cursor out of the box being typed in: remember it, put it back.
+  function keepGridFocus() {
+    const a = document.activeElement, td = a && a.closest ? a.closest("#gridBody td") : null;
+    if (!td) return () => {};
+    const ri = Array.prototype.indexOf.call(td.parentNode.parentNode.children, td.parentNode), ci = Array.prototype.indexOf.call(td.parentNode.children, td);
+    const at = typeof a.selectionStart === "number" ? [a.selectionStart, a.selectionEnd] : null;
+    return () => {
+      const t = $("#gridBody").children[ri] && $("#gridBody").children[ri].children[ci], f = t && t.querySelector("input,select,textarea");
+      if (!f) return;
+      f.focus();
+      if (at && typeof f.setSelectionRange === "function") { try { f.setSelectionRange(at[0], at[1]); } catch (e) { /* number boxes have no caret */ } }
+    };
+  }
+
+  // opts.auto: the page saves by itself (no pop-ups, the cursor stays where it was). Returns true when the week was saved.
+  async function saveWeek(opts) {
+    const auto = !!(opts && opts.auto);
     const problems = validate();
     if (problems.size) {
+      if (auto) return false;
       renderGrid();
-      return note("Fix the highlighted rows before saving.", "bad");
+      note("Fix the highlighted rows before saving.", "bad");
+      return false;
     }
     if (isRequestMode()) {
-      openChangeRequestModal();
-      return;
+      if (!auto) openChangeRequestModal();
+      return false;
     }
     $("#btnSave").disabled = true;
+    const putFocusBack = auto ? keepGridFocus() : () => {};
     try {
       state.week = await call("/week", {
         method: "PUT",
@@ -2738,7 +2767,10 @@
       else ensureBlankRow();
       snapshotRows();
       renderGrid();
-      note(keepDrafts.length ? "Timesheet saved. Your time-off line is not submitted yet." : "Timesheet saved.", keepDrafts.length ? "warn" : "ok");
+      putFocusBack();
+      const at = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      note((auto ? "Auto-saved at " + at + "." : "Timesheet saved.") + (keepDrafts.length ? " Your time-off line is not submitted yet." : ""), keepDrafts.length ? "warn" : "ok");
+      return true;
     } catch (e) {
       if (e.detail && e.detail.rows) {
         // Server-side row numbers, in case the client check missed something.
@@ -2751,11 +2783,12 @@
       // that this exact situation has a proper flow. Open the request modal
       // pre-filled with the diff rather than leaving the worker staring at a
       // dead-end error.
-      if (e.status === 403 && e.detail && e.detail.action === "change_request") {
+      if (e.status === 403 && e.detail && e.detail.action === "change_request" && !auto) {
         openChangeRequestModal();
-        return;
+        return false;
       }
-      note(e.message, "bad");
+      note(auto ? "Auto-save could not save: " + e.message : e.message, "bad");
+      return false;
     } finally {
       $("#btnSave").disabled = false;
     }
@@ -3760,6 +3793,22 @@
   }
   setInterval(liveRefresh, 20000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(liveRefresh, 400); });
+
+  // ── auto-save: a few seconds after the last change the week saves itself (a switch next to Save, remembered per worker) ──
+  const auto = { json: "", at: 0, failed: "", ready: false };
+  const autoKey = () => "cbf_ts_autosave_" + ((state.user && state.user.name) || "");
+  $("#autoSave").addEventListener("change", (e) => { try { localStorage.setItem(autoKey(), e.target.checked ? "1" : "0"); } catch (err) { /* private mode: it just does not stick */ } });
+  setInterval(async () => {
+    const sw = $("#autoSave");
+    if (!state.user || !sw) return;
+    if (!auto.ready) { auto.ready = true; try { sw.checked = localStorage.getItem(autoKey()) === "1"; } catch (e) { /* off */ } }
+    const cur = JSON.stringify(state.rows);
+    if (cur !== auto.json) { auto.json = cur; auto.at = Date.now(); }
+    if (!sw.checked || soBusy || $("#btnSave").disabled || !state.week || !isDirty()) return;
+    if (Date.now() - auto.at < 2500 || cur === auto.failed) return;           // wait for a pause; do not retry the same failure every tick
+    if (document.querySelector('[id$="Modal"]:not([hidden])')) return;
+    if (!(await saveWeek({ auto: true }))) auto.failed = cur;
+  }, 1000);
 
   // ── wiring ────────────────────────────────────────────────────────────
   document.querySelectorAll("[role=tab]").forEach((b) =>
