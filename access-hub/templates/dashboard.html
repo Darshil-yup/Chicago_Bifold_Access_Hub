@@ -1575,7 +1575,19 @@
         <select id="hx-item" style="padding:6px 10px;border:1px solid var(--border-strong);border-radius:7px;max-width:170px;"><option value="">All service items</option></select>
         <input type="search" id="hx-q" placeholder="Search notes, job, item, name" style="padding:6px 10px;border:1px solid var(--border-strong);border-radius:7px;min-width:210px;">
         <span style="flex:1"></span>
+        <button type="button" class="btn ghost sm" id="hx-mo-toggle" aria-expanded="false" aria-controls="hx-monthly" title="Hours per employee for each month of a year">Monthly summary</button>
         <button type="button" class="btn sm" id="hx-csv" title="Download the filtered history as CSV, Excel or PDF">Export &#9662;</button>
+      </div>
+      <div id="hx-monthly" hidden style="margin-bottom:14px;">
+        <div class="toolbar" style="gap:8px;align-items:center;margin-bottom:8px;">
+          <label class="note" for="hx-mo-year">Year</label>
+          <select id="hx-mo-year" style="padding:5px 8px;border:1px solid var(--border-strong);border-radius:7px;"></select>
+          <span class="note">Hours per employee for each month. Uses the Employee filter above.</span>
+          <span style="flex:1"></span>
+          <button type="button" class="btn sm" id="hx-mo-csv" title="Download the monthly summary as CSV, Excel or PDF">Export &#9662;</button>
+        </div>
+        <div class="tablewrap"><table id="hx-mo-table"><thead></thead><tbody></tbody></table></div>
+        <div class="empty" id="hx-mo-empty" hidden>No hours on file for this year.</div>
       </div>
       <div class="note" id="hx-summary" style="margin-bottom:8px;"></div>
       <div class="tablewrap">
@@ -4512,7 +4524,8 @@
       return '<tr' + trStyle + '>' +
         '<td><span class="mono" style="font-weight:700;">' + wid + '</span></td>' +
         '<td>' + wname + '</td>' +
-        '<td>' + rolePill(w.role || 'employee') + '</td>' +
+        '<td>' + rolePill(w.role || 'employee') +
+          (w.customized ? ' <span class="pill warn" title="This worker has ' + w.customized + ' access tick' + (w.customized > 1 ? 's' : '') + ' that differ from the ' + esc(w.role || 'employee') + ' defaults. Open Edit Access to see them.">Customized &middot; ' + w.customized + '</span>' : '') + '</td>' +
         '<td>' + pinHtml + '</td>' +
         '<td>' + status + '</td>' +
         '<td style="text-align:right;">' +
@@ -6006,7 +6019,40 @@
       }).join("");
     } catch (e) { reportLoadError("hx-empty", "Could not load the history: " + e.message); }
   }
-  function reloadHistory() { hx.offset = 0; loadHistory(); }
+  function reloadHistory() { hx.offset = 0; loadHistory(); if (!document.getElementById("hx-monthly").hidden) loadMonthly(); }
+  function monthlyQuery() {
+    var p = new URLSearchParams(), y = document.getElementById("hx-mo-year").value, e = document.getElementById("hx-emp").value;
+    if (y) p.set("year", y);
+    if (e) p.set("employee", e);
+    if (!showInactive) p.set("active_only", "true");
+    return p.toString();
+  }
+  async function loadMonthly() {
+    var yearSel = document.getElementById("hx-mo-year");
+    try {
+      var r = await fetch("/api/dashboard/timesheets/monthly?" + monthlyQuery());
+      if (!r.ok) { reportLoadError("hx-mo-empty", "Could not load the monthly summary (" + r.status + ")."); return; }
+      clearLoadError("hx-mo-empty");
+      var d = await r.json();
+      var years = (d.years || []).slice(); if (years.indexOf(d.year) < 0) years.unshift(d.year);
+      yearSel.innerHTML = years.map(function (y) { return '<option value="' + y + '"' + (y === d.year ? " selected" : "") + ">" + y + "</option>"; }).join("");
+      var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], t = document.getElementById("hx-mo-table");
+      t.querySelector("thead").innerHTML = "<tr><th>Employee</th>" + months.map(function (m) { return '<th style="text-align:right;">' + m + "</th>"; }).join("") + '<th style="text-align:right;">Total</th></tr>';
+      var cell = function (v, b) { return '<td style="text-align:right" class="num">' + (v ? (b ? "<b>" + hm(v) + "</b>" : hm(v)) : "") + "</td>"; };
+      t.querySelector("tbody").innerHTML = d.rows.map(function (r) {
+        return '<tr><td class="who">' + esc(r.employee) + "</td>" + r.months.map(function (v) { return cell(v); }).join("") + cell(r.total, true) + "</tr>";
+      }).join("") + (d.rows.length ? '<tr data-keep-last="1"><td><b>All employees</b></td>' + d.totals.map(function (v) { return cell(v, true); }).join("") + cell(d.total, true) + "</tr>" : "");
+      document.getElementById("hx-mo-empty").hidden = d.rows.length > 0;
+      t.hidden = d.rows.length === 0;
+    } catch (e) { reportLoadError("hx-mo-empty", "Could not load the monthly summary: " + e.message); }
+  }
+  document.getElementById("hx-mo-toggle").addEventListener("click", function () {
+    var box = document.getElementById("hx-monthly"); box.hidden = !box.hidden;
+    this.setAttribute("aria-expanded", String(!box.hidden));
+    if (!box.hidden) loadMonthly();
+  });
+  document.getElementById("hx-mo-year").addEventListener("change", loadMonthly);
+  exportWire("hx-mo-csv", function (fmt) { return exportUrl("/api/dashboard/timesheets/monthly.csv", monthlyQuery(), fmt); });
   exportWire("hx-csv", function (fmt) { return exportUrl("/api/dashboard/timesheets/history.csv", historyQuery(true), fmt); });
   document.getElementById("hx-range").addEventListener("change", function () { document.getElementById("hx-from").value = ""; document.getElementById("hx-to").value = ""; reloadHistory(); });
   ["hx-from", "hx-to", "hx-emp", "hx-job", "hx-item", "hx-size"].forEach(function (id) { document.getElementById(id).addEventListener("change", reloadHistory); });
@@ -10076,6 +10122,7 @@
 })();
 /* end contacts module */
 </script>
+  <script src="/static/tablesort.js?v={{ hub_css_v }}" defer></script>
   <script src="/static/parts.js?v={{ hub_css_v }}" defer></script>
   <script src="/static/purchasing.js?v={{ hub_css_v }}" defer></script>
   <script src="/static/invoice_math.js?v={{ hub_css_v }}" defer></script>

@@ -61,3 +61,16 @@ def test_employee_hours_respects_weeks_back(with_password):
     all_weeks = {r["week_start"] for r in c.get("/api/dashboard/employee-hours?weeks_back=9999").json()["rows"]}
     recent = {r["week_start"] for r in c.get("/api/dashboard/employee-hours?weeks_back=1").json()["rows"]}
     assert recent <= all_weeks
+
+
+def test_monthly_summary_and_its_export_need_the_cookie_and_have_the_table_shape(with_password):
+    assert TestClient(app).get("/api/dashboard/timesheets/monthly").status_code == 401
+    c = _authed()
+    body = c.get("/api/dashboard/timesheets/monthly?year=2026").json()
+    assert body["year"] == 2026 and len(body["totals"]) == 12 and isinstance(body["rows"], list)
+    assert c.get("/api/dashboard/timesheets/monthly.csv?year=2026").status_code == 200
+
+
+def test_the_workers_list_says_how_many_ticks_are_customized(with_password):
+    rows = _authed().get("/api/dashboard/employees").json()["rows"]
+    assert rows and all(isinstance(r["customized"], int) for r in rows)

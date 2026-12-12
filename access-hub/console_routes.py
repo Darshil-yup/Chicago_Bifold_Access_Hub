@@ -255,6 +255,10 @@ def employees_list(active_only: bool = Query(default=False, description="Leave o
             if has_pin else
             "SELECT name, emp_id, role, active, contact_id FROM employees ORDER BY active DESC, name"
         )
+        try:
+            custom = {(r[0] or "").strip().lower(): r[1] for r in conn.execute("SELECT employee, COUNT(*) FROM access_overrides GROUP BY employee")}
+        except sqlite3.Error:
+            custom = {}
         return {
             "rows": [
                 {
@@ -264,6 +268,7 @@ def employees_list(active_only: bool = Query(default=False, description="Leave o
                     "pin": r["pin"] if has_pin and r["pin"] else "",
                     "active": bool(r["active"]),
                     "contact_id": r["contact_id"],
+                    "customized": custom.get((r["name"] or "").strip().lower(), 0),   # how many ticks differ from the role's defaults
                 }
                 for r in conn.execute(q)
                 if r["active"] or not active_only
@@ -1769,6 +1774,31 @@ def timesheet_history(
         return out
     finally:
         conn.close()
+
+
+@router.get("/timesheets/monthly")
+def timesheet_monthly(year: int = Query(default=None, ge=2000, le=2100), employee: Optional[str] = Query(default=None), active_only: bool = Query(default=False)):
+    """Hours per worker per month for one year (this year when none is given), for the History page's Monthly summary."""
+    conn = _conn()
+    try:
+        return tsreports.monthly_hours(year or date.today().year, employee=employee, active_only=active_only, conn=conn)
+    finally:
+        conn.close()
+
+
+@router.get("/timesheets/monthly.csv")
+def timesheet_monthly_csv(year: int = Query(default=None, ge=2000, le=2100), employee: Optional[str] = Query(default=None),
+                          active_only: bool = Query(default=False), fmt: str = Query(default="csv", alias="format")):
+    """The monthly summary as a spreadsheet file (CSV, or `?format=xlsx|pdf`)."""
+    conn = _conn()
+    try:
+        data = tsreports.monthly_hours(year or date.today().year, employee=employee, active_only=active_only, conn=conn)
+    finally:
+        conn.close()
+    columns = [Col("Employee"), *(Col(m, kind="hours") for m in tsreports.MONTHS), Col("Total", kind="hours")]
+    rows = [[r["employee"], *r["months"], r["total"]] for r in data["rows"]] + [["All employees", *data["totals"], data["total"]]]
+    return respond_export(fmt, f"Hours per month {data['year']}", columns, rows, f"timesheet-monthly_{data['year']}",
+                          {"filters": {"Year": str(data["year"]), "Employee": employee, "Active only": "yes" if active_only else ""}, "csv_lineterminator": "\r\n"})
 
 
 @router.get("/timesheets/history.csv")

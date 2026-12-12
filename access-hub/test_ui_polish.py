@@ -107,3 +107,12 @@ def test_module_copies_of_the_shared_shell_match_the_sources():
                      ("static/hub-polish.css", "static/hub-polish.css"), ("templates/dashboard.html", "templates/dashboard.html")):
         if (res / dst).exists():
             assert (res / dst).read_bytes() == (here / src).read_bytes(), f"{dst} in module-src is out of date"
+
+
+def test_every_table_header_gets_the_shared_sorter():
+    from fastapi.testclient import TestClient
+    from main import app
+    c = TestClient(app)
+    js = c.get("/static/tablesort.js")
+    assert js.status_code == 200 and "aria-sort" in js.text and "tsort" in js.text
+    assert "/static/tablesort.js" in c.get("/dashboard").text and "/static/tablesort.js" in c.get("/timesheet").text

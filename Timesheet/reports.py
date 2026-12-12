@@ -324,6 +324,40 @@ def history(*, since=None, until=None, employee: str | None = None, job: str | N
             conn.close()
 
 
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
+
+
+def monthly_hours(year: int, *, employee: str | None = None, active_only: bool = False, conn=None) -> dict:
+    """Hours per worker per calendar month of one year. A week's days are counted in the month each day falls in (a week that
+    straddles two months is split), so the months add up to the same total as the lines."""
+    own = conn is None
+    conn = conn or tdb.get_connection()
+    try:
+        years = [int(r[0]) for r in conn.execute("SELECT DISTINCT CAST(substr(week_start, 1, 4) AS INTEGER) FROM entries ORDER BY 1 DESC") if r[0]]
+        # a week that starts in the last days of the previous year can reach into this one
+        lo, hi = date(year - 1, 12, 25).isoformat(), date(year, 12, 31).isoformat()
+        sql = "SELECT employee, week_start, " + ", ".join(_DAYS) + " FROM entries WHERE week_start BETWEEN ? AND ?"
+        args: list = [lo, hi]
+        if employee and employee.strip():
+            sql += " AND employee = ?"; args.append(employee.strip())
+        if active_only:
+            sql += " AND employee IN (SELECT name FROM employees WHERE active = 1)"
+        by: dict[str, list[float]] = {}
+        for r in conn.execute(sql, args):
+            start = date.fromisoformat(r["week_start"][:10])
+            for i, d in enumerate(_DAYS):
+                day = start + timedelta(days=i)
+                if day.year == year and r[d]:
+                    by.setdefault(r["employee"], [0.0] * 12)[day.month - 1] += float(r[d])
+        rows = [{"employee": n, "months": [_r(h) for h in m], "total": _r(sum(m))} for n, m in sorted(by.items(), key=lambda kv: kv[0].lower())]
+        totals = [_r(sum(r["months"][i] for r in rows)) for i in range(12)]
+        return {"year": year, "years": years, "rows": rows, "totals": totals, "total": _r(sum(totals))}
+    finally:
+        if own:
+            conn.close()
+
+
 def my_job_hours(employee: str, *, conn=None) -> list[dict]:
     """
     The jobs one worker has put hours on: their own hours, what the whole job has used, and the hours allotted to it
