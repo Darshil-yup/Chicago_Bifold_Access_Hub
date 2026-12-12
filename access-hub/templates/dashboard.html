@@ -981,6 +981,10 @@
       .iconbtn { width:40px; height:40px; }
       .ds-sort { min-height:40px; min-width:40px; }
       #inq-rows .inq-open-btn { min-height:40px; display:inline-flex; align-items:center; }
+      /* the filter chips (24px) and the row links and tick boxes were the last small targets: 40px, and 24px (the WCAG minimum) for a tick box */
+      .pt-chip, .pu-chip, .iv-chip, .chip { min-height:40px; }
+      #inq-rows a { display:inline-flex; align-items:center; min-height:40px; }
+      #detail-inquiries input[type=checkbox], #detail-purchasing input[type=checkbox] { width:24px; height:24px; }
     }
     .ct-board-status { font-size:12.5px; min-height:18px; margin:0 0 var(--sp-2); }
     .ct-board {
@@ -2348,7 +2352,7 @@
       <select id="pt-vendor" class="ctl" aria-label="Vendor"><option value="">All vendors</option></select>
       <select id="pt-finish" class="ctl" aria-label="Finish"><option value="">All finishes</option></select>
       <select id="pt-disc" class="ctl" aria-label="Show"><option value="no">Active</option><option value="yes">Discontinued</option><option value="all">All</option></select>
-      <label class="pt-switch" title="Show the purchase and sales price of each part"><input type="checkbox" id="pt-pricing" role="switch"><span class="pt-track" aria-hidden="true"></span>Show pricing</label>
+      <label class="pt-switch" title="Show the purchase and sales price of each part"><input type="checkbox" id="pt-pricing" role="switch" aria-label="Show prices"><span class="pt-track" aria-hidden="true"></span>Show pricing</label>
       <select id="pt-priced" class="ctl" aria-label="Which parts to list" hidden><option value="">Show all parts</option><option value="yes">Only parts with a purchase or sales price</option></select>
       <button id="pt-add" type="button" class="btn">Add part</button>
       <button id="pt-hardware" type="button" class="btn" title="Makes the customer price sheet (PDF) of the BiFold hardware: one row per active Hardware part that has a sales price, with its part number, colour, name, weight, size and price. Same list as the workbook's Hardware Price sheet.">Hardware price sheet</button>

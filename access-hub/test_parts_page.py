@@ -78,3 +78,8 @@ def test_script_keeps_a_stored_id_that_is_missing_from_the_option_list():
     js = _js()
     assert '"(unknown)"' in js and "dataset.start" in js
     assert "var was = c[k]" not in js
+
+
+def test_the_pricing_switch_is_named_so_the_worker_page_hides_it():
+    # a worker without "Prices" gets every field whose id/label says price hidden (the hideMoney sweep in dashboard.html)
+    assert 'id="pt-pricing" role="switch" aria-label="Show prices"' in _page()
