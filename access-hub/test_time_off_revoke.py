@@ -113,11 +113,12 @@ def test_a_revoked_request_says_who_revoked_it_not_who_approved_it():
 
 def test_revoked_pto_goes_back_into_the_balance():
     d = _next_weekday(21)
-    before = pto.balances("James Dick")["pto"]["remaining"]
+    remaining = lambda: pto.balances("James Dick", today=d)["pto"]["remaining"]    # the year the day falls in (late December: next year)
+    before = remaining()
     rid = _approved("pto", [(d, 6)])
-    assert pto.balances("James Dick")["pto"]["remaining"] == pytest.approx(before - 6)
+    assert remaining() == pytest.approx(before - 6)
     assert _revoke(rid).status_code == 200
-    assert pto.balances("James Dick")["pto"]["remaining"] == pytest.approx(before)
+    assert remaining() == pytest.approx(before)
     assert _mails()[0]["body_html"].count("PTO available now") == 1
 
 

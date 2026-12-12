@@ -29,6 +29,11 @@ def _weekday(n=21):
     return d
 
 
+def _remaining(day):
+    """James's PTO remaining in the year of `day`: the hours come off the year they fall in, so late in December a date three weeks out is next year's balance."""
+    return pto.balances("James Dick", today=day)["pto"]["remaining"]
+
+
 def _next_day(d):
     d += timedelta(days=1)
     while d.weekday() >= 5:
@@ -145,11 +150,12 @@ def test_a_declined_request_can_be_revoked_and_nothing_changes_on_the_timesheet(
 
 
 def test_an_approved_request_still_comes_off_the_timesheet_and_back_into_the_balance():
-    before = pto.balances("James Dick")["pto"]["remaining"]
-    rid = _request("pto", [(_weekday(21), 6)], state="approved")
-    assert len(_lines()) == 1 and pto.balances("James Dick")["pto"]["remaining"] == pytest.approx(before - 6)
+    day = _weekday(21)
+    before = _remaining(day)
+    rid = _request("pto", [(day, 6)], state="approved")
+    assert len(_lines()) == 1 and _remaining(day) == pytest.approx(before - 6)
     assert _revoke(rid).status_code == 200
-    assert _lines() == [] and pto.balances("James Dick")["pto"]["remaining"] == pytest.approx(before)
+    assert _lines() == [] and _remaining(day) == pytest.approx(before)
     assert "taken off their timesheet" in _mail("Time off revoked")[0]["body_html"]
 
 
@@ -198,14 +204,14 @@ def test_a_submitted_week_blocks_revoking_an_approved_request_until_reopened():
 def test_editing_an_approved_request_sends_a_new_waiting_one_and_gives_the_approval_back():
     d1, d2 = _weekday(21), _weekday(28)
     old = _request("pto", [(d1, 8)], state="approved")
-    before = pto.balances("James Dick")["pto"]["remaining"]
+    before = _remaining(d1)
     assert len(_lines()) == 1
     r = _ask("pto", [(d2, 4)], replaces=old, reason="Moved a week")
     assert r.status_code == 201, r.text
     new = r.json()["requests"][0]["id"]
     assert new != old and _status(old) == {"revoked"} and _status(new) == {"pending"}
     assert _lines() == []                                                          # the approved hours are off the timesheet until the new one is approved
-    assert pto.balances("James Dick")["pto"]["remaining"] == pytest.approx(before + 8)
+    assert _remaining(d1) == pytest.approx(before + 8)
     mail = _mail("Time off request edited")
     assert len(mail) == 1 and "Changed from" in mail[0]["body_html"] and f"request #{old}" in mail[0]["body_html"] and "APPROVED" in mail[0]["body_html"]
     assert d1.isoformat() in mail[0]["body_html"] and "Accept Request" in mail[0]["body_html"]
