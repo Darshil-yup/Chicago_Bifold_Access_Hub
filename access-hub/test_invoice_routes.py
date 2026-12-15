@@ -271,3 +271,21 @@ def test_the_payment_log_has_the_workbook_columns_open_days_and_what_was_paid(en
     first = next(x for x in rows if "50714" in x)
     assert "11559" in first and "ACH" in first and "2026-11-05" in first and "FedEx Freight" in first and "B1" in first and ",Open,," in first.replace(" ", "")
     assert "28" in next(x for x in rows if "50715" in x) or ",10," in next(x for x in rows if "50715" in x)
+
+
+def test_the_pdf_locks_the_invoice_a_payment_must_name_its_invoice_and_the_log_counts_an_old_untied_payment(env, monkeypatch):
+    from datetime import date
+    monkeypatch.setattr(invoice_routes, "_today", lambda: date(2026, 12, 16))
+    c = _make(invoice_no="50730", inquiry_id=7).json()
+    assert c["locked"] is False
+    assert client.post(f"{BASE}/{c['id']}/pdf").status_code == 200
+    got = client.get(f"{BASE}/{c['id']}").json()
+    assert got["locked"] is True and got["issued_on"].startswith("2026-12-16") and got["status"] == "Pending"
+    r = client.put(f"{BASE}/{c['id']}", json={"values": {"freight_cost": 5}, "expected_modified": got["date_modified"]})
+    assert r.status_code == 422 and "Reopen" in r.json()["detail"]["fields"]["status"]
+    assert client.put(f"{BASE}/{c['id']}", json={"values": {"issued_on": ""}, "expected_modified": got["date_modified"]}).json()["locked"] is False
+    bad = client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 7, "pay_date": "2026-12-01", "amount": 10}})
+    assert bad.status_code == 422 and "invoice_id" in bad.json()["detail"]["fields"]
+    env[1].add_payment({"inquiry_id": 7, "pay_date": "2026-12-01", "amount": 10, "method": "Check"}, "x")        # saved before the invoice was required
+    log = client.get(f"{BASE}/export-payment-log", params={"format": "csv"}).text
+    assert "Check" in log and "2026-12-01" in log

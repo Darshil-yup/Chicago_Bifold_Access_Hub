@@ -43,7 +43,7 @@ INVOICE_EXTRA = [
     ("Project_Total", "CURRENCY"), ("Deposit_Percent", "CURRENCY"), ("Validity", "TEXT(30)"), ("Expiry_Date", "DATETIME"),
     ("Allowed_Payment_Methods", "TEXT(255)"), ("Used_Payment_Method", "TEXT(30)"), ("QB_Invoice_No", "TEXT(50)"), ("QB_Invoice_Date", "DATETIME"),
     ("Shipping_Agent", "TEXT(100)"), ("Shipping_Comp", "TEXT(100)"), ("Shipping_Quote_Amount", "CURRENCY"), ("Ship_Date", "DATETIME"),
-    ("BOL_No", "TEXT(50)"), ("Tracking_Number", "TEXT(100)"), ("Send_Auto_Reminder", "YESNO"),
+    ("BOL_No", "TEXT(50)"), ("Tracking_Number", "TEXT(100)"), ("Send_Auto_Reminder", "YESNO"), ("Issued_On", "DATETIME"),
     # the project specification the Install Cover prints (workbook sheet Basics: Configuration, Finish, Frame, Panel, Sill, Glass, Installed By)
     ("Spec_Configuration", "TEXT(100)"), ("Spec_Finish", "TEXT(100)"), ("Spec_Frame_Type", "TEXT(100)"), ("Spec_Panel_Type", "TEXT(100)"),
     ("Spec_Sill_Type", "TEXT(100)"), ("Spec_Glass_Type", "TEXT(100)"), ("Installed_By", "TEXT(100)"),

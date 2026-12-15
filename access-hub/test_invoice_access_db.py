@@ -445,7 +445,7 @@ def test_the_workbook_columns_packages_and_payment_method_round_trip_in_access(b
     assert got["total_due"] == 62.86                         # 59.16 + 6.25% (3.70) worked out and not stored while it is a draft
     issued, _ = ia.save_invoice(row["id"], {"status": "Paid Partial"}, None, expected_modified=got["date_modified"], backend=be)
     assert issued["tax_amount"] == 3.7 and issued["total_due"] == 62.86
-    pay = ia.add_payment({"inquiry_id": 7, "pay_date": "2026-12-04", "amount": 20, "method": "Check", "reference": "1042"}, backend=be)
+    pay = ia.add_payment({"inquiry_id": 7, "invoice_id": row["id"], "pay_date": "2026-12-04", "amount": 20, "method": "Check", "reference": "1042"}, backend=be)
     assert pay["method"] == "Check"
     p = pk.save_package(7, {"package_type": "Glass", "length": 96, "width": 48, "height": 12, "weight": 500}, backend=be)
     assert p["nmfc"] == "86700-15 FLAT GLASS CRATED" and p["number"] >= 1 and p["length_over_96"] is False

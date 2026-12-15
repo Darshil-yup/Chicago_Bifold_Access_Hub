@@ -140,12 +140,12 @@ def test_payments_need_date_amount_job_and_a_matching_invoice(be):
     row, _ = _make(be)
     with pytest.raises(rules.InvoiceError) as e:
         ia.add_payment({"inquiry_id": 7}, backend=be)
-    assert set(e.value.fields) == {"pay_date", "amount"}
+    assert set(e.value.fields) == {"invoice_id", "pay_date", "amount"}
     with pytest.raises(rules.InvoiceError) as e:
         ia.add_payment({"inquiry_id": 8, "invoice_id": row["id"], "pay_date": "2026-11-20", "amount": 5}, backend=be)
     assert "invoice_id" in e.value.fields
-    ia.add_payment({"inquiry_id": 7, "pay_date": "2026-11-02", "amount": "31034.21", "reference": "check 1001"}, backend=be)
-    ia.add_payment({"inquiry_id": 7, "pay_date": "2026-11-20", "amount": -34.21}, backend=be)
+    ia.add_payment({"inquiry_id": 7, "invoice_id": row["id"], "pay_date": "2026-11-02", "amount": "31034.21", "reference": "check 1001"}, backend=be)
+    ia.add_payment({"inquiry_id": 7, "invoice_id": row["id"], "pay_date": "2026-11-20", "amount": -34.21}, backend=be)
     assert str(ia.received_for(7, backend=be)) == "31000.00" and [p["amount"] for p in ia.list_payments(7, backend=be)] == [31034.21, -34.21]
     with pytest.raises(ia.NotFound):
         ia.delete_payment(999, backend=be)

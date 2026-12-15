@@ -91,8 +91,8 @@ def test_required_lines_payments_and_card_percent():
     assert "cc_percent" in rules.check_required({"cc_percent": D("100")}, partial=True)
     assert rules.check_line({"qty": 1}, new=True) == {"description": "Enter the description"}
     assert rules.check_line({"qty": 1}, new=False) == {} and rules.check_line({"description": None}, new=False)
-    assert set(rules.check_payment({})) == {"inquiry_id", "pay_date", "amount"}
-    assert rules.check_payment({"inquiry_id": 1, "pay_date": datetime(2026, 11, 2), "amount": D("0")}) == {"amount": "Enter an amount other than 0"}
+    assert set(rules.check_payment({})) == {"inquiry_id", "invoice_id", "pay_date", "amount"}
+    assert rules.check_payment({"inquiry_id": 1, "invoice_id": 2, "pay_date": datetime(2026, 11, 2), "amount": D("0")}) == {"amount": "Enter an amount other than 0"}
 
 
 def test_status_changes_and_the_lock_on_paid_invoices():

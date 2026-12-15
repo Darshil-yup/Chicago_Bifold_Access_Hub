@@ -112,3 +112,27 @@ def test_a_quote_is_not_billed_to_the_job_and_payment_terms_round_trip(be):
     assert rules.job_balance([q, f], 1000)["invoiced"] == 4000
     row, _ = ia.create_invoice({**HEAD, "payment_terms": "Net 30 - Payment 30 days after invoice date"}, LINE, backend=be)
     assert ia.require_invoice(row["id"], backend=be)["payment_terms"].startswith("Net 30")
+
+
+def test_printing_an_invoice_locks_it_and_reopening_lets_it_change_again(be):
+    row, lines = ia.create_invoice({**HEAD, "tax_state": 6.25}, LINE, backend=be)
+    assert rules.is_editable(row)
+    row, _ = ia.save_invoice(row["id"], {"issued_on": "2026-12-16"}, [], expected_modified=row["date_modified"], backend=be)      # what the PDF route does
+    assert not rules.is_editable(row) and row["status"] == "Pending" and row["tax_amount"] == 218.75            # the tax printed is frozen
+    with pytest.raises(rules.InvoiceError) as e:
+        ia.save_invoice(row["id"], {"freight_cost": 99}, [], expected_modified=row["date_modified"], backend=be)
+    assert "printed" in e.value.fields["status"] and "Reopen" in e.value.fields["status"]
+    with pytest.raises(rules.InvoiceError):
+        ia.delete_invoice(row["id"], backend=be)
+    row, _ = ia.save_invoice(row["id"], {"issued_on": ""}, [], expected_modified=row["date_modified"], backend=be)           # Reopen
+    assert rules.is_editable(row)
+    row, _ = ia.save_invoice(row["id"], {"freight_cost": 99}, [], expected_modified=row["date_modified"], backend=be)
+    assert row["freight_cost"] == 99
+
+
+def test_a_package_needs_a_size_and_weight_above_zero():
+    import invoice_packages as pk
+    for bad in ({"weight": 0}, {"length": 0}, {"height": "-3"}, {"width": 1e9}):
+        with pytest.raises(rules.InvoiceError):
+            pk.clean({"package_type": "Glass", "length": 96, "width": 48, "height": 12, "weight": 500, **bad})
+    assert pk.clean({"weight": 10000})["weight"] == Decimal("10000")

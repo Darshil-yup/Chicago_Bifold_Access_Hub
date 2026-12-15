@@ -175,3 +175,9 @@ def test_the_card_has_the_workbook_sections_the_part_finder_and_the_lines_report
         assert frag in js, frag
     html = (HERE / "templates" / "dashboard.html").read_text(encoding="utf-8")
     assert 'id="iv-lines-export"' in html and 'id="iv-log-export"' in html and 'value="Paid in Full"' in html
+
+
+def test_the_card_can_reopen_a_printed_invoice_and_a_payment_always_names_its_invoice():
+    js = (HERE / "static" / "invoices.js").read_text(encoding="utf-8")
+    assert "Reopen to edit" in js and "function reopen" in js and 'issued_on: ""' in js and "Set it back to Draft" not in js
+    assert "iv-pay-mine" not in js and "invoice_id: c.id" in js

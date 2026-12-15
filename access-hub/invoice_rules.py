@@ -30,7 +30,7 @@ PENDING, PARTIAL, PAID, VOID = "Pending", "Paid Partial", "Paid in Full", "Void"
 STATUSES = (PENDING, PARTIAL, PAID, VOID)
 NEXT_STATUS = {PENDING: (PARTIAL, PAID, VOID), PARTIAL: (PENDING, PAID, VOID), PAID: (PENDING, PARTIAL), VOID: ()}
 LEGACY_STATUS = {"draft": PENDING, "issued": PENDING, "paid": PAID}      # the words of 1.6.0 to 1.6.29, read as the workbook's
-LOCKED_EDITABLE = ("status", "notes")            # all a paid or void invoice still lets you change
+LOCKED_EDITABLE = ("status", "notes", "issued_on")      # all a locked invoice still lets you change (issued_on: Reopen clears it)
 DEFAULT_SHIP_VIA = "Will-Call"
 COMPANY_HEADER = ("Chicago BiFold\n2640 Condit St. - Highland, IN 46322\n(708) 532-4365 - www.chicagobifold.com\n"
                   "Fax (219) 315-0196 - info@chicagobifold.com")
@@ -58,6 +58,7 @@ FIELDS = [
     ("shipping_company", "Shipping_Comp", "text", 100), ("shipping_quote", "Shipping_Quote_Amount", "money", None),
     ("ship_date", "Ship_Date", "date", None), ("bol_no", "BOL_No", "text", 50), ("tracking_no", "Tracking_Number", "text", 100),
     ("auto_reminder", "Send_Auto_Reminder", "flag", None),
+    ("issued_on", "Issued_On", "date", None),          # the day the invoice PDF was first made for the customer: from then on it is locked
     # the project specification the Install Cover prints (the workbook's Basics sheet)
     ("spec_configuration", "Spec_Configuration", "text", 100), ("spec_finish", "Spec_Finish", "text", 100),
     ("spec_frame", "Spec_Frame_Type", "text", 100), ("spec_panel", "Spec_Panel_Type", "text", 100), ("spec_sill", "Spec_Sill_Type", "text", 100),
@@ -84,7 +85,8 @@ MONEY_KINDS = ("money", "number", "percent")
 _INT_MAX, _MONEY_MAX = 2147483647, Decimal("1000000000000")
 REQUIRED = {"inquiry_id": "Choose the job", "invoice_type": "Choose the invoice type", "invoice_no": "Enter the invoice number",
             "invoice_date": "Enter the invoice date", "bill_to_id": "Choose who is billed"}
-PAYMENT_REQUIRED = {"inquiry_id": "Choose the job", "pay_date": "Enter the payment date", "amount": "Enter the amount"}
+PAYMENT_REQUIRED = {"inquiry_id": "Choose the job", "invoice_id": "Choose the invoice this payment is for", "pay_date": "Enter the payment date",
+                    "amount": "Enter the amount"}
 
 
 class InvoiceError(Exception):
@@ -177,6 +179,12 @@ def norm_status(s) -> str:
     return LEGACY_STATUS.get(s.lower(), s) or PENDING
 
 
+def is_editable(values: dict) -> bool:
+    """Only a Pending invoice that has not been printed for the customer can be edited and re-priced; printing it (issued_on) locks it,
+    so the total the customer holds is the total the Hub keeps."""
+    return norm_status(values.get("status")) == PENDING and not values.get("issued_on")
+
+
 def is_card(invoice_type, values: dict) -> bool:
     """The card charge applies when the customer pays by credit card (Used Payment Method) or the invoice was saved as a Credit Card type."""
     return invoice_type == CARD or str(values.get("used_payment_method") or "").strip().lower() == "credit card"
@@ -215,7 +223,7 @@ def shown_totals(invoice_type: str, values: dict, lines: Iterable[dict]) -> dict
     """What an invoice shows: worked out from the lines while it is Pending, the amounts stored when it left Pending for any other status
     (never re-priced)."""
     t = totals(invoice_type, values, lines)
-    if norm_status(values.get("status")) == PENDING:
+    if is_editable(values):
         return t
     t["tax_amount"] = money(values.get("tax_amount"))          # never worked out again from the rates: only what was stored at issue
     for k in ("subtotal", "freight_billed", "cc_charge", "total_due"):
@@ -229,8 +237,8 @@ def computed(invoice_type: str, values: dict, lines: Iterable[dict]) -> dict:
     """The four amounts stored on the header at save (Subtotal, FreightBilled, CCCharge, TotalDue)."""
     t = totals(invoice_type, values, lines)
     out = {k: t[k] for k, _ in COMPUTED}
-    if norm_status(values.get("status")) != PENDING and dec(values.get("tax_amount")) is None and t["tax_amount"]:
-        out["tax_amount"] = t["tax_amount"]            # leaving Pending freezes a tax worked out from the rates, so it prints as it was issued
+    if not is_editable(values) and dec(values.get("tax_amount")) is None and t["tax_amount"]:
+        out["tax_amount"] = t["tax_amount"]            # printing or leaving Pending freezes a tax worked out from the rates, so it prints as it was issued
     return out
 
 
@@ -354,11 +362,11 @@ def check_status(old: Optional[str], new: str) -> None:
 
 def check_locked(current: dict, changed: dict, lines_changed: bool) -> None:
     """Only a Pending invoice can be edited; once it is paid (in part or in full) or void it takes a status change and notes only."""
-    if norm_status(current.get("status")) == PENDING:
+    if is_editable(current):
         return
     if lines_changed or set(changed) - set(LOCKED_EDITABLE):
-        raise InvoiceError({"status": "This invoice is " + norm_status(current.get("status")).lower()
-                                      + ": only its status and notes can change. Set it back to Pending to edit it."})
+        why = "has been printed for the customer" if norm_status(current.get("status")) == PENDING else "is " + norm_status(current.get("status")).lower()
+        raise InvoiceError({"status": f"This invoice {why}: only its status and notes can change. Reopen it to edit it."})
 
 
 # ── numbers ───────────────────────────────────────────────────────────────────────────────────────────────────────

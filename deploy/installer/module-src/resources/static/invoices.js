@@ -254,8 +254,8 @@
     var x = btn("Close", "btn modal-x", requestClose); x.setAttribute("aria-label", "Close"); x.textContent = "×"; head.appendChild(x);
     modal.appendChild(head);
     var body = el("div", { "class": "m-body m-body--card" });
-    if (locked) body.appendChild(el("p", { "class": "iv-note", role: "note" }, "This invoice is " + String(c.status).toLowerCase() +
-      ": only its status and notes can change. Set it back to Draft to edit it."));
+    if (locked) body.appendChild(el("p", { "class": "iv-note", role: "note" }, "This invoice " + (c.status === "Pending" ? "has been printed for the customer" : "is " + String(c.status).toLowerCase()) +
+      ": only its status and notes can change. Reopen it to edit it."));
     GROUPS.forEach(function (g) {
       var bx = box(g[0]), grid = el("div", { "class": "iv-grid" });
       g[1].forEach(function (f) { grid.appendChild(fieldEl(c, f, errors, draft, form, locked)); });
@@ -275,6 +275,7 @@
     modal.appendChild(body);
     var foot = el("div", { "class": "m-foot" });
     if (c.id && !locked) foot.appendChild(btn("Delete", "btn ghost iv-danger", function () { askDelete(c); }));
+    if (c.id && locked && c.status === "Pending" && c.issued_on) foot.appendChild(btn("Reopen to edit", "btn ghost", function () { reopen(c); }));
     if (c.id) foot.appendChild(btn("PDF", "btn ghost", function () { makePdf(c, "invoice"); }));
     if (c.id) foot.appendChild(btn("Quote", "btn ghost", function () { makePdf(c, "quote"); }));
     if (c.id) foot.appendChild(btn("Packing slip", "btn ghost", function () { makePdf(c, "packing"); }));
@@ -563,11 +564,9 @@
     method.appendChild(el("option", { value: "" }, "Method"));
     ((st.look && st.look.payment_methods) || []).forEach(function (o) { method.appendChild(el("option", { value: o.name }, o.name)); });
     amount.setAttribute("step", "any"); ref.setAttribute("placeholder", "Reference (check no., note)");
-    var mine = el("input", { type: "checkbox", id: "iv-pay-mine" }); mine.checked = true;
     var add = btn("Record payment", "btn sm", function () {
       if (st.busy) return;
-      var values = { inquiry_id: c.inquiry_id, pay_date: date.value, amount: amount.value.trim() === "" ? null : Number(amount.value), reference: ref.value, method: method.value || null };
-      if (mine.checked) values.invoice_id = c.id;
+      var values = { inquiry_id: c.inquiry_id, invoice_id: c.id, pay_date: date.value, amount: amount.value.trim() === "" ? null : Number(amount.value), reference: ref.value, method: method.value || null };
       st.busy = true; add.disabled = true; msg.textContent = "";
       api("POST", API + "/payments", { values: values }).then(function (r) { amount.value = ""; ref.value = ""; render(r); load().catch(function () {}); })
         .catch(function (e) { msg.textContent = errText(e, "The payment was not recorded."); })
@@ -597,8 +596,7 @@
     }
     var row = el("div", { "class": "iv-payrow" });
     [date, amount, method, ref].forEach(function (n) { row.appendChild(n); });
-    var lab = el("label", { "for": "iv-pay-mine", "class": "iv-check" }); lab.appendChild(mine); lab.appendChild(document.createTextNode(" for this invoice"));
-    row.appendChild(lab); row.appendChild(add);
+    row.appendChild(add);
     b.appendChild(list); b.appendChild(bal); b.appendChild(row); b.appendChild(msg);
     api("GET", API + "/jobs/" + c.inquiry_id + "/payments").then(render).catch(function (e) { msg.textContent = errText(e, "Could not load the payments."); });
     return b;
@@ -701,17 +699,27 @@
       if (n >= 1 && n <= 30 && inp.value === "1") inp.value = String(n);
     }).catch(function () { /* the count stays 1 */ });
   }
+  function reopen(c) {          // a printed invoice is locked; reopening lets the office change it, so the customer's copy may no longer match
+    dialog("Reopen this invoice?", "It was printed for the customer on " + day(c.issued_on) + ". If you change it, send the customer a new copy.",
+      [["Cancel", null], ["Reopen", function () {
+        api("PUT", API + "/" + c.id, { values: { issued_on: "" }, expected_modified: c.date_modified })
+          .then(function () { load().catch(function () {}); openCard(c.id, st.opener); })
+          .catch(function (e) { dialog("Not reopened", errText(e), [["OK", null]]); });
+      }]]);
+  }
   function makePdf(c, kind, crates) {
     if (st.busy) return;
     if (dirty()) { dialog("Save first", "Save your changes before making the PDF.", [["OK", null]]); return; }
     var w = window.open("", "_blank");
     setBusy(true);  // opened now, while the click still counts, so a popup blocker lets it through
     st.msg.textContent = "Making the PDF...";
+    var made = false;
     fetch(API + "/" + c.id + "/pdf?kind=" + (kind || "invoice") + (crates ? "&crates=" + crates : ""), { method: "POST", credentials: "same-origin" }).then(function (r) {
       if (!r.ok) return r.json().then(function (j) { throw { status: r.status, body: j }; }, function () { throw { status: r.status, body: null }; });
       var savedTo = r.headers.get("X-Saved-To"), bad = r.headers.get("X-Save-Error");
       return r.blob().then(function (b) {
         var url = URL.createObjectURL(b);
+        made = true;
         if (w) w.location = url; else window.open(url, "_blank");
         st.msg.textContent = savedTo ? "PDF saved to " + decodeURIComponent(savedTo) + "."
           : "The PDF opened but was not saved to the invoice folder: " + decodeURIComponent(bad || "unknown error") + ".";
@@ -720,7 +728,10 @@
       if (w) w.close();
       st.msg.textContent = "";
       dialog("No PDF", errText(e, "Could not make the PDF."), [["OK", null]]);
-    }).then(function () { setBusy(false); });
+    }).then(function () {
+      setBusy(false);
+      if ((kind || "invoice") === "invoice" && !c.locked && made) { load().catch(function () {}); openCard(c.id, st.opener); }   // the PDF locked it: show the locked card
+    });
   }
   function fromDeposit(c, card) {
     if (dirty()) { dialog("Save first", "Save your changes before making the next invoice.", [["OK", null]]); return; }

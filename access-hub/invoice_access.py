@@ -738,7 +738,7 @@ def _save_invoice(invoice_id, payload, lines, expected_modified, removed, cfg, b
     if values.get("invoice_no"):
         _check_number(be, values["invoice_no"], int(invoice_id))
     merged = {**current, **values}
-    if rules.norm_status(current.get("status")) == rules.PENDING:     # a paid or void invoice keeps the amounts it had when it left Pending
+    if rules.is_editable(current):     # a printed, paid or void invoice keeps the amounts it had when it was locked
         if rules.is_card(merged.get("invoice_type"), merged):     # a pending invoice switched to card keeps the rate of today's settings
             cfg = cfg or load_settings(backend=be)
             for k in ("cc_percent", "cc_fixed"):
@@ -774,8 +774,8 @@ def delete_invoice(invoice_id: int, *, backend: Any = None) -> None:
     be = _be(backend)
     with _WRITE_LOCK:
         row = require_invoice(invoice_id, backend=be)
-        if rules.norm_status(row.get("status")) != rules.PENDING:
-            raise InvoiceError({"status": "Only a pending invoice can be deleted. Void it instead."})
+        if not rules.is_editable(row):
+            raise InvoiceError({"status": "Only a pending invoice that was not printed can be deleted. Void it instead."})
         refs = list_references(invoice_id, backend=be)
         if refs:
             raise ReferencedError(refs)

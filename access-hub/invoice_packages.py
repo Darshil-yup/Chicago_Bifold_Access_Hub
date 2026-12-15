@@ -86,11 +86,11 @@ def clean(payload: dict) -> dict:
         else:
             try:
                 d = dec(v)
-                if d is None or d < 0 or d > 100000:
+                if d is None or d <= 0 or d > 10000:         # inches or pounds: a crate of 0 would be class 500, one of 1e9 overflows Access
                     raise ValueError
                 out[k] = d.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
             except (ValueError, ArithmeticError):
-                errors[k] = "Enter a number"
+                errors[k] = "Enter a number above 0 (up to 10,000)"
     if errors:
         raise InvoiceError(errors)
     return out

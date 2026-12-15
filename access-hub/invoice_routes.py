@@ -262,7 +262,7 @@ def export_payment_log(q: str = "", invoice_type: str = TYPE, status: str = STAT
     res = st.list_invoices(**f, page=1, page_size=MAX_LINE_REPORT_INVOICES)
     if res["total"] > MAX_LINE_REPORT_INVOICES:
         raise _err(400, "too_many", f"{res['total']} invoices match; narrow the filters to at most {MAX_LINE_REPORT_INVOICES} (a date range or a customer).")
-    today, by_job, rows = _today(), {}, []
+    today, by_job, billed, rows = _today(), {}, {}, []
     for inv in res["items"]:
         if inv.get("invoice_type") == rules.QUOTE:
             continue
@@ -270,6 +270,11 @@ def export_payment_log(q: str = "", invoice_type: str = TYPE, status: str = STAT
         if job and job not in by_job:
             by_job[job] = _run(lambda: ia.list_payments(job), inv["id"], drop_on_missing=False)
         mine = [p for p in by_job.get(job, []) if p.get("invoice_id") == inv["id"]]
+        if not mine and job:       # a payment recorded before it had to name an invoice counts for the job's only billed invoice
+            if job not in billed:
+                billed[job] = [i["id"] for i in st.invoices_for_job(job) if i.get("invoice_type") != rules.QUOTE and i.get("status") != rules.VOID]
+            if billed[job] == [inv["id"]]:
+                mine = [p for p in by_job.get(job, []) if not p.get("invoice_id")]
         status_now = rules.norm_status(inv.get("status"))
         opened = status_now in (rules.PENDING, rules.PARTIAL)
         try:
@@ -359,7 +364,7 @@ def _card(row: dict, lines: list) -> dict:
     contact = st.get_contact(row["bill_to_id"]) if row.get("bill_to_id") else None
     return {**row, "lines": lines, "totals": _money_out(rules.shown_totals(row.get("invoice_type"), row, lines)),
             "tax_notice": rules.tax_notice((contact or {}).get("tax_status"), look.get("tax_statuses", [])),
-            "locked": rules.norm_status(row.get("status")) != rules.PENDING}
+            "locked": not rules.is_editable(row)}
 
 
 @router.get("/{invoice_id}")
@@ -432,6 +437,12 @@ def make_pdf(invoice_id: int, kind: str = Query("invoice", pattern="^(invoice|qu
         except Exception:  # noqa: BLE001 - a blank order date is better than no cover sheet
             logger.warning("order date for the install cover of invoice %s not read", invoice_id, exc_info=True)
     data = invoice_pdf.build_pdf(row, lines, parties, _cfg(), kind=kind, crates=crates or 0)
+    if kind == "invoice" and rules.is_editable(row):      # the customer is getting this document: lock the invoice so its amounts stay as printed
+        try:
+            saved, _ = ia.save_invoice(invoice_id, {"issued_on": _today().isoformat()}, [], expected_modified=row.get("date_modified"))
+            _store(_enrich(saved))
+        except Exception:  # noqa: BLE001 - the PDF is still right; the invoice just stays unlocked
+            logger.warning("invoice %s was not locked after its PDF was made", invoice_id, exc_info=True)
     headers = {"Content-Disposition": f'inline; filename="{ef._safe_stem(path.stem)}.pdf"'}
     try:
         if idocs.inside(root, path) is None:
