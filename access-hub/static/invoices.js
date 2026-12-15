@@ -120,7 +120,7 @@
   }
 
   /* ---------- list ---------- */
-  var FIELD_IDS = { number: "iv-f-number", customer_q: "iv-f-customer", job_q: "iv-f-job", notes: "iv-f-notes" };
+  var FIELD_IDS = { number: "iv-f-number", customer_q: "iv-f-customer", job_q: "iv-f-job", notes: "iv-f-notes-q" };       // not iv-f-notes: the card's Notes field has that id
   function filters() {
     var p = new URLSearchParams(), q = $("iv-search").value.trim();
     if (q) p.set("q", q);

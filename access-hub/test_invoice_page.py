@@ -15,7 +15,7 @@ from main import app
 client = TestClient(app)
 HERE = Path(__file__).parent
 IDS = ["detail-invoices", "iv-search", "iv-status", "iv-from", "iv-to", "iv-fields-toggle", "iv-deposit", "iv-add", "iv-export", "iv-fields",
-       "iv-f-number", "iv-f-customer", "iv-f-job", "iv-f-notes", "iv-f-clear", "iv-notice", "iv-chips", "iv-rows", "iv-empty", "iv-count",
+       "iv-f-number", "iv-f-customer", "iv-f-job", "iv-f-notes-q", "iv-f-clear", "iv-notice", "iv-chips", "iv-rows", "iv-empty", "iv-count",
        "iv-prev", "iv-next", "iv-modal-bg", "iv-modal", "iv-dialog"]
 
 
