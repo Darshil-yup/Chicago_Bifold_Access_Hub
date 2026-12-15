@@ -74,6 +74,7 @@ _INQUIRY_COLUMNS = (
 )
 import contacts_rules as _contact_rules  # noqa: E402  (column list only; no I/O)
 import purchasing_rules as _purchasing_rules  # noqa: E402  (no I/O)
+import invoice_rules as _invoice_rules  # noqa: E402  (no I/O: old status words -> the workbook's)
 
 _CONTACT_COLUMNS = ("id",) + tuple(_contact_rules.KEYS) + ("active", "date_created", "date_modified", "created_by", "modified_by")
 _CONTACT_SEARCH = ("company", "first_name", "middle_name", "last_name", "email", "business_phone", "direct_phone_1", "direct_phone_2",
@@ -104,7 +105,7 @@ _PART_SORTS = {"cbf": "cbf_part_no COLLATE NOCASE", "type": "part_type COLLATE N
 _PURCHASE_SORTS = {"date": "doc_date", "type": "doc_type COLLATE NOCASE", "number": "doc_no COLLATE NOCASE", "vendor": "vendor COLLATE NOCASE",
                    "job": "job COLLATE NOCASE", "status": "status", "lines": "line_count", "total": "total"}
 _PURCHASE_SEARCH = ("doc_no", "ref_po", "vendor", "job", "doc_type", "doc_code", "notes", "ref_doc1_no", "ref_doc2_no", "ref_doc3_no")
-_INVOICE_TYPES = ("Deposit", "Final", "Invoice", "Quote", "Credit Card")
+_INVOICE_TYPES = ("Deposit", "Final", "Invoice", "Quote")
 _INVOICE_SORTS = {"date": "invoice_date", "type": "invoice_type", "number": "invoice_no COLLATE NOCASE", "customer": "customer COLLATE NOCASE",
                   "job": "job COLLATE NOCASE", "status": "status", "total": "total_due", "balance": "balance"}
 _INVOICE_SEARCH = ("invoice_no", "customer", "ship_to", "job", "job_no", "invoice_type", "customer_po", "project_line1", "notes")
@@ -921,7 +922,7 @@ class MirrorStore:
     def _invoice_values(r: dict) -> dict:
         return {"id": int(r["id"]), "inquiry_id": r.get("inquiry_id"), "invoice_type": r.get("invoice_type") or "",
                 "invoice_no": r.get("invoice_no") or "", "invoice_date": str(r.get("invoice_date") or ""), "bill_to_id": r.get("bill_to_id"),
-                "customer": r.get("customer") or "", "job": r.get("job") or "", "status": r.get("status") or "",
+                "customer": r.get("customer") or "", "job": r.get("job") or "", "status": _invoice_rules.norm_status(r.get("status")) if r.get("status") else "",
                 "total_due": float(r.get("total_due") or 0), "balance": float(r.get("balance") or 0),
                 "date_created": r.get("date_created"), "date_modified": r.get("date_modified"),
                 "search_text": " ".join(str(r.get(k) or "") for k in _INVOICE_SEARCH).lower(), "data": json.dumps(r, default=str)}
@@ -1048,7 +1049,7 @@ class MirrorStore:
                                           dict(number=number, customer_q=customer_q, job_q=job_q, notes=notes))
         with self._lock:
             n = dict(self._conn.execute(f"SELECT invoice_type, COUNT(*) FROM invoices{where} GROUP BY invoice_type", args).fetchall())
-        return [{"invoice_type": t, "count": int(n.get(t, 0))} for t in _INVOICE_TYPES if t != "Credit Card" or n.get(t)]    # the old type only while some invoice has it
+        return [{"invoice_type": t, "count": int(n.get(t, 0))} for t in _INVOICE_TYPES]
 
     # ── writes (full swap) ──────────────────────────────────────────────────
     def replace_parts(self, rows: Iterable[dict]) -> int:

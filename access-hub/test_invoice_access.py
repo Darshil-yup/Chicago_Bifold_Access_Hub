@@ -30,7 +30,7 @@ def test_create_stores_the_lines_and_the_worked_out_amounts(be):
 
 def test_create_ignores_amounts_sent_by_the_browser_and_fills_the_settings(be):
     cfg = rules.settings({"invoice_cc_percent": "3.5", "invoice_freight_markup": "20"})
-    row, _ = ia.create_invoice({**HEAD, "invoice_type": "Credit Card", "freight_markup": None, "total_due": 1, "subtotal": 1},
+    row, _ = ia.create_invoice({**HEAD, "invoice_type": "Final", "used_payment_method": "Credit Card", "freight_markup": None, "total_due": 1, "subtotal": 1},
                                THOMAS, cfg=cfg, backend=be)
     assert (row["cc_percent"], row["cc_fixed"], row["freight_markup"]) == (3.5, 0.3, 20.0)
     assert row["freight_billed"] == 28.8 and row["total_due"] == 190.82     # (155.04 + 28.80 + 0.30) / 0.965 = 190.818..., rounded up
@@ -178,13 +178,13 @@ def test_settings_come_from_t_hub_settings_with_defaults(be):
 def test_a_draft_switched_to_card_stores_the_settings_rate_and_charges_with_it(be):
     cfg = rules.settings({"invoice_cc_percent": "3.0", "invoice_cc_fixed": "0.25"})
     row, _ = _make(be)
-    row, _ = ia.save_invoice(row["id"], {"invoice_type": "Credit Card"}, [], expected_modified=row["date_modified"], cfg=cfg, backend=be)
+    row, _ = ia.save_invoice(row["id"], {"invoice_type": "Final", "used_payment_method": "Credit Card"}, [], expected_modified=row["date_modified"], cfg=cfg, backend=be)
     assert (row["cc_percent"], row["cc_fixed"]) == (3.0, 0.25)
     billed, charge = rules.card_fee(179.04, "3.0", "0.25")
     assert (row["total_due"], row["cc_charge"]) == (float(billed), float(charge)) and charge != rules.card_fee(179.04, "3.4", "0.30")[1]
     be.settings = {"invoice_cc_percent": "2.0", "invoice_cc_fixed": "0"}          # without cfg the backend's settings are read
     row2, _ = _make(be, invoice_no="2")
-    row2, _ = ia.save_invoice(row2["id"], {"invoice_type": "Credit Card"}, [], expected_modified=row2["date_modified"], backend=be)
+    row2, _ = ia.save_invoice(row2["id"], {"invoice_type": "Final", "used_payment_method": "Credit Card"}, [], expected_modified=row2["date_modified"], backend=be)
     assert (row2["cc_percent"], row2["cc_fixed"]) == (2.0, 0.0)
 
 

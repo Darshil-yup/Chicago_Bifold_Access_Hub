@@ -35,7 +35,7 @@ router = APIRouter(prefix="/api/dashboard/invoices", tags=["invoices"], dependen
 LOOKUP_KEYS = ("jobs", "contacts", "tax_statuses", "ship_vias", "ship_terms", "freight_terms", "payment_terms", "product_types", "payment_methods", "package_types")
 DATE = Query("", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
 STATUS = Query("", pattern="^(|Pending|Paid Partial|Paid in Full|Void)$")
-TYPE = Query("", pattern="^(|Deposit|Final|Invoice|Quote|Credit Card)$")
+TYPE = Query("", pattern="^(|Deposit|Final|Invoice|Quote)$")
 
 
 class InvoiceCreate(BaseModel):
@@ -52,7 +52,7 @@ class InvoiceSave(BaseModel):
     expected_modified: Optional[str] = None
 
 
-class PaymentCreate(BaseModel):
+class ValuesBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     values: dict[str, Any] = Field(default_factory=dict)
 
@@ -230,9 +230,11 @@ def export_invoice_lines(q: str = "", invoice_type: str = TYPE, status: str = ST
     first = st.list_invoices(**f, page=1, page_size=MAX_LINE_REPORT_INVOICES)
     if first["total"] > MAX_LINE_REPORT_INVOICES:
         raise _err(400, "too_many", f"{first['total']} invoices match; narrow the filters to at most {MAX_LINE_REPORT_INVOICES} (a date range or a customer).")
-    rows = []
+    rows, by_inv = [], {}
+    for ln in _run(lambda: ia.list_lines_many([i["id"] for i in first["items"]]), drop_on_missing=False):
+        by_inv.setdefault(ln["invoice_id"], []).append(ln)
     for inv in first["items"]:
-        for ln in _run(lambda: ia.list_lines(inv["id"]), inv["id"], drop_on_missing=False):
+        for ln in by_inv.get(inv["id"], []):
             rows.append({**inv, "invoice_date": str(inv.get("invoice_date") or "")[:10], "item_no": ln.get("item_no"), "qty": ln.get("qty"),
                          "description": ln.get("description"), "unit_price": ln.get("unit_price"), "amount": ln.get("amount")})
     cols = [ef.Col(label, key, kind) for label, key, kind in LINE_EXPORT_COLUMNS]
@@ -263,12 +265,13 @@ def export_payment_log(q: str = "", invoice_type: str = TYPE, status: str = STAT
     if res["total"] > MAX_LINE_REPORT_INVOICES:
         raise _err(400, "too_many", f"{res['total']} invoices match; narrow the filters to at most {MAX_LINE_REPORT_INVOICES} (a date range or a customer).")
     today, by_job, billed, rows = _today(), {}, {}, []
+    jobs = {i.get("inquiry_id") for i in res["items"] if i.get("invoice_type") != rules.QUOTE and i.get("inquiry_id")}
+    for p in _run(lambda: ia.list_payments_many(sorted(jobs)), drop_on_missing=False):
+        by_job.setdefault(p["inquiry_id"], []).append(p)
     for inv in res["items"]:
         if inv.get("invoice_type") == rules.QUOTE:
             continue
         job = inv.get("inquiry_id")
-        if job and job not in by_job:
-            by_job[job] = _run(lambda: ia.list_payments(job), inv["id"], drop_on_missing=False)
         mine = [p for p in by_job.get(job, []) if p.get("invoice_id") == inv["id"]]
         if not mine and job:       # a payment recorded before it had to name an invoice counts for the job's only billed invoice
             if job not in billed:
@@ -325,15 +328,36 @@ def job_payments(inquiry_id: int):
     return {"items": items, "balance": _money_out(rules.job_balance(st.invoices_for_job(inquiry_id), received))}
 
 
+def _follow_payments(invoice_id) -> None:
+    """After a payment is added or removed, the invoice it is tied to becomes Paid in Full, Paid Partial or Pending by what was paid.
+    A void invoice and a quote stay as they are; a failure here must not undo the payment, so it is only logged."""
+    if not invoice_id:
+        return
+    try:
+        row = ia.require_invoice(invoice_id)
+        if row.get("invoice_type") == rules.QUOTE or rules.norm_status(row.get("status")) == rules.VOID:
+            return
+        paid = sum((rules.dec(p.get("amount")) or Decimal(0) for p in ia.list_payments(row["inquiry_id"]) if p.get("invoice_id") == invoice_id), Decimal(0))
+        due = rules.dec(row.get("total_due")) or Decimal(0)
+        want = rules.PAID if due > 0 and paid >= due else rules.PARTIAL if paid > 0 else rules.PENDING
+        if want != rules.norm_status(row.get("status")):
+            saved, _ = ia.save_invoice(invoice_id, {"status": want}, [], expected_modified=row.get("date_modified"))
+            _store(_enrich(saved))
+    except Exception:  # noqa: BLE001
+        logger.warning("invoice %s status not updated after a payment", invoice_id, exc_info=True)
+
+
 @router.post("/payments")
-def add_payment(body: PaymentCreate):
+def add_payment(body: ValuesBody):
     p = _run(lambda: ia.add_payment(body.values))
+    _follow_payments(p.get("invoice_id"))
     return {"payment": p, **job_payments(p["inquiry_id"])}
 
 
 @router.delete("/payments/{payment_id}")
 def delete_payment(payment_id: int):
     p = _run(lambda: ia.delete_payment(payment_id))
+    _follow_payments(p.get("invoice_id"))
     return {"deleted": payment_id, **job_payments(p["inquiry_id"])}
 
 
@@ -344,12 +368,12 @@ def job_packages(inquiry_id: int):
 
 
 @router.post("/jobs/{inquiry_id}/packages")
-def add_package(inquiry_id: int, body: PaymentCreate):
+def add_package(inquiry_id: int, body: ValuesBody):
     return {"package": _run(lambda: pk.save_package(inquiry_id, body.values)), **job_packages(inquiry_id)}
 
 
 @router.put("/jobs/{inquiry_id}/packages/{package_id}")
-def change_package(inquiry_id: int, package_id: int, body: PaymentCreate):
+def change_package(inquiry_id: int, package_id: int, body: ValuesBody):
     return {"package": _run(lambda: pk.save_package(inquiry_id, body.values, package_id)), **job_packages(inquiry_id)}
 
 

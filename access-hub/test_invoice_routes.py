@@ -109,11 +109,12 @@ def test_payments_balance_and_delete_rules(env):
     assert body["payment"]["reference"] == "check 1001" and body["balance"] == {"invoiced": 179.04, "received": 100.0, "outstanding": 79.04}
     assert store.get_invoice(1)["balance"] == 79.04 and client.get(BASE).json()["items"][0]["balance"] == 79.04
     assert client.get(f"{BASE}/1/references").json()["refs"][0]["count"] == 1
-    r = client.delete(f"{BASE}/1")
-    assert r.status_code == 409 and r.json()["detail"]["code"] == "referenced"
+    assert client.get(f"{BASE}/1").json()["status"] == "Paid Partial"           # a payment moves the invoice by itself
+    assert client.delete(f"{BASE}/1").status_code == 422                          # and a paid invoice cannot be deleted
     pid = body["payment"]["id"]
     out = client.delete(f"{BASE}/payments/{pid}").json()
     assert out["deleted"] == pid and out["balance"]["outstanding"] == 179.04
+    assert client.get(f"{BASE}/1").json()["status"] == "Pending"                  # taking the payment away puts it back
     assert client.get(f"{BASE}/jobs/8/payments").json()["items"] == []
     assert client.delete(f"{BASE}/1").json() == {"deleted": 1} and store.get_invoice(1) is None
     assert client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 8}}).status_code == 422
@@ -133,7 +134,7 @@ def test_next_number_follows_the_setting(env):
 def test_card_invoice_uses_the_settings_rate(env):
     store, _, _ = env
     store.set_meta("invoice_settings", {"invoice_cc_percent": "3.5", "invoice_cc_fixed": "0"})
-    c = _make(invoice_type="Credit Card").json()
+    c = _make(invoice_type="Final", used_payment_method="Credit Card").json()
     assert (c["cc_percent"], c["cc_fixed"], c["cc_charge"], c["total_due"]) == (3.5, 0.0, 6.5, 185.54)    # 179.04 / 0.965, rounded up
 
 
@@ -269,7 +270,7 @@ def test_the_payment_log_has_the_workbook_columns_open_days_and_what_was_paid(en
     rows = r.text.strip().splitlines()
     assert rows[0].startswith("Project #,Customer,Job,Invoice type,Invoice amount,Customer invoice no.") and len(rows) == 3      # the quote is not in the log
     first = next(x for x in rows if "50714" in x)
-    assert "11559" in first and "ACH" in first and "2026-11-05" in first and "FedEx Freight" in first and "B1" in first and ",Open,," in first.replace(" ", "")
+    assert "11559" in first and "ACH" in first and "2026-11-05" in first and "FedEx Freight" in first and "B1" in first and ",CLOSED," in first.replace(" ", "")      # 100 paid on a 77.52 deposit: paid in full by itself
     assert "28" in next(x for x in rows if "50715" in x) or ",10," in next(x for x in rows if "50715" in x)
 
 
@@ -289,3 +290,23 @@ def test_the_pdf_locks_the_invoice_a_payment_must_name_its_invoice_and_the_log_c
     env[1].add_payment({"inquiry_id": 7, "pay_date": "2026-12-01", "amount": 10, "method": "Check"}, "x")        # saved before the invoice was required
     log = client.get(f"{BASE}/export-payment-log", params={"format": "csv"}).text
     assert "Check" in log and "2026-12-01" in log
+
+
+def test_the_status_follows_the_payments_and_a_void_invoice_stays_void(env):
+    a = _make(invoice_no="50760", inquiry_id=7).json()
+    due = a["total_due"]
+    pay = lambda amt: client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 7, "invoice_id": a["id"], "pay_date": "2026-12-01", "amount": amt}}).json()["payment"]["id"]
+    status = lambda: client.get(f"{BASE}/{a['id']}").json()["status"]
+    p1 = pay(10)
+    assert status() == "Paid Partial"
+    p2 = pay(round(due - 10, 2))
+    assert status() == "Paid in Full"
+    client.delete(f"{BASE}/payments/{p2}")
+    assert status() == "Paid Partial"
+    client.delete(f"{BASE}/payments/{p1}")
+    assert status() == "Pending"
+    v = _make(invoice_no="50761", inquiry_id=7).json()
+    got = client.get(f"{BASE}/{v['id']}").json()
+    client.put(f"{BASE}/{v['id']}", json={"values": {"status": "Void"}, "expected_modified": got["date_modified"]})
+    client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 7, "invoice_id": v["id"], "pay_date": "2026-12-01", "amount": 5}})
+    assert client.get(f"{BASE}/{v['id']}").json()["status"] == "Void"

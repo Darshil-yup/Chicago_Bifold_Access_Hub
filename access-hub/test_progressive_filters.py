@@ -93,6 +93,6 @@ def test_invoice_status_list_follows_the_other_filters(st):
         r.update(kw)
         return r
     st.replace_invoices([inv(1, "50720"), inv(2, "50721", status="Paid", customer="Zed Glass"), inv(3, "50722", status="Void", invoice_type="Deposit")])
-    assert st.invoice_facets()["statuses"] == ["Draft", "Paid", "Void"]
-    assert st.invoice_facets(q="zed")["statuses"] == ["Paid"]
-    assert st.invoice_facets(invoice_type="Deposit", status="Draft")["statuses"] == ["Void"]    # its own choice is ignored
+    assert st.invoice_facets()["statuses"] == ["Paid in Full", "Pending", "Void"]      # the old words Draft / Paid read as the workbook's
+    assert st.invoice_facets(q="zed")["statuses"] == ["Paid in Full"]
+    assert st.invoice_facets(invoice_type="Deposit", status="Pending")["statuses"] == ["Void"]    # its own choice is ignored

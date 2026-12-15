@@ -19,12 +19,10 @@ from contact_documents import BadName, sanitize_name
 from purchasing_rules import parse_date
 
 ZERO, CENT, UNIT = Decimal("0"), Decimal("0.01"), Decimal("0.0001")   # Access Currency keeps four decimals
-DEPOSIT, FINAL, CARD, PLAIN, QUOTE = "Deposit", "Final", "Credit Card", "Invoice", "Quote"
+DEPOSIT, FINAL, PLAIN, QUOTE = "Deposit", "Final", "Invoice", "Quote"
 # The client's "Invoice Table Format" workbook lists these four Invoice Types. Invoice = a plain invoice with no deposit before it (a
-# parts order), worked out like a Final. "Credit Card" was a type before that workbook was followed: it is still read and still adds the
-# card charge on an invoice saved that way, but it is no longer offered (credit card is now a payment method).
+# parts order), worked out like a Final. Credit card is a payment method, not a type.
 TYPES = (DEPOSIT, FINAL, PLAIN, QUOTE)
-KNOWN_TYPES = TYPES + (CARD,)
 # The workbook's Status list. Pending = nothing paid yet (the only status that can be edited); Void stays void.
 PENDING, PARTIAL, PAID, VOID = "Pending", "Paid Partial", "Paid in Full", "Void"
 STATUSES = (PENDING, PARTIAL, PAID, VOID)
@@ -185,9 +183,9 @@ def is_editable(values: dict) -> bool:
     return norm_status(values.get("status")) == PENDING and not values.get("issued_on")
 
 
-def is_card(invoice_type, values: dict) -> bool:
-    """The card charge applies when the customer pays by credit card (Used Payment Method) or the invoice was saved as a Credit Card type."""
-    return invoice_type == CARD or str(values.get("used_payment_method") or "").strip().lower() == "credit card"
+def is_card(values: dict) -> bool:
+    """The card charge applies when the customer pays by credit card (Used Payment Method)."""
+    return str(values.get("used_payment_method") or "").strip().lower() == "credit card"
 
 
 def card_rate(values: dict) -> tuple:
@@ -213,7 +211,7 @@ def totals(invoice_type: str, values: dict, lines: Iterable[dict]) -> dict:
         out["total_due"] = out["after_tax"]
         return out
     due = out["after_tax"] - prev
-    if is_card(invoice_type, values):
+    if is_card(values):
         due, out["cc_charge"] = card_fee(due, *card_rate(values))
     out["total_due"] = due
     return out
@@ -285,7 +283,7 @@ def _clean_one(kind: str, maxlen: Optional[int], v):
         d = parse_date(v)
         return (d, None) if d else (None, "Enter a date (YYYY-MM-DD)")
     if kind == "type":
-        t = next((t for t in KNOWN_TYPES if t.lower() == str(v).strip().lower()), None)
+        t = next((t for t in TYPES if t.lower() == str(v).strip().lower()), None)
         return (t, None) if t else (None, "Choose Deposit, Final, Invoice or Quote")
     if kind == "status":
         s = norm_status(v)

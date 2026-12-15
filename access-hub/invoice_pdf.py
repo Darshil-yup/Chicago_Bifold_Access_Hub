@@ -44,7 +44,7 @@ CARD_END = END_TEXT + (" I certify that I am an authorized user of this credit c
                        "company; so long as the transaction corresponds to the terms indicated in this form.")
 MIN_ROWS = 6                              # the workbook's grid always shows ruled rows; short invoices are padded with empty ones
 QUOTE = "Quote"                           # not a stored invoice type: the quote sheet is printed from an invoice's own lines
-TITLES = {rules.DEPOSIT: "DEPOSIT INVOICE", rules.FINAL: "FINAL INVOICE", rules.CARD: "INVOICE", rules.PLAIN: "INVOICE", QUOTE: "QUOTE"}
+TITLES = {rules.DEPOSIT: "DEPOSIT INVOICE", rules.FINAL: "FINAL INVOICE", rules.PLAIN: "INVOICE", QUOTE: "QUOTE"}
 QUOTE_VALIDITY = "Quote validity 15 days"
 SLIP_ROWS = 10                            # the packing slip always shows this many ruled rows (qty, description, a crate number to write in)
 
@@ -110,7 +110,7 @@ def totals_rows(inv: dict, t: dict) -> list:
                 (f"TOTAL DUE THIS INVOICE ({format((rules.dec(inv.get('deposit_percent')) if inv.get('deposit_percent') is not None else Decimal(50)).normalize(), 'f')}% DEPOSIT)", _money(t["total_due"]))]
     rows = [("PROJECT SUBTOTAL", _money(t["subtotal"])), ("FREIGHT", _money(t["freight_billed"])), ("TOTAL BEFORE TAX", _money(t["before_tax"])),
             (_tax_label(inv), _money(t["tax_amount"])), ("LESS PREVIOUS PAYMENTS", _money(-t["previous_payments"]))]
-    if rules.is_card(inv.get("invoice_type"), inv):
+    if rules.is_card(inv):
         pct, fixed = rules.card_rate(inv)
         rows.append((f"CREDIT CARD CHARGE ({_pct(pct)} + {_fee(fixed)})", _money(t["cc_charge"])))
     rows.append(("TOTAL DUE THIS INVOICE", _money(t["total_due"])))
@@ -122,10 +122,10 @@ KINDS = ("invoice", "quote", "packing", "cover", "labels")
 
 def _forms(inv: dict) -> tuple:
     """(ACH form, credit card form) to print after the invoice: the workbook adds the authorization form of each Allowed Payment Method.
-    Nothing chosen = the ACH form, as before. The card form also follows a card payment and an invoice saved as the old Credit Card type."""
+    Nothing chosen = the ACH form, as before. The card form also follows a card payment."""
     allowed = {m.strip().lower() for m in str(inv.get("allowed_payment_methods") or "").split(";") if m.strip()}
     used = str(inv.get("used_payment_method") or "").strip().lower()
-    return (not allowed or "ach" in allowed or used == "ach"), ("credit card" in allowed or rules.is_card(inv.get("invoice_type"), inv))
+    return (not allowed or "ach" in allowed or used == "ach"), ("credit card" in allowed or rules.is_card(inv))
 MAX_CRATES = 30
 
 

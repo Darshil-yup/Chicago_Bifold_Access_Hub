@@ -5,7 +5,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var st = { type: "", page: 1, size: 200, sort: "date", desc: true, look: null, loaded: false, cur: null, form: null, lines: [], removed: [],
              busy: false, initial: "", seq: 0, opener: null, lineErrs: null, ro: false, linesBody: null, totalsEl: null, msg: null };
-  var TYPES = ["Deposit", "Final", "Invoice", "Quote"];       // the workbook's Invoice Type list ("Credit Card" is only kept on invoices saved that way)
+  var TYPES = ["Deposit", "Final", "Invoice", "Quote"];       // the workbook's Invoice Type list
   var NEXT = { "Pending": ["Paid Partial", "Paid in Full", "Void"], "Paid Partial": ["Pending", "Paid in Full", "Void"], "Paid in Full": ["Pending", "Paid Partial"], "Void": [] };
   var GROUPS = [
     ["Invoice", [["invoice_type", "Type", "type"], ["invoice_no", "Invoice number", "number"], ["invoice_date", "Invoice date", "date"],
@@ -316,7 +316,7 @@
       input.addEventListener("blur", restore);
       input.addEventListener("keydown", function (e) { if (e.key === "Escape") restore(); });
     }
-    else if (kind === "type") { input = el("select", { id: id, "class": "ctl" }); choices(input, TYPES.concat(val === "Credit Card" ? ["Credit Card"] : []), val); }
+    else if (kind === "type") { input = el("select", { id: id, "class": "ctl" }); choices(input, TYPES, val); }
     else if (kind === "status") {
       var now = c.id ? (c.status || "Pending") : "Pending";
       input = el("select", { id: id, "class": "ctl" }); choices(input, [now].concat(c.id ? NEXT[now] || [] : []), val);
@@ -366,7 +366,7 @@
   }
   function showTypeFields() {                   // previous payments on final and card invoices; the card fee on card invoices only
     if (!st.form) return;
-    var t = st.form.invoice_type.value, card = M.isCard(t, { used_payment_method: st.form.used_payment_method && st.form.used_payment_method.value });
+    var t = st.form.invoice_type.value, card = M.isCard({ used_payment_method: st.form.used_payment_method && st.form.used_payment_method.value });
     Array.prototype.forEach.call($("iv-modal").querySelectorAll("[data-only]"), function (w) {
       w.hidden = w.dataset.only === "card" ? !card : w.dataset.only === "deposit" ? t !== "Deposit" : t === "Deposit" || t === "Quote";
     });
@@ -482,7 +482,7 @@
       ? [["Project subtotal", t.subtotal], ["Freight", "TBD"], ["Sales tax", "TBD"], ["Total due (" + pct + "% deposit)", t.total_due]]
       : [["Project subtotal", t.subtotal], ["Freight billed", t.freight_billed], ["Total before tax", t.before_tax], ["Sales tax", t.tax_amount],
          ["Total after tax", t.after_tax], ["Less previous payments", -t.previous_payments]]
-        .concat(M.isCard(v.invoice_type, v) ? [["Card charge", t.cc_charge]] : []).concat([["Total due", t.total_due]]);
+        .concat(M.isCard(v) ? [["Card charge", t.cc_charge]] : []).concat([["Total due", t.total_due]]);
     st.totalsEl.textContent = "";
     rows.forEach(function (r, i) {
       var line = el("div", { "class": "iv-trow" + (i === rows.length - 1 ? " iv-tdue" : "") });

@@ -82,7 +82,8 @@ def test_a_payment_can_carry_its_method():
 def test_the_workbook_types_and_statuses_and_the_older_words():
     assert rules.TYPES == ("Deposit", "Final", "Invoice", "Quote") and rules.STATUSES == ("Pending", "Paid Partial", "Paid in Full", "Void")
     assert rules.clean({"status": "paid in full"})["status"] == "Paid in Full" and rules.clean({"status": "Draft"})["status"] == "Pending"
-    assert rules.clean({"invoice_type": "credit card"})["invoice_type"] == "Credit Card"          # kept for an invoice saved before
+    with pytest.raises(rules.InvoiceError):
+        rules.clean({"invoice_type": "Credit Card"})                  # credit card is a payment method, not a type
     with pytest.raises(rules.InvoiceError):
         rules.clean({"status": "Open"})
 
@@ -103,7 +104,6 @@ def test_paying_by_card_adds_the_card_charge_and_the_forms_follow_the_allowed_me
     assert invoice_pdf._forms({"allowed_payment_methods": "Check; Cash"}) == (False, False)
     assert invoice_pdf._forms({"allowed_payment_methods": "ACH; Credit Card"}) == (True, True)
     assert invoice_pdf._forms({"allowed_payment_methods": "Check", "used_payment_method": "Credit Card"}) == (False, True)
-    assert invoice_pdf._forms({"invoice_type": "Credit Card"}) == (True, True)
 
 
 def test_a_quote_is_not_billed_to_the_job_and_payment_terms_round_trip(be):

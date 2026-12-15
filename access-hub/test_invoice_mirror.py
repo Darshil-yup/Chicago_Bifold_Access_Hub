@@ -31,7 +31,7 @@ def test_filters_search_sort_paging_and_the_three_type_chips(st):
     st.replace_invoices([
         _inv(1, "50714", invoice_type="Deposit", invoice_date="2026-11-02T00:00:00", total_due=30846.21, status="Paid in Full"),
         _inv(2, "50720", invoice_date="2026-11-16T00:00:00", total_due=30658.21, status="Paid Partial", notes="Ship Friday"),
-        _inv(3, "50721", invoice_type="Credit Card", customer="Thomas Door", job="Parts", job_no="2026-1126-02", inquiry_id=8,
+        _inv(3, "50721", invoice_type="Final", used_payment_method="Credit Card", customer="Thomas Door", job="Parts", job_no="2026-1126-02", inquiry_id=8,
              invoice_date="2026-11-20T00:00:00", total_due=185.66)])
     ids = lambda **kw: [r["id"] for r in st.list_invoices(**kw)["items"]]  # noqa: E731
     assert ids() == [3, 2, 1]                                           # newest first

@@ -120,7 +120,7 @@ def test_lookups_jobs_contacts_and_tax_statuses_read_from_the_real_tables(look):
 
 def test_create_save_and_delete_round_trip_with_exact_money(be, look):
     job = look["jobs"][0]
-    head = {"inquiry_id": job["id"], "invoice_type": "Credit Card", "invoice_no": "ZZPLAN-50720", "invoice_date": "2026-11-16",
+    head = {"inquiry_id": job["id"], "invoice_type": "Final", "used_payment_method": "Credit Card", "invoice_no": "ZZPLAN-50720", "invoice_date": "2026-11-16",
             "bill_to_id": look["contacts"][0]["id"], "freight_cost": 24, "freight_markup": 0, "cc_percent": 3.4, "cc_fixed": 0.3,
             "notes": "n" * 3000}
     row, lines = ia.create_invoice(head, [{"qty": 2, "description": "Bifold Lever Handle in C2 Finish", "unit_price": 29.58},
@@ -230,6 +230,11 @@ def test_numbers_duplicates_payments_and_settings_on_the_real_tables(be, look):
     p = ia.add_payment({"inquiry_id": job, "invoice_id": row["id"], "pay_date": "2026-11-02", "amount": "31034.21", "reference": "check 1001"}, backend=be)
     assert (p["amount"], p["reference"], p["pay_date"][:10], p["created_by"]) == (31034.21, "check 1001", "2026-11-02", ia.USER)
     assert ia.received_for(job, backend=be) == Decimal("31034.21")
+    assert [x["id"] for x in ia.list_payments_many([job, 999999], backend=be)] == [p["id"]]          # one read for several jobs
+    r2, _ = ia.create_invoice({**head, "invoice_no": "50790"}, [{"qty": 1, "description": "Part", "unit_price": 5}], backend=be)
+    many = ia.list_lines_many([row["id"], r2["id"]], backend=be)
+    assert [(x["invoice_id"], x["description"]) for x in many] == [(r2["id"], "Part")] and ia.list_lines_many([], backend=be) == []
+    ia.delete_invoice(r2["id"], backend=be)
     with pytest.raises(ia.ReferencedError):
         ia.delete_invoice(row["id"], backend=be)
     conn = be._conn()

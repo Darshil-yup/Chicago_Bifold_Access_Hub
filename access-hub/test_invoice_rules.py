@@ -21,7 +21,7 @@ def test_thomas_door_final_and_card_invoice_match_the_workbook():
     t = rules.totals(rules.FINAL, {"freight_cost": 24, "freight_markup": 0}, THOMAS)
     assert (t["subtotal"], t["freight_billed"], t["before_tax"], t["after_tax"], t["total_due"]) == \
         (D("155.04"), D("24.00"), D("179.04"), D("179.04"), D("179.04"))
-    c = rules.totals(rules.CARD, {"freight_cost": 24, "freight_markup": 0, "cc_percent": 3.4, "cc_fixed": 0.30}, THOMAS)
+    c = rules.totals("Final", {"used_payment_method": "Credit Card", "freight_cost": 24, "freight_markup": 0, "cc_percent": 3.4, "cc_fixed": 0.30}, THOMAS)
     assert (c["cc_charge"], c["total_due"]) == (D("6.62"), D("185.66"))          # Basics R8 185.66, R9 6.62
     assert rules.deposit_due(t["subtotal"]) == D("77.52")                       # Basics C12
 
@@ -31,7 +31,7 @@ def test_cuba_city_school_deposit_final_and_card_match_the_workbook():
     assert (dep["subtotal"], dep["total_due"]) == (D("61692.42"), D("30846.21"))   # Deposit Inv H25, H28
     fin = rules.totals(rules.FINAL, {"previous_payments": "31034.21", "freight_markup": 15}, CUBA)
     assert (fin["freight_billed"], fin["total_due"]) == (D("0.00"), D("30658.21"))  # no freight cost; Final Inv H30
-    card = rules.totals(rules.CARD, {"previous_payments": "31034.21", "cc_percent": "3.4", "cc_fixed": "0.30"}, CUBA)
+    card = rules.totals("Final", {"used_payment_method": "Credit Card", "previous_payments": "31034.21", "cc_percent": "3.4", "cc_fixed": "0.30"}, CUBA)
     # Basics R8/R9 work the fee on the amount due (30,658.21). The workbook's Invoice (CC) sheet then forgets the deposit
     # (total due 62,771.80); the Hub keeps the previous payments: 30,658.21 + 1,079.38.
     assert (card["cc_charge"], card["total_due"]) == (D("1079.38"), D("31737.59"))
@@ -62,7 +62,7 @@ def test_card_fee_rounds_up_and_charges_nothing_when_nothing_is_due():
 
 
 def test_card_invoice_without_its_own_rate_uses_the_default_rate():
-    c = rules.totals(rules.CARD, {}, THOMAS)
+    c = rules.totals("Final", {"used_payment_method": "Credit Card"}, THOMAS)
     assert c["cc_charge"] == D("5.77") and c["total_due"] == D("160.81")       # (155.04 + 0.30) / 0.966 rounded up
 
 
@@ -74,9 +74,9 @@ def test_money_never_passes_through_float():
 
 
 def test_clean_types_every_field_and_lists_every_problem():
-    v = rules.clean({"inquiry_id": "12", "invoice_type": "credit card", "invoice_no": " 50721 ", "invoice_date": "2026-11-23",
+    v = rules.clean({"inquiry_id": "12", "invoice_type": "final", "used_payment_method": "Credit Card", "invoice_no": " 50721 ", "invoice_date": "2026-11-23",
                      "tax_amount": 12.5, "cc_percent": "3.4", "status": "issued", "notes": "  ", "subtotal": 999, "bogus": 1})
-    assert v == {"inquiry_id": 12, "invoice_type": "Credit Card", "invoice_no": "50721", "invoice_date": datetime(2026, 11, 23),
+    assert v == {"inquiry_id": 12, "invoice_type": "Final", "used_payment_method": "Credit Card", "invoice_no": "50721", "invoice_date": datetime(2026, 11, 23),
                  "tax_amount": D("12.5000"), "cc_percent": D("3.4000"), "status": "Pending", "notes": None}      # the old word "issued" reads as Pending
     with pytest.raises(rules.InvoiceError) as e:
         rules.clean({"inquiry_id": 0, "invoice_type": "Receipt", "invoice_date": "23/11/2026", "tax_amount": "x", "tax_state": -1,

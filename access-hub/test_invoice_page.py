@@ -115,13 +115,13 @@ def test_packaged_copies_match_the_source():
 CASES = [
     ("Final", {"freight_cost": "24", "freight_markup": "0"},
      [{"qty": "2", "unit_price": "29.58"}, {"qty": "2", "unit_price": "47.94"}]),                        # Thomas Door
-    ("Credit Card", {"freight_cost": "24", "freight_markup": "0", "cc_percent": "3.4", "cc_fixed": "0.30"},
+    ("Final", {"used_payment_method": "Credit Card", "freight_cost": "24", "freight_markup": "0", "cc_percent": "3.4", "cc_fixed": "0.30"},
      [{"qty": "2", "unit_price": "29.58"}, {"qty": "2", "unit_price": "47.94"}]),
     ("Deposit", {}, [{"qty": "", "unit_price": "61692.42"}, {"qty": "1", "unit_price": ""}]),            # Cuba City School
-    ("Credit Card", {"previous_payments": "31034.21"}, [{"qty": "", "unit_price": "61692.42"}]),       # default card rate
+    ("Final", {"used_payment_method": "Credit Card", "previous_payments": "31034.21"}, [{"qty": "", "unit_price": "61692.42"}]),       # default card rate
     ("Final", {"freight_cost": "10.01", "freight_markup": "15", "tax_amount": "12.345", "previous_payments": "50"},
      [{"qty": "3", "unit_price": "0.335"}, {"qty": "3", "unit_price": "0.335"}, {"qty": "-1.5", "unit_price": "0.5"}]),
-    ("Credit Card", {"previous_payments": "500", "cc_percent": "3.5", "cc_fixed": "0"}, [{"qty": "1", "unit_price": "100"}]),
+    ("Final", {"used_payment_method": "Credit Card", "previous_payments": "500", "cc_percent": "3.5", "cc_fixed": "0"}, [{"qty": "1", "unit_price": "100"}]),
     ("Deposit", {}, [{"qty": "1", "unit_price": "0.05"}]),
     ("Final", {"freight_cost": "1234.5678", "freight_markup": "12.5"}, [{"qty": "7.25", "unit_price": "1999.9999"}]),
     ("Quote", {"freight_cost": "24", "tax_state": "7", "previous_payments": "100", "used_payment_method": "Credit Card"}, [{"qty": "1", "unit_price": "1000"}]),   # no deposit, no card charge
@@ -150,7 +150,7 @@ def test_the_live_totals_in_the_browser_match_the_server_to_the_cent():
 def test_the_preview_takes_exponent_numbers_and_the_settings_card_rate():
     script = ("var M = require(%s); var ln = [{qty: '1e1', unit_price: '1e1'}], one = [{qty: '1', unit_price: '100'}];"
               "console.log(JSON.stringify([M.totals('Final', {}, ln).subtotal, M.units('1e5'), M.units('1e999'), M.units('NaN'), M.units('Infinity'),"
-              " M.totals('Credit Card', {}, one, {cc_percent: 3, cc_fixed: 0.25}).cc_charge, M.totals('Credit Card', {}, one).cc_charge]));"
+              " M.totals('Final', {used_payment_method: 'Credit Card'}, one, {cc_percent: 3, cc_fixed: 0.25}).cc_charge, M.totals('Final', {used_payment_method: 'Credit Card'}, one).cc_charge]));"
               % json.dumps(str(HERE / "static" / "invoice_math.js")))
     got = json.loads(subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=60, check=True).stdout)
     assert got == [10000, 1000000000, None, None, None, int(rules.card_fee(100, "3", "0.25")[1] * 100), int(rules.card_fee(100, "3.4", "0.30")[1] * 100)]

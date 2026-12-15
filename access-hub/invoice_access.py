@@ -247,6 +247,12 @@ class MemoryBackend:
         rows = [dict(ln) for ln in self.lines.values() if ln["invoice_id"] == int(invoice_id)]
         return sorted(rows, key=lambda ln: (ln.get("item_no") or 0, ln["id"]))
 
+    def list_lines_many(self, invoice_ids):
+        return [ln for i in invoice_ids for ln in self.list_lines(i)]
+
+    def list_payments_many(self, inquiry_ids):
+        return [p for j in inquiry_ids for p in self.list_payments(j)]
+
     def _put_line(self, invoice_id, vals):
         lid = self._id("line")
         row = dict.fromkeys(rules.LINE_KEYS)
@@ -382,6 +388,25 @@ class AccessBackend:
             return self._lines(conn.cursor(), invoice_id)
         finally:
             conn.close()
+
+    def _many(self, sql: str, order: str, ids, make) -> list:
+        """One connection, a query per 200 ids: the reports read hundreds of invoices and must not open a connection for each."""
+        ids, out, conn = [int(i) for i in ids], [], self._conn()
+        try:
+            cur = conn.cursor()
+            for n in range(0, len(ids), 200):
+                part = ids[n:n + 200]
+                cur.execute(f"{sql} IN ({', '.join('?' for _ in part)}) {order}", part)
+                out += [make(r) for r in cur.fetchall()]
+            return out
+        finally:
+            conn.close()
+
+    def list_lines_many(self, invoice_ids):
+        return self._many(LINE_SELECT_SQL + " WHERE [Invoice_ID]", "ORDER BY [Invoice_ID], [Item_No], [ID]", invoice_ids, line_from_access)
+
+    def list_payments_many(self, inquiry_ids):
+        return self._many(PAY_SELECT_SQL + " WHERE [Inquiry_ID]", "ORDER BY [Inquiry_ID], [Pay_Date], [ID]", inquiry_ids, payment_from_access)
 
     @staticmethod
     def _insert_line(cur, invoice_id: int, vals: dict) -> None:
@@ -654,7 +679,7 @@ def _create_invoice(payload, lines, cfg, backend) -> tuple:
         values["status"] = values.get("status") or rules.PENDING
         if values.get("freight_markup") is None:
             values["freight_markup"] = cfg["freight_markup"]
-        if rules.is_card(values.get("invoice_type"), values):
+        if rules.is_card(values):
             for k in ("cc_percent", "cc_fixed"):
                 if values.get(k) is None:
                     values[k] = cfg[k]
@@ -739,7 +764,7 @@ def _save_invoice(invoice_id, payload, lines, expected_modified, removed, cfg, b
         _check_number(be, values["invoice_no"], int(invoice_id))
     merged = {**current, **values}
     if rules.is_editable(current):     # a printed, paid or void invoice keeps the amounts it had when it was locked
-        if rules.is_card(merged.get("invoice_type"), merged):     # a pending invoice switched to card keeps the rate of today's settings
+        if rules.is_card(merged):     # a pending invoice switched to card keeps the rate of today's settings
             cfg = cfg or load_settings(backend=be)
             for k in ("cc_percent", "cc_fixed"):
                 if merged.get(k) is None:
@@ -781,6 +806,16 @@ def delete_invoice(invoice_id: int, *, backend: Any = None) -> None:
             raise ReferencedError(refs)
         be.delete_invoice(invoice_id)
         _RECENT.pop(int(invoice_id), None)
+
+
+def list_lines_many(invoice_ids, *, backend: Any = None) -> list:
+    """Every line of these invoices in one read (each line carries its invoice_id)."""
+    return _be(backend).list_lines_many(list(invoice_ids)) if invoice_ids else []
+
+
+def list_payments_many(inquiry_ids, *, backend: Any = None) -> list:
+    """Every payment of these jobs in one read (each payment carries its inquiry_id)."""
+    return _be(backend).list_payments_many(list(inquiry_ids)) if inquiry_ids else []
 
 
 def list_payments(inquiry_id: int, *, backend: Any = None) -> list:

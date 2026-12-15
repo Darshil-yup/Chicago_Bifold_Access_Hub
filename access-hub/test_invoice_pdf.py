@@ -43,7 +43,7 @@ def test_deposit_invoice_asks_for_half_and_prints_freight_and_tax_as_tbd():
 
 
 def test_card_invoice_adds_the_charge_line_and_a_blank_card_form_with_the_rate_used():
-    data = _text({**CUBA, "invoice_type": "Credit Card", "cc_percent": 3.4, "cc_fixed": 0.3})
+    data = _text({**CUBA, "invoice_type": "Final", "used_payment_method": "Credit Card", "cc_percent": 3.4, "cc_fixed": 0.3})
     for s in (b"CREDIT CARD CHARGE (3.40% + $0.30)", b"$1,079.38", b"$31,737.59", b"CREDIT CARD PAYMENT AUTHORIZATION FORM",
               b"$1,079.38 on this invoice", b"Card Number", b"CVV2 Number"):
         assert _has(data, s), s
@@ -51,7 +51,7 @@ def test_card_invoice_adds_the_charge_line_and_a_blank_card_form_with_the_rate_u
 
 
 def test_the_printed_rate_follows_the_invoice_not_a_fixed_text():
-    data = _text({**CUBA, "invoice_type": "Credit Card", "cc_percent": 3.5, "cc_fixed": 0})
+    data = _text({**CUBA, "invoice_type": "Final", "used_payment_method": "Credit Card", "cc_percent": 3.5, "cc_fixed": 0})
     assert _has(data, b"CREDIT CARD CHARGE (3.50% + $0.00)") and b"$31,770.17" in data      # 30,658.21 / 0.965 = 31,770.166..., rounded up
 
 
@@ -76,9 +76,9 @@ def test_money_and_quantity_text():
 
 
 def test_card_rate_prints_with_up_to_four_decimals():
-    data = _text({**CUBA, "invoice_type": "Credit Card", "cc_percent": 3.425, "cc_fixed": 0.305})
+    data = _text({**CUBA, "invoice_type": "Final", "used_payment_method": "Credit Card", "cc_percent": 3.425, "cc_fixed": 0.305})
     assert _has(data, b"CREDIT CARD CHARGE (3.425% + $0.305)") and _has(data, b"a card charge of 3.425% + $0.305 (")
-    data = _text({**CUBA, "invoice_type": "Credit Card", "cc_percent": 3.4, "cc_fixed": 0.3})
+    data = _text({**CUBA, "invoice_type": "Final", "used_payment_method": "Credit Card", "cc_percent": 3.4, "cc_fixed": 0.3})
     assert _has(data, b"(3.40% + $0.30)") and _has(data, b"a card charge of 3.40% + $0.30 (")
 
 
