@@ -51,33 +51,15 @@ What we still need from you before the quote follow-up emails go live. Answers c
 
 34. **Hours typed straight into Access:** the clock log now follows Access. Timesheet **lines** still travel one way (Hub to Access); a line typed or changed directly in the Access timesheet form does not come back to the Hub's screens. Do people still enter hours in Access, and if so should the Hub also read the last few weeks back from Access (Access wins), the way it now does for clock punches?
 
-## Invoices (from the "Invoice Table Format" workbook, your invoice workbooks and the meeting of 14 December)
-We checked your project files against the meeting. Where the files already answer something, it is written as a statement: tell us only if it is wrong.
-**Already built in 1.6.30 from your files (tell us if any of it is wrong):** the Invoice type; tax worked out from the three rates on the material with a typed amount winning; a deposit percent on each invoice (blank = 50); the QuickBooks breakup on the card; the workbook's columns on the card (product type, validity, expiry, payment methods, QuickBooks number and date, shipping agent, trucking company, quoted freight, ship date, BOL, tracking, automatic reminder); the payment method on each payment; the company's freight terms in the Freight terms list; packages and crates with the freight class and NMFC number worked out as your workbook does; the project specification printed on the Install Cover; a Lines report; a part finder on invoice lines; open invoices in red. Not built because it needs your answer: new status words (Q36), a Quote type (Q35), the labor line of the QuickBooks breakup, and a tracking report beyond the list export.
+## Invoices (built from the "Invoice Table Format" workbook, your invoice workbooks and the meeting of 14 December)
 
-**Please confirm**
-35. **Invoice types:** Deposit, Final, Invoice and Quote, with a separate Product Type of Parts or Service. "Normal" in the meeting is the Invoice type, and a "hardware" invoice is one for Parts (like 50720, no deposit). Credit card becomes a payment method, not a type. Right?
-36. **Status words:** the workbook says Paid in Full, Paid Partial, Pending, Void (the payment log also says CLOSED and VOID). The Hub says Draft, Issued, Paid, Void. Which set should the page use? If the workbook's, should a new invoice start as Pending, and should a partly paid one show Paid Partial by itself?
-37. **Deposit and final amounts:** deposit = half the project subtotal, final = subtotal minus the deposit received plus freight and tax, freight = cost plus 15%, card fee = 3.4% plus $0.30. The Hub already does this. Should the deposit percent (50) and validity (15 days) be set on each invoice, starting at those values?
-38. **Freight terms:** the invoice card has its own short list (Prepaid and Add, Collect, N/A). The workbook's list is in the database (FOBO, FOBD, FP, FC, TPB and the others). Use the database list?
+**Built exactly as your files say; nothing to answer unless it is wrong.** Types: Deposit, Final, Invoice, Quote (Credit Card is a payment method, not a type). Statuses: Pending, Paid Partial, Paid in Full, Void (the payment log shows CLOSED / Open and the days an open invoice has been waiting). The invoice card carries the columns of the Invoice Documents sheet: payment terms (your Payment Terms table), freight terms (T_Freight_Terms), product type, deposit percent, validity, expiry date, allowed and used payment methods, QuickBooks number and date, the shipping agent, trucking company, quoted and billed freight, ship date, BOL and tracking numbers, the automatic reminder. Tax is worked out from the three rates on the material, deposit = the deposit percent (50) of the subtotal, freight = cost + 15%, card charge = 3.4% + $0.30 when the customer pays by credit card. The authorization form of each allowed payment method is added after the invoice (ACH and credit card; those are the two forms in your workbook). Packages and crates (Panel, Framing, Glass, Hardware) work out density, freight class, NMFC number and over-length from the size and weight with your Basics tables, and set the number of crate labels. The Quote, Deposit, Final, Invoice (CC), CC Auth Form, Packing Slip, Install Cover and Crate Labels sheets are printed from the invoice. Reports: the invoice list (CSV, Excel, PDF), the Lines report (every line of the invoices listed) and the Payment log (your Invoice Payment Log sheet).
 
-**Sales tax and QuickBooks**
-39. **Tax rates:** your workbook has three rates per job (state 6.25, county 0.75, district 0.5 in the example, 7.5% in all). Should the Hub keep the three rates on the invoice and work out the tax itself, with a "not taxable" switch? Where do the rates come from: typed on each job, or from the customer's tax status?
-40. **What is taxed:** in the workbook only the material line is taxed; the deposit, labor and freight are not. Is that always so?
-41. **QuickBooks breakup:** the workbook splits each invoice into MAT-DEP, MAT-FINAL, LAB and FRT for entering in QuickBooks (and says tax is "calculated within QB"). Should the Hub show this breakup on the invoice, and keep the QuickBooks invoice number and date?
-42. **The numbers from the meeting** (250, 50, 230, 650, total 665 with tax): they are not in your files. Please send the worked example: which is the material, labor, freight, tax and total? We want the page to give exactly 665.
+Still not in any file, so we need you:
 
-**Payments**
-43. **Allowed payment methods:** should each invoice have tick boxes for the methods the customer may use (ACH, Check, Cash, Credit Card, Debit Card, Website), and a field for the one actually used?
-44. **"Deadline by Thursday":** what is due by Thursday, the payment or the document? Is it a fixed weekday or a date on each invoice?
-45. **Payment log:** each payment links to the invoice and shows admin, accounting and billing addresses. Which of those should be shown on every payment?
+35. **The numbers from the meeting** (250, 50, 230, 650, total 665 with tax): which is the material, labor, freight, tax and total? We want the page to give exactly 665.
+36. **Labor (LAB) in the QuickBooks breakup:** your breakup has a LAB row. Where does the labor amount come from (typed on the invoice, or a line marked as labor)? The Hub has no labor line yet.
+37. **"Deadline by Thursday":** what is due by Thursday, the payment or the document? A fixed weekday, or a date on each invoice?
+38. **Payments:** your sheet keeps one payment on each invoice. The Hub records payments per job and can tie each to an invoice. Should the status change by itself (Paid Partial when part is paid, Paid in Full when all is), or stay a button the office presses?
+39. **Methods without a form:** Check, Cash, Debit Card and Website have no authorization form in your files. Is that right, or is there a form for any of them?
 
-**Shipping**
-46. **Crates and parts:** your workbook gives each crate a length, width, height, weight and freight class, and each hardware part a weight and dimensions. Should the invoice card get a Packages section for the crates? Who fills it in, the office or the shop?
-47. **"SUB" in the Shipping Package Details sheet:** in your Basics sheet it is the NMFC sub-number looked up from the density and the package type (for example 86700-15 FLAT GLASS CRATED). The Hub now works it out that way. Is that what SUB means?
-48. **Import from the job:** when a job's data is copied into an invoice, which fields must the office be able to overwrite by hand?
-
-**Reports and screen**
-49. **Tracking report:** one list of invoice number, type, amount, date and status, with filters and an export. Anything else on it?
-50. **Document list:** a report of every invoice line (description, unit price, subtotal, document ID), filtered by job, customer or date?
-51. **Open invoices in red:** should every invoice that is not yet paid show in red, in the list and on the card?

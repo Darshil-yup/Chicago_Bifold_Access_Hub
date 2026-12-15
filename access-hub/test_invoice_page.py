@@ -124,6 +124,8 @@ CASES = [
     ("Credit Card", {"previous_payments": "500", "cc_percent": "3.5", "cc_fixed": "0"}, [{"qty": "1", "unit_price": "100"}]),
     ("Deposit", {}, [{"qty": "1", "unit_price": "0.05"}]),
     ("Final", {"freight_cost": "1234.5678", "freight_markup": "12.5"}, [{"qty": "7.25", "unit_price": "1999.9999"}]),
+    ("Quote", {"freight_cost": "24", "tax_state": "7", "previous_payments": "100", "used_payment_method": "Credit Card"}, [{"qty": "1", "unit_price": "1000"}]),   # no deposit, no card charge
+    ("Invoice", {"used_payment_method": "credit card", "freight_cost": "24", "freight_markup": "0"}, [{"qty": "2", "unit_price": "29.58"}]),            # paid by card: the charge applies
     ("Final", {"tax_state": "6.25", "tax_county": "0.75", "tax_district": "0.5"}, [{"qty": "1", "unit_price": "3500"}]),                  # worked out: 7.5%
     ("Final", {"tax_state": "6.25", "non_taxable": "500.55", "freight_cost": "24"}, [{"qty": "3", "unit_price": "333.33"}]),             # non-taxable part
     ("Final", {"tax_state": "7", "tax_amount": "0"}, [{"qty": "1", "unit_price": "100"}]),                                              # typed zero wins
@@ -162,14 +164,14 @@ def test_a_new_line_cannot_be_moved_above_a_saved_one():
 def test_open_invoices_show_their_status_in_red():
     js = (HERE / "static" / "invoices.js").read_text(encoding="utf-8")
     css = (HERE / "static" / "hub.css").read_text(encoding="utf-8")
-    assert 'status !== "Paid" && status !== "Void"' in js and '{ "class": "iv-open" }' in js and '" declined"' in js
+    assert 'status === "Pending" || status === "Paid Partial"' in js and 'd.invoice_type !== "Quote"' in js and '{ "class": "iv-open" }' in js and '" declined"' in js
     assert "td.iv-open { color:var(--bad)" in css
 
 
 def test_the_card_has_the_workbook_sections_the_part_finder_and_the_lines_report():
     js = _js()
     for frag in ('"Terms and payment"', '"Shipping"', '"Project specification (printed on the Install Cover)"', "packagesBox(c)", "M.qbBreakup",
-                 "function partPicker", "/api/dashboard/parts?page_size=8", '"/export-lines?format=csv&"', '"Invoice", "Credit Card"'):
+                 "function partPicker", "/api/dashboard/parts?page_size=8", '"export-lines"', '"export-payment-log"', "payment_terms: 1", '"Invoice", "Quote"'):
         assert frag in js, frag
     html = (HERE / "templates" / "dashboard.html").read_text(encoding="utf-8")
-    assert 'id="iv-lines-export"' in html
+    assert 'id="iv-lines-export"' in html and 'id="iv-log-export"' in html and 'value="Paid in Full"' in html

@@ -2435,7 +2435,7 @@
   <section class="hub-detail" data-anchor="invoices" id="detail-invoices" hidden>
     <div class="toolbar sticky-tools">
       <input id="iv-search" type="search" placeholder="Search number, customer, job, notes" autocomplete="off" class="ctl" style="min-width:240px;">
-      <select id="iv-status" class="ctl" aria-label="Status"><option value="">All statuses</option><option value="Draft">Draft</option><option value="Issued">Issued</option><option value="Paid">Paid</option><option value="Void">Void</option></select>
+      <select id="iv-status" class="ctl" aria-label="Status"><option value="">All statuses</option><option value="Pending">Pending</option><option value="Paid Partial">Paid Partial</option><option value="Paid in Full">Paid in Full</option><option value="Void">Void</option></select>
       <label class="iv-date">From <input id="iv-from" type="date" class="ctl"></label>
       <label class="iv-date">To <input id="iv-to" type="date" class="ctl"></label>
       <button id="iv-fields-toggle" type="button" class="btn ghost" aria-expanded="true" aria-controls="iv-fields">Search by field</button>
@@ -2443,6 +2443,7 @@
       <button id="iv-add" type="button" class="btn">New invoice</button>
       <button id="iv-export" type="button" class="btn" title="Download this list as CSV, Excel or PDF">Export &#9662;</button>
       <button id="iv-lines-export" type="button" class="btn ghost" title="Download every line (description, price, amount) of the invoices listed, as CSV">Lines report</button>
+      <button id="iv-log-export" type="button" class="btn ghost" title="Download the Invoice Payment Log: each invoice with what was paid, Open or CLOSED, and the days open, as CSV">Payment log</button>
       <div class="iv-fields" id="iv-fields" role="group" aria-label="Search by field">
         <input id="iv-f-number" type="text" class="ctl" placeholder="Invoice no." aria-label="Search by invoice number" autocomplete="off">
         <input id="iv-f-customer" type="text" class="ctl" placeholder="Customer" aria-label="Search by customer" autocomplete="off">

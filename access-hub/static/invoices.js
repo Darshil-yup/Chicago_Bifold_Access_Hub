@@ -5,8 +5,8 @@
   var $ = function (id) { return document.getElementById(id); };
   var st = { type: "", page: 1, size: 200, sort: "date", desc: true, look: null, loaded: false, cur: null, form: null, lines: [], removed: [],
              busy: false, initial: "", seq: 0, opener: null, lineErrs: null, ro: false, linesBody: null, totalsEl: null, msg: null };
-  var TYPES = ["Deposit", "Final", "Invoice", "Credit Card"];
-  var NEXT = { Draft: ["Issued", "Void"], Issued: ["Draft", "Paid", "Void"], Paid: ["Issued"], Void: [] };
+  var TYPES = ["Deposit", "Final", "Invoice", "Quote"];       // the workbook's Invoice Type list ("Credit Card" is only kept on invoices saved that way)
+  var NEXT = { "Pending": ["Paid Partial", "Paid in Full", "Void"], "Paid Partial": ["Pending", "Paid in Full", "Void"], "Paid in Full": ["Pending", "Paid Partial"], "Void": [] };
   var GROUPS = [
     ["Invoice", [["invoice_type", "Type", "type"], ["invoice_no", "Invoice number", "number"], ["invoice_date", "Invoice date", "date"],
                  ["status", "Status", "status"], ["ship_via", "Ship via", "ship_vias"], ["freight_terms", "Freight terms", "ship_terms"],
@@ -19,7 +19,7 @@
                  ["tax_amount", "Sales tax amount (blank = worked out from the rates)", "money"], ["deposit_percent", "Deposit % (blank = 50)", "money", "deposit"],
                  ["non_taxable", "Non-taxable amount", "money"], ["previous_payments", "Previous payments", "money", "final"],
                  ["cc_percent", "Card fee %", "money", "card"], ["cc_fixed", "Card fixed fee", "money", "card"]]],
-    ["Terms and payment", [["validity", "Validity (e.g. 15 Days)"], ["expiry_date", "Expiry date", "date"],
+    ["Terms and payment", [["payment_terms", "Payment terms", "payment_terms"], ["validity", "Validity (e.g. 15 Days)"], ["expiry_date", "Expiry date", "date"],
                            ["allowed_payment_methods", "Allowed payment methods", "multi"], ["used_payment_method", "Used payment method", "payment_methods"],
                            ["qb_invoice_no", "QuickBooks invoice no."], ["qb_invoice_date", "QuickBooks invoice date", "date"],
                            ["auto_reminder", "Send automatic reminder", "flag"]]],
@@ -30,7 +30,7 @@
     ["Notes", [["notes", "Notes (printed)", "area"]]]
   ];
   var LISTS = { jobs: 1, contacts: 1 };
-  var PICKS = { ship_vias: 1, ship_terms: 1, product_types: 1, payment_methods: 1 };   /* a typed box with suggestions: a value not in the list is still allowed */
+  var PICKS = { ship_vias: 1, ship_terms: 1, product_types: 1, payment_methods: 1, payment_terms: 1 };   /* a typed box with suggestions: a value not in the list is still allowed */
   var ENRICHED = { inquiry_id: "job", bill_to_id: "customer", ship_to_id: "ship_to" };
   var LINE_KEYS = ["qty", "description", "unit_price", "notes"];
   var LINE_NUM = { qty: 1, unit_price: 1 };
@@ -163,7 +163,7 @@
       });
     }).catch(function () { /* the list just stays as it was */ });
   }
-  function isOpen(status) { return status !== "Paid" && status !== "Void"; }
+  function isOpen(status) { return status === "Pending" || status === "Paid Partial"; }
   function load() {
     narrowFilters();
     return api("GET", API + "?" + qs()).then(function (r) {
@@ -175,7 +175,7 @@
         tr.appendChild(el("td", { "class": "rs" }, String(first + i + 1)));
         [day(d.invoice_date), d.invoice_type, d.invoice_no, d.customer, [d.job, d.job_no].filter(has).join(" - "), d.status].forEach(function (v) {
           // an open invoice (not Paid, not Void) shows its status in red, as the meeting asked; the word is still there for those who cannot see colour
-          tr.appendChild(el("td", v && v === d.status && isOpen(v) ? { "class": "iv-open" } : {}, v || ""));
+          tr.appendChild(el("td", v && v === d.status && isOpen(v) && d.invoice_type !== "Quote" ? { "class": "iv-open" } : {}, v || ""));
         });
         tr.appendChild(el("td", { "class": "iv-num" }, dash(d.total_due)));
         tr.appendChild(el("td", { "class": "iv-num" }, dash(d.balance)));
@@ -249,7 +249,7 @@
     if (!draft) { st.lines = (c.lines || []).map(lineState); st.removed = []; }
     var head = el("div", { "class": "modal-head" }), h = el("h3", { id: "iv-title" }, c.invoice_no || "New invoice");
     if (c.invoice_type) h.appendChild(el("span", { "class": "schip synced" }, c.invoice_type));
-    if (c.id && c.status) h.appendChild(el("span", { "class": "schip" + (c.status === "Void" ? " discarded" : isOpen(c.status) ? " declined" : "") }, c.status));
+    if (c.id && c.status) h.appendChild(el("span", { "class": "schip" + (c.status === "Void" ? " discarded" : isOpen(c.status) && c.invoice_type !== "Quote" ? " declined" : "") }, c.status));
     head.appendChild(h);
     var x = btn("Close", "btn modal-x", requestClose); x.setAttribute("aria-label", "Close"); x.textContent = "×"; head.appendChild(x);
     modal.appendChild(head);
@@ -315,10 +315,10 @@
       input.addEventListener("blur", restore);
       input.addEventListener("keydown", function (e) { if (e.key === "Escape") restore(); });
     }
-    else if (kind === "type") { input = el("select", { id: id, "class": "ctl" }); choices(input, TYPES, val); }
+    else if (kind === "type") { input = el("select", { id: id, "class": "ctl" }); choices(input, TYPES.concat(val === "Credit Card" ? ["Credit Card"] : []), val); }
     else if (kind === "status") {
-      var now = c.id ? (c.status || "Draft") : "Draft";
-      input = el("select", { id: id, "class": "ctl" }); choices(input, [now].concat(c.id ? NEXT[now] || [] : ["Issued"]), val);
+      var now = c.id ? (c.status || "Pending") : "Pending";
+      input = el("select", { id: id, "class": "ctl" }); choices(input, [now].concat(c.id ? NEXT[now] || [] : []), val);
     }
     else if (kind === "area") { input = el("textarea", { id: id, "class": "ctl", rows: "3" }); input.value = val; }
     else if (kind === "flag") {
@@ -350,8 +350,8 @@
     if (f[3]) wrap.dataset.only = f[3];
     if (locked && key !== "status" && key !== "notes") input.disabled = true;
     form[key] = input;
-    input.addEventListener("input", function () { if (key === "invoice_type") showTypeFields(); updateTotals(); });
-    input.addEventListener("change", function () { if (key === "invoice_type") showTypeFields(); updateTotals(); });
+    input.addEventListener("input", function () { if (key === "invoice_type" || key === "used_payment_method") showTypeFields(); updateTotals(); });
+    input.addEventListener("change", function () { if (key === "invoice_type" || key === "used_payment_method") showTypeFields(); updateTotals(); });
     var errBox = el("div", { "class": "iv-err", id: "iv-e-" + key, role: "alert" }, errs && errs[key] ? errs[key] : "");
     if (kind === "number" && !locked) {
       var row = el("div", { "class": "iv-inline" }); row.appendChild(input);
@@ -365,9 +365,9 @@
   }
   function showTypeFields() {                   // previous payments on final and card invoices; the card fee on card invoices only
     if (!st.form) return;
-    var t = st.form.invoice_type.value;
+    var t = st.form.invoice_type.value, card = M.isCard(t, { used_payment_method: st.form.used_payment_method && st.form.used_payment_method.value });
     Array.prototype.forEach.call($("iv-modal").querySelectorAll("[data-only]"), function (w) {
-      w.hidden = w.dataset.only === "card" ? t !== "Credit Card" : w.dataset.only === "deposit" ? t !== "Deposit" : t === "Deposit";
+      w.hidden = w.dataset.only === "card" ? !card : w.dataset.only === "deposit" ? t !== "Deposit" : t === "Deposit" || t === "Quote";
     });
   }
   function nextNumber(form, errBox) {
@@ -474,14 +474,14 @@
   function updateTotals() {
     if (!st.form || !st.totalsEl) return;
     var v = collect(st.form);
-    if (st.cur && st.cur.id && (st.cur.status || "Draft") !== "Draft" && v.tax_amount === "") v.tax_amount = "0";   // an issued invoice never works its tax out again
+    if (st.cur && st.cur.id && (st.cur.status || "Pending") !== "Pending" && v.tax_amount === "") v.tax_amount = "0";   // a paid or void invoice never works its tax out again
     var t = M.totals(v.invoice_type, v, st.lines.map(function (ln) { return ln.ctl ? collectLine(ln) : ln.cur; }), st.look && st.look.settings);
     var pct = String(v.deposit_percent).trim() === "" ? "50" : String(Number(v.deposit_percent));
     var rows = v.invoice_type === "Deposit"
       ? [["Project subtotal", t.subtotal], ["Freight", "TBD"], ["Sales tax", "TBD"], ["Total due (" + pct + "% deposit)", t.total_due]]
       : [["Project subtotal", t.subtotal], ["Freight billed", t.freight_billed], ["Total before tax", t.before_tax], ["Sales tax", t.tax_amount],
          ["Total after tax", t.after_tax], ["Less previous payments", -t.previous_payments]]
-        .concat(v.invoice_type === "Credit Card" ? [["Card charge", t.cc_charge]] : []).concat([["Total due", t.total_due]]);
+        .concat(M.isCard(v.invoice_type, v) ? [["Card charge", t.cc_charge]] : []).concat([["Total due", t.total_due]]);
     st.totalsEl.textContent = "";
     rows.forEach(function (r, i) {
       var line = el("div", { "class": "iv-trow" + (i === rows.length - 1 ? " iv-tdue" : "") });
@@ -685,7 +685,7 @@
   function askCrates(c) {
     var d = $("iv-dialog"); d.textContent = "";
     d.appendChild(el("h3", {}, "Crate labels"));
-    d.appendChild(el("p", {}, "How many crates are there? One page of four labels is made for each crate."));
+    d.appendChild(el("p", {}, "How many crates are there? One page of four labels is made for each crate (the count of the packages recorded for the job is filled in)."));
     var inp = el("input", { type: "number", min: "1", max: "30", step: "1", value: "1", "aria-label": "Number of crates" });
     d.appendChild(inp);
     var row = el("div", { "class": "iv-dlg-row" });
@@ -696,6 +696,10 @@
       d.close(); makePdf(c, "labels", n);
     }));
     d.appendChild(row); d.showModal(); inp.focus(); inp.select();
+    if (c.inquiry_id) api("GET", API + "/jobs/" + c.inquiry_id + "/packages").then(function (r) {      // the crates already recorded for the job
+      var n = (r.items || []).length;
+      if (n >= 1 && n <= 30 && inp.value === "1") inp.value = String(n);
+    }).catch(function () { /* the count stays 1 */ });
   }
   function makePdf(c, kind, crates) {
     if (st.busy) return;
@@ -792,15 +796,19 @@
   if (window.exportWire) {
     window.exportWire("iv-export", function (fmt) { return API + "/export?format=" + encodeURIComponent(fmt) + "&" + filters().toString(); });
   }
-  $("iv-lines-export").addEventListener("click", function () {      // the document list: every line of the invoices listed
-    fetch(API + "/export-lines?format=csv&" + filters().toString(), { credentials: "same-origin" })
-      .then(function (r) { if (!r.ok) return r.json().then(function (j) { throw { status: r.status, body: j }; }, function () { throw { status: r.status, body: null }; }); return r.blob(); })
-      .then(function (blob) {
-        var a = el("a", { href: URL.createObjectURL(blob), download: "invoice-lines.csv" });
-        document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-      })
-      .catch(function (e) { dialog("Lines report", errText(e, "The report could not be made."), [["OK", null]]); });
-  });
+  function reportButton(id, path, file, title) {      // a CSV report of the invoices listed (the lines report, the payment log)
+    $(id).addEventListener("click", function () {
+      fetch(API + "/" + path + "?format=csv&" + filters().toString(), { credentials: "same-origin" })
+        .then(function (r) { if (!r.ok) return r.json().then(function (j) { throw { status: r.status, body: j }; }, function () { throw { status: r.status, body: null }; }); return r.blob(); })
+        .then(function (blob) {
+          var a = el("a", { href: URL.createObjectURL(blob), download: file });
+          document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+        })
+        .catch(function (e) { dialog(title, errText(e, "The report could not be made."), [["OK", null]]); });
+    });
+  }
+  reportButton("iv-lines-export", "export-lines", "invoice-lines.csv", "Lines report");
+  reportButton("iv-log-export", "export-payment-log", "invoice-payment-log.csv", "Payment log");
   markSort();
   function show() {
     if (st.loaded) { reload(); return; }

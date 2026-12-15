@@ -15,7 +15,7 @@ def st(tmp_path):
 
 def _inv(i, no, **kw):
     r = {"id": i, "inquiry_id": 7, "invoice_type": "Final", "invoice_no": no, "invoice_date": "2026-11-16T00:00:00", "bill_to_id": 70,
-         "customer": "Epic Glass", "job": "Cuba City School", "job_no": "2026-0715-04", "status": "Draft", "total_due": 100.0,
+         "customer": "Epic Glass", "job": "Cuba City School", "job_no": "2026-0715-04", "status": "Pending", "total_due": 100.0,
          "balance": 0.0, "notes": None, "date_created": "2026-01-01T00:00:00", "date_modified": "2026-01-01T00:00:00"}
     r.update(kw)
     return r
@@ -29,13 +29,13 @@ def test_round_trip_keeps_every_field(st):
 
 def test_filters_search_sort_paging_and_the_three_type_chips(st):
     st.replace_invoices([
-        _inv(1, "50714", invoice_type="Deposit", invoice_date="2026-11-02T00:00:00", total_due=30846.21, status="Paid"),
-        _inv(2, "50720", invoice_date="2026-11-16T00:00:00", total_due=30658.21, status="Issued", notes="Ship Friday"),
+        _inv(1, "50714", invoice_type="Deposit", invoice_date="2026-11-02T00:00:00", total_due=30846.21, status="Paid in Full"),
+        _inv(2, "50720", invoice_date="2026-11-16T00:00:00", total_due=30658.21, status="Paid Partial", notes="Ship Friday"),
         _inv(3, "50721", invoice_type="Credit Card", customer="Thomas Door", job="Parts", job_no="2026-1126-02", inquiry_id=8,
              invoice_date="2026-11-20T00:00:00", total_due=185.66)])
     ids = lambda **kw: [r["id"] for r in st.list_invoices(**kw)["items"]]  # noqa: E731
     assert ids() == [3, 2, 1]                                           # newest first
-    assert ids(invoice_type="Deposit") == [1] and ids(status="Issued") == [2] and ids(inquiry_id=8) == [3]
+    assert ids(invoice_type="Deposit") == [1] and ids(status="Paid Partial") == [2] and ids(inquiry_id=8) == [3]
     assert ids(q="thomas parts") == [3] and ids(q="100%") == []
     assert ids(number="5072") == [3, 2] and ids(customer_q="EPIC") == [2, 1] and ids(job_q="1126") == [3] and ids(notes="friday") == [2]
     assert ids(date_from="2026-11-03", date_to="2026-11-16") == [2] and ids(sort="total", desc=False) == [3, 2, 1]
@@ -44,7 +44,7 @@ def test_filters_search_sort_paging_and_the_three_type_chips(st):
     assert st.invoice_type_counts(invoice_type="Deposit", customer_q="epic") == [{"invoice_type": "Deposit", "count": 1},
                                                                                   {"invoice_type": "Final", "count": 1},
                                                                                   {"invoice_type": "Invoice", "count": 0},
-                                                                                  {"invoice_type": "Credit Card", "count": 0}]
+                                                                                  {"invoice_type": "Quote", "count": 0}]       # the old Credit Card type shows only while an invoice has it
 
 
 def test_job_rows_and_balance(st):
@@ -138,11 +138,11 @@ def _row(**kw):
 def _answers(**over):
     a = {
         "FROM [T_Invoices]": [
-            _row(id=1, inquiry_id=7, invoice_type="Deposit", invoice_no="50714", bill_to_id=70, status="Paid", total_due=Decimal("30846.2100"),
+            _row(id=1, inquiry_id=7, invoice_type="Deposit", invoice_no="50714", bill_to_id=70, status="Paid in Full", total_due=Decimal("30846.2100"),
                  invoice_date=datetime(2026, 11, 2)),
-            _row(id=2, inquiry_id=7, invoice_type="Final", invoice_no="50720", bill_to_id=70, status="Issued", total_due=Decimal("30658.2100"),
+            _row(id=2, inquiry_id=7, invoice_type="Final", invoice_no="50720", bill_to_id=70, status="Paid Partial", total_due=Decimal("30658.2100"),
                  previous_payments=Decimal("31034.2100")),
-            _row(id=3, inquiry_id=8, invoice_type="Final", invoice_no="50721", bill_to_id=99, status="Draft", total_due=Decimal("10"))],
+            _row(id=3, inquiry_id=8, invoice_type="Final", invoice_no="50721", bill_to_id=99, status="Pending", total_due=Decimal("10"))],
         "FROM [T_InvoicePayments]": [(7, Decimal("31034.2100"))],
         "FROM ([T_Inquiry]": [(7, "Cuba City School", "Epic Glass", 70, "2026-0715-04"), (8, "Parts", "Thomas Door", 71, "2026-1126-02")],
         "FROM [T_Contacts]": [(70, "Epic Glass", "Karl", "Phillips", "Kieler", "WI")],

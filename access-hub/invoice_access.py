@@ -108,6 +108,7 @@ def row_from_access(r) -> dict:
     n = len(_HEAD_KEYS)
     out = {"id": int(r[0])}
     out.update({k: _conv(rules.KIND[k], v) for k, v in zip(_HEAD_KEYS, r[1:n + 1])})
+    out["status"] = rules.norm_status(out.get("status"))      # an invoice saved with the older words reads as the workbook's
     created, modified, created_by, modified_by = r[n + 1:n + 5]
     out.update(date_created=_iso(created), date_modified=_iso(modified), created_by=_s(created_by) or None, modified_by=_s(modified_by) or None)
     return out
@@ -170,6 +171,9 @@ LOOKUPS = (
     ("ship_terms", "SELECT [ID], [Name] FROM [T_Invoice_ShipTerms] ORDER BY [ID]", (), lambda r: {"id": int(r[0]), "name": _s(r[1])}),
     # the company's own freight terms (FOBO - Free On Board Origin ...) are offered beside the short list above
     ("freight_terms", "SELECT [ID], [IncoTerms], [Description] FROM [T_Freight_Terms] ORDER BY [IncoTerms]", (),
+     lambda r: {"id": int(r[0]), "name": " - ".join(p for p in (_s(r[1]), _s(r[2])) if p)}),
+    # T_PaymentTerms is the table the workbook names (PIA, Net 7 ... Contra); purchasing reads it too
+    ("payment_terms", "SELECT [ID], [Payment Term], [Description] FROM [T_PaymentTerms] ORDER BY [Payment Term]", (),
      lambda r: {"id": int(r[0]), "name": " - ".join(p for p in (_s(r[1]), _s(r[2])) if p)}),
     ("product_types", "SELECT [ID], [Name] FROM [T_Invoice_ProductType] ORDER BY [ID]", (), lambda r: {"id": int(r[0]), "name": _s(r[1])}),
     ("payment_methods", "SELECT [ID], [Name] FROM [T_Invoice_PaymentMethod] ORDER BY [ID]", (), lambda r: {"id": int(r[0]), "name": _s(r[1])}),
@@ -647,17 +651,17 @@ def _create_invoice(payload, lines, cfg, backend) -> tuple:
         values, errors = None, dict(e.fields)
     new = [_new_line(raw, i, errors) for i, raw in enumerate(lines)]
     if values is not None:
-        values["status"] = values.get("status") or "Draft"
+        values["status"] = values.get("status") or rules.PENDING
         if values.get("freight_markup") is None:
             values["freight_markup"] = cfg["freight_markup"]
-        if values.get("invoice_type") == rules.CARD:
+        if rules.is_card(values.get("invoice_type"), values):
             for k in ("cc_percent", "cc_fixed"):
                 if values.get(k) is None:
                     values[k] = cfg[k]
         errors.update(rules.check_required(values))       # what is missing, reported with the line errors in one go
     if errors:
         raise InvoiceError(errors)
-    rules.check_status("Draft", values["status"])
+    rules.check_status(rules.PENDING, values["status"])
     _check_number(be, values["invoice_no"], None)
     for n, vals in enumerate(new, 1):
         vals.update(item_no=n, amount=rules.line_amount(vals.get("qty"), vals.get("unit_price")))
@@ -673,7 +677,7 @@ def save_invoice(invoice_id: int, payload: dict, lines: Optional[list], *, expec
     browser holds: an item with an `id` is an existing line (only its changed keys need be sent), one without is new. Only ids in
     `removed` are deleted (unknown ids ignored); lines in Access that were neither sent nor removed (added there meanwhile) are left
     alone. New lines go after the highest Item_No; sent lines keep their Item_No slots (reordering swaps them). The stored amounts are
-    worked out again from the full line set. An invoice that is not a Draft takes a status change and notes only."""
+    worked out again from the full line set. An invoice that is not Pending takes a status change and notes only."""
     with _WRITE_LOCK:
         return _save_invoice(invoice_id, payload or {}, lines or [], expected_modified, removed, cfg, backend)
 
@@ -734,8 +738,8 @@ def _save_invoice(invoice_id, payload, lines, expected_modified, removed, cfg, b
     if values.get("invoice_no"):
         _check_number(be, values["invoice_no"], int(invoice_id))
     merged = {**current, **values}
-    if (current.get("status") or "Draft") == "Draft":     # an issued, paid or void invoice keeps the amounts it was issued with
-        if merged.get("invoice_type") == rules.CARD:      # a draft switched to card keeps the rate of today's settings
+    if rules.norm_status(current.get("status")) == rules.PENDING:     # a paid or void invoice keeps the amounts it had when it left Pending
+        if rules.is_card(merged.get("invoice_type"), merged):     # a pending invoice switched to card keeps the rate of today's settings
             cfg = cfg or load_settings(backend=be)
             for k in ("cc_percent", "cc_fixed"):
                 if merged.get(k) is None:
@@ -766,12 +770,12 @@ def list_references(invoice_id: int, *, backend: Any = None) -> list:
 
 
 def delete_invoice(invoice_id: int, *, backend: Any = None) -> None:
-    """Only a Draft with no payments can be deleted (its lines go with it); anything else is voided instead."""
+    """Only a Pending invoice with no payments can be deleted (its lines go with it); anything else is voided instead."""
     be = _be(backend)
     with _WRITE_LOCK:
         row = require_invoice(invoice_id, backend=be)
-        if (row.get("status") or "Draft") != "Draft":
-            raise InvoiceError({"status": "Only a draft invoice can be deleted. Void it instead."})
+        if rules.norm_status(row.get("status")) != rules.PENDING:
+            raise InvoiceError({"status": "Only a pending invoice can be deleted. Void it instead."})
         refs = list_references(invoice_id, backend=be)
         if refs:
             raise ReferencedError(refs)

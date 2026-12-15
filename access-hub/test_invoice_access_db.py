@@ -443,7 +443,7 @@ def test_the_workbook_columns_packages_and_payment_method_round_trip_in_access(b
     assert got["invoice_type"] == "Invoice" and got["allowed_payment_methods"] == "ACH; Check" and got["auto_reminder"] is True
     assert got["shipping_quote"] == 410.5 and got["expiry_date"].startswith("2026-12-16") and got["spec_configuration"] == "4-panel" and got["tax_amount"] is None
     assert got["total_due"] == 62.86                         # 59.16 + 6.25% (3.70) worked out and not stored while it is a draft
-    issued, _ = ia.save_invoice(row["id"], {"status": "Issued"}, None, expected_modified=got["date_modified"], backend=be)
+    issued, _ = ia.save_invoice(row["id"], {"status": "Paid Partial"}, None, expected_modified=got["date_modified"], backend=be)
     assert issued["tax_amount"] == 3.7 and issued["total_due"] == 62.86
     pay = ia.add_payment({"inquiry_id": 7, "pay_date": "2026-12-04", "amount": 20, "method": "Check", "reference": "1042"}, backend=be)
     assert pay["method"] == "Check"

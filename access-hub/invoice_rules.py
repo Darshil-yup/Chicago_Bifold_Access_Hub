@@ -19,11 +19,18 @@ from contact_documents import BadName, sanitize_name
 from purchasing_rules import parse_date
 
 ZERO, CENT, UNIT = Decimal("0"), Decimal("0.01"), Decimal("0.0001")   # Access Currency keeps four decimals
-DEPOSIT, FINAL, CARD, PLAIN = "Deposit", "Final", "Credit Card", "Invoice"
-TYPES = (DEPOSIT, FINAL, CARD, PLAIN)           # Invoice = a plain invoice with no deposit before it (a parts order): worked out like a Final
-STATUSES = ("Draft", "Issued", "Paid", "Void")
-NEXT_STATUS = {"Draft": ("Issued", "Void"), "Issued": ("Draft", "Paid", "Void"), "Paid": ("Issued",), "Void": ()}
-LOCKED_EDITABLE = ("status", "notes")            # all an Issued, Paid or Void invoice still lets you change
+DEPOSIT, FINAL, CARD, PLAIN, QUOTE = "Deposit", "Final", "Credit Card", "Invoice", "Quote"
+# The client's "Invoice Table Format" workbook lists these four Invoice Types. Invoice = a plain invoice with no deposit before it (a
+# parts order), worked out like a Final. "Credit Card" was a type before that workbook was followed: it is still read and still adds the
+# card charge on an invoice saved that way, but it is no longer offered (credit card is now a payment method).
+TYPES = (DEPOSIT, FINAL, PLAIN, QUOTE)
+KNOWN_TYPES = TYPES + (CARD,)
+# The workbook's Status list. Pending = nothing paid yet (the only status that can be edited); Void stays void.
+PENDING, PARTIAL, PAID, VOID = "Pending", "Paid Partial", "Paid in Full", "Void"
+STATUSES = (PENDING, PARTIAL, PAID, VOID)
+NEXT_STATUS = {PENDING: (PARTIAL, PAID, VOID), PARTIAL: (PENDING, PAID, VOID), PAID: (PENDING, PARTIAL), VOID: ()}
+LEGACY_STATUS = {"draft": PENDING, "issued": PENDING, "paid": PAID}      # the words of 1.6.0 to 1.6.29, read as the workbook's
+LOCKED_EDITABLE = ("status", "notes")            # all a paid or void invoice still lets you change
 DEFAULT_SHIP_VIA = "Will-Call"
 COMPANY_HEADER = ("Chicago BiFold\n2640 Condit St. - Highland, IN 46322\n(708) 532-4365 - www.chicagobifold.com\n"
                   "Fax (219) 315-0196 - info@chicagobifold.com")
@@ -44,7 +51,7 @@ FIELDS = [
     ("previous_payments", "PreviousPayments", "money", None), ("cc_percent", "CCPercent", "percent", None), ("cc_fixed", "CCFixed", "money", None),
     ("notes", "Notes", "text", None), ("status", "Status", "status", None),
     # the columns of the client's "Invoice Table Format" workbook (T_Invoices got them in the 1.6.30 database upgrade)
-    ("product_type", "Product_Type", "text", 30), ("deposit_percent", "Deposit_Percent", "percent", None), ("validity", "Validity", "text", 30),
+    ("payment_terms", "Payment_Terms", "text", 100), ("product_type", "Product_Type", "text", 30), ("deposit_percent", "Deposit_Percent", "percent", None), ("validity", "Validity", "text", 30),
     ("expiry_date", "Expiry_Date", "date", None), ("allowed_payment_methods", "Allowed_Payment_Methods", "text", 255),
     ("used_payment_method", "Used_Payment_Method", "text", 30), ("qb_invoice_no", "QB_Invoice_No", "text", 50),
     ("qb_invoice_date", "QB_Invoice_Date", "date", None), ("shipping_agent", "Shipping_Agent", "text", 100),
@@ -164,6 +171,17 @@ def card_fee(amount, percent, fixed) -> tuple:
     return billed, billed - a
 
 
+def norm_status(s) -> str:
+    """The workbook's status for a stored one (an invoice saved with the older words reads as Pending / Paid in Full); blank is Pending."""
+    s = str(s or "").strip()
+    return LEGACY_STATUS.get(s.lower(), s) or PENDING
+
+
+def is_card(invoice_type, values: dict) -> bool:
+    """The card charge applies when the customer pays by credit card (Used Payment Method) or the invoice was saved as a Credit Card type."""
+    return invoice_type == CARD or str(values.get("used_payment_method") or "").strip().lower() == "credit card"
+
+
 def card_rate(values: dict) -> tuple:
     """(percent, fixed fee) of a card invoice: its own values, else the defaults."""
     pct, fixed = values.get("cc_percent"), values.get("cc_fixed")
@@ -183,17 +201,21 @@ def totals(invoice_type: str, values: dict, lines: Iterable[dict]) -> dict:
     if invoice_type == DEPOSIT:
         out["total_due"] = deposit_due(sub, values.get("deposit_percent"))
         return out
+    if invoice_type == QUOTE:                  # a quote is what the project will cost: nothing is paid against it, no card charge
+        out["total_due"] = out["after_tax"]
+        return out
     due = out["after_tax"] - prev
-    if invoice_type == CARD:
+    if is_card(invoice_type, values):
         due, out["cc_charge"] = card_fee(due, *card_rate(values))
     out["total_due"] = due
     return out
 
 
 def shown_totals(invoice_type: str, values: dict, lines: Iterable[dict]) -> dict:
-    """What an invoice shows: worked out from the lines for a Draft, the amounts stored at issue for any other status (never re-priced)."""
+    """What an invoice shows: worked out from the lines while it is Pending, the amounts stored when it left Pending for any other status
+    (never re-priced)."""
     t = totals(invoice_type, values, lines)
-    if (values.get("status") or "Draft") == "Draft":
+    if norm_status(values.get("status")) == PENDING:
         return t
     t["tax_amount"] = money(values.get("tax_amount"))          # never worked out again from the rates: only what was stored at issue
     for k in ("subtotal", "freight_billed", "cc_charge", "total_due"):
@@ -207,8 +229,8 @@ def computed(invoice_type: str, values: dict, lines: Iterable[dict]) -> dict:
     """The four amounts stored on the header at save (Subtotal, FreightBilled, CCCharge, TotalDue)."""
     t = totals(invoice_type, values, lines)
     out = {k: t[k] for k, _ in COMPUTED}
-    if (values.get("status") or "Draft") != "Draft" and dec(values.get("tax_amount")) is None and t["tax_amount"]:
-        out["tax_amount"] = t["tax_amount"]            # leaving Draft freezes a tax worked out from the rates, so it prints as it was issued
+    if norm_status(values.get("status")) != PENDING and dec(values.get("tax_amount")) is None and t["tax_amount"]:
+        out["tax_amount"] = t["tax_amount"]            # leaving Pending freezes a tax worked out from the rates, so it prints as it was issued
     return out
 
 
@@ -216,7 +238,8 @@ def job_balance(invoices: Iterable[dict], received) -> dict:
     """The job's billed total, payments received and what is still owed. A final invoice already nets the earlier payments, so the
     job's billed total is the largest 'gross' (total due + previous payments) among its invoices that are not void; adding the
     invoices up would count the deposit twice. Void the alternative (final or card) the customer did not use."""
-    gross = [money(i.get("total_due")) + money(i.get("previous_payments")) for i in invoices if i.get("status") != "Void"]
+    gross = [money(i.get("total_due")) + money(i.get("previous_payments")) for i in invoices
+             if i.get("status") != VOID and i.get("invoice_type") != QUOTE]       # a quote is not billed
     invoiced = max(gross) if gross else money(0)
     rec = money(received)
     return {"invoiced": invoiced, "received": rec, "outstanding": invoiced - rec}
@@ -254,11 +277,12 @@ def _clean_one(kind: str, maxlen: Optional[int], v):
         d = parse_date(v)
         return (d, None) if d else (None, "Enter a date (YYYY-MM-DD)")
     if kind == "type":
-        t = next((t for t in TYPES if t.lower() == str(v).strip().lower()), None)
-        return (t, None) if t else (None, "Choose Deposit, Final, Invoice or Credit Card")
+        t = next((t for t in KNOWN_TYPES if t.lower() == str(v).strip().lower()), None)
+        return (t, None) if t else (None, "Choose Deposit, Final, Invoice or Quote")
     if kind == "status":
-        s = str(v).strip().capitalize()
-        return (s, None) if s in STATUSES else (None, "Choose Draft, Issued, Paid or Void")
+        s = norm_status(v)
+        s = next((x for x in STATUSES if x.lower() == s.lower()), None)
+        return (s, None) if s else (None, "Choose Pending, Paid Partial, Paid in Full or Void")
     v = str(v)
     if maxlen and len(v) > maxlen:
         return None, f"Too long (at most {maxlen} characters)"
@@ -320,20 +344,21 @@ def check_payment(values: dict) -> dict:
 
 
 def check_status(old: Optional[str], new: str) -> None:
-    """Draft -> Issued / Void; Issued -> Draft / Paid / Void; Paid -> Issued; Void stays void."""
-    old = old or "Draft"
+    """Pending -> Paid Partial / Paid in Full / Void; Paid Partial -> Pending / Paid in Full / Void; Paid in Full -> Pending / Paid
+    Partial; Void stays void."""
+    old = norm_status(old)
     if new != old and new not in NEXT_STATUS.get(old, ()):
         allowed = " or ".join(NEXT_STATUS.get(old, ())) or "nothing (a void invoice stays void)"
         raise InvoiceError({"status": f"A {old.lower()} invoice can only become {allowed}"})
 
 
 def check_locked(current: dict, changed: dict, lines_changed: bool) -> None:
-    """Only a Draft can be edited; an Issued, Paid or Void invoice takes a status change and notes only."""
-    if (current.get("status") or "Draft") == "Draft":
+    """Only a Pending invoice can be edited; once it is paid (in part or in full) or void it takes a status change and notes only."""
+    if norm_status(current.get("status")) == PENDING:
         return
     if lines_changed or set(changed) - set(LOCKED_EDITABLE):
-        raise InvoiceError({"status": "This invoice is " + str(current["status"]).lower()
-                                      + ": only its status and notes can change. Set it back to Draft to edit it."})
+        raise InvoiceError({"status": "This invoice is " + norm_status(current.get("status")).lower()
+                                      + ": only its status and notes can change. Set it back to Pending to edit it."})
 
 
 # ── numbers ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -411,7 +436,7 @@ def deposit_draft(job: dict, look_contacts: Iterable[dict], cfg: dict, number: s
     cust = job.get("customer_id") if job.get("customer_id") in known else None
     return {"invoice_type": DEPOSIT, "inquiry_id": job["id"], "bill_to_id": cust, "ship_to_id": None, "invoice_no": number,
             "invoice_date": today.isoformat(), "project_line1": job.get("name") or "", "ship_via": DEFAULT_SHIP_VIA,
-            "freight_markup": float(cfg["freight_markup"]), "status": "Draft", "lines": []}
+            "freight_markup": float(cfg["freight_markup"]), "status": PENDING, "lines": []}
 
 
 def final_draft(deposit: dict, lines: Iterable[dict], received, cfg: dict, number: str, today: date, card: bool = False) -> dict:
@@ -420,13 +445,13 @@ def final_draft(deposit: dict, lines: Iterable[dict], received, cfg: dict, numbe
     keep = ("inquiry_id", "bill_to_id", "ship_to_id", "attention", "project_line1", "project_line2", "project_line3", "customer_po",
             "ship_via", "freight_terms", "freight_cost", "freight_markup", "tax_state", "tax_county", "tax_district")
     out = {k: deposit.get(k) for k in keep}
-    out.update(invoice_type=CARD if card else FINAL, invoice_no=number, invoice_date=today.isoformat(), status="Draft",
+    out.update(invoice_type=FINAL, invoice_no=number, invoice_date=today.isoformat(), status=PENDING,
                previous_payments=float(money(received)),
                lines=[{k: ln.get(k) for k in LINE_KEYS} for ln in lines or []])
     if out.get("freight_markup") is None:
         out["freight_markup"] = float(cfg["freight_markup"])
-    if card:
-        out.update(cc_percent=float(cfg["cc_percent"]), cc_fixed=float(cfg["cc_fixed"]))
+    if card:                                   # the customer pays by card: the card charge of today's settings is added
+        out.update(used_payment_method="Credit Card", cc_percent=float(cfg["cc_percent"]), cc_fixed=float(cfg["cc_fixed"]))
     return out
 
 

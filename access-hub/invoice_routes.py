@@ -32,10 +32,10 @@ logger = logging.getLogger("hub.invoice_routes")
 
 router = APIRouter(prefix="/api/dashboard/invoices", tags=["invoices"], dependencies=[Depends(module_access.guard("Invoice"))])
 
-LOOKUP_KEYS = ("jobs", "contacts", "tax_statuses", "ship_vias", "ship_terms", "freight_terms", "product_types", "payment_methods", "package_types")
+LOOKUP_KEYS = ("jobs", "contacts", "tax_statuses", "ship_vias", "ship_terms", "freight_terms", "payment_terms", "product_types", "payment_methods", "package_types")
 DATE = Query("", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
-STATUS = Query("", pattern="^(|Draft|Issued|Paid|Void)$")
-TYPE = Query("", pattern="^(|Deposit|Final|Invoice|Credit Card)$")
+STATUS = Query("", pattern="^(|Pending|Paid Partial|Paid in Full|Void)$")
+TYPE = Query("", pattern="^(|Deposit|Final|Invoice|Quote|Credit Card)$")
 
 
 class InvoiceCreate(BaseModel):
@@ -241,6 +241,52 @@ def export_invoice_lines(q: str = "", invoice_type: str = TYPE, status: str = ST
                                           "Invoice no.": number, "Customer contains": customer_q, "Job contains": job_q, "Notes": notes}})
 
 
+PAYMENT_LOG_COLUMNS = [("Project #", "job_no", "text"), ("Customer", "customer", "text"), ("Job", "job", "text"), ("Invoice type", "invoice_type", "text"),
+                       ("Invoice amount", "total_due", "money"), ("Customer invoice no.", "invoice_no", "text"),
+                       ("Customer invoice date", "invoice_date", "date"), ("QB invoice no.", "qb_invoice_no", "text"),
+                       ("QB invoice date", "qb_invoice_date", "date"), ("Payment amount", "paid", "money"), ("Check or ACH", "method", "text"),
+                       ("Payment date", "paid_on", "date"), ("Status", "log_status", "text"), ("Notes", "notes", "text"), ("Days open", "days_open", "text"),
+                       ("Billed to customer", "billed_freight", "text"), ("Agent", "shipping_agent", "text"), ("Trucking comp.", "shipping_company", "text"),
+                       ("Quoted", "shipping_quote", "money"), ("Billed", "freight_billed", "money"), ("Ship date", "ship_date", "date"), ("BOL no.", "bol_no", "text")]
+
+
+@router.get("/export-payment-log")
+def export_payment_log(q: str = "", invoice_type: str = TYPE, status: str = STATUS, date_from: str = DATE, date_to: str = DATE,
+                       inquiry_id: Optional[int] = None, format: str = Query("csv"), number: str = "", customer_q: str = "", job_q: str = "",
+                       notes: str = ""):
+    """The workbook's Invoice Payment Log: one row per invoice (quotes are not billed, so they are left out) with what was paid against it,
+    CLOSED when it is paid in full or void and Open otherwise, and for an Open invoice the days since its date. Up to MAX_LINE_REPORT_INVOICES."""
+    import export_formats as ef
+    st = mirror_store()
+    f = _filters(q, invoice_type, status, date_from, date_to, inquiry_id, number, customer_q, job_q, notes)
+    res = st.list_invoices(**f, page=1, page_size=MAX_LINE_REPORT_INVOICES)
+    if res["total"] > MAX_LINE_REPORT_INVOICES:
+        raise _err(400, "too_many", f"{res['total']} invoices match; narrow the filters to at most {MAX_LINE_REPORT_INVOICES} (a date range or a customer).")
+    today, by_job, rows = _today(), {}, []
+    for inv in res["items"]:
+        if inv.get("invoice_type") == rules.QUOTE:
+            continue
+        job = inv.get("inquiry_id")
+        if job and job not in by_job:
+            by_job[job] = _run(lambda: ia.list_payments(job), inv["id"], drop_on_missing=False)
+        mine = [p for p in by_job.get(job, []) if p.get("invoice_id") == inv["id"]]
+        status_now = rules.norm_status(inv.get("status"))
+        opened = status_now in (rules.PENDING, rules.PARTIAL)
+        try:
+            days = (today - date.fromisoformat(str(inv.get("invoice_date") or "")[:10])).days if opened else ""
+        except ValueError:
+            days = ""
+        rows.append({**inv, "invoice_date": str(inv.get("invoice_date") or "")[:10], "paid": sum(float(p.get("amount") or 0) for p in mine) if mine else None,
+                     "method": ", ".join(sorted({p["method"] for p in mine if p.get("method")})),
+                     "paid_on": max((str(p.get("pay_date") or "")[:10] for p in mine), default=""),
+                     "log_status": "Open" if opened else "CLOSED", "days_open": days,
+                     "billed_freight": "Yes" if float(inv.get("freight_billed") or 0) else "No"})
+    cols = [ef.Col(label, key, kind) for label, key, kind in PAYMENT_LOG_COLUMNS]
+    return ef.respond_export(format, "Invoice payment log", cols, rows, "invoice-payment-log",
+                             {"filters": {"Search": q, "Type": invoice_type, "Status": status, "From": date_from, "To": date_to,
+                                          "Invoice no.": number, "Customer contains": customer_q, "Job contains": job_q, "Notes": notes}})
+
+
 @router.get("/drafts/deposit")
 def deposit_draft(inquiry_id: int):
     """A new deposit invoice for the job, prefilled and NOT saved (the card opens it as a new invoice)."""
@@ -313,7 +359,7 @@ def _card(row: dict, lines: list) -> dict:
     contact = st.get_contact(row["bill_to_id"]) if row.get("bill_to_id") else None
     return {**row, "lines": lines, "totals": _money_out(rules.shown_totals(row.get("invoice_type"), row, lines)),
             "tax_notice": rules.tax_notice((contact or {}).get("tax_status"), look.get("tax_statuses", [])),
-            "locked": (row.get("status") or "Draft") != "Draft"}
+            "locked": rules.norm_status(row.get("status")) != rules.PENDING}
 
 
 @router.get("/{invoice_id}")

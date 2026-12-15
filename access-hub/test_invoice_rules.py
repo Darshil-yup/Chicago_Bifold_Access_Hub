@@ -77,9 +77,9 @@ def test_clean_types_every_field_and_lists_every_problem():
     v = rules.clean({"inquiry_id": "12", "invoice_type": "credit card", "invoice_no": " 50721 ", "invoice_date": "2026-11-23",
                      "tax_amount": 12.5, "cc_percent": "3.4", "status": "issued", "notes": "  ", "subtotal": 999, "bogus": 1})
     assert v == {"inquiry_id": 12, "invoice_type": "Credit Card", "invoice_no": "50721", "invoice_date": datetime(2026, 11, 23),
-                 "tax_amount": D("12.5000"), "cc_percent": D("3.4000"), "status": "Issued", "notes": None}
+                 "tax_amount": D("12.5000"), "cc_percent": D("3.4000"), "status": "Pending", "notes": None}      # the old word "issued" reads as Pending
     with pytest.raises(rules.InvoiceError) as e:
-        rules.clean({"inquiry_id": 0, "invoice_type": "Quote", "invoice_date": "23/11/2026", "tax_amount": "x", "tax_state": -1,
+        rules.clean({"inquiry_id": 0, "invoice_type": "Receipt", "invoice_date": "23/11/2026", "tax_amount": "x", "tax_state": -1,
                      "status": "Open", "invoice_no": "x" * 51})
     assert set(e.value.fields) == {"inquiry_id", "invoice_type", "invoice_date", "tax_amount", "tax_state", "status", "invoice_no"}
 
@@ -95,19 +95,21 @@ def test_required_lines_payments_and_card_percent():
     assert rules.check_payment({"inquiry_id": 1, "pay_date": datetime(2026, 11, 2), "amount": D("0")}) == {"amount": "Enter an amount other than 0"}
 
 
-def test_status_changes_and_the_lock_on_issued_invoices():
-    rules.check_status("Draft", "Issued")
-    rules.check_status(None, "Draft")
-    rules.check_status("Issued", "Paid")
-    for old, new in (("Draft", "Paid"), ("Void", "Draft"), ("Paid", "Void")):
+def test_status_changes_and_the_lock_on_paid_invoices():
+    rules.check_status("Pending", "Paid Partial")
+    rules.check_status(None, "Pending")
+    rules.check_status("Paid Partial", "Paid in Full")
+    rules.check_status("Draft", "Paid in Full")                # the older words still read: Draft and Issued are Pending
+    for old, new in (("Void", "Pending"), ("Paid in Full", "Void")):
         with pytest.raises(rules.InvoiceError):
             rules.check_status(old, new)
-    rules.check_locked({"status": "Draft"}, {"tax_amount": 1}, True)
-    rules.check_locked({"status": "Issued"}, {"status": "Paid", "notes": "x"}, False)
+    assert [rules.norm_status(s) for s in ("Draft", "issued", "Paid", "Paid Partial", "", None)] == ["Pending", "Pending", "Paid in Full", "Paid Partial", "Pending", "Pending"]
+    rules.check_locked({"status": "Pending"}, {"tax_amount": 1}, True)
+    rules.check_locked({"status": "Paid Partial"}, {"status": "Paid in Full", "notes": "x"}, False)
     with pytest.raises(rules.InvoiceError):
-        rules.check_locked({"status": "Issued"}, {"tax_amount": 1}, False)
+        rules.check_locked({"status": "Paid Partial"}, {"tax_amount": 1}, False)
     with pytest.raises(rules.InvoiceError):
-        rules.check_locked({"status": "Paid"}, {}, True)
+        rules.check_locked({"status": "Paid in Full"}, {}, True)
 
 
 def test_number_suggestion_is_highest_plain_number_plus_one_and_can_be_switched_off():
@@ -160,8 +162,8 @@ def test_drafts_from_a_job_and_from_a_deposit():
            "tax_amount": 9.0}
     f = rules.final_draft(dep, [{"id": 11, "item_no": 1, "qty": None, "description": "Lump sum", "unit_price": 61692.42, "amount": 61692.42}],
                           D("31034.21"), cfg, "50715", date(2026, 11, 23), card=True)
-    assert (f["invoice_type"], f["invoice_no"], f["previous_payments"], f["customer_po"], f["cc_percent"], f["cc_fixed"]) == \
-        ("Credit Card", "50715", 31034.21, "EG-160", 3.4, 0.3)
+    assert (f["invoice_type"], f["used_payment_method"], f["invoice_no"], f["previous_payments"], f["customer_po"], f["cc_percent"], f["cc_fixed"]) == \
+        ("Final", "Credit Card", "50715", 31034.21, "EG-160", 3.4, 0.3)
     assert f["lines"] == [{"qty": None, "description": "Lump sum", "unit_price": 61692.42, "notes": None}] and "tax_amount" not in f
 
 

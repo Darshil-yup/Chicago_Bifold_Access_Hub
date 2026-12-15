@@ -104,7 +104,7 @@ _PART_SORTS = {"cbf": "cbf_part_no COLLATE NOCASE", "type": "part_type COLLATE N
 _PURCHASE_SORTS = {"date": "doc_date", "type": "doc_type COLLATE NOCASE", "number": "doc_no COLLATE NOCASE", "vendor": "vendor COLLATE NOCASE",
                    "job": "job COLLATE NOCASE", "status": "status", "lines": "line_count", "total": "total"}
 _PURCHASE_SEARCH = ("doc_no", "ref_po", "vendor", "job", "doc_type", "doc_code", "notes", "ref_doc1_no", "ref_doc2_no", "ref_doc3_no")
-_INVOICE_TYPES = ("Deposit", "Final", "Invoice", "Credit Card")
+_INVOICE_TYPES = ("Deposit", "Final", "Invoice", "Quote", "Credit Card")
 _INVOICE_SORTS = {"date": "invoice_date", "type": "invoice_type", "number": "invoice_no COLLATE NOCASE", "customer": "customer COLLATE NOCASE",
                   "job": "job COLLATE NOCASE", "status": "status", "total": "total_due", "balance": "balance"}
 _INVOICE_SEARCH = ("invoice_no", "customer", "ship_to", "job", "job_no", "invoice_type", "customer_po", "project_line1", "notes")
@@ -1048,7 +1048,7 @@ class MirrorStore:
                                           dict(number=number, customer_q=customer_q, job_q=job_q, notes=notes))
         with self._lock:
             n = dict(self._conn.execute(f"SELECT invoice_type, COUNT(*) FROM invoices{where} GROUP BY invoice_type", args).fetchall())
-        return [{"invoice_type": t, "count": int(n.get(t, 0))} for t in _INVOICE_TYPES]
+        return [{"invoice_type": t, "count": int(n.get(t, 0))} for t in _INVOICE_TYPES if t != "Credit Card" or n.get(t)]    # the old type only while some invoice has it
 
     # ── writes (full swap) ──────────────────────────────────────────────────
     def replace_parts(self, rows: Iterable[dict]) -> int:

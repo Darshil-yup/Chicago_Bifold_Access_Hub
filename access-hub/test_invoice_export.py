@@ -45,7 +45,7 @@ def test_final_and_card_drafts_from_a_deposit_take_its_lines_and_the_recorded_pa
     saved = client.post(BASE, json={"values": {k: v for k, v in f.items() if k != "lines"}, "lines": f["lines"]}).json()
     assert saved["total_due"] == 30658.21 and saved["balance"] == 30658.21           # the workbook's final invoice amount
     c = client.get(f"{BASE}/drafts/final", params={"from_id": dep["id"], "card": "true"}).json()
-    assert (c["invoice_type"], c["cc_percent"], c["cc_fixed"], c["invoice_no"]) == ("Credit Card", 3.4, 0.3, "50716")
+    assert (c["invoice_type"], c["cc_percent"], c["cc_fixed"], c["invoice_no"]) == ("Final", 3.4, 0.3, "50716")      # a final the customer pays by card: Credit Card is the used payment method
     card = client.post(BASE, json={"values": {k: v for k, v in c.items() if k != "lines"}, "lines": c["lines"]}).json()
     assert (card["cc_charge"], card["total_due"]) == (1079.38, 31737.59)
     assert client.get(f"{BASE}/drafts/final", params={"from_id": 999}).status_code == 404

@@ -39,7 +39,7 @@ AUDIT = "[DateCreated] DATETIME, [DateModified] DATETIME, [CreatedBy] TEXT(60), 
 # Tax-Total = TaxAmount, credit card variable / fixed / total fee = CCPercent / CCFixed / CCCharge, Shipping Billed Amount = FreightBilled,
 # payment date / amount / transaction reference = T_InvoicePayments, the two remaining balances are worked out from the payments.
 INVOICE_EXTRA = [
-    ("Customer_ID", "INTEGER"), ("Shipping_Package_ID", "INTEGER"), ("Product_Type", "TEXT(30)"), ("Payment_Terms_ID", "INTEGER"),
+    ("Customer_ID", "INTEGER"), ("Shipping_Package_ID", "INTEGER"), ("Product_Type", "TEXT(30)"), ("Payment_Terms_ID", "INTEGER"), ("Payment_Terms", "TEXT(100)"),
     ("Project_Total", "CURRENCY"), ("Deposit_Percent", "CURRENCY"), ("Validity", "TEXT(30)"), ("Expiry_Date", "DATETIME"),
     ("Allowed_Payment_Methods", "TEXT(255)"), ("Used_Payment_Method", "TEXT(30)"), ("QB_Invoice_No", "TEXT(50)"), ("QB_Invoice_Date", "DATETIME"),
     ("Shipping_Agent", "TEXT(100)"), ("Shipping_Comp", "TEXT(100)"), ("Shipping_Quote_Amount", "CURRENCY"), ("Ship_Date", "DATETIME"),
@@ -171,6 +171,13 @@ def apply_to(conn, log=print, write: bool = True) -> int:
             if col.lower() not in have_cols:
                 run(f"ALTER TABLE [{table}] ADD COLUMN [{col}] {typ}")
                 log(f"{would}COLUMN  {table}.{col}")
+                added += 1
+    if table_exists(conn, "T_Invoices"):             # the workbook's status words replace Draft / Issued / Paid (rows already saved keep their meaning)
+        for old, new in (("Draft", "Pending"), ("Issued", "Pending"), ("Paid", "Paid in Full")):
+            n = cur.execute("SELECT COUNT(*) FROM [T_Invoices] WHERE [Status] = ?", (old,)).fetchone()[0]
+            if n:
+                run(f"UPDATE [T_Invoices] SET [Status] = '{new}' WHERE [Status] = '{old}'")
+                log(f"{would}STATUS  {n} invoice(s) {old} -> {new}")
                 added += 1
     for table, fk, col in LINKS:      # a line or payment must belong to a real invoice (no orphans after a delete)
         have_table = table_exists(conn, table)

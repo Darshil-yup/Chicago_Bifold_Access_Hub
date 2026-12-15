@@ -110,7 +110,7 @@ def totals_rows(inv: dict, t: dict) -> list:
                 (f"TOTAL DUE THIS INVOICE ({format((rules.dec(inv.get('deposit_percent')) if inv.get('deposit_percent') is not None else Decimal(50)).normalize(), 'f')}% DEPOSIT)", _money(t["total_due"]))]
     rows = [("PROJECT SUBTOTAL", _money(t["subtotal"])), ("FREIGHT", _money(t["freight_billed"])), ("TOTAL BEFORE TAX", _money(t["before_tax"])),
             (_tax_label(inv), _money(t["tax_amount"])), ("LESS PREVIOUS PAYMENTS", _money(-t["previous_payments"]))]
-    if inv.get("invoice_type") == rules.CARD:
+    if rules.is_card(inv.get("invoice_type"), inv):
         pct, fixed = rules.card_rate(inv)
         rows.append((f"CREDIT CARD CHARGE ({_pct(pct)} + {_fee(fixed)})", _money(t["cc_charge"])))
     rows.append(("TOTAL DUE THIS INVOICE", _money(t["total_due"])))
@@ -118,6 +118,14 @@ def totals_rows(inv: dict, t: dict) -> list:
 
 
 KINDS = ("invoice", "quote", "packing", "cover", "labels")
+
+
+def _forms(inv: dict) -> tuple:
+    """(ACH form, credit card form) to print after the invoice: the workbook adds the authorization form of each Allowed Payment Method.
+    Nothing chosen = the ACH form, as before. The card form also follows a card payment and an invoice saved as the old Credit Card type."""
+    allowed = {m.strip().lower() for m in str(inv.get("allowed_payment_methods") or "").split(";") if m.strip()}
+    used = str(inv.get("used_payment_method") or "").strip().lower()
+    return (not allowed or "ach" in allowed or used == "ach"), ("credit card" in allowed or rules.is_card(inv.get("invoice_type"), inv))
 MAX_CRATES = 30
 
 
@@ -132,16 +140,22 @@ def build_pdf(inv: dict, lines: list, parties: dict, cfg: dict, *, compress: boo
         raise ValueError(f"unknown document kind {kind!r}")
     if kind == "labels" and not 1 <= int(crates or 0) <= MAX_CRATES:
         raise ValueError(f"crates must be 1 to {MAX_CRATES}")
+    if kind == "invoice" and inv.get("invoice_type") == QUOTE:       # a document saved as a Quote prints as the quote
+        kind = "quote"
     if kind == "quote":
         inv = {**inv, "invoice_type": QUOTE}
     data, pages = _build(inv, lines, parties, cfg, compress, PAY_NOTE, kind, today, int(crates or 0))
-    if kind in ("invoice", "quote") and pages > (3 if inv.get("invoice_type") == rules.CARD else 2):     # the invoice itself spilled onto a second page
+    ach, card = _forms(inv)
+    if kind in ("invoice", "quote") and pages > 1 + ach + card:     # the invoice itself spilled onto a second page
         data, _ = _build(inv, lines, parties, cfg, compress, PAY_NOTE_LONG, kind, today, 0)
     return data
 
 
 def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay_note: str, kind_of: str = "invoice", today=None, crates: int = 0):
     """The PDF bytes and the number of pages it has."""
+    ach_form, card_form = _forms(inv)
+    if not ach_form:      # the note about the ACH form would point at a page that is not there
+        pay_note = "Payments accepted via " + ", ".join(m.strip() for m in str(inv.get("allowed_payment_methods") or "").split(";") if m.strip()) + "."
     import datetime as _dt
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER, TA_RIGHT
@@ -366,14 +380,15 @@ def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay
     def foot_lines():
         return [Spacer(1, 18)] + [p(x, sans_c) for x in foot]
 
-    story += [PageBreak(), *heading("ACH PAYMENT AUTHORIZATION FORM", FORM_SUB), Spacer(1, 22), p(ACH_TEXT, sans), Spacer(1, 8),
-              form([who, [("Amount:", due), ("Invoice Number:", number)],
-                    [("Depository (Bank) Name:", ""), ("Routing Number:", ""), ("Checking Account Number:", "")]]),
-              Spacer(1, 8), p(END_TEXT, sans), Spacer(1, 4),
-              form([[("Authorized Signature:", ""), ("Printed Name:", ""), ("Date:", "")]]), Spacer(1, 14),
-              Table([[p("ATTACH COPY OF VOIDED CHECK HERE (optional)", sans_c)]], colWidths=[width], rowHeights=[185],
-                    style=[("BOX", (0, 0), (-1, -1), 0.75, black), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]), *foot_lines()]
-    if inv.get("invoice_type") == rules.CARD:
+    if ach_form:
+        story += [PageBreak(), *heading("ACH PAYMENT AUTHORIZATION FORM", FORM_SUB), Spacer(1, 22), p(ACH_TEXT, sans), Spacer(1, 8),
+                  form([who, [("Amount:", due), ("Invoice Number:", number)],
+                        [("Depository (Bank) Name:", ""), ("Routing Number:", ""), ("Checking Account Number:", "")]]),
+                  Spacer(1, 8), p(END_TEXT, sans), Spacer(1, 4),
+                  form([[("Authorized Signature:", ""), ("Printed Name:", ""), ("Date:", "")]]), Spacer(1, 14),
+                  Table([[p("ATTACH COPY OF VOIDED CHECK HERE (optional)", sans_c)]], colWidths=[width], rowHeights=[185],
+                        style=[("BOX", (0, 0), (-1, -1), 0.75, black), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]), *foot_lines()]
+    if card_form:
         pct, fixed = rules.card_rate(inv)
         inner = width - 60
         def tick():
@@ -391,7 +406,8 @@ def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay
         story += [PageBreak(), *heading("CREDIT CARD PAYMENT AUTHORIZATION FORM", FORM_SUB), Spacer(1, 22), p(CARD_TEXT, sans), Spacer(1, 8),
                   form([who + [("Email:", bill.get("email")), ("Phone Number:", bill.get("business_phone")), ("Invoice Number:", inv.get("invoice_no")),
                                ("Amount:", due)]]),
-                  p(f"The amount includes a card charge of {_pct(pct)} + {_fee(fixed)} ({_money(t['cc_charge'])} on this invoice).", note),
+                  p(f"The amount includes a card charge of {_pct(pct)} + {_fee(fixed)} ({_money(t['cc_charge'])} on this invoice)." if t["cc_charge"]
+                    else f"A card charge of {_pct(pct)} + {_fee(fixed)} is added to the authorized amount.", note),
                   Spacer(1, 8), info, Spacer(1, 8), p(CARD_END, sans), Spacer(1, 4),
                   form([[("Authorized Signature:", ""), ("Printed Name:", ""), ("Date:", "")]]), *foot_lines()]
     out = io.BytesIO()

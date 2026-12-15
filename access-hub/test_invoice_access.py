@@ -24,7 +24,7 @@ def _make(be, lines=THOMAS, **kw):
 
 def test_create_stores_the_lines_and_the_worked_out_amounts(be):
     row, lines = _make(be)
-    assert (row["subtotal"], row["freight_billed"], row["cc_charge"], row["total_due"], row["status"]) == (155.04, 24.0, 0.0, 179.04, "Draft")
+    assert (row["subtotal"], row["freight_billed"], row["cc_charge"], row["total_due"], row["status"]) == (155.04, 24.0, 0.0, 179.04, "Pending")
     assert [(ln["item_no"], ln["amount"]) for ln in lines] == [(1, 59.16), (2, 95.88)] and row["created_by"] == ia.USER
 
 
@@ -107,21 +107,21 @@ def test_untouched_values_are_not_rewritten_and_nothing_changed_writes_nothing(b
     assert same["date_modified"] == row["date_modified"]
 
 
-def test_issued_invoices_take_status_and_notes_only(be):
+def test_paid_invoices_take_status_and_notes_only(be):
     row, lines = _make(be)
-    row, _ = ia.save_invoice(row["id"], {"status": "Issued"}, [], expected_modified=row["date_modified"], backend=be)
+    row, _ = ia.save_invoice(row["id"], {"status": "Paid Partial"}, [], expected_modified=row["date_modified"], backend=be)
     with pytest.raises(rules.InvoiceError) as e:
         ia.save_invoice(row["id"], {"tax_amount": 5}, [], expected_modified=row["date_modified"], backend=be)
     assert "status" in e.value.fields
     with pytest.raises(rules.InvoiceError):
         ia.save_invoice(row["id"], {}, [], removed=[lines[0]["id"]], expected_modified=row["date_modified"], backend=be)
-    row, _ = ia.save_invoice(row["id"], {"notes": "sent by mail", "status": "Paid"}, [], expected_modified=row["date_modified"], backend=be)
-    assert (row["status"], row["notes"]) == ("Paid", "sent by mail")
+    row, _ = ia.save_invoice(row["id"], {"notes": "sent by mail", "status": "Paid in Full"}, [], expected_modified=row["date_modified"], backend=be)
+    assert (row["status"], row["notes"]) == ("Paid in Full", "sent by mail")
     with pytest.raises(rules.InvoiceError):
         ia.save_invoice(row["id"], {"status": "Void"}, [], expected_modified=row["date_modified"], backend=be)
 
 
-def test_delete_only_a_draft_without_payments_and_its_lines_go_too(be):
+def test_delete_only_a_pending_invoice_without_payments_and_its_lines_go_too(be):
     row, _ = _make(be)
     p = ia.add_payment({"inquiry_id": 7, "invoice_id": row["id"], "pay_date": "2026-11-20", "amount": 100}, backend=be)
     assert ia.list_references(row["id"], backend=be) == [{"where": "1 payment recorded against it", "count": 1}]
@@ -131,7 +131,7 @@ def test_delete_only_a_draft_without_payments_and_its_lines_go_too(be):
     ia.delete_invoice(row["id"], backend=be)
     assert be.invoices == {} and be.lines == {}
     row, _ = _make(be, invoice_no="2")
-    row, _ = ia.save_invoice(row["id"], {"status": "Issued"}, [], expected_modified=row["date_modified"], backend=be)
+    row, _ = ia.save_invoice(row["id"], {"status": "Paid Partial"}, [], expected_modified=row["date_modified"], backend=be)
     with pytest.raises(rules.InvoiceError):
         ia.delete_invoice(row["id"], backend=be)
 
@@ -188,21 +188,21 @@ def test_a_draft_switched_to_card_stores_the_settings_rate_and_charges_with_it(b
     assert (row2["cc_percent"], row2["cc_fixed"]) == (2.0, 0.0)
 
 
-def test_an_issued_invoice_is_never_re_priced_by_a_later_save(be, monkeypatch):
+def test_a_paid_invoice_is_never_re_priced_by_a_later_save(be, monkeypatch):
     row, _ = _make(be, tax_amount=5)
-    row, _ = ia.save_invoice(row["id"], {"status": "Issued"}, [], expected_modified=row["date_modified"], backend=be)
+    row, _ = ia.save_invoice(row["id"], {"status": "Paid Partial"}, [], expected_modified=row["date_modified"], backend=be)
     stored = row["total_due"]
-    monkeypatch.setattr(rules, "tax_amount", lambda values: rules.money(999))
+    monkeypatch.setattr(rules, "tax_amount", lambda values, sub=None: rules.money(999))
     row, _ = ia.save_invoice(row["id"], {"notes": "mailed"}, [], expected_modified=row["date_modified"], backend=be)
     assert (row["total_due"], row["notes"]) == (stored, "mailed") and be.invoices[row["id"]]["total_due"] == stored
-    row, _ = ia.save_invoice(row["id"], {"status": "Paid"}, [], expected_modified=row["date_modified"], backend=be)
+    row, _ = ia.save_invoice(row["id"], {"status": "Paid in Full"}, [], expected_modified=row["date_modified"], backend=be)
     assert row["total_due"] == stored
 
 
-def test_a_draft_is_still_re_priced_when_it_is_issued_in_the_same_save(be):
+def test_a_pending_invoice_is_still_re_priced_when_it_leaves_pending_in_the_same_save(be):
     row, lines = _make(be)
-    row, _ = ia.save_invoice(row["id"], {"status": "Issued"}, [{"id": lines[0]["id"], "qty": 3}], expected_modified=row["date_modified"], backend=be)
-    assert row["subtotal"] == round(3 * 29.58 + 95.88, 2) and row["status"] == "Issued"
+    row, _ = ia.save_invoice(row["id"], {"status": "Paid Partial"}, [{"id": lines[0]["id"], "qty": 3}], expected_modified=row["date_modified"], backend=be)
+    assert row["subtotal"] == round(3 * 29.58 + 95.88, 2) and row["status"] == "Paid Partial"
 
 
 def test_the_delete_transaction_rechecks_payments(be):

@@ -82,11 +82,11 @@ def test_card_rate_prints_with_up_to_four_decimals():
     assert _has(data, b"(3.40% + $0.30)") and _has(data, b"a card charge of 3.40% + $0.30 (")
 
 
-def test_an_issued_invoice_prints_its_stored_total_not_a_new_one():
-    inv = {**CUBA, "status": "Issued", "subtotal": 1000, "freight_billed": 0, "tax_amount": 0, "previous_payments": 100, "total_due": 1234.56}
+def test_a_paid_invoice_prints_its_stored_total_not_a_new_one():
+    inv = {**CUBA, "status": "Paid Partial", "subtotal": 1000, "freight_billed": 0, "tax_amount": 0, "previous_payments": 100, "total_due": 1234.56}
     data = _text(inv)
     assert _has(data, b"$1,234.56") and not _has(data, b"$61,592.42")
-    assert _has(_text({**inv, "status": "Draft"}), b"$61,592.42")
+    assert _has(_text({**inv, "status": "Pending"}), b"$61,592.42")
 
 
 def test_the_invoice_follows_the_workbook_layout_texts_and_date_style():

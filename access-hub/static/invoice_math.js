@@ -60,14 +60,18 @@
     var billed = divUp((amount * 100 + f) * 10000, 1000000 - p);
     return [billed, billed - amount];
   }
+  function isCard(type, values) {           // the card charge: the customer pays by credit card, or the invoice was saved as the old Credit Card type
+    return type === "Credit Card" || String((values || {}).used_payment_method || "").trim().toLowerCase() === "credit card";
+  }
   function totals(type, values, lines, defaults) {   // defaults: the card rate from the settings ({cc_percent, cc_fixed}), else 3.4 / 0.30
     values = values || {}; defaults = defaults || {};
     var sub = subtotal(lines), fb = freightBilled(values.freight_cost, values.freight_markup), tax = taxAmount(values, sub);
     var prev = cents(values.previous_payments);
     var out = { subtotal: sub, freight_billed: fb, tax_amount: tax, before_tax: sub + fb, after_tax: sub + fb + tax, previous_payments: prev, cc_charge: 0 };
     if (type === "Deposit") { out.total_due = depositDue(sub, values.deposit_percent); return out; }
+    if (type === "Quote") { out.total_due = out.after_tax; return out; }       // a quote: nothing paid against it, no card charge
     var due = out.after_tax - prev;
-    if (type === "Credit Card") {
+    if (isCard(type, values)) {
       var pct = values.cc_percent == null || String(values.cc_percent).trim() === "" ? (defaults.cc_percent == null ? DEFAULT_CC_PERCENT : defaults.cc_percent) : values.cc_percent;
       var fixed = values.cc_fixed == null || String(values.cc_fixed).trim() === "" ? (defaults.cc_fixed == null ? DEFAULT_CC_FIXED : defaults.cc_fixed) : values.cc_fixed;
       var fee = cardFee(due, pct, fixed);
@@ -91,7 +95,7 @@
     return (c < 0 ? "-$" : "$") + d.toLocaleString("en-US") + "." + (r < 10 ? "0" : "") + r;
   }
   var api = { units: units, lineAmount: lineAmount, subtotal: subtotal, depositDue: depositDue, freightBilled: freightBilled,
-              taxAmount: taxAmount, cardFee: cardFee, totals: totals, qbBreakup: qbBreakup, format: format };
+              taxAmount: taxAmount, cardFee: cardFee, totals: totals, isCard: isCard, qbBreakup: qbBreakup, format: format };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.InvoiceMath = api;
 })(this);

@@ -56,7 +56,7 @@ def test_create_returns_names_totals_and_the_tax_notice_and_the_invoice_is_liste
     lst = client.get(BASE).json()
     assert lst["total"] == 1 and lst["items"][0]["invoice_no"] == "50720" and lst["missing"] == []
     assert lst["counts"] == [{"invoice_type": "Deposit", "count": 0}, {"invoice_type": "Final", "count": 1}, {"invoice_type": "Invoice", "count": 0},
-                            {"invoice_type": "Credit Card", "count": 0}]
+                            {"invoice_type": "Quote", "count": 0}]
 
 
 def test_validation_and_duplicate_number(env):
@@ -90,9 +90,9 @@ def test_conflict_with_a_stale_access_copy_does_not_roll_the_cache_back(env):
     assert r.status_code == 409 and store.get_invoice(1)["date_modified"] == newer
 
 
-def test_issued_invoice_is_locked_and_the_card_says_so(env):
+def test_paid_invoice_is_locked_and_the_card_says_so(env):
     c = _make().json()
-    c = client.put(f"{BASE}/1", json={"values": {"status": "Issued"}, "expected_modified": c["date_modified"]}).json()
+    c = client.put(f"{BASE}/1", json={"values": {"status": "Paid Partial"}, "expected_modified": c["date_modified"]}).json()
     assert c["locked"] is True and client.get(f"{BASE}/1").json()["locked"] is True
     r = client.put(f"{BASE}/1", json={"values": {"tax_amount": 3}, "expected_modified": c["date_modified"]})
     assert r.status_code == 422 and "status" in r.json()["detail"]["fields"]
@@ -182,10 +182,10 @@ def test_missing_tables_access_down_and_missing_invoice(env):
     assert client.delete(f"{BASE}/1").status_code == 404 and store.get_invoice(1) is None                                 # a header read drops it
 
 
-def test_the_card_of_an_issued_invoice_shows_the_stored_amounts(env, monkeypatch):
+def test_the_card_of_a_paid_invoice_shows_the_stored_amounts(env, monkeypatch):
     import invoice_rules as rules
     c = _make(tax_amount=5).json()
-    r = client.put(f"{BASE}/{c['id']}", json={"values": {"status": "Issued"}, "expected_modified": c["date_modified"]})
+    r = client.put(f"{BASE}/{c['id']}", json={"values": {"status": "Paid Partial"}, "expected_modified": c["date_modified"]})
     assert r.status_code == 200, r.text
     stored = r.json()["total_due"]
     monkeypatch.setattr(rules, "tax_amount", lambda values, sub=None: rules.money(999))
@@ -254,3 +254,20 @@ def test_the_lines_report_has_one_row_per_line_and_asks_for_narrower_filters_whe
     monkeypatch.setattr(invoice_routes, "MAX_LINE_REPORT_INVOICES", 1)
     big = client.get(f"{BASE}/export-lines")
     assert big.status_code == 400 and "narrow the filters" in big.json()["detail"]["message"]
+
+
+def test_the_payment_log_has_the_workbook_columns_open_days_and_what_was_paid(env, monkeypatch):
+    from datetime import date
+    monkeypatch.setattr(invoice_routes, "_today", lambda: date(2026, 11, 30))
+    dep = _make(invoice_no="50714", invoice_type="Deposit", inquiry_id=7, invoice_date="2026-11-02", qb_invoice_no="11559",
+                shipping_company="FedEx Freight", ship_date="2026-11-20", bol_no="B1").json()
+    client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 7, "invoice_id": dep["id"], "pay_date": "2026-11-05", "amount": 100, "method": "ACH"}})
+    _make(invoice_no="50715", inquiry_id=7, invoice_date="2026-11-20")
+    _make(invoice_no="50716", invoice_type="Quote", inquiry_id=7)
+    r = client.get(f"{BASE}/export-payment-log", params={"format": "csv"})
+    assert r.status_code == 200
+    rows = r.text.strip().splitlines()
+    assert rows[0].startswith("Project #,Customer,Job,Invoice type,Invoice amount,Customer invoice no.") and len(rows) == 3      # the quote is not in the log
+    first = next(x for x in rows if "50714" in x)
+    assert "11559" in first and "ACH" in first and "2026-11-05" in first and "FedEx Freight" in first and "B1" in first and ",Open,," in first.replace(" ", "")
+    assert "28" in next(x for x in rows if "50715" in x) or ",10," in next(x for x in rows if "50715" in x)
