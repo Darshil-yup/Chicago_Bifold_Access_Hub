@@ -484,6 +484,7 @@ html { scroll-behavior: smooth; }
 #detail-invoices tbody tr[data-id] { cursor:pointer; }
 #detail-invoices tbody tr:focus-visible { outline:2px solid var(--brand); outline-offset:-2px; }
 #detail-invoices .iv-muted td { color:var(--muted); text-decoration:line-through; }
+#detail-invoices td.iv-open { color:var(--bad); font-weight:600; }
 #detail-invoices .iv-date { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted); }
 #detail-invoices #iv-fields { flex:1 1 100%; display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:var(--sp-3); align-items:center; }
 #detail-invoices #iv-fields[hidden] { display:none; }

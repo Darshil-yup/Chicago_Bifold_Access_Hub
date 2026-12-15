@@ -151,3 +151,10 @@ def test_the_preview_takes_exponent_numbers_and_the_settings_card_rate():
 def test_a_new_line_cannot_be_moved_above_a_saved_one():
     js = (HERE / "static" / "invoices.js").read_text(encoding="utf-8")
     assert "st.lines[Math.min(i, j)].id && !st.lines[Math.max(i, j)].id" in js and "st.look && st.look.settings);" in js
+
+
+def test_open_invoices_show_their_status_in_red():
+    js = (HERE / "static" / "invoices.js").read_text(encoding="utf-8")
+    css = (HERE / "static" / "hub.css").read_text(encoding="utf-8")
+    assert 'status !== "Paid" && status !== "Void"' in js and '{ "class": "iv-open" }' in js and '" declined"' in js
+    assert "td.iv-open { color:var(--bad)" in css

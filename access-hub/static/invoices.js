@@ -149,6 +149,7 @@
       });
     }).catch(function () { /* the list just stays as it was */ });
   }
+  function isOpen(status) { return status !== "Paid" && status !== "Void"; }
   function load() {
     narrowFilters();
     return api("GET", API + "?" + qs()).then(function (r) {
@@ -159,7 +160,8 @@
         if (d.status === "Void") tr.className = "iv-muted";
         tr.appendChild(el("td", { "class": "rs" }, String(first + i + 1)));
         [day(d.invoice_date), d.invoice_type, d.invoice_no, d.customer, [d.job, d.job_no].filter(has).join(" - "), d.status].forEach(function (v) {
-          tr.appendChild(el("td", {}, v || ""));
+          // an open invoice (not Paid, not Void) shows its status in red, as the meeting asked; the word is still there for those who cannot see colour
+          tr.appendChild(el("td", v && v === d.status && isOpen(v) ? { "class": "iv-open" } : {}, v || ""));
         });
         tr.appendChild(el("td", { "class": "iv-num" }, dash(d.total_due)));
         tr.appendChild(el("td", { "class": "iv-num" }, dash(d.balance)));
@@ -233,7 +235,7 @@
     if (!draft) { st.lines = (c.lines || []).map(lineState); st.removed = []; }
     var head = el("div", { "class": "modal-head" }), h = el("h3", { id: "iv-title" }, c.invoice_no || "New invoice");
     if (c.invoice_type) h.appendChild(el("span", { "class": "schip synced" }, c.invoice_type));
-    if (c.id && c.status) h.appendChild(el("span", { "class": "schip" + (c.status === "Void" ? " discarded" : "") }, c.status));
+    if (c.id && c.status) h.appendChild(el("span", { "class": "schip" + (c.status === "Void" ? " discarded" : isOpen(c.status) ? " declined" : "") }, c.status));
     head.appendChild(h);
     var x = btn("Close", "btn modal-x", requestClose); x.setAttribute("aria-label", "Close"); x.textContent = "×"; head.appendChild(x);
     modal.appendChild(head);
