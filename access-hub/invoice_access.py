@@ -128,7 +128,13 @@ def payment_from_access(r) -> dict:
 
 
 def missing_tables(conn) -> list:
-    return [t for t in TABLES if not any(True for _ in conn.cursor().tables(table=t, tableType="TABLE"))]
+    """The tables that are not there, and the columns of T_Invoices / T_InvoicePayments the 1.6.30 database upgrade adds (as 'Table.Column')."""
+    out = [t for t in TABLES if not any(True for _ in conn.cursor().tables(table=t, tableType="TABLE"))]
+    for table, cols in ((INV, rules.NEW_COLUMNS), (PAYS, rules.NEW_PAYMENT_COLUMNS)):
+        if table not in out:
+            have = {r.column_name.lower() for r in conn.cursor().columns(table=table)}
+            out += [f"{table}.{c}" for c in cols if c.lower() not in have]
+    return out
 
 
 # ── readers used by the mirror refresh (take an open cursor) ──────────────────────────────────────────────────────
@@ -162,6 +168,12 @@ LOOKUPS = (
     ("tax_statuses", TAX_SQL, (), lambda r: {"id": int(r[0]), "name": _s(r[1])}),
     ("ship_vias", "SELECT [ID], [Name] FROM [T_Invoice_ShipVia] ORDER BY [ID]", (), lambda r: {"id": int(r[0]), "name": _s(r[1])}),
     ("ship_terms", "SELECT [ID], [Name] FROM [T_Invoice_ShipTerms] ORDER BY [ID]", (), lambda r: {"id": int(r[0]), "name": _s(r[1])}),
+    # the company's own freight terms (FOBO - Free On Board Origin ...) are offered beside the short list above
+    ("freight_terms", "SELECT [ID], [IncoTerms], [Description] FROM [T_Freight_Terms] ORDER BY [IncoTerms]", (),
+     lambda r: {"id": int(r[0]), "name": " - ".join(p for p in (_s(r[1]), _s(r[2])) if p)}),
+    ("product_types", "SELECT [ID], [Name] FROM [T_Invoice_ProductType] ORDER BY [ID]", (), lambda r: {"id": int(r[0]), "name": _s(r[1])}),
+    ("payment_methods", "SELECT [ID], [Name] FROM [T_Invoice_PaymentMethod] ORDER BY [ID]", (), lambda r: {"id": int(r[0]), "name": _s(r[1])}),
+    ("package_types", "SELECT [ID], [Name] FROM [T_Shipping_PackageType] ORDER BY [ID]", (), lambda r: {"id": int(r[0]), "name": _s(r[1])}),
 )
 
 

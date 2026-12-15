@@ -38,13 +38,22 @@
   function subtotal(lines) {
     return (lines || []).reduce(function (t, ln) { return t + (lineAmount(ln.qty, ln.unit_price) || 0); }, 0);
   }
-  function depositDue(sub) { return divHalfUp(sub, 2); }
+  function depositDue(sub, percent) {      // 50% unless the invoice carries its own deposit percent (exact: percent in 1/10000 units)
+    var p = units(percent);
+    return divHalfUp(sub * (p === null ? 500000 : p), 1000000);
+  }
   function freightBilled(cost, markup) {
     var c = units(cost), m = units(markup) || 0;
     return c === null ? 0 : divHalfUp(c * (1000000 + m), 100000000);
   }
-  function taxAmount(values) { return divHalfUp(units(values.tax_amount) || 0, 100); }   // v1: typed by hand (invoice_rules.tax_amount)
   function cents(v) { return divHalfUp(units(v) || 0, 100); }
+  function taxAmount(values, sub) {        // a typed amount wins; else (subtotal - non-taxable) x (state + county + district %) (invoice_rules.tax_amount)
+    var typed = units(values.tax_amount);
+    if (typed !== null) return divHalfUp(typed, 100);
+    var rate = (units(values.tax_state) || 0) + (units(values.tax_county) || 0) + (units(values.tax_district) || 0);
+    if (rate <= 0 || sub === undefined || sub === null) return 0;
+    return divHalfUp(Math.max(sub - cents(values.non_taxable), 0) * rate, 1000000);
+  }
   function cardFee(amount, percent, fixed) { // [billed, charge] in cents; nothing due, nothing charged
     if (amount <= 0) return [amount, 0];
     var p = units(percent) || 0, f = units(fixed) || 0;
@@ -53,10 +62,10 @@
   }
   function totals(type, values, lines, defaults) {   // defaults: the card rate from the settings ({cc_percent, cc_fixed}), else 3.4 / 0.30
     values = values || {}; defaults = defaults || {};
-    var sub = subtotal(lines), fb = freightBilled(values.freight_cost, values.freight_markup), tax = taxAmount(values);
+    var sub = subtotal(lines), fb = freightBilled(values.freight_cost, values.freight_markup), tax = taxAmount(values, sub);
     var prev = cents(values.previous_payments);
     var out = { subtotal: sub, freight_billed: fb, tax_amount: tax, before_tax: sub + fb, after_tax: sub + fb + tax, previous_payments: prev, cc_charge: 0 };
-    if (type === "Deposit") { out.total_due = depositDue(sub); return out; }
+    if (type === "Deposit") { out.total_due = depositDue(sub, values.deposit_percent); return out; }
     var due = out.after_tax - prev;
     if (type === "Credit Card") {
       var pct = values.cc_percent == null || String(values.cc_percent).trim() === "" ? (defaults.cc_percent == null ? DEFAULT_CC_PERCENT : defaults.cc_percent) : values.cc_percent;
@@ -67,12 +76,22 @@
     out.total_due = due;
     return out;
   }
+  function qbBreakup(type, t, values) {     // [item, cents, taxed] as the workbook's "QuickBooks Invoice Breakup" lists them (no labour line: the Hub has none)
+    var rows = [];
+    if (type === "Deposit") return [["MAT-DEP", t.total_due, false]];
+    if (t.previous_payments) rows.push(["MAT-DEP", -t.previous_payments, false]);
+    rows.push(["MAT-FINAL", t.subtotal, true]);
+    if (t.freight_billed) rows.push(["FRT", t.freight_billed, false]);
+    if (t.tax_amount) rows.push(["Sales tax", t.tax_amount, false]);
+    if (t.cc_charge) rows.push(["CC-FEE", t.cc_charge, false]);
+    return rows;
+  }
   function format(c) {                      // cents -> "$1,234.56" / "-$3.25"
     var a = Math.abs(c), d = Math.floor(a / 100), r = a - d * 100;
     return (c < 0 ? "-$" : "$") + d.toLocaleString("en-US") + "." + (r < 10 ? "0" : "") + r;
   }
   var api = { units: units, lineAmount: lineAmount, subtotal: subtotal, depositDue: depositDue, freightBilled: freightBilled,
-              taxAmount: taxAmount, cardFee: cardFee, totals: totals, format: format };
+              taxAmount: taxAmount, cardFee: cardFee, totals: totals, qbBreakup: qbBreakup, format: format };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.InvoiceMath = api;
 })(this);

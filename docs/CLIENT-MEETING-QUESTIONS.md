@@ -53,6 +53,7 @@ What we still need from you before the quote follow-up emails go live. Answers c
 
 ## Invoices (from the "Invoice Table Format" workbook, your invoice workbooks and the meeting of 14 December)
 We checked your project files against the meeting. Where the files already answer something, it is written as a statement: tell us only if it is wrong.
+**Already built in 1.6.30 from your files (tell us if any of it is wrong):** the Invoice type; tax worked out from the three rates on the material with a typed amount winning; a deposit percent on each invoice (blank = 50); the QuickBooks breakup on the card; the workbook's columns on the card (product type, validity, expiry, payment methods, QuickBooks number and date, shipping agent, trucking company, quoted freight, ship date, BOL, tracking, automatic reminder); the payment method on each payment; the company's freight terms in the Freight terms list; packages and crates with the freight class and NMFC number worked out as your workbook does; the project specification printed on the Install Cover; a Lines report; a part finder on invoice lines; open invoices in red. Not built because it needs your answer: new status words (Q36), a Quote type (Q35), the labor line of the QuickBooks breakup, and a tracking report beyond the list export.
 
 **Please confirm**
 35. **Invoice types:** Deposit, Final, Invoice and Quote, with a separate Product Type of Parts or Service. "Normal" in the meeting is the Invoice type, and a "hardware" invoice is one for Parts (like 50720, no deposit). Credit card becomes a payment method, not a type. Right?
@@ -73,7 +74,7 @@ We checked your project files against the meeting. Where the files already answe
 
 **Shipping**
 46. **Crates and parts:** your workbook gives each crate a length, width, height, weight and freight class, and each hardware part a weight and dimensions. Should the invoice card get a Packages section for the crates? Who fills it in, the office or the shop?
-47. **What is "SUB"** in the Shipping Package Details sheet? (In your workbook SUB is also a QuickBooks line; is it the same thing?)
+47. **"SUB" in the Shipping Package Details sheet:** in your Basics sheet it is the NMFC sub-number looked up from the density and the package type (for example 86700-15 FLAT GLASS CRATED). The Hub now works it out that way. Is that what SUB means?
 48. **Import from the job:** when a job's data is copied into an invoice, which fields must the office be able to overwrite by hand?
 
 **Reports and screen**

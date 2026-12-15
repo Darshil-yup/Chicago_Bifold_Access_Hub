@@ -104,7 +104,7 @@ _PART_SORTS = {"cbf": "cbf_part_no COLLATE NOCASE", "type": "part_type COLLATE N
 _PURCHASE_SORTS = {"date": "doc_date", "type": "doc_type COLLATE NOCASE", "number": "doc_no COLLATE NOCASE", "vendor": "vendor COLLATE NOCASE",
                    "job": "job COLLATE NOCASE", "status": "status", "lines": "line_count", "total": "total"}
 _PURCHASE_SEARCH = ("doc_no", "ref_po", "vendor", "job", "doc_type", "doc_code", "notes", "ref_doc1_no", "ref_doc2_no", "ref_doc3_no")
-_INVOICE_TYPES = ("Deposit", "Final", "Credit Card")
+_INVOICE_TYPES = ("Deposit", "Final", "Invoice", "Credit Card")
 _INVOICE_SORTS = {"date": "invoice_date", "type": "invoice_type", "number": "invoice_no COLLATE NOCASE", "customer": "customer COLLATE NOCASE",
                   "job": "job COLLATE NOCASE", "status": "status", "total": "total_due", "balance": "balance"}
 _INVOICE_SEARCH = ("invoice_no", "customer", "ship_to", "job", "job_no", "invoice_type", "customer_po", "project_line1", "notes")

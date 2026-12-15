@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 import module_access
 import invoice_access as ia
+import invoice_packages as pk
 import invoice_documents as idocs
 import invoice_pdf
 import invoice_rules as rules
@@ -31,10 +32,10 @@ logger = logging.getLogger("hub.invoice_routes")
 
 router = APIRouter(prefix="/api/dashboard/invoices", tags=["invoices"], dependencies=[Depends(module_access.guard("Invoice"))])
 
-LOOKUP_KEYS = ("jobs", "contacts", "tax_statuses", "ship_vias", "ship_terms")
+LOOKUP_KEYS = ("jobs", "contacts", "tax_statuses", "ship_vias", "ship_terms", "freight_terms", "product_types", "payment_methods", "package_types")
 DATE = Query("", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
 STATUS = Query("", pattern="^(|Draft|Issued|Paid|Void)$")
-TYPE = Query("", pattern="^(|Deposit|Final|Credit Card)$")
+TYPE = Query("", pattern="^(|Deposit|Final|Invoice|Credit Card)$")
 
 
 class InvoiceCreate(BaseModel):
@@ -211,6 +212,35 @@ def export_invoices(q: str = "", invoice_type: str = TYPE, status: str = STATUS,
                                           "Invoice no.": number, "Customer contains": customer_q, "Job contains": job_q, "Notes": notes}})
 
 
+LINE_EXPORT_COLUMNS = [("Date", "invoice_date", "date"), ("Type", "invoice_type", "text"), ("Number", "invoice_no", "text"), ("Customer", "customer", "text"),
+                       ("Job", "job", "text"), ("Status", "status", "text"), ("Item", "item_no", "text"), ("Qty", "qty", "text"),
+                       ("Description", "description", "text"), ("Unit price", "unit_price", "money"), ("Amount", "amount", "money")]
+MAX_LINE_REPORT_INVOICES = 500
+
+
+@router.get("/export-lines")
+def export_invoice_lines(q: str = "", invoice_type: str = TYPE, status: str = STATUS, date_from: str = DATE, date_to: str = DATE,
+                         inquiry_id: Optional[int] = None, format: str = Query("csv"), number: str = "", customer_q: str = "", job_q: str = "",
+                         notes: str = ""):
+    """The document list: every line (description, unit price, amount) of the invoices the same filters pick, one row per line. The lines
+    live in Access only, so they are read one invoice at a time; more than MAX_LINE_REPORT_INVOICES invoices asks for narrower filters."""
+    import export_formats as ef
+    st = mirror_store()
+    f = _filters(q, invoice_type, status, date_from, date_to, inquiry_id, number, customer_q, job_q, notes)
+    first = st.list_invoices(**f, page=1, page_size=MAX_LINE_REPORT_INVOICES)
+    if first["total"] > MAX_LINE_REPORT_INVOICES:
+        raise _err(400, "too_many", f"{first['total']} invoices match; narrow the filters to at most {MAX_LINE_REPORT_INVOICES} (a date range or a customer).")
+    rows = []
+    for inv in first["items"]:
+        for ln in _run(lambda: ia.list_lines(inv["id"]), inv["id"], drop_on_missing=False):
+            rows.append({**inv, "invoice_date": str(inv.get("invoice_date") or "")[:10], "item_no": ln.get("item_no"), "qty": ln.get("qty"),
+                         "description": ln.get("description"), "unit_price": ln.get("unit_price"), "amount": ln.get("amount")})
+    cols = [ef.Col(label, key, kind) for label, key, kind in LINE_EXPORT_COLUMNS]
+    return ef.respond_export(format, "Invoice lines", cols, rows, "invoice-lines",
+                             {"filters": {"Search": q, "Type": invoice_type, "Status": status, "From": date_from, "To": date_to,
+                                          "Invoice no.": number, "Customer contains": customer_q, "Job contains": job_q, "Notes": notes}})
+
+
 @router.get("/drafts/deposit")
 def deposit_draft(inquiry_id: int):
     """A new deposit invoice for the job, prefilled and NOT saved (the card opens it as a new invoice)."""
@@ -254,6 +284,28 @@ def add_payment(body: PaymentCreate):
 def delete_payment(payment_id: int):
     p = _run(lambda: ia.delete_payment(payment_id))
     return {"deleted": payment_id, **job_payments(p["inquiry_id"])}
+
+
+@router.get("/jobs/{inquiry_id}/packages")
+def job_packages(inquiry_id: int):
+    """The crates and packages of a job with the freight class and NMFC number worked out from their size and weight (invoice_packages)."""
+    return {"items": _run(lambda: pk.list_packages(inquiry_id))}
+
+
+@router.post("/jobs/{inquiry_id}/packages")
+def add_package(inquiry_id: int, body: PaymentCreate):
+    return {"package": _run(lambda: pk.save_package(inquiry_id, body.values)), **job_packages(inquiry_id)}
+
+
+@router.put("/jobs/{inquiry_id}/packages/{package_id}")
+def change_package(inquiry_id: int, package_id: int, body: PaymentCreate):
+    return {"package": _run(lambda: pk.save_package(inquiry_id, body.values, package_id)), **job_packages(inquiry_id)}
+
+
+@router.delete("/jobs/{inquiry_id}/packages/{package_id}")
+def delete_package(inquiry_id: int, package_id: int):
+    _run(lambda: pk.delete_package(inquiry_id, package_id))
+    return {"deleted": package_id, **job_packages(inquiry_id)}
 
 
 def _card(row: dict, lines: list) -> dict:

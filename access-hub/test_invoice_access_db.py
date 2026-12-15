@@ -176,6 +176,9 @@ class _FailingCursor:
     def tables(self, **kw):
         return self._cur.tables(**kw)
 
+    def columns(self, **kw):
+        return self._cur.columns(**kw)
+
     def execute(self, sql, *args):
         if sql.startswith("INSERT INTO [T_InvoiceLines]"):
             raise RuntimeError("simulated failure")
@@ -426,3 +429,30 @@ def test_freight_terms_the_workbook_lists_are_added_once_and_nothing_else_change
         conn.close()
     assert before <= set(rows) and {"FOBO", "FOBD", "FP", "FC", "TPB"} <= set(rows)
     assert len(rows) == len(set(rows))                         # a second run added nothing again
+
+
+def test_the_workbook_columns_packages_and_payment_method_round_trip_in_access(be):
+    import invoice_packages as pk
+    head = {"inquiry_id": 7, "invoice_type": "Invoice", "invoice_no": "WB-90001", "invoice_date": "2026-12-01", "bill_to_id": 70, "product_type": "Parts",
+            "deposit_percent": 40, "validity": "15 Days", "expiry_date": "2026-12-16", "allowed_payment_methods": "ACH; Check", "used_payment_method": "ACH",
+            "qb_invoice_no": "11559", "qb_invoice_date": "2026-12-02", "shipping_agent": "Pat", "shipping_company": "FedEx Freight", "shipping_quote": 410.5,
+            "ship_date": "2026-12-03", "bol_no": "B1", "tracking_no": "T9", "auto_reminder": True, "spec_configuration": "4-panel", "installed_by": "Crew A",
+            "tax_state": 6.25}
+    row, _ = ia.create_invoice(head, [{"qty": 2, "description": "Handle", "unit_price": 29.58}], backend=be)
+    got = ia.require_invoice(row["id"], backend=be)
+    assert got["invoice_type"] == "Invoice" and got["allowed_payment_methods"] == "ACH; Check" and got["auto_reminder"] is True
+    assert got["shipping_quote"] == 410.5 and got["expiry_date"].startswith("2026-12-16") and got["spec_configuration"] == "4-panel" and got["tax_amount"] is None
+    assert got["total_due"] == 62.86                         # 59.16 + 6.25% (3.70) worked out and not stored while it is a draft
+    issued, _ = ia.save_invoice(row["id"], {"status": "Issued"}, None, expected_modified=got["date_modified"], backend=be)
+    assert issued["tax_amount"] == 3.7 and issued["total_due"] == 62.86
+    pay = ia.add_payment({"inquiry_id": 7, "pay_date": "2026-12-04", "amount": 20, "method": "Check", "reference": "1042"}, backend=be)
+    assert pay["method"] == "Check"
+    p = pk.save_package(7, {"package_type": "Glass", "length": 96, "width": 48, "height": 12, "weight": 500}, backend=be)
+    assert p["nmfc"] == "86700-15 FLAT GLASS CRATED" and p["number"] >= 1 and p["length_over_96"] is False
+    assert pk.save_package(7, {"weight": 900}, p["id"], backend=be)["weight"] == 900
+    pk.delete_package(7, p["id"], backend=be)
+    conn = be._conn()
+    try:
+        assert ia.missing_tables(conn) == []
+    finally:
+        conn.close()

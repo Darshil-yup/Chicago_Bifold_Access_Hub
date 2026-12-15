@@ -5,22 +5,32 @@
   var $ = function (id) { return document.getElementById(id); };
   var st = { type: "", page: 1, size: 200, sort: "date", desc: true, look: null, loaded: false, cur: null, form: null, lines: [], removed: [],
              busy: false, initial: "", seq: 0, opener: null, lineErrs: null, ro: false, linesBody: null, totalsEl: null, msg: null };
-  var TYPES = ["Deposit", "Final", "Credit Card"];
+  var TYPES = ["Deposit", "Final", "Invoice", "Credit Card"];
   var NEXT = { Draft: ["Issued", "Void"], Issued: ["Draft", "Paid", "Void"], Paid: ["Issued"], Void: [] };
   var GROUPS = [
     ["Invoice", [["invoice_type", "Type", "type"], ["invoice_no", "Invoice number", "number"], ["invoice_date", "Invoice date", "date"],
-                 ["status", "Status", "status"], ["ship_via", "Ship via", "ship_vias"], ["freight_terms", "Freight terms", "ship_terms"]]],
+                 ["status", "Status", "status"], ["ship_via", "Ship via", "ship_vias"], ["freight_terms", "Freight terms", "ship_terms"],
+                 ["product_type", "Product type", "product_types"]]],
     ["Customer and job", [["inquiry_id", "Job", "jobs"], ["bill_to_id", "Bill to", "contacts"], ["ship_to_id", "Ship to (blank = bill to)", "contacts"],
                           ["attention", "Attention"], ["customer_po", "Customer PO"], ["project_line1", "Project (line 1)"],
                           ["project_line2", "Project (line 2)"], ["project_line3", "Project (line 3)"]]],
     ["Amounts", [["freight_cost", "Freight cost", "money"], ["freight_markup", "Freight mark-up %", "money"], ["tax_state", "State tax %", "money"],
-                 ["tax_county", "County tax %", "money"], ["tax_district", "District tax %", "money"], ["tax_amount", "Sales tax amount (typed)", "money"],
+                 ["tax_county", "County tax %", "money"], ["tax_district", "District tax %", "money"],
+                 ["tax_amount", "Sales tax amount (blank = worked out from the rates)", "money"], ["deposit_percent", "Deposit % (blank = 50)", "money", "deposit"],
                  ["non_taxable", "Non-taxable amount", "money"], ["previous_payments", "Previous payments", "money", "final"],
                  ["cc_percent", "Card fee %", "money", "card"], ["cc_fixed", "Card fixed fee", "money", "card"]]],
+    ["Terms and payment", [["validity", "Validity (e.g. 15 Days)"], ["expiry_date", "Expiry date", "date"],
+                           ["allowed_payment_methods", "Allowed payment methods", "multi"], ["used_payment_method", "Used payment method", "payment_methods"],
+                           ["qb_invoice_no", "QuickBooks invoice no."], ["qb_invoice_date", "QuickBooks invoice date", "date"],
+                           ["auto_reminder", "Send automatic reminder", "flag"]]],
+    ["Shipping", [["shipping_agent", "Shipping agent"], ["shipping_company", "Trucking company"], ["shipping_quote", "Quoted freight", "money"],
+                  ["ship_date", "Ship date", "date"], ["bol_no", "BOL no."], ["tracking_no", "Tracking no."]]],
+    ["Project specification (printed on the Install Cover)", [["spec_configuration", "Configuration"], ["spec_finish", "Finish"], ["spec_frame", "Frame type"],
+                  ["spec_panel", "Panel type"], ["spec_sill", "Sill type"], ["spec_glass", "Glass type"], ["installed_by", "Installed by"]]],
     ["Notes", [["notes", "Notes (printed)", "area"]]]
   ];
   var LISTS = { jobs: 1, contacts: 1 };
-  var PICKS = { ship_vias: 1, ship_terms: 1 };   /* a typed box with suggestions: a value not in the list is still allowed */
+  var PICKS = { ship_vias: 1, ship_terms: 1, product_types: 1, payment_methods: 1 };   /* a typed box with suggestions: a value not in the list is still allowed */
   var ENRICHED = { inquiry_id: "job", bill_to_id: "customer", ship_to_id: "ship_to" };
   var LINE_KEYS = ["qty", "description", "unit_price", "notes"];
   var LINE_NUM = { qty: 1, unit_price: 1 };
@@ -84,6 +94,10 @@
     if (list === "jobs") return [x.name, x.customer, x.inquiry_no].filter(has).join(" - ");
     if (list === "contacts") return [x.name, x.contact, x.place].filter(has).join(" - ");
     return x.name || String(x.id);
+  }
+  function pickList(kind) {                   // the company's own freight terms (FOBO ...) come first, then the short list
+    var look = st.look || {}, own = kind === "ship_terms" ? look.freight_terms || [] : [], seen = {};
+    return own.concat(look[kind] || []).filter(function (o) { return seen[o.name] ? false : (seen[o.name] = true); });
   }
   function optionsFor(sel, list, val, known) {
     var items = (st.look && st.look[list]) || [];
@@ -252,6 +266,7 @@
       if (g[0] === "Amounts") { st.totalsEl = el("div", { "class": "iv-totals", "aria-live": "polite" }); bx.appendChild(st.totalsEl); }
     });
     if (c.id && c.inquiry_id) body.appendChild(paymentsBox(c));
+    if (c.id && c.inquiry_id) body.appendChild(packagesBox(c));
     st.msg = el("p", { "class": "iv-msg", role: "status" }); body.appendChild(st.msg);
     var parts = [], by1 = has(c.created_by) ? " by " + c.created_by : "";
     if (c.date_created || by1) parts.push("Created" + (c.date_created ? " " + stamp(c.date_created) : "") + by1 + ".");
@@ -289,7 +304,7 @@
     else if (PICKS[kind]) {
       input = el("input", { id: id, "class": "ctl", type: "text", list: id + "-list" }); input.value = val;
       var dl = el("datalist", { id: id + "-list" });
-      ((st.look && st.look[kind]) || []).forEach(function (o) { dl.appendChild(el("option", { value: o.name })); });
+      pickList(kind).forEach(function (o) { dl.appendChild(el("option", { value: o.name })); });
       wrap.appendChild(dl);
       /* A browser only suggests entries that match what is typed, so a box holding "Will-Call" would offer nothing else.
          Clear it while it has focus and put the value back if nothing was typed. */
@@ -306,6 +321,26 @@
       input = el("select", { id: id, "class": "ctl" }); choices(input, [now].concat(c.id ? NEXT[now] || [] : ["Issued"]), val);
     }
     else if (kind === "area") { input = el("textarea", { id: id, "class": "ctl", rows: "3" }); input.value = val; }
+    else if (kind === "flag") {
+      input = el("select", { id: id, "class": "ctl" });
+      [["", ""], ["true", "Yes"], ["false", "No"]].forEach(function (o) { input.appendChild(el("option", { value: o[0] }, o[1])); });
+      input.value = val;
+    }
+    else if (kind === "multi") {                   // tick boxes; the field itself holds "ACH; Check"
+      input = el("input", { id: id, type: "hidden" }); input.value = val;
+      var group = el("div", { "class": "iv-checks", role: "group", "aria-label": f[1] }), have = val.split(";").map(function (x) { return x.trim(); });
+      ((st.look && st.look.payment_methods) || []).forEach(function (o) {
+        var cb = el("input", { type: "checkbox" }), lab = el("label", { "class": "iv-check" });
+        cb.checked = have.indexOf(o.name) >= 0; cb.disabled = !!locked;
+        cb.addEventListener("change", function () {
+          input.value = Array.prototype.filter.call(group.querySelectorAll("input"), function (x) { return x.checked; })
+            .map(function (x) { return x.parentNode.textContent.trim(); }).join("; ");
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        lab.appendChild(cb); lab.appendChild(document.createTextNode(" " + o.name)); group.appendChild(lab);
+      });
+      wrap.appendChild(group);
+    }
     else {
       input = el("input", { id: id, "class": "ctl", type: kind === "date" ? "date" : kind === "money" ? "number" : "text" });
       if (kind === "money") input.setAttribute("step", "any");
@@ -332,7 +367,7 @@
     if (!st.form) return;
     var t = st.form.invoice_type.value;
     Array.prototype.forEach.call($("iv-modal").querySelectorAll("[data-only]"), function (w) {
-      w.hidden = w.dataset.only === "card" ? t !== "Credit Card" : t === "Deposit";
+      w.hidden = w.dataset.only === "card" ? t !== "Credit Card" : w.dataset.only === "deposit" ? t !== "Deposit" : t === "Deposit";
     });
   }
   function nextNumber(form, errBox) {
@@ -372,6 +407,38 @@
     updateTotals();
   }
   function cellInput(type, val, label) { var n = el("input", { type: type, "class": "ctl", "aria-label": label }); n.value = val; return n; }
+  /* Find a part in the parts list and fill the line from it (its description and, when the person may see prices, its sales price). The
+     lines stay free text: nothing links the invoice to the part. A person without the Parts page simply gets no suggestions. */
+  function partPicker(ln, n, td) {
+    if (st.ro) return;
+    var listId = "iv-parts-" + n, dl = el("datalist", { id: listId }), found = {}, wait = null;
+    var pick = el("input", { type: "search", "class": "ctl iv-pick", list: listId, placeholder: "Find a part (number or name)", autocomplete: "off",
+                             "aria-label": "Find a part for line " + n });
+    pick.addEventListener("input", function () {
+      var label = pick.value, part = found[label];
+      if (part) {                                                       // one of the suggestions was chosen
+        ln.ctl.description.value = part.part_description || part.cbf_part_no || "";
+        if (part.sales_price != null && String(ln.ctl.unit_price.value).trim() === "") ln.ctl.unit_price.value = part.sales_price;
+        [ln.ctl.description, ln.ctl.unit_price].forEach(function (x) { x.dispatchEvent(new Event("input", { bubbles: true })); });
+        pick.value = "";
+        return;
+      }
+      clearTimeout(wait);
+      if (label.trim().length < 2) return;
+      wait = setTimeout(function () {
+        fetch("/api/dashboard/parts?page_size=8&discontinued=no&q=" + encodeURIComponent(label.trim()), { credentials: "same-origin" })
+          .then(function (r) { return r.ok ? r.json() : { items: [] }; })
+          .then(function (r) {
+            dl.textContent = ""; found = {};
+            (r.items || []).forEach(function (p) {
+              var text = (p.cbf_part_no || "") + (p.part_description ? " - " + p.part_description : "");
+              found[text] = p; dl.appendChild(el("option", { value: text }));
+            });
+          }).catch(function () { /* no suggestions */ });
+      }, 250);
+    });
+    td.appendChild(pick); td.appendChild(dl);
+  }
   function lineRow(ln, i) {
     var tr = el("tr", {}), c = ln.cur, ctl = ln.ctl = {}, errs = st.lineErrs || {}, n = i + 1;
     function cell(node, key, cls) {
@@ -384,6 +451,7 @@
     ctl.qty = cellInput("number", c.qty, "Quantity, line " + n); ctl.qty.setAttribute("step", "any"); cell(ctl.qty, "qty", "iv-num");
     ctl.description = el("textarea", { "class": "ctl", rows: "2", "aria-label": "Description, line " + n }); ctl.description.value = c.description;
     cell(ctl.description, "description");
+    partPicker(ln, n, tr.lastChild);
     ctl.unit_price = cellInput("number", c.unit_price, "Unit price, line " + n); ctl.unit_price.setAttribute("step", "any");
     cell(ctl.unit_price, "unit_price", "iv-num");
     ln.ext = el("td", { "class": "iv-num" }); tr.appendChild(ln.ext);
@@ -405,10 +473,12 @@
   function updateExt(ln) { var a = M.lineAmount(ln.ctl.qty.value, ln.ctl.unit_price.value); ln.ext.textContent = a == null ? "" : M.format(a); }
   function updateTotals() {
     if (!st.form || !st.totalsEl) return;
-    var v = collect(st.form), t = M.totals(v.invoice_type, v, st.lines.map(function (ln) { return ln.ctl ? collectLine(ln) : ln.cur; }),
-      st.look && st.look.settings);
+    var v = collect(st.form);
+    if (st.cur && st.cur.id && (st.cur.status || "Draft") !== "Draft" && v.tax_amount === "") v.tax_amount = "0";   // an issued invoice never works its tax out again
+    var t = M.totals(v.invoice_type, v, st.lines.map(function (ln) { return ln.ctl ? collectLine(ln) : ln.cur; }), st.look && st.look.settings);
+    var pct = String(v.deposit_percent).trim() === "" ? "50" : String(Number(v.deposit_percent));
     var rows = v.invoice_type === "Deposit"
-      ? [["Project subtotal", t.subtotal], ["Freight", "TBD"], ["Sales tax", "TBD"], ["Total due (50% deposit)", t.total_due]]
+      ? [["Project subtotal", t.subtotal], ["Freight", "TBD"], ["Sales tax", "TBD"], ["Total due (" + pct + "% deposit)", t.total_due]]
       : [["Project subtotal", t.subtotal], ["Freight billed", t.freight_billed], ["Total before tax", t.before_tax], ["Sales tax", t.tax_amount],
          ["Total after tax", t.after_tax], ["Less previous payments", -t.previous_payments]]
         .concat(v.invoice_type === "Credit Card" ? [["Card charge", t.cc_charge]] : []).concat([["Total due", t.total_due]]);
@@ -417,6 +487,13 @@
       var line = el("div", { "class": "iv-trow" + (i === rows.length - 1 ? " iv-tdue" : "") });
       line.appendChild(el("span", {}, r[0])); line.appendChild(el("span", {}, typeof r[1] === "number" ? M.format(r[1]) : r[1]));
       st.totalsEl.appendChild(line);
+    });
+    // the QuickBooks breakup the client enters each invoice by (workbook sheet Basics: MAT-DEP, MAT-FINAL, FRT; tax is worked out in QuickBooks)
+    var qb = M.qbBreakup(v.invoice_type, t, v);
+    var head = el("div", { "class": "iv-trow iv-qbhead" }); head.appendChild(el("span", {}, "QuickBooks breakup")); head.appendChild(el("span", {}, "")); st.totalsEl.appendChild(head);
+    qb.forEach(function (r) {
+      var line = el("div", { "class": "iv-trow iv-qb" });
+      line.appendChild(el("span", {}, r[0] + (r[2] ? " (taxed)" : ""))); line.appendChild(el("span", {}, M.format(r[1]))); st.totalsEl.appendChild(line);
     });
   }
   function move(i, d) {
@@ -436,15 +513,60 @@
   }
 
   /* ---------- payments (no card or bank details: date, amount, reference only) ---------- */
+  /* ---------- packages (crates): size and weight; the freight class and NMFC number are worked out by the server ---------- */
+  function packagesBox(c) {
+    var b = box("Packages and crates"), msg = el("p", { "class": "iv-err", role: "status" }), list = el("ul", { "class": "iv-pays" });
+    var type = el("select", { "class": "ctl", "aria-label": "Package type" });
+    ((st.look && st.look.package_types && st.look.package_types.length ? st.look.package_types.map(function (o) { return o.name; })
+      : ["Panel", "Framing", "Glass", "Hardware"])).forEach(function (n) { type.appendChild(el("option", { value: n }, n)); });
+    var dims = ["Length", "Width", "Height", "Weight"].map(function (n) {
+      var i = cellInput("number", "", n + (n === "Weight" ? " (lb)" : " (in)")); i.setAttribute("step", "any"); i.setAttribute("placeholder", n); return i;
+    });
+    var add = btn("Add package", "btn sm", function () {
+      if (st.busy) return;
+      var v = { package_type: type.value };
+      ["length", "width", "height", "weight"].forEach(function (k, i) { v[k] = dims[i].value.trim() === "" ? null : Number(dims[i].value); });
+      st.busy = true; add.disabled = true; msg.textContent = "";
+      api("POST", API + "/jobs/" + c.inquiry_id + "/packages", { values: v }).then(function (r) { dims.forEach(function (d) { d.value = ""; }); render(r); })
+        .catch(function (e) { msg.textContent = errText(e, "The package was not saved."); })
+        .then(function () { st.busy = false; add.disabled = false; });
+    });
+    function render(r) {
+      list.textContent = "";
+      if (!(r.items || []).length) list.appendChild(el("li", { "class": "iv-lbl" }, "No packages recorded for this job."));
+      (r.items || []).forEach(function (p) {
+        var li = el("li", {});
+        li.appendChild(el("span", {}, "No. " + p.number + "  " + p.package_type + "  " + p.length + " x " + p.width + " x " + p.height + " in, " + p.weight + " lb  -  class " +
+          (p.rounded_class || p.freight_class) + (p.nmfc ? ", NMFC " + p.nmfc : "") + (p.special_service ? ", " + p.special_service : "")));
+        var del = btn("Delete", "btn sm ghost", function () {
+          if (st.busy) return;
+          st.busy = true; del.disabled = true;
+          api("DELETE", API + "/jobs/" + c.inquiry_id + "/packages/" + p.id).then(render)
+            .catch(function (e) { msg.textContent = errText(e, "The package was not deleted."); })
+            .then(function () { st.busy = false; del.disabled = false; });
+        });
+        del.setAttribute("aria-label", "Delete package " + p.number);
+        li.appendChild(del); list.appendChild(li);
+      });
+    }
+    var row = el("div", { "class": "iv-payrow" });
+    row.appendChild(type); dims.forEach(function (d) { row.appendChild(d); }); row.appendChild(add);
+    b.appendChild(list); b.appendChild(row); b.appendChild(msg);
+    api("GET", API + "/jobs/" + c.inquiry_id + "/packages").then(render).catch(function (e) { msg.textContent = errText(e, "Could not load the packages."); });
+    return b;
+  }
   function paymentsBox(c) {
     var b = box("Payments for this job"), msg = el("p", { "class": "iv-err", role: "status" }), list = el("ul", { "class": "iv-pays" });
     var bal = el("p", { "class": "iv-balance", "aria-live": "polite" });
     var date = cellInput("date", today(), "Payment date"), amount = cellInput("number", "", "Payment amount"), ref = cellInput("text", "", "Payment reference");
+    var method = el("select", { "class": "ctl", "aria-label": "Payment method" });
+    method.appendChild(el("option", { value: "" }, "Method"));
+    ((st.look && st.look.payment_methods) || []).forEach(function (o) { method.appendChild(el("option", { value: o.name }, o.name)); });
     amount.setAttribute("step", "any"); ref.setAttribute("placeholder", "Reference (check no., note)");
     var mine = el("input", { type: "checkbox", id: "iv-pay-mine" }); mine.checked = true;
     var add = btn("Record payment", "btn sm", function () {
       if (st.busy) return;
-      var values = { inquiry_id: c.inquiry_id, pay_date: date.value, amount: amount.value.trim() === "" ? null : Number(amount.value), reference: ref.value };
+      var values = { inquiry_id: c.inquiry_id, pay_date: date.value, amount: amount.value.trim() === "" ? null : Number(amount.value), reference: ref.value, method: method.value || null };
       if (mine.checked) values.invoice_id = c.id;
       st.busy = true; add.disabled = true; msg.textContent = "";
       api("POST", API + "/payments", { values: values }).then(function (r) { amount.value = ""; ref.value = ""; render(r); load().catch(function () {}); })
@@ -456,7 +578,7 @@
       if (!(r.items || []).length) list.appendChild(el("li", { "class": "iv-lbl" }, "No payments recorded for this job."));
       (r.items || []).forEach(function (p) {
         var li = el("li", {});
-        li.appendChild(el("span", {}, day(p.pay_date) + "  " + money(p.amount) + (p.reference ? "  " + p.reference : "") + (p.invoice_id === c.id ? "  (this invoice)" : "")));
+        li.appendChild(el("span", {}, day(p.pay_date) + "  " + money(p.amount) + (p.method ? "  " + p.method : "") + (p.reference ? "  " + p.reference : "") + (p.invoice_id === c.id ? "  (this invoice)" : "")));
         var del = btn("Delete", "btn sm ghost", function () {
           dialog("Delete this payment?", day(p.pay_date) + " " + money(p.amount) + ". This cannot be undone.", [["Cancel", null], ["Delete", function () {
             if (st.busy) return;
@@ -474,7 +596,7 @@
         ", outstanding " + M.format(Math.round((x.outstanding || 0) * 100)) + ".";
     }
     var row = el("div", { "class": "iv-payrow" });
-    [date, amount, ref].forEach(function (n) { row.appendChild(n); });
+    [date, amount, method, ref].forEach(function (n) { row.appendChild(n); });
     var lab = el("label", { "for": "iv-pay-mine", "class": "iv-check" }); lab.appendChild(mine); lab.appendChild(document.createTextNode(" for this invoice"));
     row.appendChild(lab); row.appendChild(add);
     b.appendChild(list); b.appendChild(bal); b.appendChild(row); b.appendChild(msg);
@@ -670,6 +792,15 @@
   if (window.exportWire) {
     window.exportWire("iv-export", function (fmt) { return API + "/export?format=" + encodeURIComponent(fmt) + "&" + filters().toString(); });
   }
+  $("iv-lines-export").addEventListener("click", function () {      // the document list: every line of the invoices listed
+    fetch(API + "/export-lines?format=csv&" + filters().toString(), { credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) return r.json().then(function (j) { throw { status: r.status, body: j }; }, function () { throw { status: r.status, body: null }; }); return r.blob(); })
+      .then(function (blob) {
+        var a = el("a", { href: URL.createObjectURL(blob), download: "invoice-lines.csv" });
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+      })
+      .catch(function (e) { dialog("Lines report", errText(e, "The report could not be made."), [["OK", null]]); });
+  });
   markSort();
   function show() {
     if (st.loaded) { reload(); return; }

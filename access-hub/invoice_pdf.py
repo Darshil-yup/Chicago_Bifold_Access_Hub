@@ -44,7 +44,7 @@ CARD_END = END_TEXT + (" I certify that I am an authorized user of this credit c
                        "company; so long as the transaction corresponds to the terms indicated in this form.")
 MIN_ROWS = 6                              # the workbook's grid always shows ruled rows; short invoices are padded with empty ones
 QUOTE = "Quote"                           # not a stored invoice type: the quote sheet is printed from an invoice's own lines
-TITLES = {rules.DEPOSIT: "DEPOSIT INVOICE", rules.FINAL: "FINAL INVOICE", rules.CARD: "INVOICE", QUOTE: "QUOTE"}
+TITLES = {rules.DEPOSIT: "DEPOSIT INVOICE", rules.FINAL: "FINAL INVOICE", rules.CARD: "INVOICE", rules.PLAIN: "INVOICE", QUOTE: "QUOTE"}
 QUOTE_VALIDITY = "Quote validity 15 days"
 SLIP_ROWS = 10                            # the packing slip always shows this many ruled rows (qty, description, a crate number to write in)
 
@@ -107,7 +107,7 @@ def totals_rows(inv: dict, t: dict) -> list:
         return [("PROJECT SUBTOTAL", _money(t["subtotal"])), ("FREIGHT", "TBD"), ("SALES TAX", "TBD"), ("TOTAL", _money(t["subtotal"]))]
     if inv.get("invoice_type") == rules.DEPOSIT:
         return [("PROJECT SUBTOTAL", _money(t["subtotal"])), ("FREIGHT", "TBD"), ("SALES TAX", "TBD"),
-                ("TOTAL DUE THIS INVOICE (50% DEPOSIT)", _money(t["total_due"]))]
+                (f"TOTAL DUE THIS INVOICE ({format((rules.dec(inv.get('deposit_percent')) if inv.get('deposit_percent') is not None else Decimal(50)).normalize(), 'f')}% DEPOSIT)", _money(t["total_due"]))]
     rows = [("PROJECT SUBTOTAL", _money(t["subtotal"])), ("FREIGHT", _money(t["freight_billed"])), ("TOTAL BEFORE TAX", _money(t["before_tax"])),
             (_tax_label(inv), _money(t["tax_amount"])), ("LESS PREVIOUS PAYMENTS", _money(-t["previous_payments"]))]
     if inv.get("invoice_type") == rules.CARD:
@@ -260,8 +260,10 @@ def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay
         spec_t.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.75, black), ("LINEBELOW", (0, 0), (-1, -2), 0.5, black), ("VALIGN", (0, 0), (-1, -1), "TOP"),
                                     ("TOPPADDING", (0, 1), (-1, -1), 4)]))
         story += [spec_t, Spacer(1, 14)]
-        blanks = [("CONFIGURATION:", ""), ("FINISH:", ""), ("FRAME TYPE:", ""), ("PANEL TYPE:", ""), ("SILL TYPE:", ""), ("GLASS TYPE:", ""), ("INSTALLED BY:", "")]
-        write_in = Table([[p(k, label), p("")] for k, _ in blanks], colWidths=[0.22 * width, 0.5 * width], hAlign="LEFT",
+        # what was typed on the invoice prints on the line; anything left blank is still written in by hand
+        blanks = [("CONFIGURATION:", "spec_configuration"), ("FINISH:", "spec_finish"), ("FRAME TYPE:", "spec_frame"), ("PANEL TYPE:", "spec_panel"),
+                  ("SILL TYPE:", "spec_sill"), ("GLASS TYPE:", "spec_glass"), ("INSTALLED BY:", "installed_by")]
+        write_in = Table([[p(k, label), p(esc(inv.get(key) or ""))] for k, key in blanks], colWidths=[0.22 * width, 0.5 * width], hAlign="LEFT",
                          rowHeights=[24] * len(blanks), style=[("VALIGN", (0, 0), (-1, -1), "BOTTOM"), ("LINEBELOW", (1, 0), (1, -1), 0.75, black),
                                                                ("RIGHTPADDING", (0, 0), (0, -1), 6)])
         story += [write_in, Spacer(1, 26), *[p(x, sans_c) for x in foot]]
@@ -338,7 +340,7 @@ def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay
                            style=box + [("LEFTPADDING", (0, 0), (-1, -1), 4), ("TOPPADDING", (0, 0), (-1, -1), 4)]))
     contacts = Table([[stack(CONTACT_LEFT, serif), stack(CONTACT_RIGHT, ParagraphStyle("cr2", parent=serif, alignment=TA_RIGHT))]],
                      colWidths=[width / 2 - 4] * 2, style=flat)
-    story.append(Table([[p(pay_note, pay)], [p(QUOTE_VALIDITY if quote else VALIDITY, pay_red)], [contacts]], colWidths=[width],
+    story.append(Table([[p(pay_note, pay)], [p(QUOTE_VALIDITY if quote else VALIDITY if not inv.get("validity") else f"Invoice validity {esc(inv['validity'])}", pay_red)], [contacts]], colWidths=[width],
                        style=box + [("TOPPADDING", (0, 0), (-1, -1), 3), ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4),
                                     ("TOPPADDING", (0, 2), (-1, 2), 6)]))
 

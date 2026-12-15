@@ -19,8 +19,8 @@ from contact_documents import BadName, sanitize_name
 from purchasing_rules import parse_date
 
 ZERO, CENT, UNIT = Decimal("0"), Decimal("0.01"), Decimal("0.0001")   # Access Currency keeps four decimals
-DEPOSIT, FINAL, CARD = "Deposit", "Final", "Credit Card"
-TYPES = (DEPOSIT, FINAL, CARD)
+DEPOSIT, FINAL, CARD, PLAIN = "Deposit", "Final", "Credit Card", "Invoice"
+TYPES = (DEPOSIT, FINAL, CARD, PLAIN)           # Invoice = a plain invoice with no deposit before it (a parts order): worked out like a Final
 STATUSES = ("Draft", "Issued", "Paid", "Void")
 NEXT_STATUS = {"Draft": ("Issued", "Void"), "Issued": ("Draft", "Paid", "Void"), "Paid": ("Issued",), "Void": ()}
 LOCKED_EDITABLE = ("status", "notes")            # all an Issued, Paid or Void invoice still lets you change
@@ -43,12 +43,26 @@ FIELDS = [
     ("freight_cost", "FreightCost", "money", None), ("freight_markup", "FreightMarkup", "percent", None),
     ("previous_payments", "PreviousPayments", "money", None), ("cc_percent", "CCPercent", "percent", None), ("cc_fixed", "CCFixed", "money", None),
     ("notes", "Notes", "text", None), ("status", "Status", "status", None),
+    # the columns of the client's "Invoice Table Format" workbook (T_Invoices got them in the 1.6.30 database upgrade)
+    ("product_type", "Product_Type", "text", 30), ("deposit_percent", "Deposit_Percent", "percent", None), ("validity", "Validity", "text", 30),
+    ("expiry_date", "Expiry_Date", "date", None), ("allowed_payment_methods", "Allowed_Payment_Methods", "text", 255),
+    ("used_payment_method", "Used_Payment_Method", "text", 30), ("qb_invoice_no", "QB_Invoice_No", "text", 50),
+    ("qb_invoice_date", "QB_Invoice_Date", "date", None), ("shipping_agent", "Shipping_Agent", "text", 100),
+    ("shipping_company", "Shipping_Comp", "text", 100), ("shipping_quote", "Shipping_Quote_Amount", "money", None),
+    ("ship_date", "Ship_Date", "date", None), ("bol_no", "BOL_No", "text", 50), ("tracking_no", "Tracking_Number", "text", 100),
+    ("auto_reminder", "Send_Auto_Reminder", "flag", None),
+    # the project specification the Install Cover prints (the workbook's Basics sheet)
+    ("spec_configuration", "Spec_Configuration", "text", 100), ("spec_finish", "Spec_Finish", "text", 100),
+    ("spec_frame", "Spec_Frame_Type", "text", 100), ("spec_panel", "Spec_Panel_Type", "text", 100), ("spec_sill", "Spec_Sill_Type", "text", 100),
+    ("spec_glass", "Spec_Glass_Type", "text", 100), ("installed_by", "Installed_By", "text", 100),
 ]
+NEW_COLUMNS = [f[1] for f in FIELDS[FIELDS.index(("notes", "Notes", "text", None)) + 2:]]   # what an Access file upgraded before 1.6.30 does not have
 COMPUTED = [("subtotal", "Subtotal"), ("freight_billed", "FreightBilled"), ("cc_charge", "CCCharge"), ("total_due", "TotalDue")]
 LINE_FIELDS = [("qty", "Qty", "number", None), ("description", "Description", "text", None), ("unit_price", "Unit_Price", "money", None),
                ("notes", "Notes", "text", None)]
 PAYMENT_FIELDS = [("inquiry_id", "Inquiry_ID", "lookup", None), ("invoice_id", "Invoice_ID", "lookup", None), ("pay_date", "Pay_Date", "date", None),
-                  ("amount", "Amount", "money", None), ("reference", "Reference", "text", 255)]
+                  ("amount", "Amount", "money", None), ("reference", "Reference", "text", 255), ("method", "Pay_Method", "text", 30)]
+NEW_PAYMENT_COLUMNS = ["Pay_Method"]
 KEYS = [f[0] for f in FIELDS]
 COLUMN_OF = {**{f[0]: f[1] for f in FIELDS}, **dict(COMPUTED)}
 KIND = {**{f[0]: f[2] for f in FIELDS}, **{k: "money" for k, _ in COMPUTED}}
@@ -112,9 +126,10 @@ def subtotal(lines: Iterable[dict]) -> Decimal:
     return sum((line_amount(ln.get("qty"), ln.get("unit_price")) or ZERO for ln in lines or []), ZERO.quantize(CENT))
 
 
-def deposit_due(sub) -> Decimal:
-    """The deposit invoice asks for half the subtotal (Deposit Inv!H28 = H25/2)."""
-    return money(dec(sub) / 2)
+def deposit_due(sub, percent=None) -> Decimal:
+    """The deposit invoice asks for 50% of the subtotal (Deposit Inv!H28 = H25/2) unless the invoice carries its own deposit percent."""
+    p = dec(percent)
+    return money(dec(sub) * (Decimal(50) if p is None else p) / 100)
 
 
 def freight_billed(cost, markup_percent) -> Decimal:
@@ -125,10 +140,15 @@ def freight_billed(cost, markup_percent) -> Decimal:
     return money(c * (1 + (dec(markup_percent) or ZERO) / 100))
 
 
-def tax_amount(values: dict) -> Decimal:
-    """v1: the tax amount typed on the invoice, nothing calculated (the state/county/district percentages are information only).
-    The next phase replaces only this function."""
-    return money(values.get("tax_amount"))
+def tax_amount(values: dict, sub=None) -> Decimal:
+    """A tax amount typed on the invoice wins. With none typed, the tax is (subtotal - non-taxable amount) x (state + county + district %)
+    (the workbook taxes the material line only: Basics!D66:D69); no rates, no tax."""
+    if dec(values.get("tax_amount")) is not None:
+        return money(values.get("tax_amount"))
+    rate = sum((dec(values.get(k)) or ZERO for k in ("tax_state", "tax_county", "tax_district")), ZERO)
+    if rate <= 0 or sub is None:
+        return money(0)
+    return money(max(dec(sub) - money(values.get("non_taxable")), ZERO) * rate / 100)
 
 
 def card_fee(amount, percent, fixed) -> tuple:
@@ -156,12 +176,12 @@ def totals(invoice_type: str, values: dict, lines: Iterable[dict]) -> dict:
     lines = list(lines or [])
     sub = subtotal(lines)
     fb = freight_billed(values.get("freight_cost"), values.get("freight_markup"))
-    tax = tax_amount(values)
+    tax = tax_amount(values, sub)
     prev = money(values.get("previous_payments"))
     out = {"subtotal": sub, "freight_billed": fb, "tax_amount": tax, "before_tax": sub + fb, "after_tax": sub + fb + tax,
            "previous_payments": prev, "cc_charge": money(0)}
     if invoice_type == DEPOSIT:
-        out["total_due"] = deposit_due(sub)
+        out["total_due"] = deposit_due(sub, values.get("deposit_percent"))
         return out
     due = out["after_tax"] - prev
     if invoice_type == CARD:
@@ -175,7 +195,8 @@ def shown_totals(invoice_type: str, values: dict, lines: Iterable[dict]) -> dict
     t = totals(invoice_type, values, lines)
     if (values.get("status") or "Draft") == "Draft":
         return t
-    for k in ("subtotal", "freight_billed", "cc_charge", "tax_amount", "total_due"):
+    t["tax_amount"] = money(values.get("tax_amount"))          # never worked out again from the rates: only what was stored at issue
+    for k in ("subtotal", "freight_billed", "cc_charge", "total_due"):
         if values.get(k) is not None:
             t[k] = money(values[k])
     t["before_tax"], t["after_tax"] = t["subtotal"] + t["freight_billed"], t["subtotal"] + t["freight_billed"] + t["tax_amount"]
@@ -185,7 +206,10 @@ def shown_totals(invoice_type: str, values: dict, lines: Iterable[dict]) -> dict
 def computed(invoice_type: str, values: dict, lines: Iterable[dict]) -> dict:
     """The four amounts stored on the header at save (Subtotal, FreightBilled, CCCharge, TotalDue)."""
     t = totals(invoice_type, values, lines)
-    return {k: t[k] for k, _ in COMPUTED}
+    out = {k: t[k] for k, _ in COMPUTED}
+    if (values.get("status") or "Draft") != "Draft" and dec(values.get("tax_amount")) is None and t["tax_amount"]:
+        out["tax_amount"] = t["tax_amount"]            # leaving Draft freezes a tax worked out from the rates, so it prints as it was issued
+    return out
 
 
 def job_balance(invoices: Iterable[dict], received) -> dict:
@@ -224,12 +248,14 @@ def _clean_one(kind: str, maxlen: Optional[int], v):
         if kind == "percent" and not (0 <= d <= 1000):
             return None, "Enter a percentage from 0 to 1000"
         return d.quantize(UNIT, rounding=ROUND_HALF_UP), None
+    if kind == "flag":
+        return (v if isinstance(v, bool) else str(v).strip().lower() in ("1", "true", "yes", "on")), None
     if kind == "date":
         d = parse_date(v)
         return (d, None) if d else (None, "Enter a date (YYYY-MM-DD)")
     if kind == "type":
         t = next((t for t in TYPES if t.lower() == str(v).strip().lower()), None)
-        return (t, None) if t else (None, "Choose Deposit, Final or Credit Card")
+        return (t, None) if t else (None, "Choose Deposit, Final, Invoice or Credit Card")
     if kind == "status":
         s = str(v).strip().capitalize()
         return (s, None) if s in STATUSES else (None, "Choose Draft, Issued, Paid or Void")

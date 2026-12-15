@@ -60,7 +60,7 @@ def test_script_uses_the_documented_endpoints_and_never_card_or_bank_data():
     for frag in ("/lookups", "/next-number", "/payments", "/jobs/", "/pdf", "/export?", "/references", "/drafts/deposit", "/drafts/final"):
         assert frag in js, frag
     low = js.lower()
-    for bad in ("card_number", "cvv", "routing", "account_number", "payment_method", "password"):
+    for bad in ("card_number", "cvv", "routing", "account_number", "password"):      # a method NAME (ACH, Check) is not account data
         assert bad not in low, bad
 
 
@@ -124,6 +124,12 @@ CASES = [
     ("Credit Card", {"previous_payments": "500", "cc_percent": "3.5", "cc_fixed": "0"}, [{"qty": "1", "unit_price": "100"}]),
     ("Deposit", {}, [{"qty": "1", "unit_price": "0.05"}]),
     ("Final", {"freight_cost": "1234.5678", "freight_markup": "12.5"}, [{"qty": "7.25", "unit_price": "1999.9999"}]),
+    ("Final", {"tax_state": "6.25", "tax_county": "0.75", "tax_district": "0.5"}, [{"qty": "1", "unit_price": "3500"}]),                  # worked out: 7.5%
+    ("Final", {"tax_state": "6.25", "non_taxable": "500.55", "freight_cost": "24"}, [{"qty": "3", "unit_price": "333.33"}]),             # non-taxable part
+    ("Final", {"tax_state": "7", "tax_amount": "0"}, [{"qty": "1", "unit_price": "100"}]),                                              # typed zero wins
+    ("Invoice", {"tax_county": "0.333", "previous_payments": "10"}, [{"qty": "7", "unit_price": "1.11"}]),
+    ("Deposit", {"deposit_percent": "33.333"}, [{"qty": "1", "unit_price": "1000.01"}]),
+    ("Deposit", {"deposit_percent": "0"}, [{"qty": "1", "unit_price": "1000"}]),
 ]
 
 
@@ -158,3 +164,12 @@ def test_open_invoices_show_their_status_in_red():
     css = (HERE / "static" / "hub.css").read_text(encoding="utf-8")
     assert 'status !== "Paid" && status !== "Void"' in js and '{ "class": "iv-open" }' in js and '" declined"' in js
     assert "td.iv-open { color:var(--bad)" in css
+
+
+def test_the_card_has_the_workbook_sections_the_part_finder_and_the_lines_report():
+    js = _js()
+    for frag in ('"Terms and payment"', '"Shipping"', '"Project specification (printed on the Install Cover)"', "packagesBox(c)", "M.qbBreakup",
+                 "function partPicker", "/api/dashboard/parts?page_size=8", '"/export-lines?format=csv&"', '"Invoice", "Credit Card"'):
+        assert frag in js, frag
+    html = (HERE / "templates" / "dashboard.html").read_text(encoding="utf-8")
+    assert 'id="iv-lines-export"' in html

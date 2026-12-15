@@ -44,9 +44,13 @@ INVOICE_EXTRA = [
     ("Allowed_Payment_Methods", "TEXT(255)"), ("Used_Payment_Method", "TEXT(30)"), ("QB_Invoice_No", "TEXT(50)"), ("QB_Invoice_Date", "DATETIME"),
     ("Shipping_Agent", "TEXT(100)"), ("Shipping_Comp", "TEXT(100)"), ("Shipping_Quote_Amount", "CURRENCY"), ("Ship_Date", "DATETIME"),
     ("BOL_No", "TEXT(50)"), ("Tracking_Number", "TEXT(100)"), ("Send_Auto_Reminder", "YESNO"),
+    # the project specification the Install Cover prints (workbook sheet Basics: Configuration, Finish, Frame, Panel, Sill, Glass, Installed By)
+    ("Spec_Configuration", "TEXT(100)"), ("Spec_Finish", "TEXT(100)"), ("Spec_Frame_Type", "TEXT(100)"), ("Spec_Panel_Type", "TEXT(100)"),
+    ("Spec_Sill_Type", "TEXT(100)"), ("Spec_Glass_Type", "TEXT(100)"), ("Installed_By", "TEXT(100)"),
 ]
 _EXTRA_SQL = ", " + ", ".join(f"[{n}] {t}" for n, t in INVOICE_EXTRA)
-EXTRA_COLUMNS = {"T_Invoices": INVOICE_EXTRA}
+PAYMENT_EXTRA = [("Pay_Method", "TEXT(30)")]       # the payment log's "Check or ACH" column
+EXTRA_COLUMNS = {"T_Invoices": INVOICE_EXTRA, "T_InvoicePayments": PAYMENT_EXTRA}
 TABLES = [
     ("T_Invoices",
      "[ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Inquiry_ID] INTEGER, [InvoiceType] TEXT(20), [Invoice_No] TEXT(50), "
@@ -62,7 +66,7 @@ TABLES = [
      [("idx_T_InvoiceLines_invoice", "[Invoice_ID]")]),
     ("T_InvoicePayments",
      "[ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, [Inquiry_ID] INTEGER NOT NULL, [Invoice_ID] INTEGER, [Pay_Date] DATETIME, "
-     "[Amount] CURRENCY, [Reference] TEXT(255), " + AUDIT,
+     "[Amount] CURRENCY, [Reference] TEXT(255), [Pay_Method] TEXT(30), " + AUDIT,
      [("idx_T_InvoicePayments_job", "[Inquiry_ID]")]),
     # sheet "Shipping Package Details": one row per crate or package of a job. SUB is kept as the workbook has it (its meaning is not written down).
     ("T_ShippingPackages",

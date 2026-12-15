@@ -55,7 +55,8 @@ def test_create_returns_names_totals_and_the_tax_notice_and_the_invoice_is_liste
     assert c["tax_notice"] == "Tax exempt: Illinois Tax Excempt"
     lst = client.get(BASE).json()
     assert lst["total"] == 1 and lst["items"][0]["invoice_no"] == "50720" and lst["missing"] == []
-    assert lst["counts"] == [{"invoice_type": "Deposit", "count": 0}, {"invoice_type": "Final", "count": 1}, {"invoice_type": "Credit Card", "count": 0}]
+    assert lst["counts"] == [{"invoice_type": "Deposit", "count": 0}, {"invoice_type": "Final", "count": 1}, {"invoice_type": "Invoice", "count": 0},
+                            {"invoice_type": "Credit Card", "count": 0}]
 
 
 def test_validation_and_duplicate_number(env):
@@ -187,7 +188,7 @@ def test_the_card_of_an_issued_invoice_shows_the_stored_amounts(env, monkeypatch
     r = client.put(f"{BASE}/{c['id']}", json={"values": {"status": "Issued"}, "expected_modified": c["date_modified"]})
     assert r.status_code == 200, r.text
     stored = r.json()["total_due"]
-    monkeypatch.setattr(rules, "tax_amount", lambda values: rules.money(999))
+    monkeypatch.setattr(rules, "tax_amount", lambda values, sub=None: rules.money(999))
     got = client.get(f"{BASE}/{c['id']}").json()
     assert got["totals"]["total_due"] == stored == got["total_due"]
 
@@ -240,3 +241,16 @@ def test_install_cover_order_date_is_the_jobs_first_payment(env):
     data = client.post(f"{BASE}/1/pdf?kind=cover").content
     text = " ".join(" ".join(pg.extract_text().split()) for pg in pypdf.PdfReader(io.BytesIO(data)).pages)
     assert "ORDER DATE: 11-09-2026" in text
+
+
+def test_the_lines_report_has_one_row_per_line_and_asks_for_narrower_filters_when_too_big(env, monkeypatch):
+    _make()
+    _make(invoice_no="50721", lines=[{"qty": 1, "description": "Sweep 36", "unit_price": 25}])
+    r = client.get(f"{BASE}/export-lines", params={"format": "csv"})
+    assert r.status_code == 200
+    rows = r.text.strip().splitlines()
+    assert len(rows) == 1 + 3 and "Bifold Lever Handle in C2 Finish" in r.text and "Sweep 36" in r.text and "Unit price" in rows[0]
+    assert len(client.get(f"{BASE}/export-lines", params={"format": "csv", "q": "50721"}).text.strip().splitlines()) == 2
+    monkeypatch.setattr(invoice_routes, "MAX_LINE_REPORT_INVOICES", 1)
+    big = client.get(f"{BASE}/export-lines")
+    assert big.status_code == 400 and "narrow the filters" in big.json()["detail"]["message"]

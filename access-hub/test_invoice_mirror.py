@@ -43,6 +43,7 @@ def test_filters_search_sort_paging_and_the_three_type_chips(st):
     assert res["total"] == 3 and [r["id"] for r in res["items"]] == [1]
     assert st.invoice_type_counts(invoice_type="Deposit", customer_q="epic") == [{"invoice_type": "Deposit", "count": 1},
                                                                                   {"invoice_type": "Final", "count": 1},
+                                                                                  {"invoice_type": "Invoice", "count": 0},
                                                                                   {"invoice_type": "Credit Card", "count": 0}]
 
 
@@ -95,6 +96,11 @@ class FakeCur:
 
     def tables(self, table=None, tableType=None):
         return [table] if table in self.have else []
+
+    def columns(self, table=None):          # an upgraded database: every column the Hub reads is there
+        import types
+        import invoice_rules as _r
+        return [types.SimpleNamespace(column_name=c) for c in _r.NEW_COLUMNS + _r.NEW_PAYMENT_COLUMNS]
 
     def execute(self, sql, params=()):
         text = sql + " " + repr(tuple(params))

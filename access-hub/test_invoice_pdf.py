@@ -9,7 +9,7 @@ BILL = {"company": "Epic Glass", "first_name": "Karl", "last_name": "Phillips", 
         "state": "WI", "zip": "53812", "business_phone": "(608) 568-7577", "email": "karl@egcmail.com"}
 CUBA = {"invoice_type": "Final", "invoice_no": "50720", "invoice_date": "2026-11-23T00:00:00", "customer": "Epic Glass", "job": "Cuba City School",
         "job_no": "2026-0715-04", "project_line1": "Cuba City School", "customer_po": "EG-160", "ship_via": "Common Carrier",
-        "freight_terms": "Customer Prepaid and Add", "previous_payments": 31034.21, "tax_state": 6.25, "notes": "Thank you & <goodbye>"}
+        "freight_terms": "Customer Prepaid and Add", "previous_payments": 31034.21, "tax_state": 6.25, "tax_amount": 0, "notes": "Thank you & <goodbye>"}
 LINES = [{"qty": 1, "description": "6-Panel BiFold Opening; Elev. 1"}, {"qty": None, "description": "Lump sum", "unit_price": 61692.42}]
 
 
@@ -183,3 +183,15 @@ def test_labels_use_the_ship_to_when_there_is_one():
     ship = {"company": "Cuba City School District", "address_1": "1 School Rd", "city": "Cuba City", "state": "WI", "zip": "53807"}
     text = _extract(invoice_pdf.build_pdf(CUBA, LINES, {"bill_to": BILL, "ship_to": ship}, CFG, kind="labels", crates=1))[0]
     assert text.count("Cuba City School District") == 4 and "Epic Glass" not in text
+
+
+def test_the_install_cover_prints_the_specification_typed_on_the_invoice():
+    inv = {**CUBA, "spec_configuration": "4-panel <left>", "spec_finish": "Black", "installed_by": "Crew A"}
+    data = invoice_pdf.build_pdf(inv, LINES, {"bill_to": BILL}, CFG, compress=False, kind="cover")
+    assert _has(data, b"4-panel") and _has(data, b"Black") and _has(data, b"Crew A")
+
+
+def test_a_deposit_percent_and_validity_print_on_the_invoice():
+    dep = {**CUBA, "invoice_type": "Deposit", "deposit_percent": 30, "validity": "10 Days", "previous_payments": 0}
+    data = _text(dep)
+    assert _has(data, b"(30% DEPOSIT)") and _has(data, b"Invoice validity 10 Days")
