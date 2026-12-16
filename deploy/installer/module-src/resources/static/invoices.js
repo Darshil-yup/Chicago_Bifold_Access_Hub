@@ -77,7 +77,7 @@
   }
   function notice(msg) { var n = $("iv-notice"); n.textContent = msg || ""; n.hidden = !msg; }
   function dialog(title, message, buttons) {
-    var d = $("iv-dialog"); d.textContent = "";
+    var d = $("iv-dialog"); d.textContent = ""; d.className = "";
     d.appendChild(el("h3", {}, title));
     (Array.isArray(message) ? message : [message]).forEach(function (m) { d.appendChild(el("p", {}, m)); });
     var row = el("div", { "class": "iv-dlg-row" });
@@ -242,6 +242,94 @@
     LINE_KEYS.forEach(function (k) { s[k] = sval(l[k]); });
     return { id: l.id || null, pos: i, start: s, cur: JSON.parse(JSON.stringify(s)), ctl: null };
   }
+  /* ---------- the "i" button: what each field is for ---------- */
+  var HELP = {
+    invoice_type: "Deposit = the first bill, part of the order paid up front. Final = the balance after a deposit. Invoice = a plain bill with no deposit before it (a parts order). Quote = a price offer, not a bill.",
+    invoice_no: "The number the customer sees. It must be unique. \"Suggest number\" fills in the next one.",
+    invoice_date: "The date printed on the invoice. Days open in the Payment log are counted from it.",
+    status: "Pending = nothing paid yet. Paid Partial and Paid in Full follow the payments you record. Void cancels the invoice. Only a Pending invoice that has not been printed can be edited.",
+    ship_via: "How the goods travel (carrier or pickup). Printed on the invoice and the packing slip.",
+    freight_terms: "Who pays the freight and where ownership passes, for example FOB or Freight Prepaid.",
+    product_type: "What is being sold: Parts or Service.",
+    inquiry_id: "The job this invoice bills. Required. The job's payments and packages belong to it.",
+    bill_to_id: "The contact who is billed. Required. Type in the box to search.",
+    ship_to_id: "Where the goods go, if that is not the Bill to contact. Leave empty to use Bill to.",
+    attention: "A person at the customer the invoice is addressed to.",
+    customer_po: "The customer's own purchase order number, if they gave one.",
+    project_line1: "The project name printed under the customer. Line 1 is also used in the PDF file name.",
+    project_line2: "A second line of the project name or address, if needed.",
+    project_line3: "A third line of the project name or address, if needed.",
+    payment_terms: "When payment is due, for example Net 30.",
+    validity: "How long the invoice or quote stays valid, for example 15 Days. Empty prints 15 days.",
+    expiry_date: "The last day the quote or invoice is valid.",
+    allowed_payment_methods: "Tick every way the customer may pay. ACH and Credit Card each add their authorization form after the invoice.",
+    used_payment_method: "How the customer actually pays. Credit Card adds the card charge to the total.",
+    qb_invoice_no: "The number of the matching invoice in QuickBooks.",
+    qb_invoice_date: "The date of that QuickBooks invoice.",
+    auto_reminder: "Whether the customer should get automatic payment reminders. It is saved, but nothing sends reminders yet.",
+    shipping_agent: "The person or agent who handles the shipment.",
+    shipping_company: "The trucking company that carries the goods.",
+    shipping_quote: "The freight price the carrier quoted.",
+    ship_date: "The day the goods ship.",
+    bol_no: "The bill of lading number from the carrier.",
+    tracking_no: "The carrier's tracking number.",
+    spec_configuration: "How the door is laid out, for example 4 panels, 2 left and 2 right. Printed on the Install Cover.",
+    spec_finish: "The finish or color. Printed on the Install Cover.",
+    spec_frame: "The frame type. Printed on the Install Cover.",
+    spec_panel: "The panel type. Printed on the Install Cover.",
+    spec_sill: "The sill type. Printed on the Install Cover.",
+    spec_glass: "The glass type. Printed on the Install Cover.",
+    installed_by: "Who installs it. Printed on the Install Cover.",
+    notes: "Printed on the invoice and searchable in the list. It can still be changed after the invoice is locked.",
+    freight_cost: "What the carrier charges you for freight.",
+    freight_markup: "Percent added to the freight cost before it is billed. Empty uses the Hub setting (15).",
+    tax_state: "State sales tax in percent. State, county and district are added together.",
+    tax_county: "County sales tax in percent.",
+    tax_district: "District sales tax in percent.",
+    tax_amount: "Leave empty and the Hub works the tax out from the rates. Type an amount to override it. The tax is frozen once the invoice is printed or paid.",
+    deposit_percent: "Share of the order billed on a Deposit. Empty means 50.",
+    non_taxable: "The part of the subtotal that carries no sales tax.",
+    previous_payments: "Money already paid, for example the deposit. It is taken off the total on a Final.",
+    cc_percent: "Card fee in percent, added when the customer pays by credit card. Empty uses the Hub setting.",
+    cc_fixed: "A fixed card fee in dollars, added with the percent when paying by card.",
+    line_qty: "How many. Leave it empty and give only a price for a lump sum.",
+    line_description: "What is being sold. Printed on the invoice. Type it, or use Find a part to fill it from the parts list.",
+    line_unit_price: "The price of one. The amount is quantity times price.",
+    line_notes: "Extra text for this line.",
+    pay_date: "The day the money was received.",
+    pay_amount: "How much was received. Never enter card or bank numbers anywhere.",
+    pay_method: "How it was paid (ACH, Check, Cash, Credit Card, Debit Card, Website).",
+    pay_reference: "A check number or a short note to find the payment again. Recording a payment sets this invoice's status."
+  };
+  var HELP_EXTRA = [["Lines", [["line_qty", "Qty"], ["line_description", "Description"], ["line_unit_price", "Unit price"], ["line_notes", "Notes"]]],
+                    ["Payments (on a saved invoice)", [["pay_date", "Payment date"], ["pay_amount", "Payment amount"], ["pay_method", "Payment method"], ["pay_reference", "Payment reference"]]]];
+  var HELP_LABELS = { "Quantity": "line_qty", "Description": "line_description", "Unit price": "line_unit_price", "Notes": "line_notes",
+                      "Payment date": "pay_date", "Payment amount": "pay_amount", "Payment method": "pay_method", "Payment reference": "pay_reference" };
+  function helpKey(t) {
+    var f = t.closest && t.closest(".iv-field");
+    return f && f.getAttribute("data-key") || HELP_LABELS[String(t.getAttribute && t.getAttribute("aria-label") || "").split(",")[0]] || "";
+  }
+  function helpDialog() {
+    var d = $("iv-dialog"), sections = GROUPS.map(function (g) { return [g[0], g[1].map(function (f) { return [f[0], f[1]]; })]; }).concat(HELP_EXTRA), label = {};
+    d.textContent = ""; d.className = "iv-help";
+    sections.forEach(function (s) { s[1].forEach(function (f) { label[f[0]] = f[1]; }); });
+    d.appendChild(el("h3", {}, "About the fields"));
+    if (st.lastKey && HELP[st.lastKey]) {
+      var now = el("div", { "class": "iv-help-now" });
+      now.appendChild(el("strong", {}, "The field you were on: " + label[st.lastKey]));
+      now.appendChild(el("p", {}, HELP[st.lastKey]));
+      d.appendChild(now);
+    }
+    sections.forEach(function (s) {
+      d.appendChild(el("h4", {}, s[0]));
+      var dl = el("dl", {});
+      s[1].forEach(function (f) { dl.appendChild(el("dt", {}, f[1])); dl.appendChild(el("dd", {}, HELP[f[0]] || "")); });
+      d.appendChild(dl);
+    });
+    var row = el("div", { "class": "iv-dlg-row" });
+    row.appendChild(btn("Close", "btn", function () { d.close(); }));
+    d.appendChild(row); d.showModal();
+  }
   function box(title) { var b = el("section", { "class": "iv-box" }); b.appendChild(el("h4", {}, title)); return b; }
   function renderCard(c, errors, draft) {
     var modal = $("iv-modal"), form = {}, locked = !!c.locked;
@@ -251,7 +339,11 @@
     if (c.invoice_type) h.appendChild(el("span", { "class": "schip synced" }, c.invoice_type));
     if (c.id && c.status) h.appendChild(el("span", { "class": "schip" + (c.status === "Void" ? " discarded" : isOpen(c.status) && c.invoice_type !== "Quote" ? " declined" : "") }, c.status));
     head.appendChild(h);
-    var x = btn("Close", "btn modal-x", requestClose); x.setAttribute("aria-label", "Close"); x.textContent = "×"; head.appendChild(x);
+    var x = btn("Close", "btn modal-x", requestClose); x.setAttribute("aria-label", "Close"); x.textContent = "×";
+    var info = btn("i", "btn modal-x ghost iv-info", helpDialog); info.setAttribute("aria-label", "About the fields"); info.title = "About the fields";
+    var acts = el("div", { "class": "iv-head-acts" }); acts.appendChild(info); acts.appendChild(x); head.appendChild(acts);
+    if (!modal._help) { modal._help = true; modal.addEventListener("focusin", function (e) { var k = helpKey(e.target); if (k) st.lastKey = k; }); }
+    st.lastKey = "";
     modal.appendChild(head);
     var body = el("div", { "class": "m-body m-body--card" });
     if (locked) body.appendChild(el("p", { "class": "iv-note", role: "note" }, "This invoice " + (c.status === "Pending" ? "has been printed for the customer" : "is " + String(c.status).toLowerCase()) +
@@ -303,7 +395,7 @@
     var q = el("input", { type: "text", "class": "ctl", id: id + "-q", role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false",
                           "aria-controls": id + "-list", autocomplete: "off", placeholder: "Search..." });
     var list = el("ul", { "class": "iv-combo-list", id: id + "-list", role: "listbox", hidden: "" });
-    function label() { var o = sel.options[sel.selectedIndex]; return o ? o.text : ""; }
+    function label() { var o = sel.options[sel.selectedIndex]; return o && o.value !== "" ? o.text : ""; }
     function mark() {
       [].forEach.call(list.children, function (li, i) { li.classList.toggle("active", i === act); });
       var li = list.children[act];
@@ -326,6 +418,7 @@
     function open() { list.hidden = false; q.setAttribute("aria-expanded", "true"); render(); }
     function close() { list.hidden = true; q.setAttribute("aria-expanded", "false"); typed = false; q.value = label(); }
     function pick(o) { sel.value = o.value; sel.dispatchEvent(new Event("change", { bubbles: true })); close(); }
+    list.addEventListener("mousedown", function (e) { e.preventDefault(); });      // grabbing the scroll bar must not take focus away and close the list
     q.addEventListener("focus", function () { q.select(); open(); });
     q.addEventListener("click", function () { if (list.hidden) open(); });
     q.addEventListener("input", function () { typed = true; open(); });
@@ -345,7 +438,7 @@
     sel.parentNode.insertBefore(box, sel); box.appendChild(q); box.appendChild(list);
   }
   function fieldEl(c, f, errs, draft, form, locked) {
-    var key = f[0], kind = f[2] || "text", id = "iv-f-" + key, wrap = el("div", { "class": "iv-field" + (kind === "area" ? " wide" : "") });
+    var key = f[0], kind = f[2] || "text", id = "iv-f-" + key, wrap = el("div", { "class": "iv-field" + (kind === "area" ? " wide" : ""), "data-key": key });
     var start = kind === "date" ? day(c[key]) : sval(c[key]), val = draft && draft[key] != null ? draft[key] : start, input;
     if (!c.id) start = "";                       // a new invoice (or a prefilled draft) sends every value it has
     wrap.appendChild(el("label", { "for": id }, f[1]));
@@ -391,6 +484,8 @@
     input.dataset.start = start; input.dataset.kind = kind;
     if (f[3]) wrap.dataset.only = f[3];
     if (locked && key !== "status" && key !== "notes") input.disabled = true;
+    if (input.tagName === "SELECT" && input.options.length && input.options[0].value === "" && (LISTS[kind] || PICKS[kind] || kind === "flag"))
+      input.options[0].text = kind === "flag" ? "(not set)" : key === "inquiry_id" || key === "bill_to_id" ? "Choose..." : "(none)";     // empty = nothing chosen
     form[key] = input;
     input.addEventListener("input", function () { if (key === "invoice_type" || key === "used_payment_method") showTypeFields(); updateTotals(); });
     input.addEventListener("change", function () { if (key === "invoice_type" || key === "used_payment_method") showTypeFields(); updateTotals(); });

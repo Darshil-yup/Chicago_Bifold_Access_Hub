@@ -184,4 +184,9 @@ def test_the_card_can_reopen_a_printed_invoice_and_a_payment_always_names_its_in
     assert "datalist" not in js.split("function partPicker")[0] and "function grow" in js and 'rows: "2"' not in js     # pick lists are drop-downs; line text cells grow
     assert js.index('"Notes") body.appendChild(linesBox') > 0 and js.index('["Notes", [["notes"') < js.index('["Amounts", [')          # header, notes, lines, then the money
     assert "function searchable" in js and "> 15) searchable(input)" in js and "#iv-modal .iv-combo-list" in (HERE / "static" / "hub.css").read_text(encoding="utf-8")
+    assert "function helpDialog" in js and '"About the fields"' in js and "list.addEventListener(\"mousedown\"" in js and '"(none)"' in js
+    import re as _re
+    keys = set(_re.findall(r"\[\"([a-z_0-9]+)\", \"[^\"]+\"(?:, \"[a-z_]+\")*(?:, \"[a-z]+\")?\]", js.split("var GROUPS")[1].split("var LISTS")[0]))
+    helped = set(_re.findall(r"^    ([a-z_0-9]+): \"", js.split("var HELP = {")[1].split("};")[0], _re.M))
+    assert keys and keys <= helped, sorted(keys - helped)                                   # every field on the card has its help text
     assert "iv-pay-mine" not in js and "invoice_id: c.id" in js
