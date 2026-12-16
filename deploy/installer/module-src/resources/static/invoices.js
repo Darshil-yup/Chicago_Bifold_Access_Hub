@@ -14,11 +14,6 @@
     ["Customer and job", [["inquiry_id", "Job", "jobs"], ["bill_to_id", "Bill to", "contacts"], ["ship_to_id", "Ship to (blank = bill to)", "contacts"],
                           ["attention", "Attention"], ["customer_po", "Customer PO"], ["project_line1", "Project (line 1)"],
                           ["project_line2", "Project (line 2)"], ["project_line3", "Project (line 3)"]]],
-    ["Amounts", [["freight_cost", "Freight cost", "money"], ["freight_markup", "Freight mark-up %", "money"], ["tax_state", "State tax %", "money"],
-                 ["tax_county", "County tax %", "money"], ["tax_district", "District tax %", "money"],
-                 ["tax_amount", "Sales tax amount (blank = worked out from the rates)", "money"], ["deposit_percent", "Deposit % (blank = 50)", "money", "deposit"],
-                 ["non_taxable", "Non-taxable amount", "money"], ["previous_payments", "Previous payments", "money", "final"],
-                 ["cc_percent", "Card fee %", "money", "card"], ["cc_fixed", "Card fixed fee", "money", "card"]]],
     ["Terms and payment", [["payment_terms", "Payment terms", "payment_terms"], ["validity", "Validity (e.g. 15 Days)"], ["expiry_date", "Expiry date", "date"],
                            ["allowed_payment_methods", "Allowed payment methods", "multi"], ["used_payment_method", "Used payment method", "payment_methods"],
                            ["qb_invoice_no", "QuickBooks invoice no."], ["qb_invoice_date", "QuickBooks invoice date", "date"],
@@ -27,7 +22,12 @@
                   ["ship_date", "Ship date", "date"], ["bol_no", "BOL no."], ["tracking_no", "Tracking no."]]],
     ["Project specification (printed on the Install Cover)", [["spec_configuration", "Configuration"], ["spec_finish", "Finish"], ["spec_frame", "Frame type"],
                   ["spec_panel", "Panel type"], ["spec_sill", "Sill type"], ["spec_glass", "Glass type"], ["installed_by", "Installed by"]]],
-    ["Notes", [["notes", "Notes (printed)", "area"]]]
+    ["Notes", [["notes", "Notes (printed)", "area"]]],
+    ["Amounts", [["freight_cost", "Freight cost", "money"], ["freight_markup", "Freight mark-up %", "money"], ["tax_state", "State tax %", "money"],
+                 ["tax_county", "County tax %", "money"], ["tax_district", "District tax %", "money"],
+                 ["tax_amount", "Sales tax amount (blank = worked out from the rates)", "money"], ["deposit_percent", "Deposit % (blank = 50)", "money", "deposit"],
+                 ["non_taxable", "Non-taxable amount", "money"], ["previous_payments", "Previous payments", "money", "final"],
+                 ["cc_percent", "Card fee %", "money", "card"], ["cc_fixed", "Card fixed fee", "money", "card"]]]
   ];
   var LISTS = { jobs: 1, contacts: 1 };
   var PICKS = { ship_vias: 1, ship_terms: 1, product_types: 1, payment_methods: 1, payment_terms: 1 };   /* a typed box with suggestions: a value not in the list is still allowed */
@@ -226,7 +226,7 @@
     $("iv-modal-bg").classList.add("open"); st.form = null;
     modal.textContent = ""; modal.appendChild(el("p", { "class": "iv-loading", role: "status" }, id ? "Loading..." : "New invoice"));
     modal.focus();
-    var blank = { invoice_type: "Final", status: "Draft", invoice_date: today(), ship_via: "Will-Call",
+    var blank = { invoice_type: "Final", status: "Pending", invoice_date: today(), ship_via: "Will-Call",
                   freight_markup: st.look && st.look.settings ? st.look.settings.freight_markup : 15, lines: [] };
     (id ? api("GET", API + "/" + id) : Promise.resolve(draft || blank)).then(function (c) {
       if (seq !== st.seq) return;
@@ -262,7 +262,7 @@
       bx.appendChild(grid);
       if (g[0] === "Amounts" && c.tax_notice) bx.appendChild(el("p", { "class": "iv-note" }, c.tax_notice + " (information only: the tax amount is typed)."));
       body.appendChild(bx);
-      if (g[0] === "Customer and job") body.appendChild(linesBox(errors, locked));
+      if (g[0] === "Notes") body.appendChild(linesBox(errors, locked));
       if (g[0] === "Amounts") { st.totalsEl = el("div", { "class": "iv-totals", "aria-live": "polite" }); bx.appendChild(st.totalsEl); }
     });
     if (c.id && c.inquiry_id) body.appendChild(paymentsBox(c));
@@ -296,25 +296,66 @@
     var first = modal.querySelector(".m-body input:not([disabled]), .m-body select:not([disabled]), .m-body textarea:not([disabled])");
     (first || focusables()[0] || modal).focus();
   }
+  /* A list of more than 15 choices gets a search box: type to narrow it, pick with the mouse or Enter. The select behind it keeps the
+     value (so saving, the unsaved-changes check and the totals work as before) and fires its change event when a choice is made. */
+  function searchable(sel) {
+    var id = sel.id, opts = [].slice.call(sel.options), box = el("div", { "class": "iv-combo" }), shown = [], act = 0, typed = false;
+    var q = el("input", { type: "text", "class": "ctl", id: id + "-q", role: "combobox", "aria-autocomplete": "list", "aria-expanded": "false",
+                          "aria-controls": id + "-list", autocomplete: "off", placeholder: "Search..." });
+    var list = el("ul", { "class": "iv-combo-list", id: id + "-list", role: "listbox", hidden: "" });
+    function label() { var o = sel.options[sel.selectedIndex]; return o ? o.text : ""; }
+    function mark() {
+      [].forEach.call(list.children, function (li, i) { li.classList.toggle("active", i === act); });
+      var li = list.children[act];
+      if (li && li.id) { q.setAttribute("aria-activedescendant", li.id); li.scrollIntoView({ block: "nearest" }); }
+    }
+    function render() {
+      var t = q.value.trim().toLowerCase();
+      shown = opts.filter(function (o) { return !typed || !t || (o.value !== "" && o.text.toLowerCase().indexOf(t) >= 0); });
+      list.textContent = "";
+      act = 0;
+      shown.forEach(function (o, i) {
+        var li = el("li", { role: "option", id: id + "-o" + i, "aria-selected": String(o.value === sel.value) }, o.value === "" ? "(none)" : o.text);
+        li.addEventListener("mousedown", function (e) { e.preventDefault(); pick(o); });
+        if (!typed && o.value === sel.value) act = i;
+        list.appendChild(li);
+      });
+      if (!shown.length) list.appendChild(el("li", { "class": "iv-combo-none", role: "presentation" }, "No match"));
+      mark();
+    }
+    function open() { list.hidden = false; q.setAttribute("aria-expanded", "true"); render(); }
+    function close() { list.hidden = true; q.setAttribute("aria-expanded", "false"); typed = false; q.value = label(); }
+    function pick(o) { sel.value = o.value; sel.dispatchEvent(new Event("change", { bubbles: true })); close(); }
+    q.addEventListener("focus", function () { q.select(); open(); });
+    q.addEventListener("click", function () { if (list.hidden) open(); });
+    q.addEventListener("input", function () { typed = true; open(); });
+    q.addEventListener("blur", close);
+    q.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (list.hidden) { open(); return; }
+        if (shown.length) { act = (act + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length; mark(); }
+      } else if (e.key === "Enter") {
+        if (!list.hidden) { e.preventDefault(); if (shown[act]) pick(shown[act]); }
+      } else if (e.key === "Escape" && !list.hidden) { e.stopPropagation(); close(); }
+    });
+    ["aria-invalid", "aria-describedby"].forEach(function (a) { if (sel.hasAttribute(a)) q.setAttribute(a, sel.getAttribute(a)); });
+    var lab = sel.parentNode.querySelector("label"); if (lab) lab.setAttribute("for", id + "-q");
+    sel.style.display = "none"; q.value = label();
+    sel.parentNode.insertBefore(box, sel); box.appendChild(q); box.appendChild(list);
+  }
   function fieldEl(c, f, errs, draft, form, locked) {
     var key = f[0], kind = f[2] || "text", id = "iv-f-" + key, wrap = el("div", { "class": "iv-field" + (kind === "area" ? " wide" : "") });
     var start = kind === "date" ? day(c[key]) : sval(c[key]), val = draft && draft[key] != null ? draft[key] : start, input;
     if (!c.id) start = "";                       // a new invoice (or a prefilled draft) sends every value it has
     wrap.appendChild(el("label", { "for": id }, f[1]));
     if (LISTS[kind]) { input = el("select", { id: id, "class": "ctl" }); optionsFor(input, kind, val, c[ENRICHED[key]]); }
-    else if (PICKS[kind]) {
-      input = el("input", { id: id, "class": "ctl", type: "text", list: id + "-list" }); input.value = val;
-      var dl = el("datalist", { id: id + "-list" });
-      pickList(kind).forEach(function (o) { dl.appendChild(el("option", { value: o.name })); });
-      wrap.appendChild(dl);
-      /* A browser only suggests entries that match what is typed, so a box holding "Will-Call" would offer nothing else.
-         Clear it while it has focus and put the value back if nothing was typed. */
-      var keep = null;
-      var restore = function () { if (keep !== null && input.value === "") input.value = keep; keep = null; };
-      input.addEventListener("focus", function () { if (input.value !== "" && !input.disabled) { keep = input.value; input.value = ""; } });
-      input.addEventListener("input", function () { keep = null; });
-      input.addEventListener("blur", restore);
-      input.addEventListener("keydown", function (e) { if (e.key === "Escape") restore(); });
+    else if (PICKS[kind]) {                          // a list from Access as a drop-down like the others; a saved value that left the list stays
+      input = el("select", { id: id, "class": "ctl" }); input.appendChild(el("option", { value: "" }, ""));
+      var names = pickList(kind).map(function (o) { return o.name; });
+      if (val !== "" && names.indexOf(val) < 0) names.push(val);
+      names.forEach(function (nm) { input.appendChild(el("option", { value: nm }, nm)); });
+      input.value = val;
     }
     else if (kind === "type") { input = el("select", { id: id, "class": "ctl" }); choices(input, TYPES, val); }
     else if (kind === "status") {
@@ -361,6 +402,7 @@
     } else wrap.appendChild(input);
     if (errs && errs[key]) input.setAttribute("aria-invalid", "true");
     input.setAttribute("aria-describedby", errBox.id);
+    if (input.tagName === "SELECT" && !input.disabled && [].filter.call(input.options, function (o) { return o.value !== ""; }).length > 15) searchable(input);
     wrap.appendChild(errBox);
     return wrap;
   }
@@ -405,8 +447,11 @@
       var tr = el("tr", {}); tr.appendChild(el("td", { colspan: "7", "class": "iv-lbl" }, "No lines yet.")); body.appendChild(tr);
     }
     st.lines.forEach(function (ln, i) { body.appendChild(lineRow(ln, i)); });
+    st.lines.forEach(function (ln) { if (ln.ctl) { grow(ln.ctl.description); grow(ln.ctl.notes); } });
     updateTotals();
   }
+  function grow(t) { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }   // a text cell is as tall as what is typed in it
+  function growCell(t) { t.setAttribute("rows", "1"); t.addEventListener("input", function () { grow(t); }); return t; }
   function cellInput(type, val, label) { var n = el("input", { type: type, "class": "ctl", "aria-label": label }); n.value = val; return n; }
   /* Find a part in the parts list and fill the line from it (its description and, when the person may see prices, its sales price). The
      lines stay free text: nothing links the invoice to the part. A person without the Parts page simply gets no suggestions. */
@@ -450,13 +495,13 @@
     }
     tr.appendChild(el("td", { "class": "rs" }, String(n)));
     ctl.qty = cellInput("number", c.qty, "Quantity, line " + n); ctl.qty.setAttribute("step", "any"); cell(ctl.qty, "qty", "iv-num");
-    ctl.description = el("textarea", { "class": "ctl", rows: "2", "aria-label": "Description, line " + n }); ctl.description.value = c.description;
+    ctl.description = growCell(el("textarea", { "class": "ctl", "aria-label": "Description, line " + n })); ctl.description.value = c.description;
     cell(ctl.description, "description");
     partPicker(ln, n, tr.lastChild);
     ctl.unit_price = cellInput("number", c.unit_price, "Unit price, line " + n); ctl.unit_price.setAttribute("step", "any");
     cell(ctl.unit_price, "unit_price", "iv-num");
     ln.ext = el("td", { "class": "iv-num" }); tr.appendChild(ln.ext);
-    ctl.notes = cellInput("text", c.notes, "Notes, line " + n); cell(ctl.notes, "notes");
+    ctl.notes = growCell(el("textarea", { "class": "ctl", "aria-label": "Notes, line " + n })); ctl.notes.value = c.notes; cell(ctl.notes, "notes");
     var acts = el("td", { "class": "iv-lineacts" });
     if (!st.ro) {
       var up = btn("Up", "btn sm ghost", function () { move(i, -1); }), down = btn("Down", "btn sm ghost", function () { move(i, 1); });

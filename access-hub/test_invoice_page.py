@@ -180,4 +180,8 @@ def test_the_card_has_the_workbook_sections_the_part_finder_and_the_lines_report
 def test_the_card_can_reopen_a_printed_invoice_and_a_payment_always_names_its_invoice():
     js = (HERE / "static" / "invoices.js").read_text(encoding="utf-8")
     assert "Reopen to edit" in js and "function reopen" in js and 'issued_on: ""' in js and "Set it back to Draft" not in js
+    assert 'status: "Pending"' in js and 'status: "Draft"' not in js                                  # a new invoice starts Pending
+    assert "datalist" not in js.split("function partPicker")[0] and "function grow" in js and 'rows: "2"' not in js     # pick lists are drop-downs; line text cells grow
+    assert js.index('"Notes") body.appendChild(linesBox') > 0 and js.index('["Notes", [["notes"') < js.index('["Amounts", [')          # header, notes, lines, then the money
+    assert "function searchable" in js and "> 15) searchable(input)" in js and "#iv-modal .iv-combo-list" in (HERE / "static" / "hub.css").read_text(encoding="utf-8")
     assert "iv-pay-mine" not in js and "invoice_id: c.id" in js
