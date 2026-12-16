@@ -13,6 +13,8 @@ Brings the client's `DBMS_be.accdb` up to what the Hub needs. **Read this first.
 
 ## How to run
 
+**Automatic:** `AccessHub-Manager.exe` > **Update now** runs this same upgrade while the Hub is stopped (it previews first, makes a backup only when something is missing, and rolls the whole update back if the database cannot be upgraded). The steps below are for running it by hand.
+
 1. Close Access on every PC and stop the Hub.
 2. Double-click `upgrade_database.bat`, enter the path to `DBMS_be.accdb`.
 3. Choose **1 (Preview)** first. It changes nothing and lists what would change.

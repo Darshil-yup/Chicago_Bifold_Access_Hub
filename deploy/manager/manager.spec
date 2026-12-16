@@ -13,7 +13,7 @@ a = Analysis(
     pathex=[str(MGR), str(ROOT / "deploy" / "installer"), str(ROOT / "deploy" / "database-changes"), str(ROOT / "access-hub"), str(ROOT)],
     datas=[(str(MGR / "hub_manager" / "ui"), "hub_manager/ui")],
     hiddenimports=["pyodbc", "webview", "webview.platforms.edgechromium", "hub_update.orchestrator", "hub_update.service", "hub_update.paths", "hub_update.version",
-                   "merge_databases", "merge_history", "sync_writer", "resolvers", "config", "Timesheet.weeks", "Timesheet.import_workbook", "openpyxl", "tkinter"],
+                   "merge_databases", "merge_history", "upgrade_database", "timeoff_seed_data", "add_invoice_tables_to_access", "sync_writer", "resolvers", "config", "Timesheet.weeks", "Timesheet.import_workbook", "openpyxl", "tkinter"],
     excludes=[],
 )
 pyz = PYZ(a.pure)

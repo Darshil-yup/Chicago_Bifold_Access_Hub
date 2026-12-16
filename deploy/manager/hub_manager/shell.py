@@ -89,7 +89,7 @@ def parse_args(argv):
 
 def selftest() -> int:
     result = {"version": __version__, "ui_assets": all((ui_folder() / n).is_file() for n in ("index.html", "app.css", "app.js", "logo.png"))}
-    for key, mod in (("hub_update", "hub_update.orchestrator"), ("merge_engine", "merge_databases"), ("pyodbc", "pyodbc"), ("webview", "webview")):
+    for key, mod in (("hub_update", "hub_update.orchestrator"), ("merge_engine", "merge_databases"), ("db_upgrade", "upgrade_database"), ("pyodbc", "pyodbc"), ("webview", "webview")):
         try:
             __import__(mod)
             result[key] = True
@@ -104,7 +104,7 @@ def selftest() -> int:
         result["tkinter_error"] = str(e)
     result["webview2"] = webview2_installed()
     print(json.dumps(result))
-    return 0 if all(result[k] for k in ("ui_assets", "hub_update", "merge_engine")) else 1
+    return 0 if all(result[k] for k in ("ui_assets", "hub_update", "merge_engine", "db_upgrade")) else 1
 
 
 def _should_allow_retry(result) -> bool:

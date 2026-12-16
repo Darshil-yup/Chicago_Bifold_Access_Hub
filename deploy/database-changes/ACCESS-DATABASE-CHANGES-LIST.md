@@ -58,6 +58,20 @@ hours worked for the six people in the tracker, and earlier-service years where 
 
 Times in the follow-up and outbox tables are **UTC** (Chicago time plus 5 or 6 hours).
 
+## C2. Invoices (the Invoices page)
+
+All of it is added by the upgrade tool (step 6l). Nothing that is already there is changed, and the client's own Access holds no invoice data before this.
+
+| Table | Holds |
+|---|---|
+| `T_Invoices` | one row per invoice, deposit, final, invoice or quote: job, number, date, bill-to, ship-to, amounts (all CURRENCY, exact to four decimals), tax, freight, credit card charge, **Status** (`Pending`, `Paid Partial`, `Paid in Full`, `Void`), product type, payment terms, deposit percent, validity and expiry, allowed and used payment methods, QuickBooks number and date, shipping agent, trucking company, quoted freight, ship date, BOL, tracking, automatic reminder, the project specification (`Spec_*`, `Installed_By`) and **`Issued_On`** (the day the PDF was made; an invoice with a date there is locked until it is reopened on the card) |
+| `T_InvoiceLines` | the lines of each invoice: item number, quantity, description, unit price, amount, notes |
+| `T_InvoicePayments` | payments received: job, **invoice**, date, amount, reference, **`Pay_Method`** (never a card or bank number) |
+| `T_ShippingPackages` | the crates and packages of a job: type, size, weight, density, freight class, NMFC number |
+| `T_Invoice_ShipVia`, `T_Invoice_ShipTerms`, `T_Invoice_PaymentMethod`, `T_Invoice_ProductType`, `T_Shipping_PackageType` | the pick lists on the invoice card, seeded once from the Invoice Table Format workbook; edit them in Access afterwards |
+
+Also: the freight terms of the workbook (FOBO, FOBD, FP, FC, TPB) are added to `T_Freight_Terms` when they are missing; the folder row `Invoice Documents` is added to `T_Directory`; the invoice settings (card fee, freight mark-up, number suggestion, company header) are added to `T_Hub_Settings`. Invoices saved by an earlier build as Draft, Issued or Paid are rewritten as Pending, Pending and Paid in Full.
+
 ## D. Version marker
 
 `T_HubSchema` (created if missing) gets one row per applied version; the last row is `11`.
@@ -79,6 +93,10 @@ Times in the follow-up and outbox tables are **UTC** (Chicago time plus 5 or 6 h
 - `T_TimeSheetServiceItems`: if the worker pick list offers a service item that this table lacks (for example `Training`), the Hub adds it (Type FAB / OHD / ADM / TOF) on its next refresh and files the weeks that were waiting on it. Nothing in the table is ever renamed or removed.
 
 ## F. How to apply it on the live database
+
+**With the update (automatic).** `AccessHub-Manager.exe`, **Update now**, does this by itself: it stops the Hub, previews the database, and if anything is missing it makes a backup next to the database, applies the changes, verifies them, then starts the Hub. If someone still has Access open, or anything fails, the database is put back as it was, the update is rolled back, and the window says why. Close Access on every PC before you press **Update now**. (`Apply-Update.bat` copies the files only; it does not upgrade the database.)
+
+**By hand** (only if the Manager cannot reach the database):
 
 1. Tell everyone to close the database (front-end `DBMS.accdb` too) and stop the Hub service. Check no one has `DBMS_be.accdb` open.
 2. Run `upgrade_database.bat` from this folder and type the path to `DBMS_be.accdb`. Choose **1** first to preview the changes without making any, then run it again and choose **2** to apply them.

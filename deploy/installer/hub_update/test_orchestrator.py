@@ -194,3 +194,17 @@ def test_progress_reports_a_rejected_package(tmp_path):
 
 def test_apply_module_without_progress_still_works(tmp_path):
     lay = _install(tmp_path); assert apply_module(_webroot_pkg(tmp_path), lay, hooks=_hooks()).ok
+
+def test_before_start_runs_with_the_hub_stopped_and_a_failure_rolls_the_update_back(tmp_path):
+    seen = []
+    lay = _install(tmp_path); pkg = _webroot_pkg(tmp_path)
+    hooks = _hooks(); hooks.stop = lambda *a, **k: seen.append("stop"); hooks.start = lambda *a, **k: seen.append("start")
+    events = []
+    res = apply_module(pkg, lay, hooks=hooks, progress=lambda s, st, d="": events.append((s, st)), before_start=lambda: seen.append("db") or "note")
+    assert res.ok and seen == ["stop", "db", "start"] and ("database", "ok") in events          # between stop and start
+
+    lay2 = _install(tmp_path / "b", "1.0.0") if (tmp_path / "b").mkdir() is None else None
+    def boom(): raise RuntimeError("Access is open on another PC")
+    res = apply_module(_webroot_pkg(tmp_path / "b"), lay2, hooks=_hooks(), before_start=boom)
+    assert not res.ok and res.rolled_back and "Access is open" in res.message
+    assert (lay2.webroot / "index.html").read_text(encoding="utf-8") == "OLD"

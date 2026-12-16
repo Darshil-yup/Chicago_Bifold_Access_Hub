@@ -1,6 +1,6 @@
 (function () {
   "use strict";
-  var STEPS = [["verify", "Check the update file"], ["backup", "Make a backup"], ["stop", "Stop the Hub"], ["apply", "Copy the new files"], ["migrate", "Update the data"], ["start", "Start the Hub"], ["health", "Check the Hub is healthy"]];
+  var STEPS = [["verify", "Check the update file"], ["backup", "Make a backup"], ["stop", "Stop the Hub"], ["apply", "Copy the new files"], ["migrate", "Update the data"], ["database", "Update the Access database"], ["start", "Start the Hub"], ["health", "Check the Hub is healthy"]];
   var $ = function (id) { return document.getElementById(id); };
   var state = {}, details = "";
 
@@ -82,7 +82,7 @@
     if (e.final) {
       var r = e.result; $("upd-steps").hidden = false; $("upd-result").hidden = false;
       $("upd-result").className = "card result " + (r.ok ? "ok" : "bad");
-      $("upd-result").innerHTML = "<h2>" + (r.ok ? "Update complete" : (r.rolled_back ? "The update failed and the previous version was restored" : "The update did not complete")) + "</h2>" + esc(r.message) + (r.log ? "<div class='hint'>Log: " + esc(r.log) + "</div>" : "");
+      $("upd-result").innerHTML = "<h2>" + (r.ok ? "Update complete" : (r.rolled_back ? "The update failed and the previous version was restored" : "The update did not complete")) + "</h2>" + esc(r.message) + (r.database ? "<div class='hint'>" + esc(r.database) + "</div>" : "") + (r.log ? "<div class='hint'>Log: " + esc(r.log) + "</div>" : "");
       details = r.message + "\n" + (r.log || "") + "\n" + details; $("upd-copy").hidden = false; $("upd-dash").hidden = !r.ok; $("upd-go").disabled = r.ok;
       if (r.ok) $("upd-bar").style.width = "100%"; return;
     }

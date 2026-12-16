@@ -9,7 +9,7 @@ import traceback
 from pathlib import Path
 from typing import Callable, Optional
 
-from hub_manager import envfile, merge_ctl, paths, update_ctl
+from hub_manager import db_ctl, envfile, merge_ctl, paths, update_ctl
 
 
 def _safe(fn):
@@ -91,7 +91,10 @@ class Api:
                 self._emit({"type": "update", **e})
             try:
                 try:
-                    result = update_ctl.run_update(pkg, self._layout, ev)
+                    notes: list = []
+                    result = update_ctl.run_update(pkg, self._layout, ev, before_start=lambda: notes.append(db_ctl.upgrade(self._layout)) or notes[-1])
+                    if notes:
+                        result["database"] = notes[-1]
                 except Exception as e:  # noqa: BLE001
                     result = {"ok": False, "message": str(e), "rolled_back": False, "from": "", "to": "", "log": str(self._layout.history_log)}
                 self._emit({"type": "update", "final": True, "result": result})

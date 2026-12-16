@@ -100,7 +100,9 @@ def _log(layout: InstallLayout, line: str) -> None:
 def apply_module(package_path: Path, layout: InstallLayout,
                  service_name: str = "ChicagoAccessHub",
                  health_url: str = "http://localhost:8000/health",
-                 health_timeout: float = 30.0, hooks=None, progress=None) -> UpdateResult:
+                 health_timeout: float = 30.0, hooks=None, progress=None, before_start=None) -> UpdateResult:
+    """before_start: optional function run while the Hub is stopped, after the files and migrations and before the restart (the Manager upgrades
+    the Access database there). It returns a note for the window; if it raises, the update is rolled back."""
     hooks = hooks or _default_hooks()
 
     def emit(step: str, state: str, detail: str = "") -> None:
@@ -157,6 +159,14 @@ def apply_module(package_path: Path, layout: InstallLayout,
                 applied = hooks.run_migrations(pkg_dir / "payload" / "migrations",
                                                ledger, _db_paths(layout))
                 emit("migrate", "ok")
+            if before_start is not None:
+                emit("database", "running")
+                try:
+                    note = before_start()
+                except Exception as exc:
+                    emit("database", "error", str(exc))
+                    raise
+                emit("database", "ok", note or "")
             # 6. restart + health
             emit("start", "running")
             hooks.start(nssm, service_name)

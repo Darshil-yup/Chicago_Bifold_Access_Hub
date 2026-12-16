@@ -139,6 +139,17 @@ tracker and are imported with the type left empty). The imported history is mark
 
 ---
 
+## 7. Invoices (the Invoices page)
+
+New tables, nothing of yours is touched. Run `upgrade_database.bat` (or let the Manager's **Update now** do it) rather than typing these by hand; the full column list is in `manual_changes.sql`, section 9.
+
+- `T_Invoices`: one row per invoice, deposit, final, invoice or quote. Status is `Pending`, `Paid Partial`, `Paid in Full` or `Void`. `Issued_On` is the day the PDF was made: an invoice with a date there is locked until it is reopened on the card.
+- `T_InvoiceLines`: the lines of each invoice.
+- `T_InvoicePayments`: payments received, tied to an invoice, with the payment method (never a card or bank number).
+- `T_ShippingPackages`: the crates and packages of a job, with freight class and NMFC number.
+- Pick lists `T_Invoice_ShipVia`, `T_Invoice_ShipTerms`, `T_Invoice_PaymentMethod`, `T_Invoice_ProductType`, `T_Shipping_PackageType`: filled once from your Invoice Table Format workbook; you can edit them in Access.
+- `T_Freight_Terms` gets FOBO, FOBD, FP, FC and TPB if they are missing, `T_Directory` gets the `Invoice Documents` folder, and `T_Hub_Settings` gets the invoice settings (card fee, freight mark-up, company header).
+
 ## What the Hub will write from now on
 
 The Hub writes timesheets and clock punches into Access as they happen. Please do not delete or restructure these tables:
@@ -152,5 +163,7 @@ Notes on how the Hub uses them:
 - If a job or a service item used on a timesheet does not exist yet, the Hub adds it automatically (as a Job-Location contact or a service item).
 
 ## Easier option
+
+With the update itself, nothing has to be run by hand: `AccessHub-Manager.exe` > **Update now** stops the Hub, upgrades the database (backup first, put back if anything fails) and starts the Hub again. Close Access on every PC first.
 
 If you would rather not run these yourself, send us the current `DBMS_be.accdb`. We apply all of the above to a copy and return it ready to use, with your data unchanged.

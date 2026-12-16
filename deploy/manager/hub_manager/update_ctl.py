@@ -86,9 +86,10 @@ def stage_package(pkg: Path, dest_dir: Path) -> Path:
     return out
 
 
-def run_update(pkg: Path, layout, emit: Callable[[dict], None], apply=None) -> dict:
+def run_update(pkg: Path, layout, emit: Callable[[dict], None], apply=None, before_start=None) -> dict:
     if apply is None:
         from hub_update.orchestrator import apply_module as apply
-    res = apply(pkg, layout, progress=lambda step, state, detail="": emit({"step": step, "state": state, "detail": detail}))
+    extra = {} if before_start is None else {"before_start": before_start}
+    res = apply(pkg, layout, progress=lambda step, state, detail="": emit({"step": step, "state": state, "detail": detail}), **extra)
     return {"ok": res.ok, "from": res.from_version, "to": res.to_version, "message": res.message,
             "rolled_back": res.rolled_back, "log": str(layout.history_log)}

@@ -66,7 +66,7 @@ def test_update_as_admin_runs_in_a_thread_and_emits_events(tmp_path, monkeypatch
     events, done = [], threading.Event()
     api = _api(tmp_path, emitted=events)
     monkeypatch.setattr("hub_manager.update_ctl.run_update",
-                        lambda pkg, layout, emit, apply=None: (emit({"step": "verify", "state": "ok", "detail": ""}), {"ok": True, "from": "1.6.20", "to": "1.6.21", "message": "m", "rolled_back": False, "log": "l"})[1])
+                        lambda pkg, layout, emit, apply=None, before_start=None: (emit({"step": "verify", "state": "ok", "detail": ""}), {"ok": True, "from": "1.6.20", "to": "1.6.21", "message": "m", "rolled_back": False, "log": "l"})[1])
     orig = api._emit
     api._emit = lambda e: (orig(e), done.set() if e.get("type") == "update" and e.get("final") else None)
     assert api.update_start(apply_path=str(tmp_path / "AccessHub-Update-1.6.21.hubpkg")) == {"ok": True, "started": True}
@@ -166,7 +166,7 @@ def test_a_second_update_while_one_runs_is_refused_and_the_lock_is_released(tmp_
     _pkg(tmp_path)
     gate, finished = threading.Event(), threading.Event()
     api = _api(tmp_path)
-    monkeypatch.setattr("hub_manager.update_ctl.run_update", lambda pkg, layout, emit, apply=None: (gate.wait(5), {"ok": True, "message": "m"})[1])
+    monkeypatch.setattr("hub_manager.update_ctl.run_update", lambda pkg, layout, emit, apply=None, before_start=None: (gate.wait(5), {"ok": True, "message": "m"})[1])
     api._emit = lambda e: finished.set() if e.get("final") else None
     assert api.update_start()["started"] is True
     assert api.update_start() == {"ok": False, "message": "An update is already running."}
@@ -245,3 +245,16 @@ def test_merge_contacts_falls_back_to_the_found_main_database(tmp_path, monkeypa
     monkeypatch.setattr("hub_manager.merge_ctl.main_info", lambda folder, main=None: {"ok": False, "message": "not found"})
     r = _api(tmp_path).merge_contacts(None)
     assert r["ok"] is False and r["message"] == "not found"
+
+
+def test_the_update_upgrades_the_access_database_and_says_so_in_the_result(tmp_path, monkeypatch):
+    _pkg(tmp_path)
+    events, done = [], threading.Event()
+    api = _api(tmp_path, emitted=events)
+    monkeypatch.setattr("hub_manager.db_ctl.upgrade", lambda layout: "The Access database was upgraded.")
+    monkeypatch.setattr("hub_manager.update_ctl.run_update",
+                        lambda pkg, layout, emit, apply=None, before_start=None: {"ok": True, "from": "1.6.20", "to": "1.6.21", "message": before_start() and "m", "rolled_back": False, "log": "l"})
+    orig = api._emit
+    api._emit = lambda e: (orig(e), done.set() if e.get("final") else None)
+    api.update_start(apply_path=str(tmp_path / "AccessHub-Update-1.6.21.hubpkg"))
+    assert done.wait(5) and events[-1]["result"]["database"] == "The Access database was upgraded."
