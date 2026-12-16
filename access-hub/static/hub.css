@@ -510,7 +510,12 @@ html { scroll-behavior: smooth; }
 #iv-modal .iv-field .ctl { width:100%; box-sizing:border-box; }
 #iv-modal .iv-head-acts { display:flex; gap:var(--sp-2); align-items:center; flex:none; }
 #iv-modal .iv-info { border-radius:50%; font-weight:700; font-style:italic; font-family:Georgia, serif; }
-#iv-dialog.iv-help { max-width:min(720px, 94vw); max-height:82vh; overflow:auto; }
+#iv-dialog.iv-help { max-width:min(720px, 94vw); max-height:82vh; padding:0; }
+#iv-dialog.iv-help[open] { display:flex; flex-direction:column; overflow:hidden; }
+#iv-dialog.iv-help .iv-help-head { display:flex; justify-content:space-between; align-items:center; flex:none; padding:12px 24px; border-bottom:1px solid var(--border); }
+#iv-dialog.iv-help .iv-help-head h3 { margin:0; }
+#iv-dialog.iv-help .iv-help-body { flex:1 1 auto; min-height:0; overflow:auto; padding:4px 24px 12px; }
+#iv-dialog.iv-help .iv-dlg-row { flex:none; padding:10px 24px; border-top:1px solid var(--border); }
 #iv-dialog.iv-help h4 { margin:14px 0 4px; font-size:12px; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
 #iv-dialog.iv-help dl { margin:0; }
 #iv-dialog.iv-help dt { font-weight:600; font-size:13px; margin-top:6px; }

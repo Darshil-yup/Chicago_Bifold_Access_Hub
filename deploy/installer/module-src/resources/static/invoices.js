@@ -313,18 +313,21 @@
     var d = $("iv-dialog"), sections = GROUPS.map(function (g) { return [g[0], g[1].map(function (f) { return [f[0], f[1]]; })]; }).concat(HELP_EXTRA), label = {};
     d.textContent = ""; d.className = "iv-help";
     sections.forEach(function (s) { s[1].forEach(function (f) { label[f[0]] = f[1]; }); });
-    d.appendChild(el("h3", {}, "About the fields"));
+    var hd = el("div", { "class": "iv-help-head" }), body = el("div", { "class": "iv-help-body" });
+    hd.appendChild(el("h3", {}, "About the fields"));
+    var hx = btn("Close", "btn modal-x", function () { d.close(); }); hx.setAttribute("aria-label", "Close"); hx.textContent = "×"; hd.appendChild(hx);
+    d.appendChild(hd); d.appendChild(body);
     if (st.lastKey && HELP[st.lastKey]) {
       var now = el("div", { "class": "iv-help-now" });
       now.appendChild(el("strong", {}, "The field you were on: " + label[st.lastKey]));
       now.appendChild(el("p", {}, HELP[st.lastKey]));
-      d.appendChild(now);
+      body.appendChild(now);
     }
     sections.forEach(function (s) {
-      d.appendChild(el("h4", {}, s[0]));
+      body.appendChild(el("h4", {}, s[0]));
       var dl = el("dl", {});
       s[1].forEach(function (f) { dl.appendChild(el("dt", {}, f[1])); dl.appendChild(el("dd", {}, HELP[f[0]] || "")); });
-      d.appendChild(dl);
+      body.appendChild(dl);
     });
     var row = el("div", { "class": "iv-dlg-row" });
     row.appendChild(btn("Close", "btn", function () { d.close(); }));
