@@ -189,4 +189,5 @@ def test_the_card_can_reopen_a_printed_invoice_and_a_payment_always_names_its_in
     keys = set(_re.findall(r"\[\"([a-z_0-9]+)\", \"[^\"]+\"(?:, \"[a-z_]+\")*(?:, \"[a-z]+\")?\]", js.split("var GROUPS")[1].split("var LISTS")[0]))
     helped = set(_re.findall(r"^    ([a-z_0-9]+): \"", js.split("var HELP = {")[1].split("};")[0], _re.M))
     assert keys and keys <= helped, sorted(keys - helped)                                   # every field on the card has its help text
+    assert "status_updated === false" in js and "the invoice status was not updated" in js
     assert "iv-pay-mine" not in js and "invoice_id: c.id" in js

@@ -696,6 +696,7 @@
     api("GET", API + "/jobs/" + c.inquiry_id + "/packages").then(render).catch(function (e) { msg.textContent = errText(e, "Could not load the packages."); });
     return b;
   }
+  function STATUS_NOT_MOVED(what) { return "The payment was " + what + ", but the invoice status was not updated. Open the invoice and set the status by hand."; }
   function paymentsBox(c) {
     var b = box("Payments for this job"), msg = el("p", { "class": "iv-err", role: "status" }), list = el("ul", { "class": "iv-pays" });
     var bal = el("p", { "class": "iv-balance", "aria-live": "polite" });
@@ -708,7 +709,7 @@
       if (st.busy) return;
       var values = { inquiry_id: c.inquiry_id, invoice_id: c.id, pay_date: date.value, amount: amount.value.trim() === "" ? null : Number(amount.value), reference: ref.value, method: method.value || null };
       st.busy = true; add.disabled = true; msg.textContent = "";
-      api("POST", API + "/payments", { values: values }).then(function (r) { amount.value = ""; ref.value = ""; render(r); load().catch(function () {}); })
+      api("POST", API + "/payments", { values: values }).then(function (r) { amount.value = ""; ref.value = ""; render(r); load().catch(function () {}); if (r.status_updated === false) msg.textContent = STATUS_NOT_MOVED("recorded"); })
         .catch(function (e) { msg.textContent = errText(e, "The payment was not recorded."); })
         .then(function () { st.busy = false; add.disabled = false; });
     });
@@ -722,7 +723,7 @@
           dialog("Delete this payment?", day(p.pay_date) + " " + money(p.amount) + ". This cannot be undone.", [["Cancel", null], ["Delete", function () {
             if (st.busy) return;
             st.busy = true; del.disabled = true;
-            api("DELETE", API + "/payments/" + p.id).then(function (x) { render(x); load().catch(function () {}); })
+            api("DELETE", API + "/payments/" + p.id).then(function (x) { render(x); load().catch(function () {}); if (x.status_updated === false) msg.textContent = STATUS_NOT_MOVED("deleted"); })
               .catch(function (e) { msg.textContent = errText(e, "The payment was not deleted."); })
               .then(function () { st.busy = false; del.disabled = false; });
           }]]);

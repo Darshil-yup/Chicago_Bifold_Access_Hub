@@ -109,3 +109,7 @@ followup/site/.netlify/
 
 # Crash dumps
 *.stackdump
+
+# Client files kept next to the code but never committed (workbooks, QuickBooks snapshot, meeting notes)
+/project data/
+/meets/

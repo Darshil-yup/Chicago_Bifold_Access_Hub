@@ -344,37 +344,40 @@ def _settle(row: dict, lines: list) -> dict:
     return row
 
 
-def _follow_payments(invoice_id) -> None:
+def _follow_payments(invoice_id) -> bool:
     """After a payment is added or removed, the invoice it is tied to becomes Paid in Full, Paid Partial or Pending by what was paid.
-    A void invoice and a quote stay as they are; a failure here must not undo the payment, so it is only logged."""
+    A void invoice and a quote stay as they are. A failure here must not undo the payment: it is logged and False is returned so the
+    screen can say the status was not moved."""
     if not invoice_id:
-        return
+        return True
     try:
         row = ia.require_invoice(invoice_id)
         if row.get("invoice_type") == rules.QUOTE or rules.norm_status(row.get("status")) == rules.VOID:
-            return
+            return True
         paid = sum((rules.dec(p.get("amount")) or Decimal(0) for p in ia.list_payments(row["inquiry_id"]) if p.get("invoice_id") == invoice_id), Decimal(0))
         due = rules.dec(row.get("total_due")) or Decimal(0)
         want = rules.PAID if due > 0 and paid >= due or _prepaid(row) else rules.PARTIAL if paid > 0 else rules.PENDING
         if want != rules.norm_status(row.get("status")):
             saved, _ = ia.save_invoice(invoice_id, {"status": want}, [], expected_modified=row.get("date_modified"))
             _store(_enrich(saved))
+        return True
     except Exception:  # noqa: BLE001
         logger.warning("invoice %s status not updated after a payment", invoice_id, exc_info=True)
+        return False
 
 
 @router.post("/payments")
 def add_payment(body: ValuesBody):
     p = _run(lambda: ia.add_payment(body.values))
-    _follow_payments(p.get("invoice_id"))
-    return {"payment": p, **job_payments(p["inquiry_id"])}
+    ok = _follow_payments(p.get("invoice_id"))
+    return {"payment": p, "status_updated": ok, **job_payments(p["inquiry_id"])}
 
 
 @router.delete("/payments/{payment_id}")
 def delete_payment(payment_id: int):
     p = _run(lambda: ia.delete_payment(payment_id))
-    _follow_payments(p.get("invoice_id"))
-    return {"deleted": payment_id, **job_payments(p["inquiry_id"])}
+    ok = _follow_payments(p.get("invoice_id"))
+    return {"deleted": payment_id, "status_updated": ok, **job_payments(p["inquiry_id"])}
 
 
 @router.get("/jobs/{inquiry_id}/packages")

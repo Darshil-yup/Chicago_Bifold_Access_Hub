@@ -331,3 +331,14 @@ def test_a_bill_already_paid_by_earlier_payments_is_paid_in_full_and_a_printed_q
     q = _make(invoice_no="50782", inquiry_id=7, invoice_type="Quote").json()
     assert client.post(f"{BASE}/{q['id']}/pdf").status_code == 200
     assert client.get(f"{BASE}/{q['id']}").json()["locked"] is False                       # a quote can still be revised after it is printed
+
+
+def test_a_payment_is_kept_and_the_screen_told_when_the_status_could_not_be_moved(env, monkeypatch):
+    a = _make(invoice_no="50790", inquiry_id=7).json()
+    real = invoice_routes.ia.save_invoice
+    monkeypatch.setattr(invoice_routes.ia, "save_invoice", lambda *a_, **k: (_ for _ in ()).throw(RuntimeError("Access busy")))
+    r = client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 7, "invoice_id": a["id"], "pay_date": "2026-12-01", "amount": 10}})
+    assert r.status_code == 200 and r.json()["status_updated"] is False and r.json()["balance"]["received"] == 10      # the payment stands
+    monkeypatch.setattr(invoice_routes.ia, "save_invoice", real)
+    ok = client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 7, "invoice_id": a["id"], "pay_date": "2026-12-01", "amount": 1}})
+    assert ok.json()["status_updated"] is True and client.get(f"{BASE}/{a['id']}").json()["status"] == "Paid Partial"
