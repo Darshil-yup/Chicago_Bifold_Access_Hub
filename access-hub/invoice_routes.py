@@ -284,7 +284,7 @@ def export_payment_log(q: str = "", invoice_type: str = TYPE, status: str = STAT
             days = (today - date.fromisoformat(str(inv.get("invoice_date") or "")[:10])).days if opened else ""
         except ValueError:
             days = ""
-        rows.append({**inv, "invoice_date": str(inv.get("invoice_date") or "")[:10], "paid": sum(float(p.get("amount") or 0) for p in mine) if mine else None,
+        rows.append({**inv, "invoice_date": str(inv.get("invoice_date") or "")[:10], "paid": float(sum((rules.dec(p.get("amount")) or Decimal(0) for p in mine), Decimal(0))) if mine else None,
                      "method": ", ".join(sorted({p["method"] for p in mine if p.get("method")})),
                      "paid_on": max((str(p.get("pay_date") or "")[:10] for p in mine), default=""),
                      "log_status": "Open" if opened else "CLOSED", "days_open": days,

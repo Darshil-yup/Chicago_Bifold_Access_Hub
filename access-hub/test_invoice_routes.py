@@ -270,6 +270,7 @@ def test_the_payment_log_has_the_workbook_columns_open_days_and_what_was_paid(en
     rows = r.text.strip().splitlines()
     assert rows[0].startswith("Project #,Customer,Job,Invoice type,Invoice amount,Customer invoice no.") and len(rows) == 3      # the quote is not in the log
     first = next(x for x in rows if "50714" in x)
+    assert ",100.0," in first and "99999" not in first      # an exact sum, no 0.1 + 0.2 noise
     assert "11559" in first and "ACH" in first and "2026-11-05" in first and "FedEx Freight" in first and "B1" in first and ",CLOSED," in first.replace(" ", "")      # 100 paid on a 77.52 deposit: paid in full by itself
     assert "28" in next(x for x in rows if "50715" in x) or ",10," in next(x for x in rows if "50715" in x)
 
@@ -310,3 +311,11 @@ def test_the_status_follows_the_payments_and_a_void_invoice_stays_void(env):
     client.put(f"{BASE}/{v['id']}", json={"values": {"status": "Void"}, "expected_modified": got["date_modified"]})
     client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 7, "invoice_id": v["id"], "pay_date": "2026-12-01", "amount": 5}})
     assert client.get(f"{BASE}/{v['id']}").json()["status"] == "Void"
+
+
+def test_the_payment_log_adds_payments_exactly(env, monkeypatch):
+    c = _make(invoice_no="50770", inquiry_id=7).json()
+    for amt in (0.1, 0.2):
+        client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 7, "invoice_id": c["id"], "pay_date": "2026-12-01", "amount": amt}})
+    row = next(x for x in client.get(f"{BASE}/export-payment-log", params={"format": "csv"}).text.splitlines() if "50770" in x)
+    assert ",0.3," in row and "0.30000000000000004" not in row
