@@ -52,7 +52,7 @@ from typing import Callable, List
 import pyodbc
 
 TOOL = "upgrade_database.py"
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 DRIVER = "Microsoft Access Driver (*.mdb, *.accdb)"
 
 DAY_COLUMNS = ("Time_Sunday", "Time_Monday", "Time_Tuesday", "Time_Wednesday",

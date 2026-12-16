@@ -32,7 +32,8 @@ logger = logging.getLogger("hub.invoice_routes")
 
 router = APIRouter(prefix="/api/dashboard/invoices", tags=["invoices"], dependencies=[Depends(module_access.guard("Invoice"))])
 
-LOOKUP_KEYS = ("jobs", "contacts", "tax_statuses", "ship_vias", "ship_terms", "freight_terms", "payment_terms", "product_types", "payment_methods", "package_types")
+LOOKUP_KEYS = ("jobs", "contacts", "tax_statuses", "ship_vias", "ship_terms", "freight_terms", "payment_terms", "product_types", "payment_methods", "package_types",
+               "types", "statuses", "status_flow", "freight_generic", "freight_rows", "nmfc_items", "help")
 DATE = Query("", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
 STATUS = Query("", pattern="^(|Pending|Paid Partial|Paid in Full|Void)$")
 TYPE = Query("", pattern="^(|Deposit|Final|Invoice|Quote)$")
@@ -61,6 +62,12 @@ def _err(status: int, code: str, message: str, **extra) -> HTTPException:
     return HTTPException(status_code=status, detail={"code": code, "message": message, **extra})
 
 
+def follow_access(look: dict, cfg: dict) -> None:
+    """Make the invoice rules follow the tables the client edits in Access (read into `look` and `cfg` by the mirror refresh)."""
+    rules.use(look, cfg)
+    pk.use(look, cfg)
+
+
 def _today() -> date:
     return date.today()
 
@@ -70,7 +77,11 @@ def _lookups() -> dict:
 
 
 def _cfg() -> dict:
-    return rules.settings(mirror_store().get_meta("invoice_settings") or {})
+    """The settings, and (as a side effect, because every save and every PDF asks for them) the rule tables of Access: invoice types, statuses and
+    status flow, the freight classes and the default deposit percent."""
+    cfg = rules.settings(mirror_store().get_meta("invoice_settings") or {})
+    follow_access(_lookups(), cfg)
+    return cfg
 
 
 def _received(inquiry_id) -> Decimal:
@@ -177,8 +188,11 @@ def facets(q: str = "", invoice_type: str = TYPE, status: str = STATUS, date_fro
 def lookups():
     cfg = _cfg()
     st = mirror_store()
-    return {**_lookups(), "settings": {"cc_percent": float(cfg["cc_percent"]), "cc_fixed": float(cfg["cc_fixed"]),
-                                       "freight_markup": float(cfg["freight_markup"]), "suggest_number": cfg["suggest_number"]},
+    look = _lookups()
+    rule_lists = ("types", "statuses", "status_flow", "freight_generic", "freight_rows", "nmfc_items")      # the Hub applies these itself; the page gets the catalog
+    return {**{k: v for k, v in look.items() if k not in rule_lists + ("help",)}, "catalog": rules.catalog(), "help": rules.help_texts(look.get("help")),
+            "settings": {"cc_percent": float(cfg["cc_percent"]), "cc_fixed": float(cfg["cc_fixed"]), "freight_markup": float(cfg["freight_markup"]),
+                         "suggest_number": cfg["suggest_number"], "deposit_percent": float(cfg["deposit_percent"]), "default_ship_via": cfg["default_ship_via"]},
             "synced_at": st.get_meta("invoices_synced_at"), "missing": st.get_meta("invoice_tables_missing") or []}
 
 
@@ -265,21 +279,21 @@ def export_payment_log(q: str = "", invoice_type: str = TYPE, status: str = STAT
     if res["total"] > MAX_LINE_REPORT_INVOICES:
         raise _err(400, "too_many", f"{res['total']} invoices match; narrow the filters to at most {MAX_LINE_REPORT_INVOICES} (a date range or a customer).")
     today, by_job, billed, rows = _today(), {}, {}, []
-    jobs = {i.get("inquiry_id") for i in res["items"] if i.get("invoice_type") != rules.QUOTE and i.get("inquiry_id")}
+    jobs = {i.get("inquiry_id") for i in res["items"] if not rules.is_quote(i.get("invoice_type")) and i.get("inquiry_id")}
     for p in _run(lambda: ia.list_payments_many(sorted(jobs)), drop_on_missing=False):
         by_job.setdefault(p["inquiry_id"], []).append(p)
     for inv in res["items"]:
-        if inv.get("invoice_type") == rules.QUOTE:
+        if rules.is_quote(inv.get("invoice_type")):
             continue
         job = inv.get("inquiry_id")
         mine = [p for p in by_job.get(job, []) if p.get("invoice_id") == inv["id"]]
         if not mine and job:       # a payment recorded before it had to name an invoice counts for the job's only billed invoice
             if job not in billed:
-                billed[job] = [i["id"] for i in st.invoices_for_job(job) if i.get("invoice_type") != rules.QUOTE and i.get("status") != rules.VOID]
+                billed[job] = [i["id"] for i in st.invoices_for_job(job) if not rules.is_quote(i.get("invoice_type")) and rules.status_role(rules.norm_status(i.get("status"))) != rules.VOID]
             if billed[job] == [inv["id"]]:
                 mine = [p for p in by_job.get(job, []) if not p.get("invoice_id")]
         status_now = rules.norm_status(inv.get("status"))
-        opened = status_now in (rules.PENDING, rules.PARTIAL)
+        opened = rules.status_role(status_now) in (rules.PENDING, rules.PARTIAL)
         try:
             days = (today - date.fromisoformat(str(inv.get("invoice_date") or "")[:10])).days if opened else ""
         except ValueError:
@@ -331,14 +345,14 @@ def job_payments(inquiry_id: int):
 def _prepaid(row: dict) -> bool:
     """A bill the customer already paid in full before it was written: earlier payments cover it, so nothing is owed and no payment can be recorded."""
     return (rules.dec(row.get("previous_payments")) or Decimal(0)) > 0 and (rules.dec(row.get("total_due")) or Decimal(0)) <= 0 \
-        and row.get("invoice_type") != rules.QUOTE
+        and not rules.is_quote(row.get("invoice_type"))
 
 
 def _settle(row: dict, lines: list) -> dict:
     """A Pending invoice that is already paid for becomes Paid in Full when it is saved; on any failure the row is left as it is."""
-    if lines and _prepaid(row) and rules.norm_status(row.get("status")) == rules.PENDING:
+    if lines and _prepaid(row) and rules.status_role(rules.norm_status(row.get("status"))) == rules.PENDING:
         try:
-            return ia.save_invoice(row["id"], {"status": rules.PAID}, [], expected_modified=row.get("date_modified"))[0]
+            return ia.save_invoice(row["id"], {"status": rules.status_name(rules.PAID)}, [], expected_modified=row.get("date_modified"))[0]
         except Exception:  # noqa: BLE001
             logger.warning("invoice %s not marked paid", row.get("id"), exc_info=True)
     return row
@@ -352,11 +366,11 @@ def _follow_payments(invoice_id) -> bool:
         return True
     try:
         row = ia.require_invoice(invoice_id)
-        if row.get("invoice_type") == rules.QUOTE or rules.norm_status(row.get("status")) == rules.VOID:
+        if rules.is_quote(row.get("invoice_type")) or rules.status_role(rules.norm_status(row.get("status"))) == rules.VOID:
             return True
         paid = sum((rules.dec(p.get("amount")) or Decimal(0) for p in ia.list_payments(row["inquiry_id"]) if p.get("invoice_id") == invoice_id), Decimal(0))
         due = rules.dec(row.get("total_due")) or Decimal(0)
-        want = rules.PAID if due > 0 and paid >= due or _prepaid(row) else rules.PARTIAL if paid > 0 else rules.PENDING
+        want = rules.status_name(rules.PAID if due > 0 and paid >= due or _prepaid(row) else rules.PARTIAL if paid > 0 else rules.PENDING)
         if want != rules.norm_status(row.get("status")):
             saved, _ = ia.save_invoice(invoice_id, {"status": want}, [], expected_modified=row.get("date_modified"))
             _store(_enrich(saved))
@@ -388,6 +402,7 @@ def job_packages(inquiry_id: int):
 
 @router.post("/jobs/{inquiry_id}/packages")
 def add_package(inquiry_id: int, body: ValuesBody):
+    _cfg()          # loads the freight rules of Access
     return {"package": _run(lambda: pk.save_package(inquiry_id, body.values)), **job_packages(inquiry_id)}
 
 
@@ -480,7 +495,7 @@ def make_pdf(invoice_id: int, kind: str = Query("invoice", pattern="^(invoice|qu
         except Exception:  # noqa: BLE001 - a blank order date is better than no cover sheet
             logger.warning("order date for the install cover of invoice %s not read", invoice_id, exc_info=True)
     data = invoice_pdf.build_pdf(row, lines, parties, _cfg(), kind=kind, crates=crates or 0)
-    if kind == "invoice" and row.get("invoice_type") != rules.QUOTE and rules.is_editable(row):      # the customer gets this bill: lock it so its amounts stay as printed (a quote is still revised)
+    if kind == "invoice" and not rules.is_quote(row.get("invoice_type")) and rules.is_editable(row):      # the customer gets this bill: lock it so its amounts stay as printed (a quote is still revised)
         try:
             saved, _ = ia.save_invoice(invoice_id, {"issued_on": _today().isoformat()}, [], expected_modified=row.get("date_modified"))
             _store(_enrich(saved))

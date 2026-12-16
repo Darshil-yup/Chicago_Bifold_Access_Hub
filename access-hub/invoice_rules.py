@@ -15,27 +15,121 @@ from decimal import ROUND_HALF_UP, ROUND_UP, Decimal, InvalidOperation
 from pathlib import Path
 from typing import Iterable, Optional
 
+import invoice_defaults as defaults
 from contact_documents import BadName, sanitize_name
 from purchasing_rules import parse_date
 
 ZERO, CENT, UNIT = Decimal("0"), Decimal("0.01"), Decimal("0.0001")   # Access Currency keeps four decimals
+# The four ways an invoice is worked out (a type's Behaves_As in T_Invoice_Types) and the four things a status does (its Role in T_Invoice_Statuses).
+# Deposit = a share of the order. Final = the balance after earlier payments. Invoice = a plain invoice with no deposit before it (a parts order),
+# worked out like a Final. Quote = the project total, nothing paid against it. Credit card is a payment method, not a type.
 DEPOSIT, FINAL, PLAIN, QUOTE = "Deposit", "Final", "Invoice", "Quote"
-# The client's "Invoice Table Format" workbook lists these four Invoice Types. Invoice = a plain invoice with no deposit before it (a
-# parts order), worked out like a Final. Credit card is a payment method, not a type.
-TYPES = (DEPOSIT, FINAL, PLAIN, QUOTE)
-# The workbook's Status list. Pending = nothing paid yet (the only status that can be edited); Void stays void.
+# Pending = nothing paid yet (the only status that can be edited); Paid Partial and Paid in Full follow the payments; Void stays void.
 PENDING, PARTIAL, PAID, VOID = "Pending", "Paid Partial", "Paid in Full", "Void"
-STATUSES = (PENDING, PARTIAL, PAID, VOID)
-NEXT_STATUS = {PENDING: (PARTIAL, PAID, VOID), PARTIAL: (PENDING, PAID, VOID), PAID: (PENDING, PARTIAL), VOID: ()}
-LEGACY_STATUS = {"draft": PENDING, "issued": PENDING, "paid": PAID}      # the words of 1.6.0 to 1.6.29, read as the workbook's
+TYPE_ROLES, STATUS_ROLES = (DEPOSIT, FINAL, PLAIN, QUOTE), (PENDING, PARTIAL, PAID, VOID)
+LEGACY_STATUS = {"draft": PENDING, "issued": PENDING, "paid": PAID}      # the words of 1.6.0 to 1.6.29, read as the workbook's (by role)
 LOCKED_EDITABLE = ("status", "notes", "issued_on")      # all a locked invoice still lets you change (issued_on: Reopen clears it)
 DEFAULT_SHIP_VIA = "Will-Call"
+
+# The catalog: the types, statuses and status changes the Hub follows. use() replaces it with what T_Invoice_Types, T_Invoice_Statuses and
+# T_Invoice_StatusFlow hold in Access; until then, and for any table that is missing or empty, invoice_defaults applies.
+_TYPES: list = []       # (name, behaves_as, pdf title)
+_STATUSES: list = []    # (name, role)
+_FLOW: dict = {}        # status name -> names it may become
+
+
+_DEPOSIT_PERCENT = Decimal(50)     # the setting invoice_deposit_percent: what a Deposit asks for when the invoice has no percent of its own
+
+
+def deposit_default() -> Decimal:
+    return _DEPOSIT_PERCENT
+
+
+def use(look: Optional[dict], cfg: Optional[dict] = None) -> None:
+    """Take the invoice types, statuses and status flow from the lists the Hub read out of Access (`look`), and the default deposit percent
+    from the settings (`cfg`, as settings() returns it)."""
+    global _TYPES, _STATUSES, _FLOW, _DEPOSIT_PERCENT
+    look = look or {}
+    _DEPOSIT_PERCENT = dec((cfg or {}).get("deposit_percent")) or Decimal(50)
+    types = [(x["name"], x["behaves_as"], x.get("title") or x["name"].upper()) for x in look.get("types") or [] if x.get("name") and x.get("behaves_as") in TYPE_ROLES]
+    _TYPES = types or list(defaults.TYPES)
+    stat = [(x["name"], x["role"]) for x in look.get("statuses") or [] if x.get("name") and x.get("role") in STATUS_ROLES]
+    _STATUSES = stat or list(defaults.STATUSES)
+    names = {n.lower(): n for n, _ in _STATUSES}
+    flow = {n: [] for n, _ in _STATUSES}
+    for x in look.get("status_flow") or []:
+        a, b = names.get(str(x.get("from", "")).lower()), names.get(str(x.get("to", "")).lower())
+        if a and b and b not in flow[a]:
+            flow[a].append(b)
+    if not any(flow.values()):              # no flow table (or none of its rows fit the statuses): the standard changes, by role
+        role_of = dict(_STATUSES)
+        for fr, to in defaults.STATUS_FLOW:
+            for a in (n for n, r in _STATUSES if r == fr):
+                flow[a] += [b for b, r in _STATUSES if r == to and b != a and b not in flow[a]]
+    _FLOW = {a: tuple(b) for a, b in flow.items()}
+
+
+def catalog() -> dict:
+    """What the page needs of the types, statuses and status flow (sent with the lookups)."""
+    return {"types": [{"name": n, "behaves_as": b, "title": t} for n, b, t in _TYPES], "statuses": [{"name": n, "role": r} for n, r in _STATUSES],
+            "flow": {a: list(b) for a, b in _FLOW.items()}}
+
+
+def help_texts(rows) -> dict:
+    """Field key -> help text: the rows of T_Invoice_FieldHelp over the built-in texts (a key the table lacks keeps its built-in text)."""
+    out = dict(defaults.HELP)
+    for x in rows or []:
+        if x.get("key") and x.get("text"):
+            out[x["key"]] = x["text"]
+    return out
+
+
+def type_names() -> tuple:
+    return tuple(n for n, _, _ in _TYPES)
+
+
+def type_role(name) -> Optional[str]:
+    """How an invoice of this type is worked out (Deposit, Final, Invoice or Quote); None for a name that is not a type."""
+    s = str(name or "").strip().lower()
+    return next((r for n, r, _ in _TYPES if n.lower() == s), None)
+
+
+def type_name_for(role: str) -> str:
+    """The first type that is worked out this way (the name a new Deposit / Final / Quote document is given)."""
+    return next((n for n, r, _ in _TYPES if r == role), role)
+
+
+def type_title(name) -> str:
+    s = str(name or "").strip().lower()
+    return next((t for n, _, t in _TYPES if n.lower() == s), str(name or "").upper())
+
+
+def is_quote(name) -> bool:
+    return type_role(name) == QUOTE
+
+
+def status_names() -> tuple:
+    return tuple(n for n, _ in _STATUSES)
+
+
+def status_role(name) -> Optional[str]:
+    s = str(name or "").strip().lower()
+    return next((r for n, r in _STATUSES if n.lower() == s), None)
+
+
+def status_name(role: str) -> str:
+    """The first status that plays this role (the word the Hub writes when payments move an invoice to it)."""
+    return next((n for n, r in _STATUSES if r == role), role)
+
 COMPANY_HEADER = ("Chicago BiFold\n2640 Condit St. - Highland, IN 46322\n(708) 532-4365 - www.chicagobifold.com\n"
                   "Fax (219) 315-0196 - info@chicagobifold.com")
 # T_Hub_Settings name -> (key, default). A missing or unreadable value uses the default.
 SETTINGS = {"invoice_cc_percent": ("cc_percent", Decimal("3.4")), "invoice_cc_fixed": ("cc_fixed", Decimal("0.30")),
             "invoice_freight_markup": ("freight_markup", Decimal("15")), "invoice_suggest_number": ("suggest_number", True),
-            "invoice_company_header": ("company_header", COMPANY_HEADER)}
+            "invoice_company_header": ("company_header", COMPANY_HEADER),
+            "invoice_default_ship_via": ("default_ship_via", DEFAULT_SHIP_VIA), "invoice_deposit_percent": ("deposit_percent", Decimal("50")),
+            "invoice_over_length": ("over_length", Decimal("96")), "invoice_extreme_length": ("extreme_length", Decimal("144")),
+            "invoice_quote_validity": ("quote_validity", "Quote validity 15 days")}
 
 # (api key, Access column, kind, max length or None). kinds: lookup (positive id), type, text, date, money, number, percent, status
 FIELDS = [
@@ -133,10 +227,11 @@ def subtotal(lines: Iterable[dict]) -> Decimal:
     return sum((line_amount(ln.get("qty"), ln.get("unit_price")) or ZERO for ln in lines or []), ZERO.quantize(CENT))
 
 
-def deposit_due(sub, percent=None) -> Decimal:
-    """The deposit invoice asks for 50% of the subtotal (Deposit Inv!H28 = H25/2) unless the invoice carries its own deposit percent."""
+def deposit_due(sub, percent=None, default=None) -> Decimal:
+    """The deposit invoice asks for 50% of the subtotal (Deposit Inv!H28 = H25/2; the setting invoice_deposit_percent) unless the invoice
+    carries its own deposit percent."""
     p = dec(percent)
-    return money(dec(sub) * (Decimal(50) if p is None else p) / 100)
+    return money(dec(sub) * (default or _DEPOSIT_PERCENT if p is None else p) / 100)
 
 
 def freight_billed(cost, markup_percent) -> Decimal:
@@ -174,13 +269,16 @@ def card_fee(amount, percent, fixed) -> tuple:
 def norm_status(s) -> str:
     """The workbook's status for a stored one (an invoice saved with the older words reads as Pending / Paid in Full); blank is Pending."""
     s = str(s or "").strip()
-    return LEGACY_STATUS.get(s.lower(), s) or PENDING
+    if not s:
+        return status_name(PENDING)
+    own = next((n for n, _ in _STATUSES if n.lower() == s.lower()), None)
+    return own or status_name(LEGACY_STATUS[s.lower()]) if own or s.lower() in LEGACY_STATUS else s
 
 
 def is_editable(values: dict) -> bool:
     """Only a Pending invoice that has not been printed for the customer can be edited and re-priced; printing it (issued_on) locks it,
     so the total the customer holds is the total the Hub keeps."""
-    return norm_status(values.get("status")) == PENDING and not values.get("issued_on")
+    return status_role(norm_status(values.get("status"))) == PENDING and not values.get("issued_on")
 
 
 def is_card(values: dict) -> bool:
@@ -204,10 +302,11 @@ def totals(invoice_type: str, values: dict, lines: Iterable[dict]) -> dict:
     prev = money(values.get("previous_payments"))
     out = {"subtotal": sub, "freight_billed": fb, "tax_amount": tax, "before_tax": sub + fb, "after_tax": sub + fb + tax,
            "previous_payments": prev, "cc_charge": money(0)}
-    if invoice_type == DEPOSIT:
+    role = type_role(invoice_type)
+    if role == DEPOSIT:
         out["total_due"] = deposit_due(sub, values.get("deposit_percent"))
         return out
-    if invoice_type == QUOTE:                  # a quote is what the project will cost: nothing is paid against it, no card charge
+    if role == QUOTE:                          # a quote is what the project will cost: nothing is paid against it, no card charge
         out["total_due"] = out["after_tax"]
         return out
     due = out["after_tax"] - prev
@@ -245,13 +344,18 @@ def job_balance(invoices: Iterable[dict], received) -> dict:
     job's billed total is the largest 'gross' (total due + previous payments) among its invoices that are not void; adding the
     invoices up would count the deposit twice. Void the alternative (final or card) the customer did not use."""
     gross = [money(i.get("total_due")) + money(i.get("previous_payments")) for i in invoices
-             if i.get("status") != VOID and i.get("invoice_type") != QUOTE]       # a quote is not billed
+             if status_role(norm_status(i.get("status"))) != VOID and not is_quote(i.get("invoice_type"))]       # a quote is not billed
     invoiced = max(gross) if gross else money(0)
     rec = money(received)
     return {"invoiced": invoiced, "received": rec, "outstanding": invoiced - rec}
 
 
 # ── cleaning and checks ───────────────────────────────────────────────────────────────────────────────────────────
+
+def _or_list(names) -> str:
+    names = list(names)
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " or " + names[-1]
+
 
 def _clean_one(kind: str, maxlen: Optional[int], v):
     """(cleaned value, error message or None)."""
@@ -283,12 +387,12 @@ def _clean_one(kind: str, maxlen: Optional[int], v):
         d = parse_date(v)
         return (d, None) if d else (None, "Enter a date (YYYY-MM-DD)")
     if kind == "type":
-        t = next((t for t in TYPES if t.lower() == str(v).strip().lower()), None)
-        return (t, None) if t else (None, "Choose Deposit, Final, Invoice or Quote")
+        t = next((t for t in type_names() if t.lower() == str(v).strip().lower()), None)
+        return (t, None) if t else (None, "Choose " + _or_list(type_names()))
     if kind == "status":
         s = norm_status(v)
-        s = next((x for x in STATUSES if x.lower() == s.lower()), None)
-        return (s, None) if s else (None, "Choose Pending, Paid Partial, Paid in Full or Void")
+        s = next((x for x in status_names() if x.lower() == s.lower()), None)
+        return (s, None) if s else (None, "Choose " + _or_list(status_names()))
     v = str(v)
     if maxlen and len(v) > maxlen:
         return None, f"Too long (at most {maxlen} characters)"
@@ -353,8 +457,8 @@ def check_status(old: Optional[str], new: str) -> None:
     """Pending -> Paid Partial / Paid in Full / Void; Paid Partial -> Pending / Paid in Full / Void; Paid in Full -> Pending / Paid
     Partial; Void stays void."""
     old = norm_status(old)
-    if new != old and new not in NEXT_STATUS.get(old, ()):
-        allowed = " or ".join(NEXT_STATUS.get(old, ())) or "nothing (a void invoice stays void)"
+    if new != old and new not in _FLOW.get(old, ()):
+        allowed = " or ".join(_FLOW.get(old, ())) or "nothing (a void invoice stays void)"
         raise InvoiceError({"status": f"A {old.lower()} invoice can only become {allowed}"})
 
 
@@ -363,7 +467,7 @@ def check_locked(current: dict, changed: dict, lines_changed: bool) -> None:
     if is_editable(current):
         return
     if lines_changed or set(changed) - set(LOCKED_EDITABLE):
-        why = "has been printed for the customer" if norm_status(current.get("status")) == PENDING else "is " + norm_status(current.get("status")).lower()
+        why = "has been printed for the customer" if status_role(norm_status(current.get("status"))) == PENDING else "is " + norm_status(current.get("status")).lower()
         raise InvoiceError({"status": f"This invoice {why}: only its status and notes can change. Reopen it to edit it."})
 
 
@@ -402,7 +506,7 @@ def settings(raw: Optional[dict]) -> dict:
         elif isinstance(default, Decimal):
             try:
                 d = dec(v)
-                out[key] = default if d is None or d < 0 or (key == "cc_percent" and d >= 100) else d
+                out[key] = default if d is None or d < 0 or (key == "cc_percent" and d >= 100) or (key == "deposit_percent" and d > 100) or (key.endswith("_length") and d == 0) else d
             except ValueError:
                 out[key] = default
         else:
@@ -440,9 +544,9 @@ def deposit_draft(job: dict, look_contacts: Iterable[dict], cfg: dict, number: s
     suggested number, today, Will-Call, the freight mark-up setting and no lines."""
     known = {c["id"] for c in look_contacts or []}
     cust = job.get("customer_id") if job.get("customer_id") in known else None
-    return {"invoice_type": DEPOSIT, "inquiry_id": job["id"], "bill_to_id": cust, "ship_to_id": None, "invoice_no": number,
-            "invoice_date": today.isoformat(), "project_line1": job.get("name") or "", "ship_via": DEFAULT_SHIP_VIA,
-            "freight_markup": float(cfg["freight_markup"]), "status": PENDING, "lines": []}
+    return {"invoice_type": next((n for n, r, _ in _TYPES if r == DEPOSIT), DEPOSIT), "inquiry_id": job["id"], "bill_to_id": cust, "ship_to_id": None, "invoice_no": number,
+            "invoice_date": today.isoformat(), "project_line1": job.get("name") or "", "ship_via": cfg.get("default_ship_via") or DEFAULT_SHIP_VIA,
+            "freight_markup": float(cfg["freight_markup"]), "status": status_name(PENDING), "lines": []}
 
 
 def final_draft(deposit: dict, lines: Iterable[dict], received, cfg: dict, number: str, today: date, card: bool = False) -> dict:
@@ -451,7 +555,7 @@ def final_draft(deposit: dict, lines: Iterable[dict], received, cfg: dict, numbe
     keep = ("inquiry_id", "bill_to_id", "ship_to_id", "attention", "project_line1", "project_line2", "project_line3", "customer_po",
             "ship_via", "freight_terms", "freight_cost", "freight_markup", "tax_state", "tax_county", "tax_district")
     out = {k: deposit.get(k) for k in keep}
-    out.update(invoice_type=FINAL, invoice_no=number, invoice_date=today.isoformat(), status=PENDING,
+    out.update(invoice_type=next((n for n, r, _ in _TYPES if r == FINAL), FINAL), invoice_no=number, invoice_date=today.isoformat(), status=status_name(PENDING),
                previous_payments=float(money(received)),
                lines=[{k: ln.get(k) for k in LINE_KEYS} for ln in lines or []])
     if out.get("freight_markup") is None:
@@ -480,3 +584,6 @@ def pdf_path(root: Path, customer: str, invoice_date, invoice_no: str, project: 
     d = parse_date(invoice_date) if invoice_date else None
     stem = " - ".join(s for s in ((d or datetime.now()).strftime("%Y%m%d"), invoice_no.strip(), (project or "").strip()) if s)
     return Path(root) / c / _safe_part(stem + ".pdf")
+
+
+use(None)      # the built-in rules until the first read of Access

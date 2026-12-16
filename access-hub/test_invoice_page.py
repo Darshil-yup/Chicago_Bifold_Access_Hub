@@ -158,20 +158,20 @@ def test_the_preview_takes_exponent_numbers_and_the_settings_card_rate():
 
 def test_a_new_line_cannot_be_moved_above_a_saved_one():
     js = (HERE / "static" / "invoices.js").read_text(encoding="utf-8")
-    assert "st.lines[Math.min(i, j)].id && !st.lines[Math.max(i, j)].id" in js and "st.look && st.look.settings);" in js
+    assert "st.lines[Math.min(i, j)].id && !st.lines[Math.max(i, j)].id" in js and "calcSettings());" in js
 
 
 def test_open_invoices_show_their_status_in_red():
     js = (HERE / "static" / "invoices.js").read_text(encoding="utf-8")
     css = (HERE / "static" / "hub.css").read_text(encoding="utf-8")
-    assert 'status === "Pending" || status === "Paid Partial"' in js and 'd.invoice_type !== "Quote"' in js and '{ "class": "iv-open" }' in js and '" declined"' in js
+    assert 'r === "Pending" || r === "Paid Partial"' in js and 'typeRole(d.invoice_type) !== "Quote"' in js and '{ "class": "iv-open" }' in js and '" declined"' in js
     assert "td.iv-open { color:var(--bad)" in css
 
 
 def test_the_card_has_the_workbook_sections_the_part_finder_and_the_lines_report():
     js = _js()
     for frag in ('"Terms and payment"', '"Shipping"', '"Project specification (printed on the Install Cover)"', "packagesBox(c)", "M.qbBreakup",
-                 "function partPicker", "/api/dashboard/parts?page_size=8", '"export-lines"', '"export-payment-log"', "payment_terms: 1", '"Invoice", "Quote"'):
+                 "function partPicker", "/api/dashboard/parts?page_size=8", '"export-lines"', '"export-payment-log"', "payment_terms: 1", '["Invoice", "Invoice"], ["Quote", "Quote"]'):
         assert frag in js, frag
     html = (HERE / "templates" / "dashboard.html").read_text(encoding="utf-8")
     assert 'id="iv-lines-export"' in html and 'id="iv-log-export"' in html and 'value="Paid in Full"' in html
@@ -180,15 +180,15 @@ def test_the_card_has_the_workbook_sections_the_part_finder_and_the_lines_report
 def test_the_card_can_reopen_a_printed_invoice_and_a_payment_always_names_its_invoice():
     js = (HERE / "static" / "invoices.js").read_text(encoding="utf-8")
     assert "Reopen to edit" in js and "function reopen" in js and 'issued_on: ""' in js and "Set it back to Draft" not in js
-    assert 'status: "Pending"' in js and 'status: "Draft"' not in js                                  # a new invoice starts Pending
+    assert 'nameFor(CAT.statuses, "Pending")' in js and 'status: "Draft"' not in js                                  # a new invoice starts Pending
     assert "datalist" not in js.split("function partPicker")[0] and "function grow" in js and 'rows: "2"' not in js     # pick lists are drop-downs; line text cells grow
     assert js.index('"Notes") body.appendChild(linesBox') > 0 and js.index('["Notes", [["notes"') < js.index('["Amounts", [')          # header, notes, lines, then the money
     assert "function searchable" in js and "> 15) searchable(input)" in js and "#iv-modal .iv-combo-list" in (HERE / "static" / "hub.css").read_text(encoding="utf-8")
     assert "function helpDialog" in js and '"About the fields"' in js and "list.addEventListener(\"mousedown\"" in js and '"(none)"' in js
     import re as _re
     keys = set(_re.findall(r"\[\"([a-z_0-9]+)\", \"[^\"]+\"(?:, \"[a-z_]+\")*(?:, \"[a-z]+\")?\]", js.split("var GROUPS")[1].split("var LISTS")[0]))
-    helped = set(_re.findall(r"^    ([a-z_0-9]+): \"", js.split("var HELP = {")[1].split("};")[0], _re.M))
-    assert keys and keys <= helped, sorted(keys - helped)                                   # every field on the card has its help text
+    import invoice_defaults
+    assert keys and keys <= set(invoice_defaults.HELP), sorted(keys - set(invoice_defaults.HELP))      # every field on the card has its starting help text (it lives in Access)
     assert "iv-help-head" in js and "iv-help-body" in js, "the help window keeps its close buttons fixed while the field list scrolls"
     assert "status_updated === false" in js and "the invoice status was not updated" in js
     assert "iv-pay-mine" not in js and "invoice_id: c.id" in js

@@ -178,6 +178,20 @@ LOOKUPS = (
     ("product_types", "SELECT [ID], [Name] FROM [T_Invoice_ProductType] ORDER BY [ID]", (), lambda r: {"id": int(r[0]), "name": _s(r[1])}),
     ("payment_methods", "SELECT [ID], [Name] FROM [T_Invoice_PaymentMethod] ORDER BY [ID]", (), lambda r: {"id": int(r[0]), "name": _s(r[1])}),
     ("package_types", "SELECT [ID], [Name] FROM [T_Shipping_PackageType] ORDER BY [ID]", (), lambda r: {"id": int(r[0]), "name": _s(r[1])}),
+    # the rules the client edits in Access (seeded once by the upgrade tool from invoice_defaults); a missing or empty table leaves the built-in rules
+    ("types", "SELECT [ID], [Name], [Behaves_As], [Pdf_Title] FROM [T_Invoice_Types] ORDER BY [Sort_Order], [ID]", (),
+     lambda r: {"id": int(r[0]), "name": _s(r[1]), "behaves_as": _s(r[2]), "title": _s(r[3])}),
+    ("statuses", "SELECT [ID], [Name], [Role] FROM [T_Invoice_Statuses] ORDER BY [Sort_Order], [ID]", (), lambda r: {"id": int(r[0]), "name": _s(r[1]), "role": _s(r[2])}),
+    ("status_flow", "SELECT [ID], [From_Status], [To_Status] FROM [T_Invoice_StatusFlow] ORDER BY [ID]", (), lambda r: {"id": int(r[0]), "from": _s(r[1]), "to": _s(r[2])}),
+    ("freight_generic", "SELECT [ID], [From_Density], [Freight_Class] FROM [T_Freight_Generic] ORDER BY [From_Density]", (),
+     lambda r: {"id": int(r[0]), "from": float(r[1]), "class": float(r[2])}),
+    ("freight_rows", "SELECT [ID], [Density], [Door_Class], [Frame_Class], [Glass_Over_Class], [Glass_Under_Class], [Door_Sub], [Frame_Sub], [Glass_Over_Sub], "
+                     "[Glass_Under_Sub] FROM [T_Freight_Class_Rows] ORDER BY [Density]", (),
+     lambda r: {"id": int(r[0]), "density": int(r[1]), "door": float(r[2]), "frame": float(r[3]), "glass_over": float(r[4]), "glass_under": float(r[5]),
+                "door_sub": float(r[6]), "frame_sub": float(r[7]), "glass_over_sub": float(r[8]), "glass_under_sub": float(r[9])}),
+    ("nmfc_items", "SELECT [ID], [Package_Type], [NMFC], [Description], [Class_Rule] FROM [T_NMFC_Items] ORDER BY [ID]", (),
+     lambda r: {"id": int(r[0]), "type": _s(r[1]), "nmfc": _s(r[2]), "text": _s(r[3]), "rule": _s(r[4])}),
+    ("help", "SELECT [ID], [Field_Key], [Help_Text] FROM [T_Invoice_FieldHelp] ORDER BY [ID]", (), lambda r: {"id": int(r[0]), "key": _s(r[1]), "text": _s(r[2])}),
 )
 
 
@@ -676,7 +690,7 @@ def _create_invoice(payload, lines, cfg, backend) -> tuple:
         values, errors = None, dict(e.fields)
     new = [_new_line(raw, i, errors) for i, raw in enumerate(lines)]
     if values is not None:
-        values["status"] = values.get("status") or rules.PENDING
+        values["status"] = values.get("status") or rules.status_name(rules.PENDING)
         if values.get("freight_markup") is None:
             values["freight_markup"] = cfg["freight_markup"]
         if rules.is_card(values):
@@ -686,7 +700,7 @@ def _create_invoice(payload, lines, cfg, backend) -> tuple:
         errors.update(rules.check_required(values))       # what is missing, reported with the line errors in one go
     if errors:
         raise InvoiceError(errors)
-    rules.check_status(rules.PENDING, values["status"])
+    rules.check_status(rules.status_name(rules.PENDING), values["status"])
     _check_number(be, values["invoice_no"], None)
     for n, vals in enumerate(new, 1):
         vals.update(item_no=n, amount=rules.line_amount(vals.get("qty"), vals.get("unit_price")))

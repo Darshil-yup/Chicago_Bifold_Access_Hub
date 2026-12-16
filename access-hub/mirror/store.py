@@ -1049,7 +1049,8 @@ class MirrorStore:
                                           dict(number=number, customer_q=customer_q, job_q=job_q, notes=notes))
         with self._lock:
             n = dict(self._conn.execute(f"SELECT invoice_type, COUNT(*) FROM invoices{where} GROUP BY invoice_type", args).fetchall())
-        return [{"invoice_type": t, "count": int(n.get(t, 0))} for t in _INVOICE_TYPES]
+        import invoice_rules
+        return [{"invoice_type": t, "count": int(n.get(t, 0))} for t in (invoice_rules.type_names() or _INVOICE_TYPES)]
 
     # ── writes (full swap) ──────────────────────────────────────────────────
     def replace_parts(self, rows: Iterable[dict]) -> int:

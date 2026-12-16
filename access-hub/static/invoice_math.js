@@ -38,8 +38,9 @@
   function subtotal(lines) {
     return (lines || []).reduce(function (t, ln) { return t + (lineAmount(ln.qty, ln.unit_price) || 0); }, 0);
   }
-  function depositDue(sub, percent) {      // 50% unless the invoice carries its own deposit percent (exact: percent in 1/10000 units)
+  function depositDue(sub, percent, dflt) {      // 50% (the setting invoice_deposit_percent) unless the invoice carries its own deposit percent (exact: percent in 1/10000 units)
     var p = units(percent);
+    if (p === null) p = units(dflt);
     return divHalfUp(sub * (p === null ? 500000 : p), 1000000);
   }
   function freightBilled(cost, markup) {
@@ -63,13 +64,18 @@
   function isCard(values) {                 // the card charge: the customer pays by credit card
     return String((values || {}).used_payment_method || "").trim().toLowerCase() === "credit card";
   }
-  function totals(type, values, lines, defaults) {   // defaults: the card rate from the settings ({cc_percent, cc_fixed}), else 3.4 / 0.30
+  function roleOf(type, defaults) {          // how a type is worked out: defaults.roles maps each type name (lower case) to Deposit / Final / Invoice / Quote
+    var r = (defaults || {}).roles;
+    return (r && r[String(type || "").trim().toLowerCase()]) || type;
+  }
+  function totals(type, values, lines, defaults) {   // defaults: the settings ({cc_percent, cc_fixed, deposit_percent, roles}), else 3.4 / 0.30 / 50
     values = values || {}; defaults = defaults || {};
     var sub = subtotal(lines), fb = freightBilled(values.freight_cost, values.freight_markup), tax = taxAmount(values, sub);
     var prev = cents(values.previous_payments);
+    var role = roleOf(type, defaults);
     var out = { subtotal: sub, freight_billed: fb, tax_amount: tax, before_tax: sub + fb, after_tax: sub + fb + tax, previous_payments: prev, cc_charge: 0 };
-    if (type === "Deposit") { out.total_due = depositDue(sub, values.deposit_percent); return out; }
-    if (type === "Quote") { out.total_due = out.after_tax; return out; }       // a quote: nothing paid against it, no card charge
+    if (role === "Deposit") { out.total_due = depositDue(sub, values.deposit_percent, defaults.deposit_percent); return out; }
+    if (role === "Quote") { out.total_due = out.after_tax; return out; }       // a quote: nothing paid against it, no card charge
     var due = out.after_tax - prev;
     if (isCard(values)) {
       var pct = values.cc_percent == null || String(values.cc_percent).trim() === "" ? (defaults.cc_percent == null ? DEFAULT_CC_PERCENT : defaults.cc_percent) : values.cc_percent;
@@ -80,9 +86,9 @@
     out.total_due = due;
     return out;
   }
-  function qbBreakup(type, t, values) {     // [item, cents, taxed] as the workbook's "QuickBooks Invoice Breakup" lists them (no labour line: the Hub has none)
+  function qbBreakup(type, t, values, defaults) {     // [item, cents, taxed] as the workbook's "QuickBooks Invoice Breakup" lists them (no labour line: the Hub has none)
     var rows = [];
-    if (type === "Deposit") return [["MAT-DEP", t.total_due, false]];
+    if (roleOf(type, defaults) === "Deposit") return [["MAT-DEP", t.total_due, false]];
     if (t.previous_payments) rows.push(["MAT-DEP", -t.previous_payments, false]);
     rows.push(["MAT-FINAL", t.subtotal, true]);
     if (t.freight_billed) rows.push(["FRT", t.freight_billed, false]);
@@ -95,7 +101,7 @@
     return (c < 0 ? "-$" : "$") + d.toLocaleString("en-US") + "." + (r < 10 ? "0" : "") + r;
   }
   var api = { units: units, lineAmount: lineAmount, subtotal: subtotal, depositDue: depositDue, freightBilled: freightBilled,
-              taxAmount: taxAmount, cardFee: cardFee, totals: totals, isCard: isCard, qbBreakup: qbBreakup, format: format };
+              taxAmount: taxAmount, cardFee: cardFee, totals: totals, roleOf: roleOf, isCard: isCard, qbBreakup: qbBreakup, format: format };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.InvoiceMath = api;
 })(this);

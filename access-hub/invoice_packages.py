@@ -12,23 +12,36 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Optional
 
 import invoice_access as ia
+import invoice_defaults as defaults
 from invoice_rules import InvoiceError, dec
 
-TYPES = ("Panel", "Framing", "Glass", "Hardware")
-# generic class by density (workbook K57:L74: "from density" -> class)
-GENERIC = [(0, 500), (1, 400), (2, 300), (3, 250), (4, 200), (5, 175), (6, 150), (7, 125), (8, 110), (9, 100), (10.5, 92.5), (12, 85),
-           (13.5, 77.5), (15, 70), (22.5, 65), (30, 60), (35, 55), (50, 50)]
-# density -> (class: door, frame, glass >96", glass <=96"; sub: door, frame, glass >96", glass <=96") (workbook I100:Q135); densities above 35 use the last row
-_ROWS = {0: (400, 400, 500, 400, 2, 1, 2, 10), 1: (400, 300, 500, 400, 2, 2, 2, 10), 2: (400, 250, 500, 400, 2, 3, 2, 10),
-         3: (400, 250, 500, 400, 2, 3, 2, 10), 4: (200, 175, 300, 250, 3, 4, 3, 11), 5: (200, 175, 300, 250, 3, 4, 3, 11),
-         6: (200, 125, 200, 175, 3, 5, 4, 12), 7: (200, 125, 200, 175, 3, 5, 4, 12), 8: (110, 100, 125, 110, 4, 6, 5, 13),
-         9: (110, 100, 125, 110, 4, 6, 5, 13), 10: (110, 92.5, 125, 110, 4, 7, 5, 13), 11: (110, 92.5, 125, 110, 4, 7, 5, 13),
-         12: (77.5, 85, 100, 92.5, 5, 8, 6, 14), 13: (77.5, 85, 100, 92.5, 5, 8, 6, 14), 14: (77.5, 85, 100, 92.5, 5, 8, 6, 14)}
-_ROWS.update({d: (77.5, 70, 85, 77.5, 5, 9, 7, 15) for d in range(15, 22)})
-_ROWS.update({d: (77.5, 65, 70, 65, 5, 10, 8, 16) for d in range(22, 30)})
-_ROWS.update({d: (77.5, 60, 70, 65, 5, 11, 8, 16) for d in range(30, 36)})
-NMFC_TEXT = {"Panel": ("34265", "ALUMINUM DOORS NOI CRATED"), "Framing": ("13120", "ALUM EXTRUSIONS NOI CRATED"), "Glass": ("86700", "FLAT GLASS CRATED")}
+# The tables below come from Access (T_Shipping_PackageType, T_Freight_Generic, T_Freight_Class_Rows, T_NMFC_Items and two settings) through use();
+# until they are read, and for any table that is missing or empty, the starting contents in invoice_defaults apply.
+_RULE_COL = {"Door": 0, "Frame": 1, "Glass": 2}
+TYPES: tuple = ("Panel", "Framing", "Glass", "Hardware")
+GENERIC: list = []        # generic class by density: (from density, class), ascending
+_ROWS: dict = {}          # density -> (class: door, frame, glass >96", glass <=96"; sub: the same four)
+NMFC_TEXT: dict = {}      # package type -> (NMFC number, text, rule column: Door / Frame / Glass)
 OVER_LENGTH, EXTREME_LENGTH = 96, 144           # FedEx LTL limits (workbook K52:L53)
+
+
+def use(look: dict | None, cfg: dict | None = None) -> None:
+    """Take the freight rules from the lists the Hub read out of Access (`look`) and the two length limits from the settings (`cfg`)."""
+    global TYPES, GENERIC, _ROWS, NMFC_TEXT, OVER_LENGTH, EXTREME_LENGTH
+    look, cfg = look or {}, cfg or {}
+    names = tuple(x["name"] for x in look.get("package_types") or [] if x.get("name"))
+    TYPES = names or ("Panel", "Framing", "Glass", "Hardware")
+    gen = sorted((float(x["from"]), float(x["class"])) for x in look.get("freight_generic") or [])
+    GENERIC = gen or [(float(a), float(b)) for a, b in defaults.FREIGHT_GENERIC]
+    rows = {int(x["density"]): tuple(float(x[k]) for k in ("door", "frame", "glass_over", "glass_under", "door_sub", "frame_sub", "glass_over_sub", "glass_under_sub"))
+            for x in look.get("freight_rows") or []}
+    _ROWS = rows or {int(r[0]): tuple(float(v) for v in r[1:]) for r in defaults.FREIGHT_ROWS}
+    items = {x["type"]: (x["nmfc"], x["text"], x["rule"]) for x in look.get("nmfc_items") or [] if x.get("type") and x.get("rule") in _RULE_COL}
+    NMFC_TEXT = items or {t: (n, d, r) for t, n, d, r in defaults.NMFC_ITEMS}
+    OVER_LENGTH, EXTREME_LENGTH = cfg.get("over_length") or 96, cfg.get("extreme_length") or 144
+
+
+use(None)
 
 FIELDS = [("inquiry_id", "Inquiry_ID", "lookup"), ("number", "Number", "int"), ("package_type", "PackageType", "text"), ("length", "Length", "num"),
           ("width", "Width", "num"), ("height", "Height", "num"), ("weight", "Weight", "num"), ("freight_class", "FreightClass", "text"),
@@ -56,9 +69,10 @@ def work_out(package_type: str, length, width, height, weight) -> dict:
            "nmfc": None, "sub": None,
            "special_service": "Extreme Length" if l >= EXTREME_LENGTH else "Over Length" if l >= OVER_LENGTH else None}
     if package_type in NMFC_TEXT:
-        row = _ROWS[min(density, 35)]
-        col = 0 if package_type == "Panel" else 1 if package_type == "Framing" else (2 if over else 3)
-        sub = f"{row[4 + col]:02d}"
+        row = _ROWS[min(density, max(_ROWS))]
+        rule = _RULE_COL[NMFC_TEXT[package_type][2]]
+        col = rule if rule < 2 else (2 if over else 3)
+        sub = f"{int(row[4 + col]):02d}"
         out.update(rounded_class=_g(row[col]), sub=sub, nmfc=f"{NMFC_TEXT[package_type][0]}-{sub} {NMFC_TEXT[package_type][1]}")
     return out
 
@@ -74,7 +88,7 @@ def clean(payload: dict) -> dict:
             if t:
                 out[k] = t
             else:
-                errors[k] = "Choose Panel, Framing, Glass or Hardware"
+                errors[k] = "Choose " + ", ".join(TYPES[:-1]) + (" or " if len(TYPES) > 1 else "") + TYPES[-1]
         elif k in ("number", "inquiry_id"):
             try:
                 n = int(v)

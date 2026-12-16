@@ -628,6 +628,9 @@ def refresh_invoices(store: Optional[MirrorStore] = None, conn_factory: Optional
         conn.close()
     store.set_meta("invoice_lookups", look)
     store.set_meta("invoice_settings", cfg)
+    import invoice_packages
+    invoice_rules.use(look, invoice_rules.settings(cfg))           # the types, statuses and freight rules the client edits in Access
+    invoice_packages.use(look, invoice_rules.settings(cfg))
     store.set_meta("invoice_tables_missing", missing)
     store.set_meta("invoice_received", {str(k): str(v) for k, v in paid.items()})
     if missing:

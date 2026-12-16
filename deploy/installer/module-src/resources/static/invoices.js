@@ -5,8 +5,29 @@
   var $ = function (id) { return document.getElementById(id); };
   var st = { type: "", page: 1, size: 200, sort: "date", desc: true, look: null, loaded: false, cur: null, form: null, lines: [], removed: [],
              busy: false, initial: "", seq: 0, opener: null, lineErrs: null, ro: false, linesBody: null, totalsEl: null, msg: null };
-  var TYPES = ["Deposit", "Final", "Invoice", "Quote"];       // the workbook's Invoice Type list
-  var NEXT = { "Pending": ["Paid Partial", "Paid in Full", "Void"], "Paid Partial": ["Pending", "Paid in Full", "Void"], "Paid in Full": ["Pending", "Paid Partial"], "Void": [] };
+  /* The types, statuses and status changes come from Access (T_Invoice_Types, T_Invoice_Statuses, T_Invoice_StatusFlow) through /lookups; these are what
+     shows until they arrive. A type's role says how it is worked out (Deposit, Final, Invoice, Quote); a status's role says what it does (Pending, Paid Partial, Paid in Full, Void). */
+  var CAT = { types: [["Deposit", "Deposit"], ["Final", "Final"], ["Invoice", "Invoice"], ["Quote", "Quote"]],
+              statuses: [["Pending", "Pending"], ["Paid Partial", "Paid Partial"], ["Paid in Full", "Paid in Full"], ["Void", "Void"]],
+              flow: { "Pending": ["Paid Partial", "Paid in Full", "Void"], "Paid Partial": ["Pending", "Paid in Full", "Void"], "Paid in Full": ["Pending", "Paid Partial"], "Void": [] } };
+  function setCatalog(c) {
+    if (!c) return;
+    if (c.types && c.types.length) CAT.types = c.types.map(function (t) { return [t.name, t.behaves_as]; });
+    if (c.statuses && c.statuses.length) CAT.statuses = c.statuses.map(function (s) { return [s.name, s.role]; });
+    if (c.flow) CAT.flow = c.flow;
+  }
+  function roleIn(list, name) { var n = String(name || "").trim().toLowerCase(), r = list.filter(function (x) { return x[0].toLowerCase() === n; })[0]; return r ? r[1] : ""; }
+  function nameFor(list, role) { var r = list.filter(function (x) { return x[1] === role; })[0]; return r ? r[0] : role; }
+  function typeRole(name) { return roleIn(CAT.types, name); }
+  function statusRole(name) { return roleIn(CAT.statuses, name || nameFor(CAT.statuses, "Pending")); }
+  function typeNames() { return CAT.types.map(function (t) { return t[0]; }); }
+  function flowFrom(status) { return CAT.flow[status] || []; }
+  function calcSettings() {            // what invoice_math needs: the settings plus how each type is worked out
+    var s = {}, look = st.look && st.look.settings || {};
+    Object.keys(look).forEach(function (k) { s[k] = look[k]; });
+    s.roles = {}; CAT.types.forEach(function (t) { s.roles[t[0].toLowerCase()] = t[1]; });
+    return s;
+  }
   var GROUPS = [
     ["Invoice", [["invoice_type", "Type", "type"], ["invoice_no", "Invoice number", "number"], ["invoice_date", "Invoice date", "date"],
                  ["status", "Status", "status"], ["ship_via", "Ship via", "ship_vias"], ["freight_terms", "Freight terms", "ship_terms"],
@@ -115,6 +136,8 @@
   function loadLookups() {
     return api("GET", API + "/lookups").then(function (l) {
       st.look = l;
+      setCatalog(l.catalog);
+      HELP = l.help || HELP;
       notice(missingText(l.missing) || (l.synced_at ? "" : "The invoice lists have not been copied from Access yet; they appear after the next refresh."));
     });
   }
@@ -163,7 +186,7 @@
       });
     }).catch(function () { /* the list just stays as it was */ });
   }
-  function isOpen(status) { return status === "Pending" || status === "Paid Partial"; }
+  function isOpen(status) { var r = statusRole(status); return r === "Pending" || r === "Paid Partial"; }
   function load() {
     narrowFilters();
     return api("GET", API + "?" + qs()).then(function (r) {
@@ -171,11 +194,11 @@
       body.textContent = "";
       items.forEach(function (d, i) {
         var tr = el("tr", { tabindex: "0", "data-id": String(d.id) });
-        if (d.status === "Void") tr.className = "iv-muted";
+        if (statusRole(d.status) === "Void") tr.className = "iv-muted";
         tr.appendChild(el("td", { "class": "rs" }, String(first + i + 1)));
         [day(d.invoice_date), d.invoice_type, d.invoice_no, d.customer, [d.job, d.job_no].filter(has).join(" - "), d.status].forEach(function (v) {
           // an open invoice (not Paid, not Void) shows its status in red, as the meeting asked; the word is still there for those who cannot see colour
-          tr.appendChild(el("td", v && v === d.status && isOpen(v) && d.invoice_type !== "Quote" ? { "class": "iv-open" } : {}, v || ""));
+          tr.appendChild(el("td", v && v === d.status && isOpen(v) && typeRole(d.invoice_type) !== "Quote" ? { "class": "iv-open" } : {}, v || ""));
         });
         tr.appendChild(el("td", { "class": "iv-num" }, dash(d.total_due)));
         tr.appendChild(el("td", { "class": "iv-num" }, dash(d.balance)));
@@ -226,7 +249,7 @@
     $("iv-modal-bg").classList.add("open"); st.form = null;
     modal.textContent = ""; modal.appendChild(el("p", { "class": "iv-loading", role: "status" }, id ? "Loading..." : "New invoice"));
     modal.focus();
-    var blank = { invoice_type: "Final", status: "Pending", invoice_date: today(), ship_via: "Will-Call",
+    var blank = { invoice_type: nameFor(CAT.types, "Final"), status: nameFor(CAT.statuses, "Pending"), invoice_date: today(), ship_via: st.look && st.look.settings && st.look.settings.default_ship_via || "Will-Call",
                   freight_markup: st.look && st.look.settings ? st.look.settings.freight_markup : 15, lines: [] };
     (id ? api("GET", API + "/" + id) : Promise.resolve(draft || blank)).then(function (c) {
       if (seq !== st.seq) return;
@@ -243,64 +266,8 @@
     return { id: l.id || null, pos: i, start: s, cur: JSON.parse(JSON.stringify(s)), ctl: null };
   }
   /* ---------- the "i" button: what each field is for ---------- */
-  var HELP = {
-    invoice_type: "Deposit = the first bill, part of the order paid up front. Final = the balance after a deposit. Invoice = a plain bill with no deposit before it (a parts order). Quote = a price offer, not a bill.",
-    invoice_no: "The number the customer sees. It must be unique. \"Suggest number\" fills in the next one.",
-    invoice_date: "The date printed on the invoice. Days open in the Payment log are counted from it.",
-    status: "Pending = nothing paid yet. Paid Partial and Paid in Full follow the payments you record. Void cancels the invoice. Only a Pending invoice that has not been printed can be edited.",
-    ship_via: "How the goods travel (carrier or pickup). Printed on the invoice and the packing slip.",
-    freight_terms: "Who pays the freight and where ownership passes, for example FOB or Freight Prepaid.",
-    product_type: "What is being sold: Parts or Service.",
-    inquiry_id: "The job this invoice bills. Required. The job's payments and packages belong to it.",
-    bill_to_id: "The contact who is billed. Required. Type in the box to search.",
-    ship_to_id: "Where the goods go, if that is not the Bill to contact. Leave empty to use Bill to.",
-    attention: "A person at the customer the invoice is addressed to.",
-    customer_po: "The customer's own purchase order number, if they gave one.",
-    project_line1: "The project name printed under the customer. Line 1 is also used in the PDF file name.",
-    project_line2: "A second line of the project name or address, if needed.",
-    project_line3: "A third line of the project name or address, if needed.",
-    payment_terms: "When payment is due, for example Net 30.",
-    validity: "How long the invoice or quote stays valid, for example 15 Days. Empty prints 15 days.",
-    expiry_date: "The last day the quote or invoice is valid.",
-    allowed_payment_methods: "Tick every way the customer may pay. ACH and Credit Card each add their authorization form after the invoice.",
-    used_payment_method: "How the customer actually pays. Credit Card adds the card charge to the total.",
-    qb_invoice_no: "The number of the matching invoice in QuickBooks.",
-    qb_invoice_date: "The date of that QuickBooks invoice.",
-    auto_reminder: "Whether the customer should get automatic payment reminders. It is saved, but nothing sends reminders yet.",
-    shipping_agent: "The person or agent who handles the shipment.",
-    shipping_company: "The trucking company that carries the goods.",
-    shipping_quote: "The freight price the carrier quoted.",
-    ship_date: "The day the goods ship.",
-    bol_no: "The bill of lading number from the carrier.",
-    tracking_no: "The carrier's tracking number.",
-    spec_configuration: "How the door is laid out, for example 4 panels, 2 left and 2 right. Printed on the Install Cover.",
-    spec_finish: "The finish or color. Printed on the Install Cover.",
-    spec_frame: "The frame type. Printed on the Install Cover.",
-    spec_panel: "The panel type. Printed on the Install Cover.",
-    spec_sill: "The sill type. Printed on the Install Cover.",
-    spec_glass: "The glass type. Printed on the Install Cover.",
-    installed_by: "Who installs it. Printed on the Install Cover.",
-    notes: "Printed on the invoice and searchable in the list. It can still be changed after the invoice is locked.",
-    freight_cost: "What the carrier charges you for freight.",
-    freight_markup: "Percent added to the freight cost before it is billed. Empty uses the Hub setting (15).",
-    tax_state: "State sales tax in percent. State, county and district are added together.",
-    tax_county: "County sales tax in percent.",
-    tax_district: "District sales tax in percent.",
-    tax_amount: "Leave empty and the Hub works the tax out from the rates. Type an amount to override it. The tax is frozen once the invoice is printed or paid.",
-    deposit_percent: "Share of the order billed on a Deposit. Empty means 50.",
-    non_taxable: "The part of the subtotal that carries no sales tax.",
-    previous_payments: "Money already paid, for example the deposit. It is taken off the total on a Final.",
-    cc_percent: "Card fee in percent, added when the customer pays by credit card. Empty uses the Hub setting.",
-    cc_fixed: "A fixed card fee in dollars, added with the percent when paying by card.",
-    line_qty: "How many. Leave it empty and give only a price for a lump sum.",
-    line_description: "What is being sold. Printed on the invoice. Type it, or use Find a part to fill it from the parts list.",
-    line_unit_price: "The price of one. The amount is quantity times price.",
-    line_notes: "Extra text for this line.",
-    pay_date: "The day the money was received.",
-    pay_amount: "How much was received. Never enter card or bank numbers anywhere.",
-    pay_method: "How it was paid (ACH, Check, Cash, Credit Card, Debit Card, Website).",
-    pay_reference: "A check number or a short note to find the payment again. Recording a payment sets this invoice's status."
-  };
+  var HELP = {};                       // field key -> what the "i" button says; the texts live in Access (T_Invoice_FieldHelp), /lookups sends them
+
   var HELP_EXTRA = [["Lines", [["line_qty", "Qty"], ["line_description", "Description"], ["line_unit_price", "Unit price"], ["line_notes", "Notes"]]],
                     ["Payments (on a saved invoice)", [["pay_date", "Payment date"], ["pay_amount", "Payment amount"], ["pay_method", "Payment method"], ["pay_reference", "Payment reference"]]]];
   var HELP_LABELS = { "Quantity": "line_qty", "Description": "line_description", "Unit price": "line_unit_price", "Notes": "line_notes",
@@ -340,7 +307,7 @@
     if (!draft) { st.lines = (c.lines || []).map(lineState); st.removed = []; }
     var head = el("div", { "class": "modal-head" }), h = el("h3", { id: "iv-title" }, c.invoice_no || "New invoice");
     if (c.invoice_type) h.appendChild(el("span", { "class": "schip synced" }, c.invoice_type));
-    if (c.id && c.status) h.appendChild(el("span", { "class": "schip" + (c.status === "Void" ? " discarded" : isOpen(c.status) && c.invoice_type !== "Quote" ? " declined" : "") }, c.status));
+    if (c.id && c.status) h.appendChild(el("span", { "class": "schip" + (statusRole(c.status) === "Void" ? " discarded" : isOpen(c.status) && typeRole(c.invoice_type) !== "Quote" ? " declined" : "") }, c.status));
     head.appendChild(h);
     var x = btn("Close", "btn modal-x", requestClose); x.setAttribute("aria-label", "Close"); x.textContent = "×";
     var info = btn("i", "btn modal-x ghost iv-info", helpDialog); info.setAttribute("aria-label", "About the fields"); info.title = "About the fields";
@@ -349,7 +316,7 @@
     st.lastKey = "";
     modal.appendChild(head);
     var body = el("div", { "class": "m-body m-body--card" });
-    if (locked) body.appendChild(el("p", { "class": "iv-note", role: "note" }, "This invoice " + (c.status === "Pending" ? "has been printed for the customer" : "is " + String(c.status).toLowerCase()) +
+    if (locked) body.appendChild(el("p", { "class": "iv-note", role: "note" }, "This invoice " + (statusRole(c.status) === "Pending" ? "has been printed for the customer" : "is " + String(c.status).toLowerCase()) +
       ": only its status and notes can change. Reopen it to edit it."));
     GROUPS.forEach(function (g) {
       var bx = box(g[0]), grid = el("div", { "class": "iv-grid" });
@@ -370,13 +337,13 @@
     modal.appendChild(body);
     var foot = el("div", { "class": "m-foot" });
     if (c.id && !locked) foot.appendChild(btn("Delete", "btn ghost iv-danger", function () { askDelete(c); }));
-    if (c.id && locked && c.status === "Pending" && c.issued_on) foot.appendChild(btn("Reopen to edit", "btn ghost", function () { reopen(c); }));
+    if (c.id && locked && statusRole(c.status) === "Pending" && c.issued_on) foot.appendChild(btn("Reopen to edit", "btn ghost", function () { reopen(c); }));
     if (c.id) foot.appendChild(btn("PDF", "btn ghost", function () { makePdf(c, "invoice"); }));
     if (c.id) foot.appendChild(btn("Quote", "btn ghost", function () { makePdf(c, "quote"); }));
     if (c.id) foot.appendChild(btn("Packing slip", "btn ghost", function () { makePdf(c, "packing"); }));
     if (c.id) foot.appendChild(btn("Install cover", "btn ghost", function () { makePdf(c, "cover"); }));
     if (c.id) foot.appendChild(btn("Crate labels", "btn ghost", function () { askCrates(c); }));
-    if (c.id && c.invoice_type === "Deposit") {
+    if (c.id && typeRole(c.invoice_type) === "Deposit") {
       foot.appendChild(btn("Make final invoice", "btn ghost", function () { fromDeposit(c, false); }));
       foot.appendChild(btn("Make card invoice", "btn ghost", function () { fromDeposit(c, true); }));
     }
@@ -453,10 +420,10 @@
       names.forEach(function (nm) { input.appendChild(el("option", { value: nm }, nm)); });
       input.value = val;
     }
-    else if (kind === "type") { input = el("select", { id: id, "class": "ctl" }); choices(input, TYPES, val); }
+    else if (kind === "type") { input = el("select", { id: id, "class": "ctl" }); choices(input, typeNames(), val); }
     else if (kind === "status") {
-      var now = c.id ? (c.status || "Pending") : "Pending";
-      input = el("select", { id: id, "class": "ctl" }); choices(input, [now].concat(c.id ? NEXT[now] || [] : []), val);
+      var now = c.id ? (c.status || nameFor(CAT.statuses, "Pending")) : nameFor(CAT.statuses, "Pending");
+      input = el("select", { id: id, "class": "ctl" }); choices(input, [now].concat(c.id ? flowFrom(now) : []), val);
     }
     else if (kind === "area") { input = el("textarea", { id: id, "class": "ctl", rows: "3" }); input.value = val; }
     else if (kind === "flag") {
@@ -506,7 +473,7 @@
   }
   function showTypeFields() {                   // previous payments on final and card invoices; the card fee on card invoices only
     if (!st.form) return;
-    var t = st.form.invoice_type.value, card = M.isCard({ used_payment_method: st.form.used_payment_method && st.form.used_payment_method.value });
+    var t = typeRole(st.form.invoice_type.value), card = M.isCard({ used_payment_method: st.form.used_payment_method && st.form.used_payment_method.value });
     Array.prototype.forEach.call($("iv-modal").querySelectorAll("[data-only]"), function (w) {
       w.hidden = w.dataset.only === "card" ? !card : w.dataset.only === "deposit" ? t !== "Deposit" : t === "Deposit" || t === "Quote";
     });
@@ -618,10 +585,10 @@
   function updateTotals() {
     if (!st.form || !st.totalsEl) return;
     var v = collect(st.form);
-    if (st.cur && st.cur.id && (st.cur.status || "Pending") !== "Pending" && v.tax_amount === "") v.tax_amount = "0";   // a paid or void invoice never works its tax out again
-    var t = M.totals(v.invoice_type, v, st.lines.map(function (ln) { return ln.ctl ? collectLine(ln) : ln.cur; }), st.look && st.look.settings);
-    var pct = String(v.deposit_percent).trim() === "" ? "50" : String(Number(v.deposit_percent));
-    var rows = v.invoice_type === "Deposit"
+    if (st.cur && st.cur.id && statusRole(st.cur.status) !== "Pending" && v.tax_amount === "") v.tax_amount = "0";   // a paid or void invoice never works its tax out again
+    var t = M.totals(v.invoice_type, v, st.lines.map(function (ln) { return ln.ctl ? collectLine(ln) : ln.cur; }), calcSettings());
+    var pct = String(v.deposit_percent).trim() === "" ? String(st.look && st.look.settings && st.look.settings.deposit_percent || 50) : String(Number(v.deposit_percent));
+    var rows = typeRole(v.invoice_type) === "Deposit"
       ? [["Project subtotal", t.subtotal], ["Freight", "TBD"], ["Sales tax", "TBD"], ["Total due (" + pct + "% deposit)", t.total_due]]
       : [["Project subtotal", t.subtotal], ["Freight billed", t.freight_billed], ["Total before tax", t.before_tax], ["Sales tax", t.tax_amount],
          ["Total after tax", t.after_tax], ["Less previous payments", -t.previous_payments]]
@@ -633,7 +600,7 @@
       st.totalsEl.appendChild(line);
     });
     // the QuickBooks breakup the client enters each invoice by (workbook sheet Basics: MAT-DEP, MAT-FINAL, FRT; tax is worked out in QuickBooks)
-    var qb = M.qbBreakup(v.invoice_type, t, v);
+    var qb = M.qbBreakup(v.invoice_type, t, v, calcSettings());
     var head = el("div", { "class": "iv-trow iv-qbhead" }); head.appendChild(el("span", {}, "QuickBooks breakup")); head.appendChild(el("span", {}, "")); st.totalsEl.appendChild(head);
     qb.forEach(function (r) {
       var line = el("div", { "class": "iv-trow iv-qb" });

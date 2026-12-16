@@ -96,6 +96,7 @@ foreach ($f in "README.md","upgrade_database.py","timeoff_seed_data.py","link_ti
     Copy-Item (Join-Path $repo "deploy\database-changes\$f") (Join-Path $dbk $f) -Force
 }
 Copy-Item (Join-Path $repo "access-hub\tools\add_invoice_tables_to_access.py") (Join-Path $dbk "add_invoice_tables_to_access.py") -Force   # a step of upgrade_database.py
+Copy-Item (Join-Path $repo "access-hub\invoice_defaults.py") (Join-Path $dbk "invoice_defaults.py") -Force                                   # the starting rows that step seeds
 Ok "Database Changes/"
 
 # -- 2. verify the package before zipping ---------------------------------

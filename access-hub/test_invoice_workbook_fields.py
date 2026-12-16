@@ -40,7 +40,7 @@ def test_the_deposit_is_half_unless_the_invoice_has_its_own_percent():
 def test_a_plain_invoice_is_worked_out_like_a_final_and_has_its_own_title():
     import invoice_pdf
     assert rules.totals("Invoice", {"freight_cost": 24, "freight_markup": 0}, LINE) == rules.totals("Final", {"freight_cost": 24, "freight_markup": 0}, LINE)
-    assert rules.clean({"invoice_type": "invoice"})["invoice_type"] == "Invoice" and invoice_pdf.TITLES["Invoice"] == "INVOICE"
+    assert rules.clean({"invoice_type": "invoice"})["invoice_type"] == "Invoice" and rules.type_title("Invoice") == "INVOICE"
 
 
 def test_leaving_pending_freezes_a_tax_worked_out_from_the_rates(be):
@@ -80,7 +80,7 @@ def test_a_payment_can_carry_its_method():
 
 
 def test_the_workbook_types_and_statuses_and_the_older_words():
-    assert rules.TYPES == ("Deposit", "Final", "Invoice", "Quote") and rules.STATUSES == ("Pending", "Paid Partial", "Paid in Full", "Void")
+    assert rules.type_names() == ("Deposit", "Final", "Invoice", "Quote") and rules.status_names() == ("Pending", "Paid Partial", "Paid in Full", "Void")
     assert rules.clean({"status": "paid in full"})["status"] == "Paid in Full" and rules.clean({"status": "Draft"})["status"] == "Pending"
     with pytest.raises(rules.InvoiceError):
         rules.clean({"invoice_type": "Credit Card"})                  # credit card is a payment method, not a type

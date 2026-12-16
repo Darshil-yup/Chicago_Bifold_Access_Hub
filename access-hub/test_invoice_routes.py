@@ -128,7 +128,8 @@ def test_next_number_follows_the_setting(env):
     store.set_meta("invoice_settings", {"invoice_suggest_number": "off"})
     assert client.get(f"{BASE}/next-number").json() == {"invoice_no": ""}
     lk = client.get(f"{BASE}/lookups").json()
-    assert lk["settings"] == {"cc_percent": 3.4, "cc_fixed": 0.3, "freight_markup": 15.0, "suggest_number": False} and lk["jobs"][0]["id"] == 7
+    assert lk["settings"] == {"cc_percent": 3.4, "cc_fixed": 0.3, "freight_markup": 15.0, "suggest_number": False,
+                              "deposit_percent": 50.0, "default_ship_via": "Will-Call"} and lk["jobs"][0]["id"] == 7
 
 
 def test_card_invoice_uses_the_settings_rate(env):

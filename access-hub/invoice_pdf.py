@@ -43,9 +43,7 @@ END_TEXT = ("This authority is to remain in full force and effect until Chicago 
 CARD_END = END_TEXT + (" I certify that I am an authorized user of this credit card and that I will not dispute the payment with my credit card "
                        "company; so long as the transaction corresponds to the terms indicated in this form.")
 MIN_ROWS = 6                              # the workbook's grid always shows ruled rows; short invoices are padded with empty ones
-QUOTE = "Quote"                           # not a stored invoice type: the quote sheet is printed from an invoice's own lines
-TITLES = {rules.DEPOSIT: "DEPOSIT INVOICE", rules.FINAL: "FINAL INVOICE", rules.PLAIN: "INVOICE", QUOTE: "QUOTE"}
-QUOTE_VALIDITY = "Quote validity 15 days"
+QUOTE_VALIDITY = "Quote validity 15 days"          # the fallback: the setting invoice_quote_validity
 SLIP_ROWS = 10                            # the packing slip always shows this many ruled rows (qty, description, a crate number to write in)
 
 
@@ -103,11 +101,11 @@ def _tax_label(inv: dict) -> str:
 
 def totals_rows(inv: dict, t: dict) -> list:
     """(label, amount text) for the totals block of this invoice type; `t` is invoice_rules.totals() for it."""
-    if inv.get("invoice_type") == QUOTE:           # the quote sheet: freight and tax are worked out at the final invoice
+    if rules.is_quote(inv.get("invoice_type")):    # the quote sheet: freight and tax are worked out at the final invoice
         return [("PROJECT SUBTOTAL", _money(t["subtotal"])), ("FREIGHT", "TBD"), ("SALES TAX", "TBD"), ("TOTAL", _money(t["subtotal"]))]
-    if inv.get("invoice_type") == rules.DEPOSIT:
+    if rules.type_role(inv.get("invoice_type")) == rules.DEPOSIT:
         return [("PROJECT SUBTOTAL", _money(t["subtotal"])), ("FREIGHT", "TBD"), ("SALES TAX", "TBD"),
-                (f"TOTAL DUE THIS INVOICE ({format((rules.dec(inv.get('deposit_percent')) if inv.get('deposit_percent') is not None else Decimal(50)).normalize(), 'f')}% DEPOSIT)", _money(t["total_due"]))]
+                (f"TOTAL DUE THIS INVOICE ({format((rules.dec(inv.get('deposit_percent')) if inv.get('deposit_percent') is not None else rules.deposit_default()).normalize(), 'f')}% DEPOSIT)", _money(t["total_due"]))]
     rows = [("PROJECT SUBTOTAL", _money(t["subtotal"])), ("FREIGHT", _money(t["freight_billed"])), ("TOTAL BEFORE TAX", _money(t["before_tax"])),
             (_tax_label(inv), _money(t["tax_amount"])), ("LESS PREVIOUS PAYMENTS", _money(-t["previous_payments"]))]
     if rules.is_card(inv):
@@ -140,10 +138,10 @@ def build_pdf(inv: dict, lines: list, parties: dict, cfg: dict, *, compress: boo
         raise ValueError(f"unknown document kind {kind!r}")
     if kind == "labels" and not 1 <= int(crates or 0) <= MAX_CRATES:
         raise ValueError(f"crates must be 1 to {MAX_CRATES}")
-    if kind == "invoice" and inv.get("invoice_type") == QUOTE:       # a document saved as a Quote prints as the quote
+    if kind == "invoice" and rules.is_quote(inv.get("invoice_type")):       # a document saved as a Quote prints as the quote
         kind = "quote"
     if kind == "quote":
-        inv = {**inv, "invoice_type": QUOTE}
+        inv = {**inv, "invoice_type": rules.type_name_for(rules.QUOTE)}
     data, pages = _build(inv, lines, parties, cfg, compress, PAY_NOTE, kind, today, int(crates or 0))
     ach, card = _forms(inv)
     if kind in ("invoice", "quote") and pages > 1 + ach + card:     # the invoice itself spilled onto a second page
@@ -200,7 +198,7 @@ def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay
     flat = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]
     box = [("BOX", (0, 0), (-1, -1), 0.75, black), ("VALIGN", (0, 0), (-1, -1), "TOP")]
     quote = kind_of == "quote"
-    kind = {"packing": "PACKING SLIP", "cover": "INSTALLATION INSTRUCTIONS"}.get(kind_of) or TITLES.get(inv.get("invoice_type"), "INVOICE")
+    kind = {"packing": "PACKING SLIP", "cover": "INSTALLATION INSTRUCTIONS"}.get(kind_of) or (rules.type_title(inv.get("invoice_type")) if rules.type_role(inv.get("invoice_type")) else "INVOICE")
     header = cfg.get("company_header") or rules.COMPANY_HEADER
     first = header.split("\n", 1)[0]
     foot = [ln for ln in header.split("\n")[1:3] if ln.strip()]
@@ -354,7 +352,7 @@ def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay
                            style=box + [("LEFTPADDING", (0, 0), (-1, -1), 4), ("TOPPADDING", (0, 0), (-1, -1), 4)]))
     contacts = Table([[stack(CONTACT_LEFT, serif), stack(CONTACT_RIGHT, ParagraphStyle("cr2", parent=serif, alignment=TA_RIGHT))]],
                      colWidths=[width / 2 - 4] * 2, style=flat)
-    story.append(Table([[p(pay_note, pay)], [p(QUOTE_VALIDITY if quote else VALIDITY if not inv.get("validity") else f"Invoice validity {esc(inv['validity'])}", pay_red)], [contacts]], colWidths=[width],
+    story.append(Table([[p(pay_note, pay)], [p((cfg.get("quote_validity") or QUOTE_VALIDITY) if quote else VALIDITY if not inv.get("validity") else f"Invoice validity {esc(inv['validity'])}", pay_red)], [contacts]], colWidths=[width],
                        style=box + [("TOPPADDING", (0, 0), (-1, -1), 3), ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4),
                                     ("TOPPADDING", (0, 2), (-1, 2), 6)]))
 

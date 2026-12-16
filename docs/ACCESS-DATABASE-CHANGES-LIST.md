@@ -1,7 +1,7 @@
 # Access database changes - complete list
 
 Applies to the **backend file** `DBMS_be.accdb` (live: `Z:\Database\DBMS_be.accdb`). Every change is made by `upgrade_database.bat`
-in this folder (schema version 11). It makes a backup first, changes nothing that is already there, verifies the result and rolls
+in this folder (schema version 12). It makes a backup first, changes nothing that is already there, verifies the result and rolls
 back on any failure. Nothing in your existing data is renamed or removed except the two cleanups marked **(cleanup)**.
 
 Run it twice if you like: the second run reports "ok" for every line and changes nothing.
@@ -69,6 +69,7 @@ All of it is added by the upgrade tool (step 6l). Nothing that is already there 
 | `T_InvoicePayments` | payments received: job, **invoice**, date, amount, reference, **`Pay_Method`** (never a card or bank number) |
 | `T_ShippingPackages` | the crates and packages of a job: type, size, weight, density, freight class, NMFC number |
 | `T_Invoice_ShipVia`, `T_Invoice_ShipTerms`, `T_Invoice_PaymentMethod`, `T_Invoice_ProductType`, `T_Shipping_PackageType` | the pick lists on the invoice card, seeded once from the Invoice Table Format workbook; edit them in Access afterwards |
+| `T_Invoice_Types`, `T_Invoice_Statuses`, `T_Invoice_StatusFlow`, `T_Freight_Generic`, `T_Freight_Class_Rows`, `T_NMFC_Items`, `T_Invoice_FieldHelp` | the invoice rules, new in schema version 12: the types (and how each is worked out and titled on the PDF), the statuses (and what each does) with the status changes allowed, the freight class by density, the NMFC items and the field-help texts. Seeded once from the built-in rules; the Hub follows your edits within a minute. Rename a type or status only together with the same words on the existing invoices |
 
 Also: the freight terms of the workbook (FOBO, FOBD, FP, FC, TPB) are added to `T_Freight_Terms` when they are missing; the folder row `Invoice Documents` is added to `T_Directory`; the invoice settings (card fee, freight mark-up, number suggestion, company header) are added to `T_Hub_Settings`. Invoices saved by an earlier build as Draft, Issued or Paid are rewritten as Pending, Pending and Paid in Full.
 

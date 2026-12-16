@@ -31,6 +31,12 @@ import shutil
 import sys
 from pathlib import Path
 
+try:
+    import invoice_defaults as defaults            # the delivery folder holds it beside this tool
+except ImportError:                                # from the source tree it is one folder up
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    import invoice_defaults as defaults
+
 DRIVER = "Microsoft Access Driver (*.mdb, *.accdb)"
 AUDIT = "[DateCreated] DATETIME, [DateModified] DATETIME, [CreatedBy] TEXT(60), [ModifiedBy] TEXT(60)"
 # Access ODBC refuses DECIMAL(p,s) in DDL, so every amount, quantity and percentage is CURRENCY: four fixed decimals, exact.
@@ -92,7 +98,24 @@ DIRECTORY = ("Invoice Documents", r"Z:\Database\Invoice")
 SETTINGS = [("invoice_cc_percent", "3.4"), ("invoice_cc_fixed", "0.30"), ("invoice_freight_markup", "15"),
             ("invoice_suggest_number", "on"),
             ("invoice_company_header", r"Chicago BiFold\n2640 Condit St. - Highland, IN 46322\n(708) 532-4365 - www.chicagobifold.com"
-                                       r"\nFax (219) 315-0196 - info@chicagobifold.com")]
+                                       r"\nFax (219) 315-0196 - info@chicagobifold.com")] + list(defaults.SETTINGS)
+# The rules the client edits in Access: (table, column DDL, insert columns, starting rows from invoice_defaults). Seeded only into an empty table.
+_GEN = [(a, b) for a, b in defaults.FREIGHT_GENERIC]
+RULE_TABLES = [
+    ("T_Invoice_Types", "[Name] TEXT(30), [Behaves_As] TEXT(20), [Pdf_Title] TEXT(60), [Sort_Order] INTEGER", ("Name", "Behaves_As", "Pdf_Title", "Sort_Order"),
+     [(n, b, t, i) for i, (n, b, t) in enumerate(defaults.TYPES, 1)]),
+    ("T_Invoice_Statuses", "[Name] TEXT(30), [Role] TEXT(20), [Sort_Order] INTEGER", ("Name", "Role", "Sort_Order"),
+     [(n, r, i) for i, (n, r) in enumerate(defaults.STATUSES, 1)]),
+    ("T_Invoice_StatusFlow", "[From_Status] TEXT(30), [To_Status] TEXT(30)", ("From_Status", "To_Status"), list(defaults.STATUS_FLOW)),
+    ("T_Freight_Generic", "[From_Density] DOUBLE, [Freight_Class] DOUBLE", ("From_Density", "Freight_Class"), _GEN),
+    ("T_Freight_Class_Rows", "[Density] INTEGER, [Door_Class] DOUBLE, [Frame_Class] DOUBLE, [Glass_Over_Class] DOUBLE, [Glass_Under_Class] DOUBLE, "
+     "[Door_Sub] INTEGER, [Frame_Sub] INTEGER, [Glass_Over_Sub] INTEGER, [Glass_Under_Sub] INTEGER",
+     ("Density", "Door_Class", "Frame_Class", "Glass_Over_Class", "Glass_Under_Class", "Door_Sub", "Frame_Sub", "Glass_Over_Sub", "Glass_Under_Sub"),
+     list(defaults.FREIGHT_ROWS)),
+    ("T_NMFC_Items", "[Package_Type] TEXT(30), [NMFC] TEXT(20), [Description] TEXT(100), [Class_Rule] TEXT(10)", ("Package_Type", "NMFC", "Description", "Class_Rule"),
+     list(defaults.NMFC_ITEMS)),
+    ("T_Invoice_FieldHelp", "[Field_Key] TEXT(40), [Help_Text] MEMO", ("Field_Key", "Help_Text"), sorted(defaults.HELP.items())),
+]
 USER = "Invoice tables tool"
 
 
@@ -207,6 +230,19 @@ def apply_to(conn, log=print, write: bool = True) -> int:
                 run(f"INSERT INTO [{name}] ([Name]) VALUES (?)", (v,))
             log(f"ADD     the missing values in {name}")
             added += 1
+    for name, ddl, cols, rows in RULE_TABLES:
+        have_table = table_exists(conn, name)
+        if not have_table:
+            run(f"CREATE TABLE [{name}] ([ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, {ddl})")
+            log(f"{would}CREATE  {name}")
+            added += 1
+        if have_table and cur.execute(f"SELECT COUNT(*) FROM [{name}]").fetchone()[0]:
+            log(f"ok      {name} already has rows (the client's own are kept)")
+            continue
+        for row in rows:
+            run(f"INSERT INTO [{name}] ({', '.join(f'[{c}]' for c in cols)}) VALUES ({', '.join('?' * len(cols))})", tuple(row))
+        log(f"{would}ADD     {len(rows)} rows in {name}")
+        added += 1
     if table_exists(conn, "T_Freight_Terms") and {"incoterms", "description"} <= {r.column_name.lower() for r in cur.columns(table="T_Freight_Terms")}:
         have_terms = {str(r[0]).strip().upper() for r in cur.execute("SELECT [IncoTerms] FROM [T_Freight_Terms]").fetchall()}
         for code, desc in FREIGHT_TERMS:

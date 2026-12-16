@@ -148,6 +148,7 @@ New tables, nothing of yours is touched. Run `upgrade_database.bat` (or let the 
 - `T_InvoicePayments`: payments received, tied to an invoice, with the payment method (never a card or bank number).
 - `T_ShippingPackages`: the crates and packages of a job, with freight class and NMFC number.
 - Pick lists `T_Invoice_ShipVia`, `T_Invoice_ShipTerms`, `T_Invoice_PaymentMethod`, `T_Invoice_ProductType`, `T_Shipping_PackageType`: filled once from your Invoice Table Format workbook; you can edit them in Access.
+- Invoice rules `T_Invoice_Types`, `T_Invoice_Statuses`, `T_Invoice_StatusFlow`, `T_Freight_Generic`, `T_Freight_Class_Rows`, `T_NMFC_Items`, `T_Invoice_FieldHelp`, and five settings `invoice_default_ship_via`, `invoice_deposit_percent`, `invoice_over_length`, `invoice_extreme_length`, `invoice_quote_validity`: the invoice types, statuses, freight classes and help texts, filled once; edit them in Access and the Hub follows within a minute. If you rename a type or status, change the same word on the invoices already saved.
 - `T_Freight_Terms` gets FOBO, FOBD, FP, FC and TPB if they are missing, `T_Directory` gets the `Invoice Documents` folder, and `T_Hub_Settings` gets the invoice settings (card fee, freight mark-up, company header).
 
 ## What the Hub will write from now on
