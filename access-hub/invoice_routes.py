@@ -328,6 +328,22 @@ def job_payments(inquiry_id: int):
     return {"items": items, "balance": _money_out(rules.job_balance(st.invoices_for_job(inquiry_id), received))}
 
 
+def _prepaid(row: dict) -> bool:
+    """A bill the customer already paid in full before it was written: earlier payments cover it, so nothing is owed and no payment can be recorded."""
+    return (rules.dec(row.get("previous_payments")) or Decimal(0)) > 0 and (rules.dec(row.get("total_due")) or Decimal(0)) <= 0 \
+        and row.get("invoice_type") != rules.QUOTE
+
+
+def _settle(row: dict, lines: list) -> dict:
+    """A Pending invoice that is already paid for becomes Paid in Full when it is saved; on any failure the row is left as it is."""
+    if lines and _prepaid(row) and rules.norm_status(row.get("status")) == rules.PENDING:
+        try:
+            return ia.save_invoice(row["id"], {"status": rules.PAID}, [], expected_modified=row.get("date_modified"))[0]
+        except Exception:  # noqa: BLE001
+            logger.warning("invoice %s not marked paid", row.get("id"), exc_info=True)
+    return row
+
+
 def _follow_payments(invoice_id) -> None:
     """After a payment is added or removed, the invoice it is tied to becomes Paid in Full, Paid Partial or Pending by what was paid.
     A void invoice and a quote stay as they are; a failure here must not undo the payment, so it is only logged."""
@@ -339,7 +355,7 @@ def _follow_payments(invoice_id) -> None:
             return
         paid = sum((rules.dec(p.get("amount")) or Decimal(0) for p in ia.list_payments(row["inquiry_id"]) if p.get("invoice_id") == invoice_id), Decimal(0))
         due = rules.dec(row.get("total_due")) or Decimal(0)
-        want = rules.PAID if due > 0 and paid >= due else rules.PARTIAL if paid > 0 else rules.PENDING
+        want = rules.PAID if due > 0 and paid >= due or _prepaid(row) else rules.PARTIAL if paid > 0 else rules.PENDING
         if want != rules.norm_status(row.get("status")):
             saved, _ = ia.save_invoice(invoice_id, {"status": want}, [], expected_modified=row.get("date_modified"))
             _store(_enrich(saved))
@@ -404,7 +420,7 @@ def get_invoice(invoice_id: int):
 @router.post("")
 def add_invoice(body: InvoiceCreate):
     row, lines = _run(lambda: ia.create_invoice(body.values, body.lines, cfg=_cfg()))
-    return _card(_store(_enrich(row)), lines)
+    return _card(_store(_enrich(_settle(row, lines))), lines)
 
 
 @router.put("/{invoice_id}")
@@ -412,7 +428,7 @@ def save_invoice(invoice_id: int, body: InvoiceSave):
     old = mirror_store().get_invoice(invoice_id) or {}
     row, lines = _run(lambda: ia.save_invoice(invoice_id, body.values, body.lines, expected_modified=body.expected_modified, removed=body.removed, cfg=_cfg()),
                       invoice_id, drop_on_missing=False)
-    return _card(_store(_enrich(row), old.get("inquiry_id")), lines)
+    return _card(_store(_enrich(_settle(row, lines)), old.get("inquiry_id")), lines)
 
 
 @router.get("/{invoice_id}/references")
@@ -461,7 +477,7 @@ def make_pdf(invoice_id: int, kind: str = Query("invoice", pattern="^(invoice|qu
         except Exception:  # noqa: BLE001 - a blank order date is better than no cover sheet
             logger.warning("order date for the install cover of invoice %s not read", invoice_id, exc_info=True)
     data = invoice_pdf.build_pdf(row, lines, parties, _cfg(), kind=kind, crates=crates or 0)
-    if kind == "invoice" and rules.is_editable(row):      # the customer is getting this document: lock the invoice so its amounts stay as printed
+    if kind == "invoice" and row.get("invoice_type") != rules.QUOTE and rules.is_editable(row):      # the customer gets this bill: lock it so its amounts stay as printed (a quote is still revised)
         try:
             saved, _ = ia.save_invoice(invoice_id, {"issued_on": _today().isoformat()}, [], expected_modified=row.get("date_modified"))
             _store(_enrich(saved))

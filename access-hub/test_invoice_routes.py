@@ -319,3 +319,15 @@ def test_the_payment_log_adds_payments_exactly(env, monkeypatch):
         client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 7, "invoice_id": c["id"], "pay_date": "2026-12-01", "amount": amt}})
     row = next(x for x in client.get(f"{BASE}/export-payment-log", params={"format": "csv"}).text.splitlines() if "50770" in x)
     assert ",0.3," in row and "0.30000000000000004" not in row
+
+
+def test_a_bill_already_paid_by_earlier_payments_is_paid_in_full_and_a_printed_quote_stays_open(env, monkeypatch):
+    from datetime import date
+    monkeypatch.setattr(invoice_routes, "_today", lambda: date(2026, 12, 16))
+    c = _make(lines=[{"qty": 1, "description": "Balance", "unit_price": 100}], invoice_no="50780", inquiry_id=7, invoice_type="Final", previous_payments=179.04).json()
+    assert c["total_due"] <= 0 and c["status"] == "Paid in Full"
+    open_ = _make(invoice_no="50781", inquiry_id=7).json()
+    assert open_["status"] == "Pending"                                                  # an invoice that still owes money is not touched
+    q = _make(invoice_no="50782", inquiry_id=7, invoice_type="Quote").json()
+    assert client.post(f"{BASE}/{q['id']}/pdf").status_code == 200
+    assert client.get(f"{BASE}/{q['id']}").json()["locked"] is False                       # a quote can still be revised after it is printed
