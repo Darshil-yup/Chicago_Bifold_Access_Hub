@@ -236,12 +236,15 @@ def apply_to(conn, log=print, write: bool = True) -> int:
             run(f"CREATE TABLE [{name}] ([ID] COUNTER CONSTRAINT [PrimaryKey] PRIMARY KEY, {ddl})")
             log(f"{would}CREATE  {name}")
             added += 1
-        if have_table and cur.execute(f"SELECT COUNT(*) FROM [{name}]").fetchone()[0]:
-            log(f"ok      {name} already has rows (the client's own are kept)")
+        have_rows = [tuple(r) for r in cur.execute(f"SELECT {', '.join(f'[{c}]' for c in cols)} FROM [{name}]").fetchall()] if have_table else []
+        want = [tuple(r) for r in rows]
+        if have_rows and not (set(have_rows) <= set(want) and len(have_rows) < len(want)):
+            log(f"ok      {name} already has rows (the client's own are kept)")      # edited by the client, or complete
             continue
-        for row in rows:
-            run(f"INSERT INTO [{name}] ({', '.join(f'[{c}]' for c in cols)}) VALUES ({', '.join('?' * len(cols))})", tuple(row))
-        log(f"{would}ADD     {len(rows)} rows in {name}")
+        todo = [r for r in want if r not in set(have_rows)]        # an empty table gets everything; a run cut off part-way gets the rest
+        for row in todo:
+            run(f"INSERT INTO [{name}] ({', '.join(f'[{c}]' for c in cols)}) VALUES ({', '.join('?' * len(cols))})", row)
+        log(f"{would}ADD     {len(todo)} rows in {name}" + (" (finishing an earlier run)" if have_rows else ""))
         added += 1
     if table_exists(conn, "T_Freight_Terms") and {"incoterms", "description"} <= {r.column_name.lower() for r in cur.columns(table="T_Freight_Terms")}:
         have_terms = {str(r[0]).strip().upper() for r in cur.execute("SELECT [IncoTerms] FROM [T_Freight_Terms]").fetchall()}

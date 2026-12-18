@@ -461,3 +461,29 @@ def test_the_workbook_columns_packages_and_payment_method_round_trip_in_access(b
         assert ia.missing_tables(conn) == []
     finally:
         conn.close()
+
+
+def test_a_rule_table_cut_off_part_way_is_finished_but_the_clients_own_rows_are_kept(tmp_path):
+    import pyodbc
+    mine = tmp_path / "mine.accdb"
+    shutil.copy2(SCRATCH, mine)
+    assert tool.main(["--be", str(mine), "--no-backup"]) == 0
+
+    def run(sql, *a):
+        c = pyodbc.connect(f"DRIVER={{Microsoft Access Driver (*.mdb, *.accdb)}};DBQ={mine};", autocommit=True)
+        try:
+            cur = c.cursor()
+            cur.execute(sql, *a)
+            return cur.fetchall() if sql.lstrip().upper().startswith("SELECT") else None
+        finally:
+            c.close()
+    want = run("SELECT COUNT(*) FROM [T_Freight_Class_Rows]")[0][0]
+    run("DELETE FROM [T_Freight_Class_Rows] WHERE [Density] > 9")              # a run that stopped at density 9
+    assert run("SELECT COUNT(*) FROM [T_Freight_Class_Rows]")[0][0] == 10
+    assert tool.main(["--be", str(mine), "--no-backup"]) == 0
+    assert run("SELECT COUNT(*) FROM [T_Freight_Class_Rows]")[0][0] == want       # finished
+    run("UPDATE [T_Invoice_Types] SET [Pdf_Title] = 'OUR OWN TITLE' WHERE [Name] = 'Quote'")
+    run("DELETE FROM [T_Invoice_Types] WHERE [Name] = 'Final'")                   # the client edited and removed: not ours any more
+    assert tool.main(["--be", str(mine), "--no-backup"]) == 0
+    assert [r[0] for r in run("SELECT [Name] FROM [T_Invoice_Types] ORDER BY [Sort_Order]")] == ["Deposit", "Invoice", "Quote"]
+    assert run("SELECT [Pdf_Title] FROM [T_Invoice_Types] WHERE [Name] = 'Quote'")[0][0] == "OUR OWN TITLE"
