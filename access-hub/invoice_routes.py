@@ -338,10 +338,28 @@ def documents(q: str = Query("", max_length=80)):
     root = idocs.invoice_dir()
     if not idocs.reachable(root):
         raise _err(503, "folder_unreachable", f"The invoice documents folder cannot be reached ({root}).")
-    needle, found = q.strip().lower(), []
+    needle = q.strip().lower()
+    found = [d for d in _documents_listing(root) if not needle or needle in d["customer"].lower() or needle in d["file"].lower()]
+    return {"items": found[:MAX_DOCUMENTS], "total": len(found)}
+
+
+_DOCS = {"root": None, "at": -1e9, "items": []}
+DOCS_TTL = 30.0           # seconds: the folder is read at most this often, however fast the search box is typed in
+
+
+def _documents_listing(root) -> list:
+    """Every filed PDF, newest first. The folder (a network share with thousands of files) is walked once per DOCS_TTL seconds, not once per keystroke;
+    a PDF filed by this Hub shows at once (_scan_documents is dropped when one is written), one filed by another PC within DOCS_TTL seconds."""
+    import time
+    now = time.monotonic()
+    if _DOCS["root"] != str(root) or now - _DOCS["at"] > DOCS_TTL:
+        _DOCS.update(root=str(root), at=now, items=_scan_documents(root))
+    return _DOCS["items"]
+
+
+def _scan_documents(root) -> list:
+    found = []
     for f in root.glob("*/*.pdf"):
-        if needle and needle not in f.parent.name.lower() and needle not in f.name.lower():
-            continue
         try:
             stat = f.stat()
         except OSError:
@@ -353,7 +371,7 @@ def documents(q: str = Query("", max_length=80)):
                       "invoice_no": parts[1] if len(parts) > 1 else "", "kind": kind, "revision": rev,
                       "modified": dt_iso(stat.st_mtime), "size": stat.st_size})
     found.sort(key=lambda d: d["modified"], reverse=True)
-    return {"items": found[:MAX_DOCUMENTS], "total": len(found)}
+    return found
 
 
 def dt_iso(ts: float) -> str:
@@ -588,6 +606,7 @@ def make_pdf(invoice_id: int, kind: str = Query("invoice", pattern="^(invoice|qu
             raise OSError("the file would land outside the invoice documents folder")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
+        _DOCS["at"] = -1e9                      # the Documents list reads the folder again on its next call
         headers["X-Saved-To"] = quote(str(path))
     except OSError as e:
         logger.warning("invoice PDF for %s not saved to %s: %s", invoice_id, path, e)

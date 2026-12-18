@@ -393,6 +393,22 @@ def test_the_payments_log_and_the_filed_documents_are_tables_on_the_screen(env):
         assert client.get(f"{BASE}/documents/file", params={"path": bad}).status_code == 404
 
 
+def test_the_documents_folder_is_read_once_not_per_search_and_again_after_a_new_pdf(env, monkeypatch):
+    c = _make(invoice_no="50760", inquiry_id=7).json()
+    client.post(f"{BASE}/{c['id']}/pdf")
+    reads = []
+    real = invoice_routes._scan_documents
+    monkeypatch.setattr(invoice_routes, "_scan_documents", lambda root: reads.append(1) or real(root))
+    invoice_routes._DOCS["at"] = -1e9
+    for q in ("", "5", "50", "5076", "50760"):          # a search box typed in
+        assert client.get(f"{BASE}/documents", params={"q": q}).status_code == 200
+    assert len(reads) == 1
+    assert client.get(f"{BASE}/documents", params={"q": "50760"}).json()["total"] >= 1
+    client.post(f"{BASE}/{c['id']}/pdf", params={"kind": "quote"})         # a new PDF is filed: the list is read again
+    client.get(f"{BASE}/documents")
+    assert len(reads) == 2
+
+
 def test_a_revision_that_raises_a_paid_invoice_above_what_was_paid_makes_it_paid_partial(env):
     c = _make(invoice_no="50750", inquiry_id=7).json()
     client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 7, "invoice_id": c["id"], "pay_date": "2026-12-01", "amount": 500, "method": "ACH"}})
