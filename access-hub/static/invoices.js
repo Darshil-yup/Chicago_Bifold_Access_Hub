@@ -351,10 +351,68 @@
     row.appendChild(btn("Close", "btn", function () { d.close(); }));
     d.appendChild(row); d.showModal();
   }
+  /* ---------- the section stepper above the card: one dot per box, a check when it is done, an amber mark when a required field is missing ---------- */
+  var STEP_NAMES = { "Customer and job": "Customer", "Terms and payment": "Terms", "Payments for this job": "Payments", "Packages and crates": "Packages" };
+  var STEP_REQUIRED = { "Invoice": ["invoice_type", "invoice_no", "invoice_date"], "Customer and job": ["inquiry_id", "bill_to_id"] };   // the same fields the Hub needs to save
+  function buildSteps(c, body, form) {
+    var nav = el("nav", { "class": "iv-steps", "aria-label": "Invoice sections" }), list = el("ol", {}), items = [], cur = 0;
+    var reqKeys = STEP_REQUIRED["Invoice"].concat(STEP_REQUIRED["Customer and job"]), bar, fill, txt;
+    function val(k) { var f = form[k]; return !f ? "" : f.type === "checkbox" ? (f.checked ? "1" : "") : String(f.value == null ? "" : f.value).trim(); }
+    function keysOf(title) { var g = GROUPS.filter(function (x) { return x[0] === title; })[0]; return g ? g[1].map(function (f) { return f[0]; }) : []; }
+    function state(it) {
+      var req = STEP_REQUIRED[it.title];
+      if (req) return req.every(function (k) { return val(k) !== ""; }) ? "ok" : "need";
+      if (it.title === "Lines") return st.lines.some(function (ln) { var v = ln.ctl ? collectLine(ln) : ln.cur; return has(v.description) || has(v.qty); }) ? "ok" : "empty";
+      if (it.bx.querySelector(".iv-pays li")) return "ok";                    // payments and packages already on the invoice
+      return keysOf(it.title).some(function (k) { return val(k) !== ""; }) ? "ok" : "empty";
+    }
+    function mark() {
+      var top = body.getBoundingClientRect().top + 24;
+      cur = 0;
+      items.forEach(function (it, i) { if (it.bx.getBoundingClientRect().top <= top) cur = i; });
+      if (body.scrollTop + body.clientHeight >= body.scrollHeight - 4) cur = items.length - 1;
+      items.forEach(function (it, i) { if (i === cur) it.b.setAttribute("aria-current", "step"); else it.b.removeAttribute("aria-current"); });
+    }
+    function refresh() {
+      items.forEach(function (it) {
+        var s = state(it);
+        it.b.setAttribute("data-state", s);
+        it.b.setAttribute("aria-label", it.name + ", " + (s === "ok" ? "done" : s === "need" ? "needs attention" : "empty"));
+      });
+      if (bar) {
+        var n = reqKeys.filter(function (k) { return val(k) !== ""; }).length, p = Math.round(100 * n / reqKeys.length);
+        fill.style.width = p + "%"; bar.setAttribute("aria-valuenow", String(p)); txt.textContent = p + "% (" + n + " of " + reqKeys.length + " required fields)";
+      }
+    }
+    function go(i) {
+      var it = items[i], f = it.bx.querySelector("input:not([disabled]), select:not([disabled]), textarea:not([disabled])");
+      it.bx.scrollIntoView({ block: "start", behavior: window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      if (f) f.focus({ preventScroll: true });
+    }
+    [].forEach.call(body.querySelectorAll(".iv-box"), function (bx, i) {
+      var title = bx.querySelector("h4").textContent, name = STEP_NAMES[title] || (title.indexOf("Project") === 0 ? "Spec" : title);
+      var li = el("li", {}), b = btn(name, "iv-step", function () { go(i); });
+      li.appendChild(b); list.appendChild(li); items.push({ bx: bx, b: b, title: title, name: name });
+    });
+    nav.appendChild(list);
+    var side = el("div", { "class": "iv-steps-side" });
+    st.dueEl = el("span", { "class": "iv-due", "aria-live": "polite" }); side.appendChild(st.dueEl);
+    if (!c.id) {                      // a new invoice also shows how much of what it needs is filled in
+      bar = el("div", { "class": "iv-prog", role: "progressbar", "aria-label": "Required fields filled in", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "0" });
+      fill = el("span", {}); bar.appendChild(fill); txt = el("span", { "class": "iv-prog-txt" }); side.appendChild(bar); side.appendChild(txt);
+    }
+    nav.appendChild(side);
+    body.addEventListener("scroll", mark, { passive: true });
+    body.addEventListener("input", refresh); body.addEventListener("change", refresh);
+    st.refreshSteps = refresh;
+    st.stepNext = function () { go(Math.min(cur + 1, items.length - 1)); };
+    refresh(); setTimeout(mark, 0);                // the card is not in the page yet: measure once it is
+    return nav;
+  }
   function box(title) { var b = el("section", { "class": "iv-box" }); b.appendChild(el("h4", {}, title)); return b; }
   function renderCard(c, errors, draft) {
     var modal = $("iv-modal"), form = {}, locked = !!c.locked && !c.revising;
-    modal.textContent = ""; st.form = null; st.cur = c;
+    modal.textContent = ""; st.form = null; st.cur = c; st.refreshSteps = null; st.stepNext = null; st.dueEl = null;
     if (!draft) { st.lines = (c.lines || []).map(lineState); st.removed = []; }
     var head = el("div", { "class": "modal-head" }), h = el("h3", { id: "iv-title" }, c.invoice_no || "New invoice");
     if (c.invoice_type) h.appendChild(el("span", { "class": "schip synced" }, c.invoice_type));
@@ -388,7 +446,7 @@
     if (c.date_created || by1) parts.push("Created" + (c.date_created ? " " + stamp(c.date_created) : "") + by1 + ".");
     if (c.date_modified) parts.push("Last changed " + stamp(c.date_modified) + ".");
     if (parts.length) body.appendChild(el("p", { "class": "iv-audit" }, parts.join(" ")));
-    modal.appendChild(body);
+    modal.appendChild(buildSteps(c, body, form)); modal.appendChild(body);
     var foot = el("div", { "class": "m-foot" });
     if (c.id && !c.locked) foot.appendChild(btn("Delete", "btn ghost iv-danger", function () { askDelete(c); }));
     if (c.id && locked) foot.appendChild(btn("Edit as new revision", "btn ghost", function () { askRevise(c); }));
@@ -402,6 +460,7 @@
       foot.appendChild(btn("Make final invoice", "btn ghost", function () { fromDeposit(c, false); }));
       foot.appendChild(btn("Make card invoice", "btn ghost", function () { fromDeposit(c, true); }));
     }
+    if (!c.id) foot.appendChild(btn("Next section", "btn ghost", function () { if (st.stepNext) st.stepNext(); }));
     foot.appendChild(btn("Cancel", "btn ghost", requestClose));
     foot.appendChild(btn("Save", "btn", function () { save(c); }));
     modal.appendChild(foot);
@@ -654,6 +713,8 @@
       line.appendChild(el("span", {}, r[0])); line.appendChild(el("span", {}, typeof r[1] === "number" ? M.format(r[1]) : r[1]));
       st.totalsEl.appendChild(line);
     });
+    if (st.dueEl) st.dueEl.textContent = "Amount due " + M.format(t.total_due);
+    if (st.refreshSteps) st.refreshSteps();
     // the QuickBooks breakup the client enters each invoice by (workbook sheet Basics: MAT-DEP, MAT-FINAL, FRT; tax is worked out in QuickBooks)
     var qb = M.qbBreakup(v.invoice_type, t, v, calcSettings());
     var head = el("div", { "class": "iv-trow iv-qbhead" }); head.appendChild(el("span", {}, "QuickBooks breakup")); head.appendChild(el("span", {}, "")); st.totalsEl.appendChild(head);

@@ -604,3 +604,29 @@ html { scroll-behavior: smooth; }
 .pt-switch input:checked + .pt-track::after { transform:translateX(14px); }
 .pt-switch input:focus-visible + .pt-track { outline:2px solid var(--brand, #0b4a8f); outline-offset:2px; }
 @media (prefers-reduced-motion: reduce) { .pt-track, .pt-track::after { transition:none; } }
+
+/* invoice card: the section stepper (a dot per box, a check when done, amber when a required field is missing) and the pinned amount due */
+#iv-modal .iv-steps { flex:none; display:flex; align-items:center; justify-content:space-between; gap:var(--sp-3); padding:var(--sp-2) var(--gutter); border-bottom:1px solid var(--border); background:var(--card); }
+#iv-modal .iv-steps ol { display:flex; list-style:none; margin:0; padding:0; overflow-x:auto; flex:1 1 auto; min-width:0; scrollbar-width:thin; }
+#iv-modal .iv-steps li { flex:1 0 auto; position:relative; text-align:center; min-width:64px; }
+#iv-modal .iv-steps li + li::before { content:""; position:absolute; top:12px; right:50%; width:100%; height:2px; background:var(--border-strong); z-index:0; }
+#iv-modal .iv-step { position:relative; z-index:1; display:flex; flex-direction:column; align-items:center; gap:3px; width:100%; min-height:44px; padding:2px 4px; background:none; border:0; cursor:pointer;
+  font:inherit; font-size:11.5px; color:var(--muted); }
+#iv-modal .iv-step::before { content:""; box-sizing:border-box; width:24px; height:24px; border-radius:50%; border:2px solid var(--border-strong); background:var(--card); display:grid; place-items:center;
+  font-size:13px; font-weight:700; line-height:1; color:#fff; }
+#iv-modal .iv-step[data-state="ok"]::before { content:"\2713"; background:var(--brand, #0b6bcb); border-color:var(--brand, #0b6bcb); }
+#iv-modal .iv-step[data-state="need"]::before { content:"!"; color:#8a5a00; background:#fff3d6; border-color:#e0a100; }
+#iv-modal .iv-step[aria-current="step"] { color:var(--text); font-weight:650; }
+#iv-modal .iv-step[aria-current="step"]::before { box-shadow:0 0 0 3px color-mix(in srgb, var(--brand, #0b6bcb) 30%, transparent); }
+#iv-modal .iv-step:focus-visible { outline:2px solid var(--brand, #0b6bcb); outline-offset:2px; border-radius:6px; }
+#iv-modal .iv-steps-side { flex:none; display:flex; flex-direction:column; align-items:flex-end; gap:3px; min-width:150px; font-variant-numeric:tabular-nums; }
+#iv-modal .iv-due { font-weight:650; font-size:13px; }
+#iv-modal .iv-prog { width:150px; height:6px; border-radius:3px; background:var(--sunken); overflow:hidden; }
+#iv-modal .iv-prog > span { display:block; height:100%; background:var(--brand, #0b6bcb); transition:width .2s; }
+#iv-modal .iv-prog-txt { font-size:11.5px; color:var(--muted); }
+@media (prefers-reduced-motion: reduce) { #iv-modal .iv-prog > span { transition:none; } }
+@media (max-width:720px) {
+  #iv-modal .iv-steps { flex-direction:column; align-items:stretch; gap:var(--sp-1); }
+  #iv-modal .iv-steps-side { flex-direction:row; justify-content:space-between; align-items:center; min-width:0; }
+  #iv-modal .iv-prog { flex:1; margin:0 var(--sp-2); }
+}
