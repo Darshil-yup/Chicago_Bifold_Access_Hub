@@ -155,8 +155,9 @@ def _request(item="pto", hours=6, d=None):
 
 
 def test_approving_writes_status_date_and_approver_to_access_and_books_the_hours():
-    rid = _request("pto", 6)
-    before = pto.balances("James Dick")["pto"]["used"]
+    day = _next_weekday()                              # may fall in next year (late December): read the balance of the year the request is in
+    rid = _request("pto", 6, day)
+    before = pto.balances("James Dick", today=day)["pto"]["used"]
     res = timeoff_requests.decide(rid, "approved", by="Sunil")
     assert res["status"] == "approved" and res["approved_by"] == "Sunil"
     rows = [l for l in _logs() if l["request_id"] == rid]
@@ -164,7 +165,7 @@ def test_approving_writes_status_date_and_approver_to_access_and_books_the_hours
     c = tdb.get_connection()
     e = c.execute("SELECT * FROM entries WHERE employee='James Dick'").fetchone(); c.close()
     assert e["job"] == "Time Off" and e["service_item"] == "P.T.O." and e["total"] == 6
-    assert pto.balances("James Dick")["pto"]["used"] == pytest.approx(before + 6)
+    assert pto.balances("James Dick", today=day)["pto"]["used"] == pytest.approx(before + 6)
 
 
 def test_the_approver_name_comes_from_the_policy_table_in_access():
