@@ -142,7 +142,7 @@
   }
   function loadLookups() {
     return api("GET", API + "/lookups").then(function (l) {
-      st.look = l;
+      st.look = l; st.owner = !!l.is_owner;
       setCatalog(l.catalog);
       HELP = l.help || HELP;
       notice(missingText(l.missing) || unknownText(l.unknown_names) || (l.synced_at ? "" : "The invoice lists have not been copied from Access yet; they appear after the next refresh."));
@@ -220,6 +220,8 @@
         tr.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); openCard(d.id, tr); } });
         body.appendChild(tr);
       });
+      var more = $("iv-pay-more"); more.hidden = !(r.matched > items.length);
+      more.textContent = r.matched > items.length ? "Showing the newest " + items.length + " of " + r.matched + " invoices. Narrow the filters (a date range or a customer) to see the rest." : "";
       $("iv-pay-empty").hidden = items.length > 0; $("iv-pay-empty").textContent = "No payments match these filters.";
     }).catch(function (e) { $("iv-pay-rows").textContent = ""; $("iv-pay-empty").hidden = false; $("iv-pay-empty").textContent = errText(e, "The payments could not be listed."); });
   }
@@ -452,7 +454,7 @@
     modal.appendChild(buildSteps(c, body, form)); modal.appendChild(body);
     var foot = el("div", { "class": "m-foot" });
     if (c.id && !c.locked) foot.appendChild(btn("Delete", "btn ghost iv-danger", function () { askDelete(c); }));
-    if (c.id && locked) foot.appendChild(btn("Edit as new revision", "btn ghost", function () { askRevise(c); }));
+    if (c.id && locked && st.owner) foot.appendChild(btn("Edit as new revision", "btn ghost", function () { askRevise(c); }));
     if (c.id && locked && statusRole(c.status) === "Pending" && c.issued_on) foot.appendChild(btn("Reopen to edit", "btn ghost", function () { reopen(c); }));
     if (c.id) foot.appendChild(btn("PDF", "btn ghost", function () { makePdf(c, "invoice"); }));
     if (c.id) foot.appendChild(btn("Quote", "btn ghost", function () { makePdf(c, "quote"); }));

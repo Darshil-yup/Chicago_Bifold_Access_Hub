@@ -30,7 +30,8 @@ from mirror.store import mirror_store
 
 logger = logging.getLogger("hub.invoice_routes")
 
-router = APIRouter(prefix="/api/dashboard/invoices", tags=["invoices"], dependencies=[Depends(module_access.guard("Invoice"))])
+_GUARD = module_access.guard("Invoice")
+router = APIRouter(prefix="/api/dashboard/invoices", tags=["invoices"], dependencies=[Depends(_GUARD)])
 
 LOOKUP_KEYS = ("jobs", "contacts", "tax_statuses", "ship_vias", "ship_terms", "freight_terms", "payment_terms", "product_types", "payment_methods", "package_types",
                "types", "statuses", "status_flow", "freight_generic", "freight_rows", "nmfc_items", "help")
@@ -186,7 +187,7 @@ def facets(q: str = "", invoice_type: str = TYPE, status: str = STATUS, date_fro
 
 
 @router.get("/lookups")
-def lookups():
+def lookups(who: dict = Depends(_GUARD)):
     cfg = _cfg()
     st = mirror_store()
     look = _lookups()
@@ -194,7 +195,7 @@ def lookups():
     have = {"invoice_type": {n.lower() for n in rules.type_names()}, "status": {n.lower() for n in rules.status_names()}}
     unknown = {"types": [n for n in used["invoice_type"] if n.lower() not in have["invoice_type"]], "statuses": [n for n in used["status"] if n.lower() not in have["status"]]}
     rule_lists = ("types", "statuses", "status_flow", "freight_generic", "freight_rows", "nmfc_items")      # the Hub applies these itself; the page gets the catalog
-    return {**{k: v for k, v in look.items() if k not in rule_lists + ("help",)}, "catalog": rules.catalog(), "unknown_names": unknown, "help": rules.help_texts(look.get("help")),
+    return {**{k: v for k, v in look.items() if k not in rule_lists + ("help",)}, "is_owner": bool(who.get("owner")), "catalog": rules.catalog(), "unknown_names": unknown, "help": rules.help_texts(look.get("help")),
             "settings": {"cc_percent": float(cfg["cc_percent"]), "cc_fixed": float(cfg["cc_fixed"]), "freight_markup": float(cfg["freight_markup"]),
                          "suggest_number": cfg["suggest_number"], "deposit_percent": float(cfg["deposit_percent"]), "default_ship_via": cfg["default_ship_via"]},
             "synced_at": st.get_meta("invoices_synced_at"), "missing": st.get_meta("invoice_tables_missing") or []}
@@ -270,12 +271,13 @@ PAYMENT_LOG_COLUMNS = [("Project #", "job_no", "text"), ("Customer", "customer",
                        ("Quoted", "shipping_quote", "money"), ("Billed", "freight_billed", "money"), ("Ship date", "ship_date", "date"), ("BOL no.", "bol_no", "text")]
 
 
-def _payment_log_rows(f: dict) -> list:
+def _payment_log_rows(f: dict, strict: bool = True) -> tuple:
     """One row per invoice the filters pick (quotes are not billed, so they are left out) with what was paid against it, CLOSED when it is paid in
-    full or void and Open otherwise, and for an Open invoice the days since its date. Up to MAX_LINE_REPORT_INVOICES."""
+    full or void and Open otherwise, and for an Open invoice the days since its date. Returns (rows, how many invoices matched). More than
+    MAX_LINE_REPORT_INVOICES matching is refused for a download (strict) and cut to the newest ones for the screen."""
     st = mirror_store()
     res = st.list_invoices(**f, page=1, page_size=MAX_LINE_REPORT_INVOICES)
-    if res["total"] > MAX_LINE_REPORT_INVOICES:
+    if strict and res["total"] > MAX_LINE_REPORT_INVOICES:
         raise _err(400, "too_many", f"{res['total']} invoices match; narrow the filters to at most {MAX_LINE_REPORT_INVOICES} (a date range or a customer).")
     today, by_job, billed, rows = _today(), {}, {}, []
     jobs = {i.get("inquiry_id") for i in res["items"] if not rules.is_quote(i.get("invoice_type")) and i.get("inquiry_id")}
@@ -302,16 +304,16 @@ def _payment_log_rows(f: dict) -> list:
                      "paid_on": max((str(p.get("pay_date") or "")[:10] for p in mine), default=""),
                      "log_status": "Open" if opened else "CLOSED", "days_open": days,
                      "billed_freight": "Yes" if float(inv.get("freight_billed") or 0) else "No"})
-    return rows
+    return rows, res["total"]
 
 
 @router.get("/payments-log")
 def payments_log(q: str = "", invoice_type: str = TYPE, status: str = STATUS, date_from: str = DATE, date_to: str = DATE,
                  inquiry_id: Optional[int] = None, number: str = "", customer_q: str = "", job_q: str = "", notes: str = ""):
     """The Invoice Payment Log as a table on the screen (the same rows as the export), newest payment first."""
-    rows = _payment_log_rows(_filters(q, invoice_type, status, date_from, date_to, inquiry_id, number, customer_q, job_q, notes))
+    rows, matched = _payment_log_rows(_filters(q, invoice_type, status, date_from, date_to, inquiry_id, number, customer_q, job_q, notes), strict=False)
     rows.sort(key=lambda r: (r.get("paid_on") or "", r.get("invoice_date") or ""), reverse=True)
-    return {"items": [{**r, "total_due": float(rules.dec(r.get("total_due")) or 0), "paid": r.get("paid")} for r in rows], "total": len(rows)}
+    return {"items": [{**r, "total_due": float(rules.dec(r.get("total_due")) or 0), "paid": r.get("paid")} for r in rows], "total": len(rows), "matched": matched}
 
 
 @router.get("/export-payment-log")
@@ -320,7 +322,7 @@ def export_payment_log(q: str = "", invoice_type: str = TYPE, status: str = STAT
                        notes: str = ""):
     """The workbook's Invoice Payment Log as a download (see _payment_log_rows)."""
     import export_formats as ef
-    rows = _payment_log_rows(_filters(q, invoice_type, status, date_from, date_to, inquiry_id, number, customer_q, job_q, notes))
+    rows, _ = _payment_log_rows(_filters(q, invoice_type, status, date_from, date_to, inquiry_id, number, customer_q, job_q, notes))
     cols = [ef.Col(label, key, kind) for label, key, kind in PAYMENT_LOG_COLUMNS]
     return ef.respond_export(format, "Invoice payment log", cols, rows, "invoice-payment-log",
                              {"filters": {"Search": q, "Type": invoice_type, "Status": status, "From": date_from, "To": date_to,
@@ -537,7 +539,9 @@ def add_invoice(body: InvoiceCreate):
 
 
 @router.put("/{invoice_id}")
-def save_invoice(invoice_id: int, body: InvoiceSave):
+def save_invoice(invoice_id: int, body: InvoiceSave, who: dict = Depends(_GUARD)):
+    if body.revise and not who.get("owner"):          # changing a printed or paid invoice is the owner's; the button is hidden for others, this is the real check
+        raise _err(403, "owner_only", "Only the owner can change a printed or paid invoice as a new revision.")
     old = mirror_store().get_invoice(invoice_id) or {}
     row, lines = _run(lambda: ia.save_invoice(invoice_id, body.values, body.lines, expected_modified=body.expected_modified, removed=body.removed, cfg=_cfg(), revise=body.revise),
                       invoice_id, drop_on_missing=False)

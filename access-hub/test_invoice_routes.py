@@ -409,6 +409,33 @@ def test_the_documents_folder_is_read_once_not_per_search_and_again_after_a_new_
     assert len(reads) == 2
 
 
+def test_only_the_owner_can_save_a_revision_and_an_employee_is_told_so(env, monkeypatch):
+    import module_access
+    c = _make(invoice_no="50770", inquiry_id=7).json()
+    client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 7, "invoice_id": c["id"], "pay_date": "2026-12-01", "amount": 500, "method": "ACH"}})
+    got = client.get(f"{BASE}/{c['id']}").json()
+    assert client.get(f"{BASE}/lookups").json()["is_owner"] is True
+    monkeypatch.setattr(module_access, "worker", lambda request: {"name": "Joyce"})          # an employee with the Invoice module
+    monkeypatch.setattr(module_access, "_can", lambda user, resource, level: True)
+    assert client.get(f"{BASE}/lookups").json()["is_owner"] is False
+    body = {"values": {"freight_cost": 400}, "expected_modified": got["date_modified"], "revise": True}
+    r = client.put(f"{BASE}/{c['id']}", json=body)
+    assert r.status_code == 403 and "owner" in r.text.lower()
+    assert client.get(f"{BASE}/{c['id']}").json()["revision"] in (None, 1)                 # nothing was changed
+    ok = client.put(f"{BASE}/{c['id']}", json={"values": {"notes": "called"}, "expected_modified": got["date_modified"]})
+    assert ok.status_code == 200                                                          # an employee still saves status and notes of a paid invoice
+
+
+def test_the_payments_tab_shows_the_newest_invoices_instead_of_failing_when_too_many_match(env, monkeypatch):
+    monkeypatch.setattr(invoice_routes, "MAX_LINE_REPORT_INVOICES", 2)
+    for n in range(4):
+        _make(invoice_no=f"5078{n}", inquiry_id=7, invoice_date=f"2026-12-0{n + 1}")
+    log = client.get(f"{BASE}/payments-log").json()
+    assert log["total"] == 2 and log["matched"] == 4
+    assert {x["invoice_no"] for x in log["items"]} == {"50783", "50782"}                   # the newest two
+    assert client.get(f"{BASE}/export-payment-log").status_code == 400                      # a download still asks for narrower filters
+
+
 def test_a_revision_that_raises_a_paid_invoice_above_what_was_paid_makes_it_paid_partial(env):
     c = _make(invoice_no="50750", inquiry_id=7).json()
     client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 7, "invoice_id": c["id"], "pay_date": "2026-12-01", "amount": 500, "method": "ACH"}})
