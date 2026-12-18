@@ -366,13 +366,6 @@
       if (it.bx.querySelector(".iv-pays li")) return "ok";                    // payments and packages already on the invoice
       return keysOf(it.title).some(function (k) { return val(k) !== ""; }) ? "ok" : "empty";
     }
-    function mark() {
-      var top = body.getBoundingClientRect().top + 24;
-      cur = 0;
-      items.forEach(function (it, i) { if (it.bx.getBoundingClientRect().top <= top) cur = i; });
-      if (body.scrollTop + body.clientHeight >= body.scrollHeight - 4) cur = items.length - 1;
-      items.forEach(function (it, i) { if (i === cur) it.b.setAttribute("aria-current", "step"); else it.b.removeAttribute("aria-current"); });
-    }
     function refresh() {
       items.forEach(function (it) {
         var s = state(it);
@@ -384,14 +377,22 @@
         fill.style.width = p + "%"; bar.setAttribute("aria-valuenow", String(p)); txt.textContent = p + "% (" + n + " of " + reqKeys.length + " required fields)";
       }
     }
-    function go(i) {
-      var it = items[i], f = it.bx.querySelector("input:not([disabled]), select:not([disabled]), textarea:not([disabled])");
-      it.bx.scrollIntoView({ block: "start", behavior: window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    function show(i, focus) {                       // only the chosen section is on the card
+      cur = Math.max(0, Math.min(i, items.length - 1));
+      items.forEach(function (it, k) {
+        it.bx.hidden = k !== cur;
+        if (k === cur) it.b.setAttribute("aria-current", "step"); else it.b.removeAttribute("aria-current");
+      });
+      [].forEach.call(items[cur].bx.querySelectorAll(".iv-lines textarea"), grow);      // a text cell measured while hidden has no height
+      body.scrollTop = 0;
+      if (st.backBtn) st.backBtn.disabled = cur === 0;
+      if (st.nextBtn) st.nextBtn.disabled = cur === items.length - 1;
+      var f = focus && items[cur].bx.querySelector("input:not([disabled]), select:not([disabled]), textarea:not([disabled])");
       if (f) f.focus({ preventScroll: true });
     }
     [].forEach.call(body.querySelectorAll(".iv-box"), function (bx, i) {
       var title = bx.querySelector("h4").textContent, name = STEP_NAMES[title] || (title.indexOf("Project") === 0 ? "Spec" : title);
-      var li = el("li", {}), b = btn(name, "iv-step", function () { go(i); });
+      var li = el("li", {}), b = btn(name, "iv-step", function () { show(i, true); });
       li.appendChild(b); list.appendChild(li); items.push({ bx: bx, b: b, title: title, name: name });
     });
     nav.appendChild(list);
@@ -402,17 +403,19 @@
       fill = el("span", {}); bar.appendChild(fill); txt = el("span", { "class": "iv-prog-txt" }); side.appendChild(bar); side.appendChild(txt);
     }
     nav.appendChild(side);
-    body.addEventListener("scroll", mark, { passive: true });
     body.addEventListener("input", refresh); body.addEventListener("change", refresh);
     st.refreshSteps = refresh;
-    st.stepNext = function () { go(Math.min(cur + 1, items.length - 1)); };
-    refresh(); setTimeout(mark, 0);                // the card is not in the page yet: measure once it is
+    st.stepShow = function (d) { show(cur + d, true); };
+    st.stepSync = function () { show(cur, false); };
+    var firstErr = items.filter(function (it) { return [].some.call(it.bx.querySelectorAll(".iv-err"), function (e) { return e.textContent.trim(); }); })[0];
+    cur = firstErr ? items.indexOf(firstErr) : 0;            // a save that failed opens on the first section with a problem
+    refresh(); show(cur, false);
     return nav;
   }
   function box(title) { var b = el("section", { "class": "iv-box" }); b.appendChild(el("h4", {}, title)); return b; }
   function renderCard(c, errors, draft) {
     var modal = $("iv-modal"), form = {}, locked = !!c.locked && !c.revising;
-    modal.textContent = ""; st.form = null; st.cur = c; st.refreshSteps = null; st.stepNext = null; st.dueEl = null;
+    modal.textContent = ""; st.form = null; st.cur = c; st.refreshSteps = null; st.stepShow = null; st.stepSync = null; st.backBtn = null; st.nextBtn = null; st.dueEl = null;
     if (!draft) { st.lines = (c.lines || []).map(lineState); st.removed = []; }
     var head = el("div", { "class": "modal-head" }), h = el("h3", { id: "iv-title" }, c.invoice_no || "New invoice");
     if (c.invoice_type) h.appendChild(el("span", { "class": "schip synced" }, c.invoice_type));
@@ -460,10 +463,12 @@
       foot.appendChild(btn("Make final invoice", "btn ghost", function () { fromDeposit(c, false); }));
       foot.appendChild(btn("Make card invoice", "btn ghost", function () { fromDeposit(c, true); }));
     }
-    if (!c.id) foot.appendChild(btn("Next section", "btn ghost", function () { if (st.stepNext) st.stepNext(); }));
+    st.backBtn = btn("Back", "btn ghost", function () { st.stepShow(-1); }); st.nextBtn = btn("Next section", "btn ghost", function () { st.stepShow(1); });
+    foot.appendChild(st.backBtn); foot.appendChild(st.nextBtn);
     foot.appendChild(btn("Cancel", "btn ghost", requestClose));
     foot.appendChild(btn("Save", "btn", function () { save(c); }));
     modal.appendChild(foot);
+    st.stepSync();
     modal.setAttribute("aria-labelledby", "iv-title");
     st.form = form;
     showTypeFields();

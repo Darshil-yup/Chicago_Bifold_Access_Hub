@@ -201,5 +201,5 @@ def test_the_card_edits_a_locked_invoice_as_a_revision_and_the_page_has_payments
     for view in ("invoices", "payments", "documents"):
         assert f'id="iv-tab-{view}"' in html and f'id="iv-view-{view}"' in html
     assert js.count("The payments could not be listed.") == 1 and "function unknownText" in js
-    assert "function buildSteps" in js and "STEP_REQUIRED" in js and 'aria-label": "Invoice sections"' in js and "Next section" in js     # the section stepper
+    assert "function buildSteps" in js and "STEP_REQUIRED" in js and 'aria-label": "Invoice sections"' in js and "Next section" in js and "it.bx.hidden = k !== cur" in js     # the section stepper shows one section at a time
     assert "/payments-log?" in js and "/documents?q=" in js and "function setView" in js
