@@ -2453,8 +2453,27 @@
       </div>
     </div>
     <div id="iv-notice" class="note" role="status" hidden></div>
+    <div class="iv-tabs" role="tablist" aria-label="Invoice views">
+      <button type="button" role="tab" id="iv-tab-invoices" class="iv-tab" aria-selected="true" data-view="invoices">Invoices</button>
+      <button type="button" role="tab" id="iv-tab-payments" class="iv-tab" aria-selected="false" data-view="payments">Payments</button>
+      <button type="button" role="tab" id="iv-tab-documents" class="iv-tab" aria-selected="false" data-view="documents">Documents</button>
+    </div>
+    <div class="panel" id="iv-view-payments" role="tabpanel" aria-labelledby="iv-tab-payments" hidden>
+      <p class="note">Every invoice with what was paid against it, newest payment first. It follows the search, status and date filters above. Click a row to open the invoice and record a payment.</p>
+      <div class="dsheet-wrap"><table class="dsheet">
+        <thead><tr><th>Payment date</th><th>Invoice</th><th>Customer</th><th>Job</th><th class="iv-num">Invoice amount</th><th class="iv-num">Paid</th><th>Method</th><th>Status</th><th class="iv-num">Days open</th></tr></thead>
+        <tbody id="iv-pay-rows"></tbody></table></div>
+      <div class="empty" id="iv-pay-empty" hidden>No payments match these filters.</div>
+    </div>
+    <div class="panel" id="iv-view-documents" role="tabpanel" aria-labelledby="iv-tab-documents" hidden>
+      <p class="note">The PDFs filed in the invoice documents folder, newest first. The search box above filters by customer or file name.</p>
+      <div class="dsheet-wrap"><table class="dsheet">
+        <thead><tr><th>Filed</th><th>Customer</th><th>Invoice</th><th>Document</th><th>Revision</th><th>File</th></tr></thead>
+        <tbody id="iv-doc-rows"></tbody></table></div>
+      <div class="empty" id="iv-doc-empty" hidden>No documents filed yet.</div>
+    </div>
     <div id="iv-chips" class="iv-chips" aria-label="Invoices by type"></div>
-    <div class="panel">
+    <div class="panel" id="iv-view-invoices" role="tabpanel" aria-labelledby="iv-tab-invoices">
       <div class="dsheet-wrap"><table class="dsheet">
         <thead><tr><th class="rs">#</th><th data-sort="date">Date</th><th data-sort="type">Type</th><th data-sort="number">Number</th>
           <th data-sort="customer">Customer</th><th data-sort="job">Job</th><th data-sort="status">Status</th>

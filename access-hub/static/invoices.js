@@ -15,6 +15,9 @@
     if (c.types && c.types.length) CAT.types = c.types.map(function (t) { return [t.name, t.behaves_as]; });
     if (c.statuses && c.statuses.length) CAT.statuses = c.statuses.map(function (s) { return [s.name, s.role]; });
     if (c.flow) CAT.flow = c.flow;
+    var sel = $("iv-status");                    // the status filter lists the statuses of T_Invoice_Statuses
+    if (sel) { var keep = sel.value; sel.textContent = ""; sel.appendChild(el("option", { value: "" }, "All statuses"));
+               CAT.statuses.forEach(function (s) { sel.appendChild(el("option", { value: s[0] }, s[0])); }); sel.value = keep; }
   }
   function roleIn(list, name) { var n = String(name || "").trim().toLowerCase(), r = list.filter(function (x) { return x[0].toLowerCase() === n; })[0]; return r ? r[1] : ""; }
   function nameFor(list, role) { var r = list.filter(function (x) { return x[1] === role; })[0]; return r ? r[0] : role; }
@@ -105,6 +108,10 @@
     buttons.forEach(function (b) { row.appendChild(btn(b[0], "btn", function () { d.close(); if (b[1]) b[1](); })); });
     d.appendChild(row); d.showModal();
   }
+  function unknownText(u) {      // saved invoices that use a type or status the Access lists no longer have
+    var a = ((u && u.types) || []).map(function (n) { return n + " (type)"; }).concat(((u && u.statuses) || []).map(function (n) { return n + " (status)"; }));
+    return a.length ? "Some invoices still use names that are not in the Access lists: " + a.join(", ") + ". They keep working as before; change the same word on those invoices to match." : "";
+  }
   function missingText(missing) {
     return missing && missing.length ? "The invoice tables are not in the Access database yet (" + missing.join(", ") +
       "). Run add_invoice_tables_to_access.py on the back end (see the Invoice Tables README); until then invoices cannot be saved." : "";
@@ -138,7 +145,7 @@
       st.look = l;
       setCatalog(l.catalog);
       HELP = l.help || HELP;
-      notice(missingText(l.missing) || (l.synced_at ? "" : "The invoice lists have not been copied from Access yet; they appear after the next refresh."));
+      notice(missingText(l.missing) || unknownText(l.unknown_names) || (l.synced_at ? "" : "The invoice lists have not been copied from Access yet; they appear after the next refresh."));
     });
   }
 
@@ -187,7 +194,51 @@
     }).catch(function () { /* the list just stays as it was */ });
   }
   function isOpen(status) { var r = statusRole(status); return r === "Pending" || r === "Paid Partial"; }
+  /* ---------- the views: the invoice list, the payments log and the filed documents ---------- */
+  var VIEWS = ["invoices", "payments", "documents"];
+  function setView(v) {
+    st.view = v;
+    VIEWS.forEach(function (n) {
+      $("iv-view-" + n).hidden = n !== v; $("iv-tab-" + n).setAttribute("aria-selected", n === v ? "true" : "false");
+    });
+    $("iv-chips").hidden = v !== "invoices";
+    load().catch(function () {});
+  }
+  function loadPayments() {
+    return api("GET", API + "/payments-log?" + filters().toString()).then(function (r) {
+      var body = $("iv-pay-rows"), items = r.items || [];
+      body.textContent = "";
+      items.forEach(function (d) {
+        var tr = el("tr", { tabindex: "0", "data-id": String(d.id) });
+        [day(d.paid_on), d.invoice_no, d.customer, [d.job, d.job_no].filter(has).join(" - ")].forEach(function (v) { tr.appendChild(el("td", {}, v || "")); });
+        tr.appendChild(el("td", { "class": "iv-num" }, dash(d.total_due)));
+        tr.appendChild(el("td", { "class": "iv-num" }, d.paid == null ? "" : dash(d.paid)));
+        tr.appendChild(el("td", {}, d.method || ""));
+        tr.appendChild(el("td", d.log_status === "Open" ? { "class": "iv-open" } : {}, d.log_status || ""));
+        tr.appendChild(el("td", { "class": "iv-num" }, d.days_open === "" || d.days_open == null ? "" : String(d.days_open)));
+        tr.addEventListener("click", function () { openCard(d.id, tr); });
+        tr.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); openCard(d.id, tr); } });
+        body.appendChild(tr);
+      });
+      $("iv-pay-empty").hidden = items.length > 0; $("iv-pay-empty").textContent = "No payments match these filters.";
+    }).catch(function (e) { $("iv-pay-rows").textContent = ""; $("iv-pay-empty").hidden = false; $("iv-pay-empty").textContent = errText(e, "The payments could not be listed."); });
+  }
+  function loadDocuments() {
+    return api("GET", API + "/documents?q=" + encodeURIComponent($("iv-search").value.trim())).then(function (r) {
+      var body = $("iv-doc-rows"), items = r.items || [];
+      body.textContent = "";
+      items.forEach(function (d) {
+        var tr = el("tr", {}), a = el("a", { href: API + "/documents/file?path=" + encodeURIComponent(d.path), target: "_blank", rel: "noopener" }, d.file), td = el("td", {});
+        td.appendChild(a);
+        [day(String(d.modified).slice(0, 10)), d.customer, d.invoice_no, d.kind, d.revision ? "Rev " + d.revision : ""].forEach(function (v) { tr.appendChild(el("td", {}, v || "")); });
+        tr.appendChild(td); body.appendChild(tr);
+      });
+      $("iv-doc-empty").hidden = items.length > 0;
+    }).catch(function (e) { $("iv-doc-rows").textContent = ""; $("iv-doc-empty").hidden = false; $("iv-doc-empty").textContent = errText(e, "The documents could not be listed."); });
+  }
   function load() {
+    if (st.view === "payments") return loadPayments();
+    if (st.view === "documents") return loadDocuments();
     narrowFilters();
     return api("GET", API + "?" + qs()).then(function (r) {
       var body = $("iv-rows"), items = r.items || [], first = (r.page - 1) * r.page_size;
@@ -302,11 +353,12 @@
   }
   function box(title) { var b = el("section", { "class": "iv-box" }); b.appendChild(el("h4", {}, title)); return b; }
   function renderCard(c, errors, draft) {
-    var modal = $("iv-modal"), form = {}, locked = !!c.locked;
+    var modal = $("iv-modal"), form = {}, locked = !!c.locked && !c.revising;
     modal.textContent = ""; st.form = null; st.cur = c;
     if (!draft) { st.lines = (c.lines || []).map(lineState); st.removed = []; }
     var head = el("div", { "class": "modal-head" }), h = el("h3", { id: "iv-title" }, c.invoice_no || "New invoice");
     if (c.invoice_type) h.appendChild(el("span", { "class": "schip synced" }, c.invoice_type));
+    if (Number(c.revision) > 1) h.appendChild(el("span", { "class": "schip" }, "Rev " + c.revision));
     if (c.id && c.status) h.appendChild(el("span", { "class": "schip" + (statusRole(c.status) === "Void" ? " discarded" : isOpen(c.status) && typeRole(c.invoice_type) !== "Quote" ? " declined" : "") }, c.status));
     head.appendChild(h);
     var x = btn("Close", "btn modal-x", requestClose); x.setAttribute("aria-label", "Close"); x.textContent = "×";
@@ -316,8 +368,10 @@
     st.lastKey = "";
     modal.appendChild(head);
     var body = el("div", { "class": "m-body m-body--card" });
+    if (c.revising) body.appendChild(el("p", { "class": "iv-note", role: "alert" }, "Attention: you are changing " + (c.invoice_no || "this invoice") + " (" + String(c.status).toLowerCase() +
+      "). Saving makes it Revision " + ((Number(c.revision) || 1) + 1) + " and replaces its amounts; send the customer the new copy."));
     if (locked) body.appendChild(el("p", { "class": "iv-note", role: "note" }, "This invoice " + (statusRole(c.status) === "Pending" ? "has been printed for the customer" : "is " + String(c.status).toLowerCase()) +
-      ": only its status and notes can change. Reopen it to edit it."));
+      ": only its status and notes can change. Edit it as a new revision to change anything else."));
     GROUPS.forEach(function (g) {
       var bx = box(g[0]), grid = el("div", { "class": "iv-grid" });
       g[1].forEach(function (f) { grid.appendChild(fieldEl(c, f, errors, draft, form, locked)); });
@@ -336,7 +390,8 @@
     if (parts.length) body.appendChild(el("p", { "class": "iv-audit" }, parts.join(" ")));
     modal.appendChild(body);
     var foot = el("div", { "class": "m-foot" });
-    if (c.id && !locked) foot.appendChild(btn("Delete", "btn ghost iv-danger", function () { askDelete(c); }));
+    if (c.id && !c.locked) foot.appendChild(btn("Delete", "btn ghost iv-danger", function () { askDelete(c); }));
+    if (c.id && locked) foot.appendChild(btn("Edit as new revision", "btn ghost", function () { askRevise(c); }));
     if (c.id && locked && statusRole(c.status) === "Pending" && c.issued_on) foot.appendChild(btn("Reopen to edit", "btn ghost", function () { reopen(c); }));
     if (c.id) foot.appendChild(btn("PDF", "btn ghost", function () { makePdf(c, "invoice"); }));
     if (c.id) foot.appendChild(btn("Quote", "btn ghost", function () { makePdf(c, "quote"); }));
@@ -755,7 +810,7 @@
     st.msg.textContent = "Saving...";
     setBusy(true);
     // lines not sent and not in `removed` are kept as they are, so an unchanged line set is simply not sent
-    var req = c.id ? api("PUT", API + "/" + c.id, { values: head || {}, lines: lp || [], removed: st.removed.slice(), expected_modified: c.date_modified })
+    var req = c.id ? api("PUT", API + "/" + c.id, { values: head || {}, lines: lp || [], removed: st.removed.slice(), expected_modified: c.date_modified, revise: !!c.revising })
                    : api("POST", API, { values: head || {}, lines: lp || [] });
     req.then(function (r) {
       renderCard(r, null, null);
@@ -809,6 +864,12 @@
       var n = (r.items || []).length;
       if (n >= 1 && n <= 30 && inp.value === "1") inp.value = String(n);
     }).catch(function () { /* the count stays 1 */ });
+  }
+  function askRevise(c) {       // the owner may change any invoice; a printed, paid or void one becomes the next revision
+    var n = (Number(c.revision) || 1) + 1;
+    dialog("Edit this invoice as Revision " + n + "?", ["This invoice is " + String(c.status).toLowerCase() + (c.issued_on ? " and was printed on " + day(c.issued_on) : "") + ".",
+      "Saving your changes makes it Revision " + n + " and works its amounts out again. Payments already recorded stay as they are.", "The earlier PDF stays in the documents folder; the new one is filed beside it."],
+      [["Cancel", null], ["Edit as Revision " + n, function () { c.revising = true; renderCard(c, null, null); }]]);
   }
   function reopen(c) {          // a printed invoice is locked; reopening lets the office change it, so the customer's copy may no longer match
     dialog("Reopen this invoice?", "It was printed for the customer on " + day(c.issued_on) + ". If you change it, send the customer a new copy.",
@@ -939,6 +1000,7 @@
       st.loaded = false; $("iv-empty").hidden = false; $("iv-empty").textContent = "Could not load invoices: " + errText(e, "the Hub did not answer.");
     });
   }
+  VIEWS.forEach(function (n) { $("iv-tab-" + n).addEventListener("click", function () { setView(n); }); });
   window.addEventListener("hashchange", function () { if (location.hash === "#invoices") show(); });
   if (location.hash === "#invoices") show();
 })();

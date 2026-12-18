@@ -143,7 +143,7 @@ tracker and are imported with the type left empty). The imported history is mark
 
 New tables, nothing of yours is touched. Run `upgrade_database.bat` (or let the Manager's **Update now** do it) rather than typing these by hand; the full column list is in `manual_changes.sql`, section 9.
 
-- `T_Invoices`: one row per invoice, deposit, final, invoice or quote. Status is `Pending`, `Paid Partial`, `Paid in Full` or `Void`. `Issued_On` is the day the PDF was made: an invoice with a date there is locked until it is reopened on the card.
+- `T_Invoices`: one row per invoice, deposit, final, invoice or quote. Status is `Pending`, `Paid Partial`, `Paid in Full` or `Void`. `Issued_On` is the day the PDF was made: an invoice with a date there is locked until it is reopened on the card. `Revision` is 2, 3 ... when the owner changed a printed, paid or void invoice (blank is the original).
 - `T_InvoiceLines`: the lines of each invoice.
 - `T_InvoicePayments`: payments received, tied to an invoice, with the payment method (never a card or bank number).
 - `T_ShippingPackages`: the crates and packages of a job, with freight class and NMFC number.

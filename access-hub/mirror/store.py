@@ -1042,6 +1042,11 @@ class MirrorStore:
             rows = self._conn.execute(f"SELECT DISTINCT status AS s FROM invoices{where}", args).fetchall()
         return {"statuses": sorted(r["s"] for r in rows if r["s"])}
 
+    def invoice_names(self) -> dict:
+        """The types and statuses the saved invoices actually use."""
+        with self._lock:
+            return {c: sorted(r[0] for r in self._conn.execute(f"SELECT DISTINCT {c} FROM invoices").fetchall() if r[0]) for c in ("invoice_type", "status")}
+
     def invoice_type_counts(self, q: str = "", invoice_type: str = "", status: str = "", date_from: str = "", date_to: str = "", inquiry_id=None,
                             number: str = "", customer_q: str = "", job_q: str = "", notes: str = "") -> list:
         """Invoices per type for the filters, always the three types in order (the type filter itself is ignored so every chip shows)."""
@@ -1050,7 +1055,9 @@ class MirrorStore:
         with self._lock:
             n = dict(self._conn.execute(f"SELECT invoice_type, COUNT(*) FROM invoices{where} GROUP BY invoice_type", args).fetchall())
         import invoice_rules
-        return [{"invoice_type": t, "count": int(n.get(t, 0))} for t in (invoice_rules.type_names() or _INVOICE_TYPES)]
+        names = list(invoice_rules.type_names() or _INVOICE_TYPES)
+        names += [t for t in n if t and t not in names]            # a type still on saved invoices after it was renamed in Access keeps its chip
+        return [{"invoice_type": t, "count": int(n.get(t, 0))} for t in names]
 
     # ── writes (full swap) ──────────────────────────────────────────────────
     def replace_parts(self, rows: Iterable[dict]) -> int:

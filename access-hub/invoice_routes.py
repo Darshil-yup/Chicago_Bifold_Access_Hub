@@ -35,8 +35,8 @@ router = APIRouter(prefix="/api/dashboard/invoices", tags=["invoices"], dependen
 LOOKUP_KEYS = ("jobs", "contacts", "tax_statuses", "ship_vias", "ship_terms", "freight_terms", "payment_terms", "product_types", "payment_methods", "package_types",
                "types", "statuses", "status_flow", "freight_generic", "freight_rows", "nmfc_items", "help")
 DATE = Query("", pattern=r"^(\d{4}-\d{2}-\d{2})?$")
-STATUS = Query("", pattern="^(|Pending|Paid Partial|Paid in Full|Void)$")
-TYPE = Query("", pattern="^(|Deposit|Final|Invoice|Quote)$")
+STATUS = Query("", max_length=30)       # the names come from T_Invoice_Statuses / T_Invoice_Types, so they are not fixed here
+TYPE = Query("", max_length=30)
 
 
 class InvoiceCreate(BaseModel):
@@ -51,6 +51,7 @@ class InvoiceSave(BaseModel):
     lines: list[dict[str, Any]] = Field(default_factory=list)
     removed: list[int] = Field(default_factory=list)   # ids of existing lines the user removed; nothing else is deleted
     expected_modified: Optional[str] = None
+    revise: bool = False        # the owner changes a printed, paid or void invoice: it is saved as the next revision
 
 
 class ValuesBody(BaseModel):
@@ -189,8 +190,11 @@ def lookups():
     cfg = _cfg()
     st = mirror_store()
     look = _lookups()
+    used = st.invoice_names()
+    have = {"invoice_type": {n.lower() for n in rules.type_names()}, "status": {n.lower() for n in rules.status_names()}}
+    unknown = {"types": [n for n in used["invoice_type"] if n.lower() not in have["invoice_type"]], "statuses": [n for n in used["status"] if n.lower() not in have["status"]]}
     rule_lists = ("types", "statuses", "status_flow", "freight_generic", "freight_rows", "nmfc_items")      # the Hub applies these itself; the page gets the catalog
-    return {**{k: v for k, v in look.items() if k not in rule_lists + ("help",)}, "catalog": rules.catalog(), "help": rules.help_texts(look.get("help")),
+    return {**{k: v for k, v in look.items() if k not in rule_lists + ("help",)}, "catalog": rules.catalog(), "unknown_names": unknown, "help": rules.help_texts(look.get("help")),
             "settings": {"cc_percent": float(cfg["cc_percent"]), "cc_fixed": float(cfg["cc_fixed"]), "freight_markup": float(cfg["freight_markup"]),
                          "suggest_number": cfg["suggest_number"], "deposit_percent": float(cfg["deposit_percent"]), "default_ship_via": cfg["default_ship_via"]},
             "synced_at": st.get_meta("invoices_synced_at"), "missing": st.get_meta("invoice_tables_missing") or []}
@@ -266,15 +270,10 @@ PAYMENT_LOG_COLUMNS = [("Project #", "job_no", "text"), ("Customer", "customer",
                        ("Quoted", "shipping_quote", "money"), ("Billed", "freight_billed", "money"), ("Ship date", "ship_date", "date"), ("BOL no.", "bol_no", "text")]
 
 
-@router.get("/export-payment-log")
-def export_payment_log(q: str = "", invoice_type: str = TYPE, status: str = STATUS, date_from: str = DATE, date_to: str = DATE,
-                       inquiry_id: Optional[int] = None, format: str = Query("csv"), number: str = "", customer_q: str = "", job_q: str = "",
-                       notes: str = ""):
-    """The workbook's Invoice Payment Log: one row per invoice (quotes are not billed, so they are left out) with what was paid against it,
-    CLOSED when it is paid in full or void and Open otherwise, and for an Open invoice the days since its date. Up to MAX_LINE_REPORT_INVOICES."""
-    import export_formats as ef
+def _payment_log_rows(f: dict) -> list:
+    """One row per invoice the filters pick (quotes are not billed, so they are left out) with what was paid against it, CLOSED when it is paid in
+    full or void and Open otherwise, and for an Open invoice the days since its date. Up to MAX_LINE_REPORT_INVOICES."""
     st = mirror_store()
-    f = _filters(q, invoice_type, status, date_from, date_to, inquiry_id, number, customer_q, job_q, notes)
     res = st.list_invoices(**f, page=1, page_size=MAX_LINE_REPORT_INVOICES)
     if res["total"] > MAX_LINE_REPORT_INVOICES:
         raise _err(400, "too_many", f"{res['total']} invoices match; narrow the filters to at most {MAX_LINE_REPORT_INVOICES} (a date range or a customer).")
@@ -303,10 +302,74 @@ def export_payment_log(q: str = "", invoice_type: str = TYPE, status: str = STAT
                      "paid_on": max((str(p.get("pay_date") or "")[:10] for p in mine), default=""),
                      "log_status": "Open" if opened else "CLOSED", "days_open": days,
                      "billed_freight": "Yes" if float(inv.get("freight_billed") or 0) else "No"})
+    return rows
+
+
+@router.get("/payments-log")
+def payments_log(q: str = "", invoice_type: str = TYPE, status: str = STATUS, date_from: str = DATE, date_to: str = DATE,
+                 inquiry_id: Optional[int] = None, number: str = "", customer_q: str = "", job_q: str = "", notes: str = ""):
+    """The Invoice Payment Log as a table on the screen (the same rows as the export), newest payment first."""
+    rows = _payment_log_rows(_filters(q, invoice_type, status, date_from, date_to, inquiry_id, number, customer_q, job_q, notes))
+    rows.sort(key=lambda r: (r.get("paid_on") or "", r.get("invoice_date") or ""), reverse=True)
+    return {"items": [{**r, "total_due": float(rules.dec(r.get("total_due")) or 0), "paid": r.get("paid")} for r in rows], "total": len(rows)}
+
+
+@router.get("/export-payment-log")
+def export_payment_log(q: str = "", invoice_type: str = TYPE, status: str = STATUS, date_from: str = DATE, date_to: str = DATE,
+                       inquiry_id: Optional[int] = None, format: str = Query("csv"), number: str = "", customer_q: str = "", job_q: str = "",
+                       notes: str = ""):
+    """The workbook's Invoice Payment Log as a download (see _payment_log_rows)."""
+    import export_formats as ef
+    rows = _payment_log_rows(_filters(q, invoice_type, status, date_from, date_to, inquiry_id, number, customer_q, job_q, notes))
     cols = [ef.Col(label, key, kind) for label, key, kind in PAYMENT_LOG_COLUMNS]
     return ef.respond_export(format, "Invoice payment log", cols, rows, "invoice-payment-log",
                              {"filters": {"Search": q, "Type": invoice_type, "Status": status, "From": date_from, "To": date_to,
                                           "Invoice no.": number, "Customer contains": customer_q, "Job contains": job_q, "Notes": notes}})
+
+
+MAX_DOCUMENTS = 1000
+_DOC_KINDS = ("Quote", "Packing Slip", "Install Cover", "Crate Labels")
+
+
+@router.get("/documents")
+def documents(q: str = Query("", max_length=80)):
+    """The PDFs filed in the Invoice Documents folder (<customer>/<yyyymmdd> - <invoice no> - <project>[ - Quote|Packing Slip|...][ - Rev n].pdf),
+    newest first, up to MAX_DOCUMENTS; `q` keeps the ones whose customer or file name contains it."""
+    root = idocs.invoice_dir()
+    if not idocs.reachable(root):
+        raise _err(503, "folder_unreachable", f"The invoice documents folder cannot be reached ({root}).")
+    needle, found = q.strip().lower(), []
+    for f in root.glob("*/*.pdf"):
+        if needle and needle not in f.parent.name.lower() and needle not in f.name.lower():
+            continue
+        try:
+            stat = f.stat()
+        except OSError:
+            continue
+        parts = f.stem.split(" - ")
+        rev = next((p[4:] for p in parts if p.startswith("Rev ")), "")
+        kind = next((p for p in parts if p in _DOC_KINDS), "Invoice")
+        found.append({"customer": f.parent.name, "file": f.name, "path": f"{f.parent.name}/{f.name}", "date": parts[0] if parts and parts[0].isdigit() else "",
+                      "invoice_no": parts[1] if len(parts) > 1 else "", "kind": kind, "revision": rev,
+                      "modified": dt_iso(stat.st_mtime), "size": stat.st_size})
+    found.sort(key=lambda d: d["modified"], reverse=True)
+    return {"items": found[:MAX_DOCUMENTS], "total": len(found)}
+
+
+def dt_iso(ts: float) -> str:
+    from datetime import datetime
+    return datetime.fromtimestamp(ts).isoformat(timespec="seconds")
+
+
+@router.get("/documents/file")
+def document_file(path: str = Query(..., max_length=400)):
+    """Open one filed PDF; only a .pdf inside the Invoice Documents folder is served."""
+    from fastapi.responses import FileResponse
+    root = idocs.invoice_dir()
+    real = idocs.inside(root, root / path) if path.lower().endswith(".pdf") else None
+    if real is None or not real.is_file():
+        raise _err(404, "not_found", "That document is not in the invoice documents folder.")
+    return FileResponse(real, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{real.name}"'})
 
 
 @router.get("/drafts/deposit")
@@ -355,6 +418,20 @@ def _settle(row: dict, lines: list) -> dict:
             return ia.save_invoice(row["id"], {"status": rules.status_name(rules.PAID)}, [], expected_modified=row.get("date_modified"))[0]
         except Exception:  # noqa: BLE001
             logger.warning("invoice %s not marked paid", row.get("id"), exc_info=True)
+    return row
+
+
+def _after_revision(row: dict) -> dict:
+    """A revised invoice that was Paid in Full but now asks for more than was paid becomes Paid Partial. One with no payment recorded is left as it is
+    (it may have been marked paid by hand). A failure here keeps the revision as saved."""
+    try:
+        if rules.status_role(rules.norm_status(row.get("status"))) != rules.PAID:
+            return row
+        paid = sum((rules.dec(p.get("amount")) or Decimal(0) for p in ia.list_payments(row["inquiry_id"]) if p.get("invoice_id") == row["id"]), Decimal(0))
+        if 0 < paid < (rules.dec(row.get("total_due")) or Decimal(0)):
+            return ia.save_invoice(row["id"], {"status": rules.status_name(rules.PARTIAL)}, [], expected_modified=row.get("date_modified"))[0]
+    except Exception:  # noqa: BLE001
+        logger.warning("status of revised invoice %s not moved", row.get("id"), exc_info=True)
     return row
 
 
@@ -444,8 +521,10 @@ def add_invoice(body: InvoiceCreate):
 @router.put("/{invoice_id}")
 def save_invoice(invoice_id: int, body: InvoiceSave):
     old = mirror_store().get_invoice(invoice_id) or {}
-    row, lines = _run(lambda: ia.save_invoice(invoice_id, body.values, body.lines, expected_modified=body.expected_modified, removed=body.removed, cfg=_cfg()),
+    row, lines = _run(lambda: ia.save_invoice(invoice_id, body.values, body.lines, expected_modified=body.expected_modified, removed=body.removed, cfg=_cfg(), revise=body.revise),
                       invoice_id, drop_on_missing=False)
+    if body.revise and row.get("revision") != old.get("revision"):
+        row = _after_revision(row)
     return _card(_store(_enrich(_settle(row, lines)), old.get("inquiry_id")), lines)
 
 
@@ -484,6 +563,8 @@ def make_pdf(invoice_id: int, kind: str = Query("invoice", pattern="^(invoice|qu
         raise _err(503, "folder_unreachable", f"The invoice documents folder cannot be reached ({root}), so no PDF was filed.")
     try:
         suffix = {"quote": " - Quote", "packing": " - Packing Slip", "cover": " - Install Cover", "labels": " - Crate Labels"}.get(kind, "")
+        if int(row.get("revision") or 1) > 1:          # a revised invoice is filed beside the earlier copy, never over it
+            suffix += f" - Rev {int(row['revision'])}"
         path = rules.pdf_path(root, row.get("customer") or "", row.get("invoice_date"), row.get("invoice_no") or "",
                               (row.get("project_line1") or row.get("job") or "") + suffix)
     except rules.InvoiceError as e:

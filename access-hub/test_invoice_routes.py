@@ -343,3 +343,70 @@ def test_a_payment_is_kept_and_the_screen_told_when_the_status_could_not_be_move
     monkeypatch.setattr(invoice_routes.ia, "save_invoice", real)
     ok = client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 7, "invoice_id": a["id"], "pay_date": "2026-12-01", "amount": 1}})
     assert ok.json()["status_updated"] is True and client.get(f"{BASE}/{a['id']}").json()["status"] == "Paid Partial"
+
+
+def test_the_owner_can_change_a_paid_invoice_as_a_new_revision(env):
+    c = _make(invoice_no="50740", inquiry_id=7).json()
+    client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 7, "invoice_id": c["id"], "pay_date": "2026-12-01", "amount": 500, "method": "ACH"}})
+    got = client.get(f"{BASE}/{c['id']}").json()
+    assert got["status"] == "Paid in Full" and got["locked"] is True and not got.get("revision")
+    plain = client.put(f"{BASE}/{c['id']}", json={"values": {"freight_cost": 99}, "expected_modified": got["date_modified"]})
+    assert plain.status_code == 422 and "revision" in plain.json()["detail"]["fields"]["status"]
+    r = client.put(f"{BASE}/{c['id']}", json={"values": {"freight_cost": 99, "attention": "Dana"}, "expected_modified": got["date_modified"], "revise": True})
+    assert r.status_code == 200, r.text
+    rev = r.json()
+    assert rev["revision"] == 2 and rev["freight_cost"] == 99 and rev["attention"] == "Dana" and rev["status"] == "Paid in Full"
+    assert rev["total_due"] != got["total_due"]                                    # the amounts were worked out again
+    again = client.put(f"{BASE}/{c['id']}", json={"values": {"notes": "note only"}, "expected_modified": rev["date_modified"], "revise": True}).json()
+    assert again["revision"] == 2                                                   # a notes-only save is not a new revision
+    third = client.put(f"{BASE}/{c['id']}", json={"values": {"freight_cost": 1}, "expected_modified": again["date_modified"], "revise": True}).json()
+    assert third["revision"] == 3
+
+
+def test_a_revised_invoice_is_filed_beside_the_earlier_pdf(env):
+    _, _, inv = env
+    c = _make(invoice_no="50741", inquiry_id=7).json()
+    client.post(f"{BASE}/{c['id']}/pdf")
+    got = client.get(f"{BASE}/{c['id']}").json()
+    client.put(f"{BASE}/{c['id']}", json={"values": {"freight_cost": 7}, "expected_modified": got["date_modified"], "revise": True})
+    r = client.post(f"{BASE}/{c['id']}/pdf")
+    assert r.status_code == 200
+    names = sorted(p.name for p in inv.glob("*/*.pdf"))
+    assert len(names) == 2 and any(n.endswith(" - Rev 2.pdf") for n in names)
+
+
+def test_the_payments_log_and_the_filed_documents_are_tables_on_the_screen(env):
+    c = _make(invoice_no="50742", inquiry_id=7).json()
+    client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 7, "invoice_id": c["id"], "pay_date": "2026-12-02", "amount": 100, "method": "Check"}})
+    log = client.get(f"{BASE}/payments-log").json()
+    row = next(x for x in log["items"] if x["invoice_no"] == "50742")
+    assert row["paid"] == 100.0 and row["method"] == "Check" and row["paid_on"] == "2026-12-02" and row["log_status"] == "Open"
+    assert client.get(f"{BASE}/payments-log", params={"status": "Void"}).json()["total"] == 0
+    client.post(f"{BASE}/{c['id']}/pdf")
+    docs = client.get(f"{BASE}/documents").json()
+    d = next(x for x in docs["items"] if x["invoice_no"] == "50742")
+    assert d["kind"] == "Invoice" and d["customer"] and d["file"].endswith(".pdf")
+    assert client.get(f"{BASE}/documents", params={"q": "zzzz"}).json()["total"] == 0
+    opened = client.get(f"{BASE}/documents/file", params={"path": d["path"]})
+    assert opened.status_code == 200 and opened.content.startswith(b"%PDF")
+    for bad in ("../secret.pdf", "x/../../y.pdf", "notes.txt", "nope/none.pdf"):
+        assert client.get(f"{BASE}/documents/file", params={"path": bad}).status_code == 404
+
+
+def test_a_revision_that_raises_a_paid_invoice_above_what_was_paid_makes_it_paid_partial(env):
+    c = _make(invoice_no="50750", inquiry_id=7).json()
+    client.post(f"{BASE}/payments", json={"values": {"inquiry_id": 7, "invoice_id": c["id"], "pay_date": "2026-12-01", "amount": 500, "method": "ACH"}})
+    got = client.get(f"{BASE}/{c['id']}").json()
+    assert got["status"] == "Paid in Full"
+    rev = client.put(f"{BASE}/{c['id']}", json={"values": {"freight_cost": 400}, "expected_modified": got["date_modified"], "revise": True}).json()
+    assert rev["revision"] == 2 and rev["status"] == "Paid Partial"
+
+
+def test_the_lookups_name_saved_invoices_that_use_a_name_the_access_lists_lack(env):
+    _make(invoice_no="50751", inquiry_id=7, invoice_type="Deposit")
+    env[0].set_meta("invoice_lookups", {**LOOK, "types": [{"name": "Down Payment", "behaves_as": "Deposit", "title": "DOWN PAYMENT"}, {"name": "Final", "behaves_as": "Final", "title": "F"}]})
+    try:
+        u = client.get(f"{BASE}/lookups").json()["unknown_names"]
+        assert u["types"] == ["Deposit"] and u["statuses"] == []
+    finally:
+        invoice_routes.rules.use(None)

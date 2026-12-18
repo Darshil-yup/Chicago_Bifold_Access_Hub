@@ -221,6 +221,8 @@ def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay
     if attention and attention not in bill_rows:
         bill_rows.append("Attn: " + attention)
     ship_rows = _addr(ship) or bill_rows
+    if attention and attention not in ship_rows:           # the contact is printed beside Ship to as well as Bill to
+        ship_rows = ship_rows + ["Attn: " + attention]
     project = [s for s in (inv.get("project_line1"), inv.get("project_line2"), inv.get("project_line3")) if s]
     if inv.get("job_no"):
         project.append(f"CBF-{inv['job_no']}")
@@ -317,6 +319,8 @@ def _build(inv: dict, lines: list, parties: dict, cfg: dict, compress: bool, pay
         doc.build(story)
         return out.getvalue(), doc.page
     number = (inv.get("job_no") or inv.get("invoice_no") or "") if quote else (inv.get("invoice_no") or "")
+    if int(inv.get("revision") or 1) > 1:
+        number += f" (Rev {int(inv['revision'])})"
     story.append(facts_box(["QUOTE NUMBER:" if quote else "INVOICE NUMBER:", "QUOTE DATE:" if quote else "INVOICE DATE:", "SHIP VIA:", "FREIGHT TERMS:"],
                            [number, _date(inv.get("invoice_date")), inv.get("ship_via") or "", inv.get("freight_terms") or ""],
                            "BILL TO:", bill_rows))

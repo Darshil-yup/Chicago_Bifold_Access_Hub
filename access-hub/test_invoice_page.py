@@ -192,3 +192,13 @@ def test_the_card_can_reopen_a_printed_invoice_and_a_payment_always_names_its_in
     assert "iv-help-head" in js and "iv-help-body" in js, "the help window keeps its close buttons fixed while the field list scrolls"
     assert "status_updated === false" in js and "the invoice status was not updated" in js
     assert "iv-pay-mine" not in js and "invoice_id: c.id" in js
+
+
+def test_the_card_edits_a_locked_invoice_as_a_revision_and_the_page_has_payments_and_documents_views():
+    js = (HERE / "static" / "invoices.js").read_text(encoding="utf-8")
+    html = (HERE / "templates" / "dashboard.html").read_text(encoding="utf-8")
+    assert "function askRevise" in js and "revise: !!c.revising" in js and '"Edit as new revision"' in js and "Attention: you are changing" in js
+    for view in ("invoices", "payments", "documents"):
+        assert f'id="iv-tab-{view}"' in html and f'id="iv-view-{view}"' in html
+    assert js.count("The payments could not be listed.") == 1 and "function unknownText" in js
+    assert "/payments-log?" in js and "/documents?q=" in js and "function setView" in js

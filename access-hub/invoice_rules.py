@@ -90,8 +90,8 @@ def type_names() -> tuple:
 
 def type_role(name) -> Optional[str]:
     """How an invoice of this type is worked out (Deposit, Final, Invoice or Quote); None for a name that is not a type."""
-    s = str(name or "").strip().lower()
-    return next((r for n, r, _ in _TYPES if n.lower() == s), None)
+    s = str(name or "").strip().lower()      # a name the table no longer lists (renamed in Access) still works as it did, by the built-in name
+    return next((r for n, r, _ in _TYPES if n.lower() == s), None) or next((r for n, r, _ in defaults.TYPES if n.lower() == s), None)
 
 
 def type_name_for(role: str) -> str:
@@ -114,7 +114,7 @@ def status_names() -> tuple:
 
 def status_role(name) -> Optional[str]:
     s = str(name or "").strip().lower()
-    return next((r for n, r in _STATUSES if n.lower() == s), None)
+    return next((r for n, r in _STATUSES if n.lower() == s), None) or next((r for n, r in defaults.STATUSES if n.lower() == s), None)
 
 
 def status_name(role: str) -> str:
@@ -150,6 +150,7 @@ FIELDS = [
     ("shipping_company", "Shipping_Comp", "text", 100), ("shipping_quote", "Shipping_Quote_Amount", "money", None),
     ("ship_date", "Ship_Date", "date", None), ("bol_no", "BOL_No", "text", 50), ("tracking_no", "Tracking_Number", "text", 100),
     ("auto_reminder", "Send_Auto_Reminder", "flag", None),
+    ("revision", "Revision", "lookup", None),          # 2, 3 ... once the owner changed a printed, paid or void invoice; blank is the original
     ("issued_on", "Issued_On", "date", None),          # the day the invoice PDF was first made for the customer: from then on it is locked
     # the project specification the Install Cover prints (the workbook's Basics sheet)
     ("spec_configuration", "Spec_Configuration", "text", 100), ("spec_finish", "Spec_Finish", "text", 100),
@@ -272,7 +273,10 @@ def norm_status(s) -> str:
     if not s:
         return status_name(PENDING)
     own = next((n for n, _ in _STATUSES if n.lower() == s.lower()), None)
-    return own or status_name(LEGACY_STATUS[s.lower()]) if own or s.lower() in LEGACY_STATUS else s
+    if own:
+        return own
+    role = LEGACY_STATUS.get(s.lower()) or next((r for n, r in defaults.STATUSES if n.lower() == s.lower()), None)
+    return status_name(role) if role else s       # an old word of a renamed status reads as the status that now plays its role
 
 
 def is_editable(values: dict) -> bool:
@@ -462,13 +466,19 @@ def check_status(old: Optional[str], new: str) -> None:
         raise InvoiceError({"status": f"A {old.lower()} invoice can only become {allowed}"})
 
 
-def check_locked(current: dict, changed: dict, lines_changed: bool) -> None:
-    """Only a Pending invoice can be edited; once it is paid (in part or in full) or void it takes a status change and notes only."""
-    if is_editable(current):
+def changes_locked(changed: dict, lines_changed: bool) -> bool:
+    """True when a save touches more than a locked invoice's status and notes."""
+    return bool(lines_changed or set(changed) - set(LOCKED_EDITABLE) - {"revision"})
+
+
+def check_locked(current: dict, changed: dict, lines_changed: bool, revise: bool = False) -> None:
+    """Only a Pending invoice can be edited; once it is paid (in part or in full) or void it takes a status change and notes only,
+    unless the owner saves it as a new revision (revise)."""
+    if is_editable(current) or revise:
         return
     if lines_changed or set(changed) - set(LOCKED_EDITABLE):
         why = "has been printed for the customer" if status_role(norm_status(current.get("status"))) == PENDING else "is " + norm_status(current.get("status")).lower()
-        raise InvoiceError({"status": f"This invoice {why}: only its status and notes can change. Reopen it to edit it."})
+        raise InvoiceError({"status": f"This invoice {why}: only its status and notes can change. Reopen it, or edit it as a new revision, to change anything else."})
 
 
 # ── numbers ───────────────────────────────────────────────────────────────────────────────────────────────────────

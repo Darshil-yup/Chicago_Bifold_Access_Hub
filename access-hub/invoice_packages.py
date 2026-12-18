@@ -69,7 +69,7 @@ def work_out(package_type: str, length, width, height, weight) -> dict:
            "nmfc": None, "sub": None,
            "special_service": "Extreme Length" if l >= EXTREME_LENGTH else "Over Length" if l >= OVER_LENGTH else None}
     if package_type in NMFC_TEXT:
-        row = _ROWS[min(density, max(_ROWS))]
+        row = _ROWS[max((d for d in _ROWS if d <= density), default=min(_ROWS))]      # the nearest row at or below: a row deleted in Access never crashes a save
         rule = _RULE_COL[NMFC_TEXT[package_type][2]]
         col = rule if rule < 2 else (2 if over else 3)
         sub = f"{int(row[4 + col]):02d}"

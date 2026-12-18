@@ -711,17 +711,17 @@ def _create_invoice(payload, lines, cfg, backend) -> tuple:
 
 
 def save_invoice(invoice_id: int, payload: dict, lines: Optional[list], *, expected_modified: Optional[str], removed: Optional[list] = None,
-                 cfg: Optional[dict] = None, backend: Any = None) -> tuple:
+                 cfg: Optional[dict] = None, backend: Any = None, revise: bool = False) -> tuple:
     """Apply the browser's header and line changes in one Access transaction and return (header, all lines). `lines` is what the
     browser holds: an item with an `id` is an existing line (only its changed keys need be sent), one without is new. Only ids in
     `removed` are deleted (unknown ids ignored); lines in Access that were neither sent nor removed (added there meanwhile) are left
     alone. New lines go after the highest Item_No; sent lines keep their Item_No slots (reordering swaps them). The stored amounts are
     worked out again from the full line set. An invoice that is not Pending takes a status change and notes only."""
     with _WRITE_LOCK:
-        return _save_invoice(invoice_id, payload or {}, lines or [], expected_modified, removed, cfg, backend)
+        return _save_invoice(invoice_id, payload or {}, lines or [], expected_modified, removed, cfg, backend, revise)
 
 
-def _save_invoice(invoice_id, payload, lines, expected_modified, removed, cfg, backend) -> tuple:
+def _save_invoice(invoice_id, payload, lines, expected_modified, removed, cfg, backend, revise=False) -> tuple:
     be = _be(backend)
     current = require_invoice(invoice_id, backend=be)
     _check_stamp(current, expected_modified)
@@ -768,7 +768,11 @@ def _save_invoice(invoice_id, payload, lines, expected_modified, removed, cfg, b
             updates[lid] = vals
     if errors:
         raise InvoiceError(errors)
-    rules.check_locked(current, values, bool(deletes or updates or inserts))
+    lines_changed = bool(deletes or updates or inserts)
+    rules.check_locked(current, values, lines_changed, revise)
+    bump = revise and not rules.is_editable(current) and rules.changes_locked(values, lines_changed)     # the owner changed a locked invoice: Revision 2, 3 ...
+    if bump:
+        values["revision"] = int(current.get("revision") or 1) + 1
     if "status" in values:
         rules.check_status(current.get("status"), values["status"] or "")
     missing = rules.check_required(values, partial=True)
@@ -777,7 +781,9 @@ def _save_invoice(invoice_id, payload, lines, expected_modified, removed, cfg, b
     if values.get("invoice_no"):
         _check_number(be, values["invoice_no"], int(invoice_id))
     merged = {**current, **values}
-    if rules.is_editable(current):     # a printed, paid or void invoice keeps the amounts it had when it was locked
+    if bump and "tax_amount" not in values:
+        merged["tax_amount"] = None       # the rates may have changed: work the tax out again, then freeze it as printing does
+    if rules.is_editable(current) or bump:     # a printed, paid or void invoice keeps the amounts it had when it was locked, unless it is revised
         if rules.is_card(merged):     # a pending invoice switched to card keeps the rate of today's settings
             cfg = cfg or load_settings(backend=be)
             for k in ("cc_percent", "cc_fixed"):

@@ -102,3 +102,21 @@ def test_every_rule_table_the_hub_reads_is_one_the_upgrade_tool_creates_and_seed
     for name, ddl, cols, rows in tool.RULE_TABLES:
         assert rows and all(len(r) == len(cols) for r in rows), name
         assert all(f"[{c}]" in ddl for c in cols), name
+
+
+def test_a_missing_freight_row_uses_the_nearest_lower_density_and_never_crashes():
+    rows = [{"density": d, "door": 100 + d, "frame": 100 + d, "glass_over": 100 + d, "glass_under": 100 + d, "door_sub": 1, "frame_sub": 1,
+             "glass_over_sub": 1, "glass_under_sub": 1} for d in (0, 5, 10)]          # 1-4 and 6-9 were deleted in Access
+    pk.use({"freight_rows": rows})
+    assert pk.work_out("Panel", 10, 10, 10, 20)["rounded_class"]       # a density above the last row uses the last row
+    out = pk.work_out("Panel", 20, 20, 20, 12)        # density 2: rows 1-4 are gone
+    assert 1 <= out["density"] <= 4 and out["rounded_class"] == "100"                   # row 0, the nearest at or below
+
+
+def test_invoices_saved_under_an_old_type_or_status_name_keep_working_after_a_rename():
+    rules.use({"types": [{"name": "Down Payment", "behaves_as": "Deposit", "title": "DOWN PAYMENT"}, {"name": "Final", "behaves_as": "Final", "title": "FINAL INVOICE"}],
+               "statuses": [{"name": "Open", "role": "Pending"}, {"name": "Settled", "role": "Paid in Full"}, {"name": "Cancelled", "role": "Void"}]})
+    assert rules.totals("Deposit", {}, LINES)["total_due"] == Decimal("500.00")         # still half the project, not worked out like a final
+    assert rules.norm_status("Pending") == "Open" and rules.norm_status("Paid in Full") == "Settled"
+    assert rules.is_editable({"status": "Pending"}) and not rules.is_editable({"status": "Paid in Full"})
+    rules.check_status("Pending", "Settled")                                              # the old word's changes follow the new flow
